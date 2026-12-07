@@ -1,0 +1,81 @@
+/**
+ * The events the progress log is made of. The log is the only thing stored; the streak,
+ * the freezes, and test attempts are worked out from it. CONTRACTS.md has the rules.
+ */
+import type { LocalDate } from './day';
+import type { QuestionId } from './question-id';
+
+/** Unique across tabs, browsers, and devices. Merging two logs goes by this. */
+export type EventId = string;
+/** One sitting: a lesson, a test try, a review lesson. Made with `newId` when the sitting starts. */
+export type RunId = string;
+/** A section's ID in the course data, unique within the course and never reused. */
+export type SectionId = string;
+/** A lesson's ID in the course data, unique within the course and never reused. */
+export type LessonId = string;
+
+const ID_BYTES = 9;
+
+/**
+ * A new event or run ID: 72 random bits as 12 URL-safe characters.
+ * `fill` exists so a test can make IDs it can predict.
+ */
+export function newId(fill: (bytes: Uint8Array<ArrayBuffer>) => void = (bytes) => void crypto.getRandomValues(bytes)): string {
+  const bytes = new Uint8Array(new ArrayBuffer(ID_BYTES));
+  fill(bytes);
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_');
+}
+
+/**
+ * What the learner was doing when an event happened.
+ * A checkpoint is a section's last lesson. A test and a practice lesson belong to a
+ * section's card. The warm-up and the daily review lesson belong to the course as a whole.
+ */
+export type Run =
+  | { readonly kind: 'warmup'; readonly id: RunId }
+  | { readonly kind: 'lesson'; readonly id: RunId; readonly section: SectionId; readonly lesson: LessonId }
+  | { readonly kind: 'checkpoint'; readonly id: RunId; readonly section: SectionId; readonly lesson: LessonId }
+  | { readonly kind: 'review'; readonly id: RunId }
+  | { readonly kind: 'practice'; readonly id: RunId; readonly section: SectionId }
+  | { readonly kind: 'test'; readonly id: RunId; readonly section: SectionId };
+
+export type RunKind = Run['kind'];
+
+/** What the store adds to every event at the moment it happens. */
+export interface EventStamp {
+  readonly id: EventId;
+  /** The effective local date, from `dayOf`. Rules read this and never recompute it. */
+  readonly day: LocalDate;
+  /** The device clock in epoch milliseconds, kept as it was, even when `day` was held at the last stored date. */
+  readonly at: number;
+}
+
+/** One question settled. Written the moment the answer is given, not at the end of the run. */
+export interface AnswerEvent extends EventStamp {
+  readonly type: 'answer';
+  readonly run: Run;
+  readonly questionId: QuestionId;
+  /** False for a miss, whatever the screen then lets the learner do to fix it. */
+  readonly correct: boolean;
+}
+
+/**
+ * `completed` is for runs nobody can fail: warm-up, lesson, review, practice.
+ * `passed` and `failed` are for a checkpoint and a test.
+ */
+export type RunResult = 'completed' | 'passed' | 'failed';
+
+/**
+ * A run reached its end. A test with no end event by the end of its day counts as failed;
+ * nothing is written for that.
+ */
+export interface RunEndEvent extends EventStamp {
+  readonly type: 'end';
+  readonly run: Run;
+  readonly result: RunResult;
+}
+
+export type ProgressEvent = AnswerEvent | RunEndEvent;
+
+/** An event before the store stamps it. Screens hand these to `Store.record`. */
+export type EventDraft = Omit<AnswerEvent, keyof EventStamp> | Omit<RunEndEvent, keyof EventStamp>;
