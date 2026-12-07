@@ -1,6 +1,7 @@
 /**
  * The lesson builder and the daily review builder. Both are pure: the same section,
- * answers, day, and seed give the same ten questions.
+ * answers, day, and seed give the same ten questions. A run's own answers change the log,
+ * so a run that is reloaded takes its answers and day from `inputsForRun`.
  */
 import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
@@ -84,7 +85,8 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
  * used up, the place draws from the rest of the lesson's pools. A question repeats only
  * when the whole lesson has fewer than ten different questions to ask.
  *
- * `answers` is every answer in the course's log. `seed` is the run's ID.
+ * `seed` is the run's ID. `answers` and `today` come from `inputsForRun`, which gives a run
+ * the same inputs after a reload as it had at its first answer, so it builds the same ten.
  */
 export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: readonly ReviewAnswer[], today: LocalDate, seed: string): BuiltLesson {
   const at = lessonNumber(section, lessonId);
@@ -128,7 +130,8 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
  * Every due review goes in first, most overdue first, with no cap of three. The rest come
  * from the section's lesson pools: the questions missed on the most days first, then the
  * ones answered longest ago, a question never met counting as longest ago. It is never
- * empty, even on a day with nothing due.
+ * empty, even on a day with nothing due. Like a lesson, it takes its inputs from
+ * `inputsForRun`.
  */
 export function buildDailyReview(section: SectionSpec, answers: readonly ReviewAnswer[], today: LocalDate, seed: string): BuiltLesson {
   const random = seededRandom(`${seed}:${section.id}:review`);

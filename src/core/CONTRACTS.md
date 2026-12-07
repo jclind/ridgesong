@@ -61,7 +61,7 @@ Rules:
 - Events are facts. Nothing edits or removes one.
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test resume.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
-- A run's ID comes from `newId()` when the run starts. A run that has to resume after a reload, such as a test, rebuilds its question list from that ID, because nothing else is stored.
+- A run's ID comes from `newId()` when the run starts. A run that has to resume after a reload, such as a test, rebuilds its question list from that ID, because nothing else is stored. The list is built from the run's ID and the log as it stood at the run's first answer, not the log as it is now, since the run's own answers change what review is due. The engine's `inputsForRun` works that out.
 - An `end` says `completed` for a run nobody can fail, and `passed` or `failed` for a checkpoint or a test. A test with answers and no `end` by the close of its day has failed. Nothing is written for that.
 - A log can hold an event whose `type` this build knows and whose run `kind` it doesn't, written by a newer build. Review counts such an `answer` like any other, because a miss is a miss wherever it happened, so `Store.events` has to hand it over. A rule that reads by run kind, such as the streak or a test try, skips a kind it doesn't know. The `Run` type lists only the kinds this build writes.
 

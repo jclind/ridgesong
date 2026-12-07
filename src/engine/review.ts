@@ -24,6 +24,38 @@ export interface ReviewAnswer {
   readonly day: LocalDate;
 }
 
+/** What a builder is given: the answers to build on, and the day to build for. */
+export interface BuildInputs {
+  readonly answers: readonly AnswerEvent[];
+  readonly today: LocalDate;
+}
+
+/**
+ * The inputs that build a run's questions, and build the same ones again after a reload.
+ *
+ * A run that has no answers yet builds on the whole log and on today. Once it has one, it
+ * builds on the log as it stood when that first answer was given, and on that answer's
+ * day. Its own answers, and anything answered since, are left out. Otherwise each answer
+ * would change what is due, and a run picked up at question six would find a different
+ * question six.
+ *
+ * "Since" goes by the stored day, then the clock time. A clock that was changed in the
+ * middle of a run can put a same-day answer on the wrong side of that line. The run still
+ * builds, and may differ from what was first shown.
+ */
+export function inputsForRun(events: readonly ProgressEvent[], runId: string, today: LocalDate): BuildInputs {
+  const answers = answersIn(events);
+  let first: AnswerEvent | null = null;
+  for (const answer of answers) {
+    if (answer.run.id !== runId) continue;
+    if (!first || answer.day < first.day || (answer.day === first.day && answer.at < first.at)) first = answer;
+  }
+  if (!first) return { answers, today };
+  const start = first;
+  const before = answers.filter((answer) => answer.run.id !== runId && (answer.day < start.day || (answer.day === start.day && answer.at < start.at)));
+  return { answers: before, today: start.day };
+}
+
 /** The answers in a course's log, for the builders. Run-end events are left out. */
 export function answersIn(events: readonly ProgressEvent[]): readonly AnswerEvent[] {
   return events.filter((event) => event.type === 'answer');

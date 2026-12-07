@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
 import type { LocalDate } from '../../src/core/day';
+import type { ProgressEvent, Run } from '../../src/core/events';
 import { COURSES, THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import {
   CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, checkpointPartOfQuestion, createQuestion, dueQuestionIds,
-  isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, taughtIn,
+  inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, taughtIn,
 } from '../../src/engine';
 import type { BuiltLesson, LessonSpec, Question, ReviewAnswer } from '../../src/engine';
 
@@ -371,5 +372,68 @@ describe('the daily review lesson', () => {
   it('builds the same lesson from the same run ID', () => {
     expect(buildDailyReview(section, allMissed, NEXT, 'same')).toEqual(buildDailyReview(section, allMissed, NEXT, 'same'));
     expect(new Set(SEEDS.map((seed) => ids(buildDailyReview(section, [], NEXT, seed)).join(' '))).size).toBeGreaterThan(10);
+  });
+});
+
+describe('a run that is reloaded partway builds the same questions', () => {
+  let clock = Date.parse('2026-12-08T15:00:00Z');
+  const event = (run: Run, questionId: string, correct: boolean, day: LocalDate): ProgressEvent => {
+    clock += 1000;
+    return { id: `e${clock}`, day, at: clock, type: 'answer', run, questionId: questionId as `v${number}:${string}`, correct };
+  };
+  const earlier: Run = { kind: 'lesson', id: 'earlier', section: 'c', lesson: 'chord-4' };
+  /** Yesterday: every question in the section missed, so plenty is due today. */
+  const log = (): ProgressEvent[] => sectionPool(section).map((question) => event(earlier, question.id, false, DAY));
+
+  it.each(numbered)('lesson $at, after each answer, the answers right or wrong', ({ lesson }) => {
+    for (const correct of [true, false]) {
+      const run: Run = { kind: 'lesson', id: `run-${lesson.id}-${correct}`, section: 'c', lesson: lesson.id };
+      const events = log();
+      const start = inputsForRun(events, run.id, NEXT);
+      const first = buildLesson(section, lesson.id, start.answers, start.today, run.id);
+      for (const item of first.items) {
+        events.push(event(run, item.question.id, correct, NEXT));
+        const again = inputsForRun(events, run.id, NEXT);
+        expect(buildLesson(section, lesson.id, again.answers, again.today, run.id)).toEqual(first);
+      }
+    }
+  });
+
+  it('the daily review, after each answer', () => {
+    for (const events of [log(), [] as ProgressEvent[]]) {
+      const run: Run = { kind: 'review', id: `review-${events.length}` };
+      const start = inputsForRun(events, run.id, NEXT);
+      const first = buildDailyReview(section, start.answers, start.today, run.id);
+      for (const item of first.items) {
+        events.push(event(run, item.question.id, true, NEXT));
+        const again = inputsForRun(events, run.id, NEXT);
+        expect(buildDailyReview(section, again.answers, again.today, run.id)).toEqual(first);
+      }
+    }
+  });
+
+  it('even when it is reloaded after midnight, or after another lesson was done in between', () => {
+    const run: Run = { kind: 'lesson', id: 'late', section: 'c', lesson: 'chord-4' };
+    const other: Run = { kind: 'lesson', id: 'other', section: 'c', lesson: 'chord-5' };
+    const events = log();
+    const start = inputsForRun(events, run.id, NEXT);
+    const first = buildLesson(section, 'chord-4', start.answers, start.today, run.id);
+    events.push(event(run, ids(first)[0] as string, true, NEXT));
+    expect(first.items.filter((item) => item.review)).toHaveLength(3);
+    // Other runs answer everything that was due, and the day turns over.
+    for (const question of sectionPool(section)) events.push(event(other, question.id, true, NEXT));
+    const tomorrow = addDays(NEXT, 1);
+    const again = inputsForRun(events, run.id, tomorrow);
+    expect(again.today).toBe(NEXT);
+    expect(buildLesson(section, 'chord-4', again.answers, again.today, run.id)).toEqual(first);
+    // Built on the log as it is now, the same run would ask something else. That is the trap.
+    expect(buildLesson(section, 'chord-4', events.filter((item) => item.type === 'answer'), tomorrow, run.id)).not.toEqual(first);
+  });
+
+  it('a run with no answers yet builds on the whole log and on today', () => {
+    const events = log();
+    const start = inputsForRun(events, 'fresh', NEXT);
+    expect(start.today).toBe(NEXT);
+    expect(start.answers).toHaveLength(events.length);
   });
 });

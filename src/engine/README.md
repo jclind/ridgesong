@@ -63,7 +63,8 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
 - A checkpoint's mix is fixed and it takes no reviews.
 - The daily review lesson takes every due review, up to its ten places, then fills from the section's pools: missed on the most days first, then seen longest ago. It always has ten questions.
-- Both builders take a seed, the run's ID. The same seed gives the same questions, which is how a run that was reloaded gets its list back.
+- Both builders take a seed, the run's ID. The same seed, answers, and day give the same questions.
+- A run's own answers change what is due. So a run takes its answers and its day from `inputsForRun`: the whole log and today until its first answer, and after that the log as it stood at that first answer, on that answer's day. That is how a run reloaded at question six gets the same question six, even past midnight.
 
 ## Reordering a section
 
