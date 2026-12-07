@@ -1,0 +1,88 @@
+/**
+ * The storage document and the two interfaces around it: the backend that holds its text,
+ * and the store that screens talk to. CONTRACTS.md has the rules.
+ */
+import type { LocalDate } from './day';
+import type { EventDraft, ProgressEvent } from './events';
+
+/** A course's ID, such as `theory`. The document is keyed by it. */
+export type CourseId = string;
+
+export const STORAGE_VERSION = 1;
+
+/** Everything a course stores. Append-only: an event is never changed or removed. */
+export interface CourseLog {
+  readonly events: readonly ProgressEvent[];
+}
+
+/**
+ * The one document the app stores. It holds events and nothing worked out from them.
+ * A backup code is this same document, compressed and written as text.
+ */
+export interface StorageDocument {
+  readonly version: typeof STORAGE_VERSION;
+  readonly courses: Readonly<Record<CourseId, CourseLog>>;
+}
+
+/** Where the document's text lives in a backend. */
+export const STORAGE_KEY = 'ridgesong.progress';
+/** Where a document that would not parse is kept, so nothing is thrown away. */
+export const UNREADABLE_KEY = 'ridgesong.progress.unreadable';
+
+/** A backup code: the document, compressed and encoded as text. Restoring one merges by event ID. */
+export type BackupCode = string;
+
+export function emptyDocument(): StorageDocument {
+  return { version: STORAGE_VERSION, courses: {} };
+}
+
+/** The latest `day` of any event in any course, or `null` for a document with no events. `dayOf` takes this. */
+export function lastStoredDay(document: StorageDocument): LocalDate | null {
+  let last: LocalDate | null = null;
+  for (const log of Object.values(document.courses)) {
+    for (const event of log.events) if (last === null || event.day > last) last = event.day;
+  }
+  return last;
+}
+
+/**
+ * Holds text under a key. On the web this is `localStorage`; in a native shell it is a file
+ * the app owns. Every method is async because a file is.
+ */
+export interface StorageBackend {
+  /** The text under `key`, or `null` when there is none. */
+  read(key: string): Promise<string | null>;
+  /** Replaces the text under `key`. Rejects when the write fails, such as a full or blocked store. */
+  write(key: string, text: string): Promise<void>;
+  /**
+   * Calls `changed` when someone else, such as another tab, writes `key`. Returns a function that stops it.
+   * A backend with only one writer leaves this out.
+   */
+  watch?(key: string, changed: () => void): () => void;
+}
+
+/** Why progress is not being saved as it should. The host turns each into a notice. */
+export type StoreProblem =
+  /** The stored document would not parse. It was kept under `UNREADABLE_KEY` and the app started fresh. */
+  | 'unreadable'
+  /** A write failed. Events since then live only in this page's memory. */
+  | 'write-failed';
+
+/** What a screen sees of saved progress, through `ctx.store`. */
+export interface Store {
+  /** Today, from `dayOf` with the clock and the last stored day. Every "today" in the app is this one. */
+  today(): LocalDate;
+  /** A course's events, oldest day first. Includes events recorded in this page that are still being written. */
+  events(course: CourseId): readonly ProgressEvent[];
+  /**
+   * Adds an event. The store stamps `id`, `day`, and `at` and returns the event at once, so
+   * a screen never waits on storage. The write starts right away.
+   */
+  record(course: CourseId, draft: EventDraft): ProgressEvent;
+  /** Resolves when every event recorded so far has been written or has failed. Never rejects. */
+  settled(): Promise<void>;
+  /** The current problem, or `null`. */
+  problem(): StoreProblem | null;
+  /** Calls `changed` after the events or the problem change, from this page or another. Returns a function that stops it. */
+  subscribe(changed: () => void): () => void;
+}
