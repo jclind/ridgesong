@@ -1,0 +1,31 @@
+# Ridgesong
+
+A music theory course in short lessons. `DESIGN.md` records what is decided and wins over this file. `IDEAS.md` holds what isn't decided.
+
+## This repo is public
+
+Treat every commit, branch name, and pull request text as public.
+
+- No email addresses other than apps@jesselind.com.
+- No machine names, private network names or addresses, or home folder paths.
+- No names of people, and no quotes from conversations.
+- The README does not say how the app was built.
+- Commits use the GitHub noreply address set in this repo's git config. Check `git config user.email` before the first commit in a new clone.
+- Before pushing, grep the tree and `git log -p` for the things above.
+
+Anything private a session needs, such as where the design mockups live, goes in `CLAUDE.local.md`, which git ignores.
+
+## Rules
+
+- `npm run check` passes before a pull request is opened: types, ESLint, Vitest, and a production build.
+- Work on a branch. Changes reach `main` only by pull request.
+- Versions are pinned exactly in `package.json`. `DESIGN.md` says why TypeScript is 6.0.3. Try TypeScript 7 again when typescript-eslint supports it.
+- Third-party work that ships with the app is listed in `NOTICE` in the same pull request that adds it. Piano samples never enter the repo without their notice.
+- Only arrangements written for this app enter the repo. Never commit note data transcribed from someone else's arrangement.
+- Asset paths stay relative, and nothing may depend on `netlify.toml`'s redirect or headers to run. `tests/pipeline.test.ts` checks the paths.
+- A screen never selects on a long press, and is sized to the visible page with safe-area padding. `src/app.css` has both rules.
+- Remove the `X-Robots-Tag` line from `netlify.toml` only at release.
+
+## Writing
+
+Plain words, short sentences, active voice, sentence-case headings. No em dashes.

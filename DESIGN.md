@@ -1,0 +1,78 @@
+# Design decisions
+
+What has been decided about Ridgesong, and why where the reason is short. Code and pull requests follow this file. Undecided things live in `IDEAS.md`.
+
+## What it is
+
+- A free web app that teaches music theory in short lessons on one path. Answers are tapped on an on-screen piano keyboard.
+- For people who play by ear or from chord charts and lack the names.
+- The promise: after a month you can name the chords in what you play and recognize them when you hear them. Scale numbers are the method, not the goal.
+- No sign-up and no placement quiz before the first question.
+
+## The course
+
+- Theory and hearing share one path. A unit goes: hear it, name it, spell it on the keyboard.
+- A blind listening question for an idea arrives a unit or two after the idea is taught, and returns through review.
+- Each new idea opens with a short card: a sentence or two, a keyboard picture, a sound.
+- A cadence sets the key before every listening question.
+- Keys in order: C first, then G and D, then F and Bb, then the rest.
+- Twelve sections. Section 1 is the key of C, in nine lessons, and the ninth is a checkpoint.
+- The app holds several courses from the start, so a second one can be added without reshaping saved progress.
+- Flats and sharps are written Bb and F#, because the music symbols fall back to another font.
+
+## The ridge
+
+- The path is a mountain ridge whose rises and dips trace a public-domain tune. Each lesson is one note of the phrase, and its height is the pitch.
+- A finished lesson sounds only its own note. The tune stays hidden until the section ends.
+- A finished section lights the whole ridge, plays the phrase, then names the tune. Each section is a new tune and a new key.
+
+## Rules
+
+- A lesson is ten questions. A missed question comes back at the end of the lesson.
+- Review follows boxes of 1, 2, 4, 8, and 16 days. If any answer to a question on a given day was a miss, that question is due the next day.
+- A day is the learner's local day, stored at the moment of the answer.
+- One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.
+- The checkpoint passes at 8 of 10, with at least 4 of 5 spelling questions and 2 of 3 listening questions right.
+- The mastery test is 20 questions. The second miss ends it. Each card allows one try a day.
+- No hearts, no leaderboards, and no usage counting.
+
+## Saved progress
+
+- No accounts in the first release. Progress is saved in the browser as an append-only log of answers, keyed by course. The streak, the freezes, and test attempts are worked out from that log.
+- The About page says where progress is saved. A backup code copies it out and back in.
+
+## The look
+
+- Light background, flat, spacious. One accent color, with other colors only where color carries meaning.
+- Colors: board `#E6E6E0`, paper `#F4F4EF`, card `#E7E6DE`, ink `#2A2A27`, muted `#65655E`, butter `#F3DB80`.
+- The typeface is Onest at weights 400, 500, and 700, served from the site.
+- Line drawings and geometry. No mascot and no characters.
+- One motion idea per screen. Animations honor reduced motion. Sound timing does not change with it.
+- Nothing on a screen selects on a long press, except text boxes.
+- A screen is as tall as the visible page, with no fixed minimum height, and keeps clear of the notch and the home indicator.
+
+## Sound
+
+- The piano is the Salamander Grand Piano V3 by Alexander Holm, under CC BY 3.0. The samples enter the repo in the same pull request as their full notice, never before it.
+- Cue sounds are synthesized in the app, not played from files.
+- A screen that queues sounds drops them when it leaves.
+- Safari starts sound only from inside a tap, so a tap handler wakes the audio context itself.
+
+## Code
+
+- Plain TypeScript on Vite, with no component framework. Each screen is a controller that owns its own element and returns a function that tears it down.
+- TypeScript is pinned to 6.0.3, not 7. typescript-eslint 8.75.0, the current release, refuses to load under TypeScript 7 ("typescript-eslint does not support TS 7.0"). The engine's type check and its 686 tests pass on both 6.0.3 and 7.0.2, so the move to 7 waits only on the linter.
+- Vitest is 5.1.2 and Vite is 8.4.1.
+- Asset paths in the build are relative, and nothing in the app depends on the host's redirect or headers to run.
+- One branch, `main`. Every change arrives by pull request, and `npm run check` passes first.
+- The repo has no license file.
+
+## Hosting
+
+- Netlify builds `main`, and each pull request gets a deploy preview.
+- The site sends `X-Robots-Tag: noindex` until release.
+
+## After the first release
+
+- An iOS app follows: this same app inside a native shell, so every sound and animation carries over.
+- Accounts and sync come after that, on the web and in the app together.

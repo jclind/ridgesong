@@ -1,0 +1,51 @@
+:root {
+  --board: #e6e6e0;
+  --paper: #f4f4ef;
+  --card: #e7e6de;
+  --ink: #2a2a27;
+  --muted: #65655e;
+  --butter: #f3db80;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Onest, system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* The screen is an app. A long press on a phone selects nothing and opens no Copy menu.
+   Text boxes still select. */
+#app {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#app input,
+#app textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* As tall as the visible page, with no fixed floor, and clear of the notch and the home
+   indicator. */
+#app {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+.wordmark {
+  font-size: 40px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
