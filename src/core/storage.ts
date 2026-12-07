@@ -72,7 +72,10 @@ export type StoreProblem =
 export interface Store {
   /** Today, from `dayOf` with the clock and the last stored day. Every "today" in the app is this one. */
   today(): LocalDate;
-  /** A course's events, oldest day first. Includes events recorded in this page that are still being written. */
+  /**
+   * A course's events, oldest day first. Includes events recorded in this page that are still being written.
+   * Leaves out any stored event whose `type` this build doesn't know. Those stay in the stored text.
+   */
   events(course: CourseId): readonly ProgressEvent[];
   /**
    * Adds an event. The store stamps `id`, `day`, and `at` and returns the event at once, so

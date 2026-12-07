@@ -34,7 +34,7 @@ export const due = addDays(today, 1);
 
 File: `question-id.ts`.
 
-The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1` or `v1:nameChord:F#m:7-m7b5:hear`. The kind is camelCase. A part is letters, digits, `#`, `.`, `_`, and `-`, with no colon and no space.
+The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1` or `v1:nameChord:F#m:7-m7b5:hear`. The kind is camelCase. A part is letters, digits, `#`, `.`, `_`, and `-`, with no colon and no space, and it starts with a letter, a digit, or `#`.
 
 - One ID names one question. The engine rebuilds the whole question from its ID, with no stored pool.
 - An ID is for good. It sits in saved events and in backup codes, so a shipped ID never comes to mean a different question. A question that changes gets a new kind or a new version.
@@ -100,7 +100,7 @@ File: `storage.ts`.
 
 - The document is keyed by course and holds events. Nothing worked out from events is stored: no streak, no freeze count, no attempts. Two tabs then have nothing to disagree about except which events exist, and merging settles that.
 - Merging two documents is the union of their events by `id`. Events never change, so where both sides hold an ID either copy will do. Merging the same document twice changes nothing.
-- A merge keeps what it doesn't understand: a course this build has never heard of, and an event whose `type` it doesn't know. An older tab must not erase what a newer one wrote.
+- A merge keeps what it doesn't understand: a course this build has never heard of, and an event whose `type` it doesn't know. An older tab must not erase what a newer one wrote. The stored text carries those events through every write, and `Store.events` leaves them out, so the rules only ever see the two types they know.
 - A merged log is ordered by `day`, then `at`, then `id`. Inside one day `at` can run backward after a clock change, so rules count a day's events and don't lean on their order.
 - A backup code is this same document, compressed and encoded as text. Restoring one is a merge.
 - The text sits under `STORAGE_KEY`. A document that won't parse moves to `UNREADABLE_KEY`, the app starts fresh, and `Store.problem()` says `unreadable`.
@@ -146,9 +146,9 @@ A screen is a module with one export, `mount(el, ctx)`. It builds the screen ins
 |---|---|
 | `route` | The route this screen was mounted for, with its params. |
 | `nav` | `go`, `back`, and `href`. Routes are data. |
-| `store` | Saved progress: `today`, `events`, `record`. |
+| `store` | Saved progress: `today`, `events`, `record`, and `settled`, `problem`, `subscribe` for a screen that shows whether saving worked. |
 | `clock` | `now`, `elapsed`, and the timers `after`, `every`, `frame`. |
-| `sound` | `wake`, `now`, `hush` today. The piano and the cues join it with the sound port. |
+| `sound` | `wake`, `awake`, `now`, `hush` today. The piano and the cues join it with the sound port. |
 | `live` | The page's one live region. |
 | `haptics` | Touch feedback. Does nothing on the web. |
 | `reminders` | The daily reminder. Does nothing on the web. |
