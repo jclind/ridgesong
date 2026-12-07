@@ -5,6 +5,21 @@
 [build.environment]
   NODE_VERSION = "26"
 
+# One address. Saved progress belongs to the address it was saved under, so the site's
+# netlify.app name sends every visit to the real one. Deploy previews have their own
+# names and are not touched.
+[[redirects]]
+  from = "https://ridgesong.netlify.app/*"
+  to = "https://ridgesong.jesselind.com/:splat"
+  status = 301
+  force = true
+
+[[redirects]]
+  from = "http://ridgesong.netlify.app/*"
+  to = "https://ridgesong.jesselind.com/:splat"
+  status = 301
+  force = true
+
 # Any path opens the app. The app itself never depends on this rule or on the headers
 # below to run.
 [[redirects]]
