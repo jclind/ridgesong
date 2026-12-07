@@ -1,0 +1,285 @@
+/**
+ * Questions. A question is plain data built from a short spec, and its ID is enough to
+ * build it again. The prompts here are working text; the course's words replace them.
+ */
+import { questionId, parseQuestionId, QUESTION_ID_VERSION } from '../core/question-id';
+import type { QuestionId } from '../core/question-id';
+import { chordByNumber, diatonicChord } from './chords';
+import type { ChordNumber, Degree } from './chords';
+import { isKey, scale, scalePitch } from './keys';
+import type { Key } from './keys';
+import { isMidi, noteName, pitchClass } from './pitch';
+import { cadence, voiceChord } from './progressions';
+import type { VoicedChord } from './progressions';
+import { TUNES, askableStops, chordUnder, isTuneId } from './tunes';
+import type { TuneId } from './tunes';
+import { nth } from './nth';
+
+export type QuestionSpec =
+  | { readonly kind: 'spellChord'; readonly key: Key; readonly chord: ChordNumber }
+  | { readonly kind: 'nameChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation: 'hear' | 'see' }
+  | { readonly kind: 'findHome'; readonly key: Key }
+  | { readonly kind: 'transposeChord'; readonly sourceKey: Key; readonly targetKey: Key; readonly degree: Degree }
+  | { readonly kind: 'findNote'; readonly key: Key; readonly degree: Degree }
+  | { readonly kind: 'nameNote'; readonly key: Key; readonly degree: Degree }
+  | { readonly kind: 'hearNote'; readonly key: Key; readonly degree: Degree }
+  | { readonly kind: 'followChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
+  | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number };
+
+interface QuestionBase {
+  readonly id: QuestionId;
+  readonly prompt: string;
+}
+/** Build a chord: tap its three notes. */
+export interface SpellChordQuestion extends QuestionBase {
+  readonly kind: 'spellChord';
+  readonly key: Key;
+  readonly chord: ChordNumber;
+  readonly answer: readonly number[];
+}
+/** Name a chord that is shown on the keyboard, or one that is only heard. */
+export interface NameChordQuestion extends QuestionBase {
+  readonly kind: 'nameChord';
+  readonly key: Key;
+  readonly chord: ChordNumber;
+  readonly presentation: 'hear' | 'see';
+  readonly notes: readonly number[];
+  readonly cadence: readonly VoicedChord[];
+  readonly answer: ChordNumber;
+}
+export interface FindHomeQuestion extends QuestionBase {
+  readonly kind: 'findHome';
+  readonly key: Key;
+  readonly cadence: readonly VoicedChord[];
+  readonly answer: readonly number[];
+}
+export interface TransposeChordQuestion extends QuestionBase {
+  readonly kind: 'transposeChord';
+  readonly sourceKey: Key;
+  readonly targetKey: Key;
+  readonly degree: Degree;
+  readonly sourceChord: ChordNumber;
+  readonly targetChord: ChordNumber;
+  readonly sourceNotes: readonly number[];
+  readonly answer: readonly number[];
+}
+/** Find a note: tap the key for a scale number. */
+export interface FindNoteQuestion extends QuestionBase {
+  readonly kind: 'findNote';
+  readonly key: Key;
+  readonly degree: Degree;
+  readonly answer: readonly number[];
+}
+/** Name a note: a named, lit key, and the learner picks its scale number. */
+export interface NameNoteQuestion extends QuestionBase {
+  readonly kind: 'nameNote';
+  readonly key: Key;
+  readonly degree: Degree;
+  /** The note's letter name, such as `E` or `F#`. */
+  readonly note: string;
+  readonly midi: number;
+  readonly answer: `${Degree}`;
+}
+/** Hear a note after the cadence and pick its scale number. */
+export interface HearNoteQuestion extends QuestionBase {
+  readonly kind: 'hearNote';
+  readonly key: Key;
+  readonly degree: Degree;
+  readonly midi: number;
+  readonly cadence: readonly VoicedChord[];
+  readonly answer: `${Degree}`;
+}
+/** Follow a named change: build each chord in turn. */
+export interface FollowChangeQuestion extends QuestionBase {
+  readonly kind: 'followChange';
+  readonly key: Key;
+  readonly steps: readonly ChordNumber[];
+  /** One set of pitch classes per step, in order. */
+  readonly answer: readonly (readonly number[])[];
+}
+/** The tune plays over its chords, and the learner names the chord under one word. */
+export interface TuneChordQuestion extends QuestionBase {
+  readonly kind: 'tuneChord';
+  readonly key: Key;
+  readonly tune: TuneId;
+  readonly stop: number;
+  readonly syllable: string;
+  readonly answer: ChordNumber;
+}
+export type Question =
+  | SpellChordQuestion | NameChordQuestion | FindHomeQuestion | TransposeChordQuestion
+  | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion;
+export type QuestionKind = Question['kind'];
+export const QUESTION_KINDS = [
+  'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord',
+] as const satisfies readonly QuestionKind[];
+
+/** The fewest and most chords a named change can hold. */
+export const CHANGE_STEPS = [2, 4] as const;
+/** Notes for single-note questions sit in the octave from middle C. */
+const NOTE_OCTAVE = 4;
+
+function degreeOf(value: number): Degree {
+  if (!Number.isInteger(value) || value < 1 || value > 7) throw new Error(`Invalid scale degree: ${value}`);
+  return value as Degree;
+}
+
+function triad(key: Key, chord: ChordNumber) {
+  const found = chordByNumber(key, chord);
+  if (found.size !== 3) throw new Error(`${chord} is not a triad`);
+  return found;
+}
+
+function listed(numbers: readonly string[]): string {
+  return numbers.join(', then ');
+}
+
+export function createQuestion<Spec extends QuestionSpec>(spec: Spec): Extract<Question, { kind: Spec['kind'] }>;
+export function createQuestion(spec: QuestionSpec): Question {
+  if (!isKey('key' in spec ? spec.key : spec.sourceKey)) throw new Error('Unknown key');
+  switch (spec.kind) {
+    case 'spellChord': {
+      const chord = triad(spec.key, spec.chord);
+      return { kind: spec.kind, key: spec.key, chord: spec.chord, id: questionId(spec.kind, spec.key, spec.chord), prompt: `Build the ${spec.chord} chord in ${spec.key}`, answer: chord.pitchClasses };
+    }
+    case 'nameChord': {
+      if (spec.presentation !== 'hear' && spec.presentation !== 'see') throw new Error('Invalid presentation');
+      const voiced = voiceChord(spec.key, spec.chord);
+      return {
+        kind: spec.kind, key: spec.key, chord: spec.chord, presentation: spec.presentation,
+        id: questionId(spec.kind, spec.key, spec.chord, spec.presentation), prompt: 'Which chord is this?',
+        notes: voiced.midi, cadence: cadence(spec.key), answer: spec.chord,
+      };
+    }
+    case 'findHome':
+      return { kind: spec.kind, key: spec.key, id: questionId(spec.kind, spec.key), prompt: `Tap 1 in ${spec.key}`, cadence: cadence(spec.key), answer: [pitchClass(nth(scale(spec.key), 0))] };
+    case 'transposeChord': {
+      if (!isKey(spec.targetKey)) throw new Error('Unknown key');
+      const source = diatonicChord(spec.sourceKey, spec.degree);
+      const target = diatonicChord(spec.targetKey, spec.degree);
+      return {
+        kind: spec.kind, sourceKey: spec.sourceKey, targetKey: spec.targetKey, degree: spec.degree,
+        id: questionId(spec.kind, spec.sourceKey, spec.targetKey, spec.degree),
+        prompt: `Move the ${source.number} chord from ${spec.sourceKey} to ${spec.targetKey}`,
+        sourceChord: source.number, targetChord: target.number,
+        sourceNotes: voiceChord(spec.sourceKey, source.number).midi, answer: target.pitchClasses,
+      };
+    }
+    case 'findNote': {
+      const degree = degreeOf(spec.degree);
+      return { kind: spec.kind, key: spec.key, degree, id: questionId(spec.kind, spec.key, degree), prompt: `Tap ${degree} in ${spec.key}`, answer: [pitchClass(nth(scale(spec.key), degree - 1))] };
+    }
+    case 'nameNote': {
+      const degree = degreeOf(spec.degree);
+      const pitch = scalePitch(spec.key, degree - 1, NOTE_OCTAVE);
+      return { kind: spec.kind, key: spec.key, degree, id: questionId(spec.kind, spec.key, degree), prompt: `${noteName(pitch)} is which number?`, note: noteName(pitch), midi: pitch.midi, answer: `${degree}` };
+    }
+    case 'hearNote': {
+      const degree = degreeOf(spec.degree);
+      return {
+        kind: spec.kind, key: spec.key, degree, id: questionId(spec.kind, spec.key, degree), prompt: 'Which number is this note?',
+        midi: scalePitch(spec.key, degree - 1, NOTE_OCTAVE).midi, cadence: cadence(spec.key), answer: `${degree}`,
+      };
+    }
+    case 'followChange': {
+      const [fewest, most] = CHANGE_STEPS;
+      if (!Array.isArray(spec.steps) || spec.steps.length < fewest || spec.steps.length > most) throw new Error('A change has two to four chords');
+      const steps = [...spec.steps];
+      return {
+        kind: spec.kind, key: spec.key, steps, id: questionId(spec.kind, spec.key, ...steps),
+        prompt: `Build ${listed(steps)}`, answer: steps.map((step) => triad(spec.key, step).pitchClasses),
+      };
+    }
+    case 'tuneChord': {
+      if (!isTuneId(spec.tune)) throw new Error(`Unknown tune: ${String(spec.tune)}`);
+      const tune = TUNES[spec.tune];
+      const under = chordUnder(tune, spec.stop);
+      if (!askableStops(tune).includes(spec.stop) || !under) throw new Error(`Stop ${spec.stop} of ${spec.tune} can't be asked about`);
+      const syllable = nth(tune.stops, spec.stop).syllable;
+      triad(spec.key, under);
+      return { kind: spec.kind, key: spec.key, tune: spec.tune, stop: spec.stop, id: questionId(spec.kind, spec.key, spec.tune, spec.stop), prompt: `Which chord is under "${syllable}"?`, syllable, answer: under };
+    }
+  }
+}
+
+function specFromParts(kind: string, parts: readonly string[]): QuestionSpec | null {
+  const [key, second, third] = parts;
+  if (!key || !isKey(key)) return null;
+  const only = (count: number) => parts.length === count;
+  switch (kind) {
+    case 'spellChord': return only(2) ? { kind, key, chord: second as ChordNumber } : null;
+    case 'nameChord': return only(3) ? { kind, key, chord: second as ChordNumber, presentation: third as 'hear' | 'see' } : null;
+    case 'findHome': return only(1) ? { kind, key } : null;
+    case 'transposeChord': return only(3) && second && isKey(second) ? { kind, sourceKey: key, targetKey: second, degree: Number(third) as Degree } : null;
+    case 'findNote':
+    case 'nameNote':
+    case 'hearNote': return only(2) ? { kind, key, degree: Number(second) as Degree } : null;
+    case 'followChange': return { kind, key, steps: parts.slice(1) as ChordNumber[] };
+    case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
+    default: return null;
+  }
+}
+
+/**
+ * Builds a question again from its ID, with no saved pool.
+ * Returns `null` for an ID this build can't rebuild: another version, a kind it doesn't
+ * know, or parts that name no real question. It never throws on an ID.
+ */
+export function questionById(id: string): Question | null {
+  const parsed = parseQuestionId(id);
+  if (!parsed || parsed.version !== QUESTION_ID_VERSION) return null;
+  const spec = specFromParts(parsed.kind, parsed.parts);
+  if (!spec) return null;
+  try {
+    const question = createQuestion(spec);
+    return question.id === id ? question : null;
+  } catch {
+    return null;
+  }
+}
+
+export type TapAnswer = readonly number[];
+export type GivenAnswer = string | TapAnswer | readonly TapAnswer[];
+
+function sameNotes(want: readonly number[], given: unknown): boolean {
+  if (!Array.isArray(given) || given.length !== want.length || !given.every((note) => typeof note === 'number' && isMidi(note))) return false;
+  const got = new Set((given as number[]).map(pitchClass));
+  return got.size === want.length && want.every((pc) => got.has(pc));
+}
+
+/** One chord of a named change. Tap rules are the same as for building a chord. */
+export function checkStep(question: FollowChangeQuestion, step: number, given: TapAnswer): boolean {
+  const want = question.answer[step];
+  return want !== undefined && sameNotes(want, given);
+}
+
+/**
+ * Whether an answer is right.
+ * A label question takes the label's text. A tap question takes MIDI notes: exactly the
+ * asked number of notes, any octave, any order, no doubled note. A named change takes one
+ * list of notes per chord, in order.
+ */
+export function checkAnswer(question: Question, given: GivenAnswer): boolean {
+  switch (question.kind) {
+    case 'nameChord':
+    case 'nameNote':
+    case 'hearNote':
+    case 'tuneChord':
+      return typeof given === 'string' && given === question.answer;
+    case 'followChange':
+      return Array.isArray(given) && given.length === question.answer.length && question.answer.every((want, index) => sameNotes(want, given[index]));
+    default:
+      return sameNotes(question.answer, given);
+  }
+}
+
+/** How the learner answers: taps on the keyboard, one label, or a chord per step. */
+export function answerMode(question: Question): 'tap' | 'label' | 'steps' {
+  if (question.kind === 'followChange') return 'steps';
+  return typeof question.answer === 'string' ? 'label' : 'tap';
+}
+
+/** True when the answer has to come from the ear alone. The cadence, or the tune, is all there is to go on. */
+export function isListening(question: Question): boolean {
+  return question.kind === 'hearNote' || question.kind === 'tuneChord' || (question.kind === 'nameChord' && question.presentation === 'hear');
+}

@@ -1,0 +1,127 @@
+/**
+ * The shape of course data, and the rules that decide whether a lesson may ask a question.
+ * The data itself lives under `src/courses`.
+ *
+ * A section teaches ideas, one or more per lesson. A question is about one or more ideas.
+ * A lesson may ask a question only when every idea in it has been taught, in that lesson
+ * or an earlier one. A listening question waits longer: each idea sets how many lessons
+ * pass after it is taught before the ear is tested on it alone.
+ */
+import type { LessonId, SectionId } from '../core/events';
+import type { ChordNumber } from './chords';
+import type { MajorKey } from './keys';
+import { createQuestion, isListening } from './questions';
+import type { Question, QuestionSpec } from './questions';
+import type { TuneId } from './tunes';
+
+export type IdeaId = string;
+
+export interface IdeaSpec {
+  readonly id: IdeaId;
+  /** Lessons that pass after the idea is taught before a listening question may ask about it. */
+  readonly listeningDelay: number;
+}
+
+/** One place in a lesson. The builder draws a question for it from `pool`. */
+export interface SlotSpec {
+  readonly pool: readonly QuestionSpec[];
+  /** True when a due review takes this place if one is waiting. */
+  readonly yields?: boolean;
+}
+
+export const LESSON_LENGTH = 10;
+/** The most due reviews an ordinary lesson takes. The daily review lesson has no such cap. */
+export const LESSON_REVIEWS = 3;
+
+export interface LessonSpec {
+  readonly id: LessonId;
+  readonly title: string;
+  /** A checkpoint is the section's last lesson. Its mix is fixed and it takes no reviews. */
+  readonly kind: 'lesson' | 'checkpoint';
+  /** The ideas this lesson introduces. */
+  readonly teaches: readonly IdeaId[];
+  /** The lesson's questions in order, each drawn from its pool. */
+  readonly slots: readonly SlotSpec[];
+  /** The ideas this lesson may review, the ones to take first listed first. */
+  readonly reviews: readonly IdeaId[];
+}
+
+export interface SectionSpec {
+  readonly id: SectionId;
+  readonly title: string;
+  readonly key: MajorKey;
+  readonly tune: TuneId;
+  readonly ideas: readonly IdeaSpec[];
+  /** The chords the section teaches, each with the idea that teaches it, in teaching order. Answer tiles are drawn from these. */
+  readonly chords: readonly { readonly chord: ChordNumber; readonly idea: IdeaId }[];
+  /** Ideas taught before lesson 1, in the first visit. */
+  readonly before: readonly IdeaId[];
+  /** Ideas that open only when the section is finished, such as the tune itself. */
+  readonly after: readonly IdeaId[];
+  /** The lessons in the order they are taken. Reordering them here reorders the course. */
+  readonly lessons: readonly LessonSpec[];
+  /** Questions only the mastery test asks. */
+  readonly testOnly: readonly QuestionSpec[];
+  /** The ideas a question is about, or `null` when it isn't part of this section. */
+  readonly ideasOf: (question: Question) => readonly IdeaId[] | null;
+}
+
+export interface CourseSpec {
+  /** The key saved progress is filed under. */
+  readonly id: string;
+  readonly title: string;
+  readonly sections: readonly SectionSpec[];
+}
+
+/** A lesson's place in its section, counting from 1. The first visit is 0. Throws on an unknown lesson. */
+export function lessonNumber(section: SectionSpec, lesson: LessonId): number {
+  const index = section.lessons.findIndex((item) => item.id === lesson);
+  if (index < 0) throw new Error(`No lesson ${lesson} in section ${section.id}`);
+  return index + 1;
+}
+
+/** The number of the lesson that teaches an idea. 0 for the first visit. Infinity for an idea no lesson teaches. */
+export function taughtIn(section: SectionSpec, idea: IdeaId): number {
+  if (section.before.includes(idea)) return 0;
+  const index = section.lessons.findIndex((lesson) => lesson.teaches.includes(idea));
+  return index < 0 ? Infinity : index + 1;
+}
+
+function delayOf(section: SectionSpec, idea: IdeaId): number {
+  return section.ideas.find((item) => item.id === idea)?.listeningDelay ?? 0;
+}
+
+/**
+ * The first lesson number that may ask a question: every idea taught, and for a listening
+ * question every idea's delay passed. Infinity when the section never asks it in a lesson.
+ */
+export function opensAt(section: SectionSpec, question: Question): number {
+  const ideas = section.ideasOf(question);
+  if (!ideas || !ideas.length) return Infinity;
+  const listening = isListening(question);
+  return Math.max(...ideas.map((idea) => taughtIn(section, idea) + (listening ? delayOf(section, idea) : 0)));
+}
+
+/** Whether lesson number `at` may ask a question. */
+export function mayAsk(section: SectionSpec, at: number, question: Question): boolean {
+  return opensAt(section, question) <= at;
+}
+
+/** Every different question a lesson's slots can draw. */
+export function lessonPool(lesson: LessonSpec): readonly Question[] {
+  const seen = new Map<string, Question>();
+  for (const slot of lesson.slots) {
+    for (const spec of slot.pool) {
+      const question = createQuestion(spec);
+      seen.set(question.id, question);
+    }
+  }
+  return [...seen.values()];
+}
+
+/** Every different question the section's lessons can draw. The mastery test's own questions are not in it. */
+export function sectionPool(section: SectionSpec): readonly Question[] {
+  const seen = new Map<string, Question>();
+  for (const lesson of section.lessons) for (const question of lessonPool(lesson)) seen.set(question.id, question);
+  return [...seen.values()];
+}

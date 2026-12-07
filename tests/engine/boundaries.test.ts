@@ -1,0 +1,60 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { TUNES } from '../../src/engine';
+
+function files(folder: string): string[] {
+  return readdirSync(folder).flatMap((name) => {
+    const path = join(folder, name);
+    return statSync(path).isDirectory() ? files(path) : [path];
+  });
+}
+
+const imports = (path: string) => [...readFileSync(path, 'utf8').matchAll(/from '([^']+)'/g)].map((match) => match[1] as string);
+
+describe('who imports what', () => {
+  it('the engine takes days, question IDs, and event types from core, and nothing else from outside itself', () => {
+    const allowed = ['../core/day', '../core/question-id', '../core/events'];
+    for (const path of files('src/engine').filter((name) => name.endsWith('.ts'))) {
+      for (const from of imports(path)) expect(from.startsWith('./') || allowed.includes(from), `${path} imports ${from}`).toBe(true);
+    }
+  });
+
+  it('the engine reads no clock, no storage, and no page', () => {
+    for (const path of files('src/engine').filter((name) => name.endsWith('.ts'))) {
+      const code = readFileSync(path, 'utf8');
+      for (const banned of ['Date.now', 'new Date(', 'localStorage', 'document.', 'window.', 'Math.random']) expect(code.includes(banned), `${path} uses ${banned}`).toBe(false);
+    }
+  });
+
+  it('course data imports only the engine', () => {
+    for (const path of files('src/courses').filter((name) => name.endsWith('.ts'))) {
+      for (const from of imports(path)) expect(from.startsWith('./') || /^(\.\.\/)+engine\//.test(from), `${path} imports ${from}`).toBe(true);
+    }
+  });
+});
+
+describe('no arrangement in the repo', () => {
+  it('a tune is one melody line and one chord number per change, with nothing voiced', () => {
+    for (const tune of Object.values(TUNES)) {
+      expect(Object.keys(tune).sort()).toEqual(['chords', 'stops', 'title']);
+      for (const stop of tune.stops) {
+        expect(Object.keys(stop).sort()).toEqual(['beats', 'position', 'syllable']);
+        expect(Number.isInteger(stop.position)).toBe(true);
+      }
+      for (const change of tune.chords) {
+        expect(Object.keys(change).sort()).toEqual(['beat', 'chord']);
+        expect(['1', '4', '5']).toContain(change.chord);
+      }
+      // One chord a bar at most, in bars of three.
+      tune.chords.forEach((change, index) => expect(change.beat - (tune.chords[index - 1]?.beat ?? -3)).toBeGreaterThanOrEqual(3));
+    }
+  });
+
+  it('no source file carries the transcribed note table by name', () => {
+    const needle = ['play', 'Sheet'].join('');
+    for (const path of [...files('src'), ...files('public')]) {
+      if (/\.(ts|js|json|css|html|md)$/.test(path)) expect(readFileSync(path, 'utf8').includes(needle), path).toBe(false);
+    }
+  });
+});

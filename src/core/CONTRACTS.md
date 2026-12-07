@@ -42,6 +42,7 @@ The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1` 
 - IDs are unique within a course. The course is the log's key and is not part of the ID.
 - A build can meet an ID it doesn't know, from a newer build's backup code or a retired kind. `parseQuestionId` returns `null` only for text that isn't laid out as an ID. Code that rebuilds questions skips an ID it can't rebuild and never throws on one. The event stays in the log.
 - The checkpoint and practice rules sort questions into skills. The engine owns the skill names and exports a `SkillOf` function. The rules take it as an argument.
+- The kinds that exist, and the parts each one's ID holds, are listed in `src/engine/README.md`.
 
 ## Events
 
@@ -62,6 +63,7 @@ Rules:
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
 - A run's ID comes from `newId()` when the run starts. A run that has to resume after a reload, such as a test, rebuilds its question list from that ID, because nothing else is stored.
 - An `end` says `completed` for a run nobody can fail, and `passed` or `failed` for a checkpoint or a test. A test with answers and no `end` by the close of its day has failed. Nothing is written for that.
+- A log can hold an event whose `type` this build knows and whose run `kind` it doesn't, written by a newer build. Review counts such an `answer` like any other, because a miss is a miss wherever it happened, so `Store.events` has to hand it over. A rule that reads by run kind, such as the streak or a test try, skips a kind it doesn't know. The `Run` type lists only the kinds this build writes.
 
 The two kinds are enough for the rules to work out everything else:
 
@@ -72,7 +74,7 @@ The two kinds are enough for the rules to work out everything else:
 | A test try used today | an `answer` in a `test` run for that section with that `day` |
 | Where to resume a test | how many `answer` events the run has |
 | A checkpoint's score | the run's `answer` events, sorted with `SkillOf` |
-| What review is due | every `answer`, by `questionId` and `day` |
+| What review is due | every `answer`, by `questionId` and `day`, whatever its run |
 | The first visit is over | an `end` for the `warmup` run |
 
 ```ts
@@ -202,7 +204,7 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 ## Who builds on what
 
 - `src/core` imports nothing from the rest of `src`. A test holds that.
-- The engine and the course data import `day.ts` and `question-id.ts`, and read `AnswerEvent` from `events.ts`. They never touch storage.
+- The engine imports `day.ts` and `question-id.ts`, and reads the event types from `events.ts`. It never touches storage. Course data under `src/courses` imports only the engine. `tests/engine/boundaries.test.ts` holds both.
 - The progress rules import all of core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, so the two can be built at the same time without importing each other.
 - Screens import the types in `controller.ts` and reach everything else through `ctx`.
 
@@ -222,4 +224,5 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 10. **The host does the common teardown**, and `ctx.signal` exists so a listener outside `el` can't outlive its screen.
 11. **`Sound` has no voices yet.** They join with the sound port, when their real signatures are known.
 12. **A merge keeps unknown courses and unknown event types, and a newer `version` is never rewritten.**
-13. **The stored text should be the compressed form.** The progress rules' size test decides.
+13. **The stored text should be the compressed form.** The progress rules' size test decides. The engine has no stake in it: it reads events the store has already loaded.
+14. **An answer from a run kind this build doesn't know still counts for review.** Dropping it would hide a miss. The cost is that the store can't filter events by the `Run` type alone.
