@@ -2,19 +2,24 @@
  * The store: what `ctx.store` is. It holds the document in memory, stamps each event, and
  * writes the whole document back after every change. CONTRACTS.md has the rules.
  *
+ * Compressing the document takes a while, so each new event is first written to the
+ * journal, alone and uncompressed, before `record` returns. It leaves the journal once a
+ * save of the document that holds it is confirmed. A page that loads finds what a page
+ * that died left there.
+ *
  * Every write is a read, a merge, and a write, inside a lock where the browser has Web
- * Locks. The store never forgets an event it has seen, and merges all of them into every
+ * Locks and hands the lock over within `LOCK_WAIT`. The store never forgets an event it has seen, and merges all of them into every
  * write, so an event another tab overwrote returns to storage at the next write.
  */
 import { dayOf } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
-import { STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
+import { JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
 import type { BackupCode, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
 import type { Streams } from './codec';
-import { countStored, emptyStored, holdsAll, inOrder, lastDayStored, mergeStored, readableEvents, withEvent } from './document';
+import { countStored, emptyStored, holdsAll, idsOf, inOrder, journalEntry, journalText, lastDayStored, mergeStored, readableEvents, withEvent } from './document';
 import type { StoredDocument, StoredEvent } from './document';
 
 /** The one part of Web Locks the store uses. The browser's own lock manager fits. */
@@ -33,6 +38,8 @@ export interface StoreOptions {
   readonly locks?: Locks | null;
   /** An IANA zone for the day. Leave it out for the device's own zone. */
   readonly timeZone?: string;
+  /** How long a save waits to be given the lock before it goes ahead without it, in ms. Left out, `LOCK_WAIT`. */
+  readonly lockWait?: number;
   /** Makes event IDs. A test passes one it can predict. */
   readonly newId?: () => string;
   /** The compression classes. A test takes one away. */
@@ -44,6 +51,14 @@ export interface StoreOptions {
   readonly onError?: (error: unknown) => void;
 }
 
+/**
+ * How long a save waits to be given the lock, in ms. A save takes tens of milliseconds, so
+ * a wait this long means the lock is not coming: a tab was frozen while it held it, or the
+ * browser lost track of it. The save then goes ahead under the rules for a browser with no
+ * Web Locks.
+ */
+export const LOCK_WAIT = 2000;
+
 /** How many times in a row a write without Web Locks gives way to someone else's write before it goes ahead. */
 const GIVE_WAY = 5;
 /** The most a pasted backup code may hold once it is opened, in bytes. Two heavy years is about 2.5 MB. */
@@ -53,6 +68,7 @@ export const RESTORE_LIMIT = 16 * 1024 * 1024;
 export async function createStore(options: StoreOptions): Promise<Store> {
   const { backend, now, timeZone } = options;
   const locks = options.locks ?? null;
+  const lockWait = options.lockWait ?? LOCK_WAIT;
   const makeId = options.newId ?? (() => newId());
   const streams = options.streams ?? globalThis;
 
@@ -103,6 +119,86 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    */
   let seen: { readonly text: string; readonly count: number } | null = null;
 
+  /**
+   * Journal keys this page knows of, each with the ID of the event under it: the page's
+   * own, and any it found. A key leaves this map only when it has been removed.
+   */
+  const journal = new Map<string, string>();
+  /** Journal keys whose text is no entry this build can read. They are left alone, and not read twice. */
+  const foreign = new Set<string>();
+
+  /**
+   * Puts one event in the journal, now. Nothing waits on it: a backend that stores
+   * synchronously, as the web's does, has the text stored before this returns. A journal
+   * that can't be written changes nothing else, and the write of the document still follows.
+   */
+  const toJournal = (course: CourseId, event: StoredEvent): void => {
+    const key = JOURNAL_PREFIX + event.id;
+    journal.set(key, event.id);
+    try {
+      backend.write(key, journalText(course, event)).catch(() => undefined);
+    } catch {
+      // A backend that throws in place of rejecting. The event is still in memory.
+    }
+  };
+
+  /**
+   * Takes in every journal entry this page has not read yet: what a page that died before
+   * its save left behind, and what another tab has recorded and not yet saved. Returns
+   * true when one held an event this page didn't know.
+   */
+  const readJournal = async (): Promise<boolean> => {
+    let keys: readonly string[];
+    try {
+      keys = await backend.keys(JOURNAL_PREFIX);
+    } catch {
+      return false;
+    }
+    let fresh = false;
+    for (const key of keys) {
+      if (journal.has(key) || foreign.has(key)) continue;
+      let text: string | null;
+      try {
+        text = await backend.read(key);
+      } catch {
+        continue;
+      }
+      // Gone already: whoever recorded it has saved it and cleared it.
+      if (text === null) continue;
+      const entry = journalEntry(text);
+      // Text that is no entry this build can read stays where it is. A newer build may have written it.
+      if (!entry) {
+        foreign.add(key);
+        continue;
+      }
+      journal.set(key, entry.id);
+      if (learn(entry.document)) fresh = true;
+    }
+    return fresh;
+  };
+
+  /** The document the last confirmed save held, until the journal has been cleared of it. */
+  let saved: StoredDocument | null = null;
+
+  /**
+   * Removes the journal entry of every event in `saved`, the document a confirmed save
+   * holds. An entry whose event the save lacks stays. A removal that fails is tried again
+   * after the next confirmed save.
+   */
+  const clearJournal = async (held: StoredDocument): Promise<void> => {
+    if (journal.size === 0) return;
+    const ids = idsOf(held);
+    for (const [key, id] of [...journal]) {
+      if (!ids.has(id)) continue;
+      try {
+        await backend.remove(key);
+        journal.delete(key);
+      } catch {
+        // Left for the next confirmed save. Until then a reload reads it and merges by ID.
+      }
+    }
+  };
+
   /** Texts another writer stored, as `watch` handed them over. Each may hold events that a later write has already replaced. */
   const heard: string[] = [];
   /** How many passes in a row ended with the write giving way. A pass that didn't give way starts the count again. */
@@ -113,16 +209,18 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   /**
    * Writes everything this page knows. `read` is the stored text as this pass read it.
    *
-   * Compressing takes a while, and without Web Locks another tab can write in that time. So
-   * the text is read once more just before the write, and if it has changed the write gives
-   * way: the pass runs again and merges what the other tab stored. That leaves only the gap
-   * between that second read and the write, and what `watch` hands over covers it.
+   * Compressing takes a while, and another tab can write in that time: always where there
+   * is no lock, and with a lock too, when a tab stopped waiting for it while this page held
+   * it frozen. So the text is read once more just before the write, lock or no lock, and if
+   * it has changed the write gives way: the pass runs again and merges what the other tab
+   * stored. That leaves only the gap between that second read and the write, and what
+   * `watch` hands over covers it.
    */
   const write = async (read: string | null): Promise<void> => {
     const document = { ...known, version: STORAGE_VERSION };
     try {
       const text = await encodeDocument(document, streams);
-      if (!locks && gaveWay < GIVE_WAY && (await backend.read(STORAGE_KEY)) !== read) {
+      if (gaveWay < GIVE_WAY && (await backend.read(STORAGE_KEY)) !== read) {
         gaveWay += 1;
         yielded = true;
         again = true;
@@ -131,6 +229,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       await backend.write(STORAGE_KEY, text);
       seen = { text, count: countStored(document) };
       writeFailed = false;
+      // The save is confirmed. The journal is cleared of these events, and no others, once the lock is let go.
+      saved = document;
     } catch {
       seen = null;
       writeFailed = true;
@@ -145,6 +245,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const decoded = await decodeDocument(other, streams);
       if (decoded.kind === 'document' && decoded.document.version <= STORAGE_VERSION && learn(decoded.document)) told = true;
     }
+    if (await readJournal()) told = true;
     return (await readMergeWrite()) || told;
   };
 
@@ -157,8 +258,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return false;
     }
     if (seen && text === seen.text) {
-      if (countStored(known) === seen.count) writeFailed = false;
-      else await write(text);
+      if (countStored(known) === seen.count) {
+        writeFailed = false;
+        saved = known;
+      } else await write(text);
       return false;
     }
     seen = null;
@@ -199,10 +302,56 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     if (!replace && holdsAll(stored, known)) {
       if (text !== null) seen = { text, count: countStored(known) };
       writeFailed = false;
+      saved = stored;
       return changed;
     }
     await write(text);
     return changed;
+  };
+
+  /** True while a request for the lock that this page stopped waiting for has still not been granted. */
+  let lockStuck = false;
+
+  /**
+   * One pass, inside the lock where there is one. A pass that is not given the lock within
+   * `lockWait` goes ahead without it, and so does every later pass until that request is
+   * granted, which may be never.
+   */
+  const guardedPass = (): Promise<boolean> => {
+    if (!locks || lockStuck) return pass();
+    const held = locks;
+    return new Promise<boolean>((resolve, reject) => {
+      let state: 'waiting' | 'running' | 'gave-up' = 'waiting';
+      const timer = setTimeout(() => {
+        if (state !== 'waiting') return;
+        state = 'gave-up';
+        lockStuck = true;
+        pass().then(resolve, reject);
+      }, lockWait);
+      const refused = (error: unknown) => {
+        if (state !== 'waiting') return;
+        state = 'gave-up';
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error('The lock could not be asked for'));
+      };
+      try {
+        held
+          .request(STORAGE_LOCK, async () => {
+            if (state === 'gave-up') {
+              // Granted after all, long after the pass that asked went ahead. The lock works again.
+              lockStuck = false;
+              return;
+            }
+            state = 'running';
+            clearTimeout(timer);
+            // Held until the pass is over, whether it worked or not.
+            await pass().then(resolve, reject);
+          })
+          .catch(refused);
+      } catch (error) {
+        refused(error);
+      }
+    });
   };
 
   let running: Promise<void> | null = null;
@@ -216,9 +365,15 @@ export async function createStore(options: StoreOptions): Promise<Store> {
         again = false;
         let changed = false;
         try {
-          changed = await (locks ? locks.request(STORAGE_LOCK, pass) : pass());
+          changed = await guardedPass();
         } catch {
           writeFailed = true;
+        }
+        // Outside the lock: a journal entry is one event under its own key, and removing it needs no lock.
+        if (saved) {
+          const held = saved;
+          saved = null;
+          await clearJournal(held);
         }
         // Only give-ways in a row count. One that the next pass settled, by a write or by finding nothing left to write, is forgotten.
         if (!yielded) gaveWay = 0;
@@ -254,6 +409,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const entry = event as unknown as StoredEvent;
       known = withEvent(known, course, entry);
       lastDay = event.day;
+      toJournal(course, entry);
       // The course's list is kept when the new event simply goes on its end, so a screen that reads the events after every answer doesn't pay for the whole log each time.
       const listed = cache.get(course);
       const last = listed?.[listed.length - 1];

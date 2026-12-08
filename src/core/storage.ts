@@ -28,6 +28,19 @@ export interface StorageDocument {
 export const STORAGE_KEY = 'ridgesong.progress';
 /** Where a document that would not parse is kept, so nothing is thrown away. */
 export const UNREADABLE_KEY = 'ridgesong.progress.unreadable';
+/**
+ * The journal. An event waits under this prefix and its own ID, as plain JSON, from the
+ * moment it is recorded until a save of the document that holds it is confirmed.
+ */
+export const JOURNAL_PREFIX = 'ridgesong.progress.journal.';
+export const JOURNAL_VERSION = 1;
+
+/** One journal entry: a single event and the course it belongs to. */
+export interface JournalEntry {
+  readonly version: typeof JOURNAL_VERSION;
+  readonly course: CourseId;
+  readonly event: ProgressEvent;
+}
 
 /** A backup code: the document, compressed and encoded as text. Restoring one merges by event ID. */
 export type BackupCode = string;
@@ -62,8 +75,14 @@ export interface StorageBackend {
    * Replaces the text under `key`. Rejects when the write fails, such as a full or blocked store.
    * The write is whole or not at all: a reader never finds half of a text. A file backend
    * writes beside the file and renames over it.
+   * Where the storage allows it, the text is stored before `write` returns, not only before
+   * its promise resolves. The journal leans on that to save an answer inside the tap.
    */
   write(key: string, text: string): Promise<void>;
+  /** Every key that starts with `prefix`, in any order. The store finds journal entries with it. */
+  keys(prefix: string): Promise<readonly string[]>;
+  /** Removes `key` and its text. Removing a key that isn't there is not an error. */
+  remove(key: string): Promise<void>;
   /**
    * Calls `changed` when someone else, such as another tab, writes `key`. Returns a function that stops it.
    * A backend that knows the text the other writer stored passes it, because a later write
@@ -78,7 +97,7 @@ export type StoreProblem =
   | 'unreadable'
   /** A write or a read failed. Events since then live only in this page's memory. */
   | 'write-failed'
-  /** A newer build wrote the stored document. This page reads it and never rewrites it, so its own events are not saved. */
+  /** A newer build wrote the stored document. This page reads it and never rewrites it, so its own events wait in the journal. */
   | 'newer-build';
 
 /** What a screen sees of saved progress, through `ctx.store`. */
@@ -94,7 +113,8 @@ export interface Store {
   events(course: CourseId): readonly ProgressEvent[];
   /**
    * Adds an event. The store stamps `id`, `day`, and `at` and returns the event at once, so
-   * a screen never waits on storage. The write starts right away.
+   * a screen never waits on storage. The event is in the journal before this returns, and
+   * the write of the document starts right away.
    */
   record(course: CourseId, draft: EventDraft): ProgressEvent;
   /** Resolves when every event recorded so far has been written or has failed. Never rejects. */

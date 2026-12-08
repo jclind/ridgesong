@@ -3,7 +3,16 @@ import { webBackend } from '../../src/store/web-backend';
 
 function fakeStorage() {
   const items = new Map<string, string>();
-  return { items, getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, text: string) => void items.set(key, text) };
+  return {
+    items,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, text: string) => void items.set(key, text),
+    removeItem: (key: string) => void items.delete(key),
+    key: (index: number) => [...items.keys()][index] ?? null,
+    get length() {
+      return items.size;
+    },
+  };
 }
 
 describe('the web backend', () => {
@@ -17,8 +26,27 @@ describe('the web backend', () => {
     expect(backend.watch).toBeUndefined();
   });
 
+  it('lists the keys under a prefix and removes a key', async () => {
+    const storage = fakeStorage();
+    const backend = webBackend(() => storage);
+    await backend.write('j.1', 'one');
+    await backend.write('j.2', 'two');
+    await backend.write('other', 'three');
+    expect([...(await backend.keys('j.'))].sort()).toEqual(['j.1', 'j.2']);
+    await backend.remove('j.1');
+    await backend.remove('never there');
+    expect(await backend.keys('j.')).toEqual(['j.2']);
+    expect(storage.items.has('other')).toBe(true);
+  });
+
+  it('stores the text before write returns, which is what lets the journal save an answer inside the tap', () => {
+    const storage = fakeStorage();
+    void webBackend(() => storage).write('k', 'text');
+    expect(storage.items.get('k')).toBe('text');
+  });
+
   it('rejects when the store is full', async () => {
-    const backend = webBackend(() => ({ getItem: () => null, setItem: () => { throw new DOMException('full', 'QuotaExceededError'); } }));
+    const backend = webBackend(() => ({ ...fakeStorage(), setItem: () => { throw new DOMException('full', 'QuotaExceededError'); } }));
     await expect(backend.write('k', 'text')).rejects.toThrow('full');
   });
 
@@ -26,6 +54,8 @@ describe('the web backend', () => {
     const backend = webBackend(() => { throw new DOMException('blocked', 'SecurityError'); });
     await expect(backend.read('k')).rejects.toThrow('blocked');
     await expect(backend.write('k', 'text')).rejects.toThrow('blocked');
+    await expect(backend.keys('k')).rejects.toThrow('blocked');
+    await expect(backend.remove('k')).rejects.toThrow('blocked');
   });
 
   it('reports another tab\'s write to its key, and a clear, and nothing else', () => {

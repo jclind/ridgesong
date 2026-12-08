@@ -14,6 +14,11 @@ export function memoryBackend(start: Readonly<Record<string, string>> = {}): Mem
       texts.set(key, text);
       return Promise.resolve();
     },
+    keys: (prefix) => Promise.resolve([...texts.keys()].filter((key) => key.startsWith(prefix))),
+    remove: (key) => {
+      texts.delete(key);
+      return Promise.resolve();
+    },
     peek: (key) => texts.get(key) ?? null,
   };
 }

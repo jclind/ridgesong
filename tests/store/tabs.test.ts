@@ -5,7 +5,7 @@ import { encodeDocument } from '../../src/store/codec';
 import type { StoredEvent } from '../../src/store/document';
 import { createStore } from '../../src/store/store';
 import type { Locks } from '../../src/store/store';
-import { fakeLocks, idsIn, origin, tick, until } from '../support/origin';
+import { fakeLocks, idsIn, origin, tick, unwatched, until } from '../support/origin';
 import type { StorageBackend } from '../../src/core/storage';
 
 const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
@@ -61,8 +61,15 @@ describe('two tabs', () => {
 
     tabA.holdReads = true;
     tabB.holdReads = true;
-    const eventA = storeA.record('theory', draft);
+    // Tab B goes first and looks through the journal before tab A has recorded anything,
+    // so it never learns of tab A's event. Recorded the other way round, each tab finds
+    // the other's event in the journal and the order below does no damage: the next test.
     const eventB = storeB.record('theory', draft);
+    await until(() => tabB.waiting() === 1);
+    const eventA = storeA.record('theory', draft);
+    // Tab A is reading tab B's journal entry. Let it, and hold its read of the document.
+    await until(() => tabA.waiting() === 1);
+    tabA.release();
     // Both tabs have read the empty store. Neither has written.
     await until(() => tabA.waiting() === 1 && tabB.waiting() === 1);
     expect(home.writes).toEqual([]);
@@ -78,8 +85,9 @@ describe('two tabs', () => {
     tabB.release();
     await until(() => home.writes.length >= 2);
 
-    // The interleaving did its damage: tab B wrote over tab A's event.
-    expect(await idsIn(home.writes[0]?.text)).toEqual([eventA.id]);
+    // The interleaving did its damage: tab B wrote over tab A's event. Tab A's save was
+    // confirmed before that, so the event's journal entry is gone too.
+    expect(await idsIn(home.writes[0]?.text)).toEqual([eventA.id, eventB.id].sort());
     expect(await idsIn(home.writes[1]?.text)).toEqual([eventB.id]);
 
     // Tab A hears the write, sees its event is gone, and puts it back with tab B's beside it.
@@ -121,13 +129,17 @@ describe('two tabs', () => {
     const home = origin();
     const [tabA, tabB] = [home.tab(), home.tab()];
     // Tab A never hears of anything and is never touched again after its one write, as if it had closed.
-    const storeA = await open({ read: tabA.read, write: tabA.write }, null);
+    const storeA = await open(unwatched(tabA), null);
     const storeB = await open(tabB, null);
 
     tabA.holdReads = true;
     tabB.holdReads = true;
-    const eventA = storeA.record('theory', draft);
+    // Tab B looks through the journal before tab A records, as in the test above.
     const eventB = storeB.record('theory', draft);
+    await until(() => tabB.waiting() === 1);
+    const eventA = storeA.record('theory', draft);
+    await until(() => tabA.waiting() === 1);
+    tabA.release();
     await until(() => tabA.waiting() === 1 && tabB.waiting() === 1);
     tabA.release();
     tabB.release();
@@ -139,8 +151,9 @@ describe('two tabs', () => {
     await until(() => home.writes.length === 1);
     tabB.release();
     await until(() => home.writes.length >= 2);
-    // Tab B wrote over tab A's event, and tab A is gone.
+    // Tab B wrote over tab A's event, tab A is gone, and so is the event's journal entry.
     expect(await idsIn(home.writes[1]?.text)).toEqual([eventB.id]);
+    expect([...home.texts.keys()]).toEqual([STORAGE_KEY]);
 
     await quiet(storeB);
     expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([eventA.id, eventB.id].sort());
@@ -205,13 +218,13 @@ describe('two tabs', () => {
   it('without Web Locks, an overwritten event also returns at that tab\'s next write, with no storage event to prompt it', async () => {
     const home = origin();
     const tabA = home.tab();
-    const storeA = await open({ read: tabA.read, write: tabA.write }, null);
+    const storeA = await open(unwatched(tabA), null);
     const eventA = storeA.record('theory', draft);
     await storeA.settled();
 
     // Another writer replaces the text, and this tab is never told.
     const tabB = home.tab();
-    const storeB = await open({ read: () => Promise.resolve(null), write: tabB.write }, null);
+    const storeB = await open({ ...unwatched(tabB), read: () => Promise.resolve(null) }, null);
     const eventB = storeB.record('theory', draft);
     await storeB.settled();
     expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([eventB.id]);
