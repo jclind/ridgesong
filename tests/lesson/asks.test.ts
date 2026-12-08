@@ -1,0 +1,110 @@
+/**
+ * Every question section 1's lessons can ask becomes something the lesson screen can show,
+ * with its keys on the keyboard and the words for its sheet.
+ */
+import { describe, expect, it } from 'vitest';
+import { SECTION_1 } from '../../src/courses/theory';
+import { buildLesson, createQuestion, lessonPool } from '../../src/engine';
+import type { Question } from '../../src/engine';
+import { askFor } from '../../src/lesson/asks';
+import { HIGH, HIT, LOW, inRange, keyboard, letters, onKeyboard } from '../../src/lesson/keys';
+
+const lessons = SECTION_1.lessons.filter((lesson) => lesson.kind === 'lesson');
+const pc = (midi: number) => ((midi % 12) + 12) % 12;
+
+describe('askFor on every question a lesson can ask', () => {
+  for (const lesson of lessons) {
+    it(`shows each question of "${lesson.title}"`, () => {
+      const items = lessonPool(lesson).map((question: Question) => ({ question, review: false, ...(question.kind === 'nameChord' || question.kind === 'nameNote' || question.kind === 'hearNote' ? { choices: [question.answer] } : {}) }));
+      for (const item of items) {
+        const ask = askFor(item);
+        expect(ask.id).toBe(item.question.id);
+        expect(ask.text).toBe(item.question.prompt);
+        if (ask.form === 'keys') {
+          expect(ask.steps.length).toBeGreaterThan(0);
+          for (const step of ask.steps) {
+            // Every key to press is on the keyboard, once each.
+            for (const midi of step.want) expect(midi >= LOW && midi <= HIGH).toBe(true);
+            expect(new Set(step.want.map(pc)).size).toBe(step.want.length);
+            expect(step.right).not.toBe('');
+            expect(step.wrong).not.toBe('');
+          }
+        } else {
+          expect(ask.choices.map((choice) => choice.value)).toContain(ask.answer);
+          expect(ask.right).not.toBe('');
+          // A wrong answer's line names the answer first.
+          expect(ask.wrong.startsWith("It's")).toBe(true);
+          if (ask.form === 'shown') for (const midi of ask.shown) expect(midi >= LOW && midi <= HIGH).toBe(true);
+          if (ask.form === 'listen') {
+            expect(ask.cadence.length).toBe(ask.cadenceLabels.length);
+            expect(ask.target.length).toBeGreaterThan(0);
+          }
+        }
+      }
+    });
+  }
+
+  it('turns each built lesson into ten asks with no tune question among them', () => {
+    for (const lesson of lessons) {
+      const built = buildLesson(SECTION_1, lesson.id, [], '2026-12-07', `seed-${lesson.id}`);
+      expect(built.items.map(askFor)).toHaveLength(10);
+    }
+  });
+
+  it('names a tile by its letter or chord', () => {
+    const question = createQuestion({ kind: 'nameChord', key: 'C', chord: '6m', presentation: 'hear' });
+    const ask = askFor({ question, choices: ['1', '6m'], review: false });
+    expect(ask.form).toBe('listen');
+    if (ask.form === 'listen') expect(ask.choices).toEqual([{ value: '1', name: 'C' }, { value: '6m', name: 'Am' }]);
+  });
+
+  it('asks a change one chord at a time, with a line for each', () => {
+    const question = createQuestion({ kind: 'followChange', key: 'C', steps: ['1', '4', '5'] });
+    const ask = askFor({ question, review: false });
+    expect(ask.form).toBe('keys');
+    if (ask.form !== 'keys') return;
+    expect(ask.steps.map((step) => step.label)).toEqual(['1', '4', '5']);
+    expect(ask.steps.map((step) => letters(step.want))).toEqual(['C, E, G', 'F, A, C', 'G, B, D']);
+    expect(ask.steps[1]?.wrong).toBe("It's F, A, C.");
+  });
+
+  it('refuses a tune question, which belongs to the mastery test', () => {
+    const tune = SECTION_1.testOnly.map(createQuestion).find((question) => question.kind === 'tuneChord');
+    expect(tune).toBeDefined();
+    if (tune) expect(() => askFor({ question: tune, choices: ['1'], review: false })).toThrow(/mastery test/);
+  });
+});
+
+describe('the lesson keyboard', () => {
+  it('places a chord inside its range, turning over one that would run off the top', () => {
+    expect(onKeyboard([0, 4, 7])).toEqual([60, 64, 67]);
+    // A minor, A C E, fits as it stacks. B diminished's upper notes would not, so they drop under.
+    expect(onKeyboard([9, 0, 4])).toEqual([69, 72, 76]);
+    expect(onKeyboard([11, 2, 5])).toEqual([65, 71, 74]);
+    expect(inRange(84)).toBe(72);
+    expect(inRange(43)).toBe(67);
+  });
+
+  it('draws the hit zones the design picked: black keys reach 16 percent of a white key past themselves at the top, 6 at their foot', () => {
+    expect(HIT).toEqual({ top: 0.16, bottom: 0.06 });
+    const svg = keyboard({ w: 348, h: 180, gap: 3 });
+    const zones = [...svg.matchAll(/<path class="hz hzb" data-m="(\d+)" fill="transparent" d="M([\d.]+) 0H([\d.]+)L([\d.]+) ([\d.]+)H([\d.]+)Z"\/>/g)];
+    expect(zones.map((zone) => Number(zone[1]))).toEqual([61, 63, 66, 68, 70, 73, 75]);
+    const kw = (348 - 3 * 9) / 10;
+    const [, , left, right, footRight, foot, footLeft] = (zones[0] ?? []).map(Number);
+    const blackLeft = kw + 1.5 - (kw * 0.62) / 2;
+    expect(left).toBeCloseTo(blackLeft - kw * 0.16, 0);
+    expect(right).toBeCloseTo(blackLeft + kw * 0.62 + kw * 0.16, 0);
+    expect(footLeft).toBeCloseTo(blackLeft - kw * 0.06, 0);
+    expect(footRight).toBeCloseTo(blackLeft + kw * 0.62 + kw * 0.06, 0);
+    expect(foot).toBeCloseTo(180 * 0.6, 0);
+    // Ten white zones under them, edge to edge.
+    expect([...svg.matchAll(/<path class="hz" data-m=/g)]).toHaveLength(10);
+  });
+
+  it('lets each key take focus only when asked, and names it for a screen reader', () => {
+    expect(keyboard({})).not.toContain('tabindex');
+    const svg = keyboard({ focus: true, on: [61] });
+    expect(svg).toContain('data-m="61" tabindex="0" role="button" aria-pressed="true" aria-label="C sharp"');
+  });
+});

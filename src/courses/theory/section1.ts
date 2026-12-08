@@ -7,7 +7,7 @@
  */
 import type { ChordNumber, Degree } from '../../engine/chords';
 import { DEGREES } from '../../engine/chords';
-import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec } from '../../engine/course';
+import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 
@@ -81,6 +81,11 @@ const MAJOR_CHANGES = change(['1', '4', '5'], ['1', '5', '4'], ['4', '5', '1'], 
 /** Named changes that bring in the minor chords taught first. */
 const MIXED_CHANGES = change(['1', '6m', '4'], ['6m', '4', '5'], ['2m', '5', '1'], ['6m', '2m', '5']);
 
+// ---- Teaching screens. Notes are on the lesson keyboard, middle C (60) up to E (76).
+
+const C: Record<Taught, readonly number[]> = { '1': [60, 64, 67], '2m': [62, 65, 69], '3m': [64, 67, 71], '4': [65, 69, 72], '5': [67, 71, 74], '6m': [69, 72, 76] };
+const part = (chord: Taught): TeachPart => ({ label: chord, notes: C[chord], together: true });
+
 const ask = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool });
 /** A place that a due review takes when one is waiting. */
 const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: true });
@@ -90,31 +95,37 @@ const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: t
 const LESSONS: readonly LessonSpec[] = [
   {
     id: 'scale-numbers', title: 'The scale numbers', kind: 'lesson', teaches: ['scale'],
+    teach: { title: 'The scale numbers', text: 'Count the white keys up from home. C is 1, D is 2, and so on up to B, which is 7.', parts: [{ label: '1 to 7', notes: [60, 62, 64, 65, 67, 69, 71] }] },
     slots: [ask(find), ask(nameNote), ask(find), ask(nameNote), orReview(find), ask(nameNote), ask(find), orReview(nameNote), ask(find), orReview(HOME)],
     reviews: ['home'],
   },
   {
     id: 'chord-1', title: 'The 1 chord', kind: 'lesson', teaches: [chordIdea('1')],
+    teach: { title: 'The 1 chord', text: 'Start on home, C. Stack every other note from there.', parts: [part('1')] },
     slots: [ask(see('1')), ask(build('1')), ask(hearNote), orReview(find), ask(hearNote), orReview(nameNote), ask(hearNote), orReview(find), ask(hearNote), ask(nameNote)],
     reviews: ['scale', 'home'],
   },
   {
     id: 'chord-5', title: 'The 5 chord', kind: 'lesson', teaches: [chordIdea('5')],
+    teach: { title: 'The 5 chord', text: 'Count up to 5 from home, C to G. Stack every other note from there.', parts: [part('1'), part('5')] },
     slots: [ask(see('5')), ask(build('5')), ask(hearNote), orReview(see('1')), orReview(build('1')), ask(hearNote), orReview(nameNote), ask(find), ask(hearNote), ask(find)],
     reviews: ['scale', chordIdea('1'), 'home'],
   },
   {
     id: 'chord-4', title: 'The 4 chord', kind: 'lesson', teaches: [chordIdea('4')],
+    teach: { title: 'The 4 chord', text: 'Count up to 4 from home, C to F. Stack every other note from there.', parts: [part('1'), part('4')] },
     slots: [ask(see('4')), ask(build('4')), ask(hear('1')), orReview(see('1', '5')), orReview(build('1', '5')), ask(hearNote), ask(MAJOR_CHANGES), orReview(hearNote), ask(MAJOR_CHANGES), ask(find)],
     reviews: [chordIdea('1'), chordIdea('5'), 'scale', 'home'],
   },
   {
     id: 'minor-2-6', title: 'Minor chords: 2 and 6', kind: 'lesson', teaches: [chordIdea('2m'), chordIdea('6m')],
+    teach: { title: 'Minor chords: 2 and 6', text: 'Stack every other note from 2, and from 6. Both come out minor, a darker sound.', parts: [part('1'), part('2m'), part('6m')] },
     slots: [ask(see('2m')), ask(build('2m')), ask(see('6m')), ask(build('6m')), ask(hear('1', '5')), orReview(build(...MAJORS)), orReview(see(...MAJORS)), ask(hear('1', '5')), orReview(MAJOR_CHANGES), ask(hearNote)],
     reviews: [chordIdea('1'), chordIdea('4'), chordIdea('5'), 'scale', 'home'],
   },
   {
     id: 'minor-3-all-six', title: 'The 3 minor and all six', kind: 'lesson', teaches: [chordIdea('3m')],
+    teach: { title: 'The 3 minor', text: 'Stack every other note from 3, E. That makes six chords from one scale.', parts: [part('1'), part('3m')] },
     slots: [ask(see('3m')), ask(build('3m')), ask(see(...SIX)), ask(build(...SIX)), ask(hear(...MAJORS)), ask(MIXED_CHANGES), orReview(build('2m', '6m')), orReview(see('2m', '6m')), ask(hear(...MAJORS)), orReview(hearNote)],
     reviews: [chordIdea('1'), chordIdea('4'), chordIdea('5'), chordIdea('2m'), chordIdea('6m'), 'scale', 'home'],
   },
@@ -125,6 +136,10 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'move-to-g', title: 'Move it to G', kind: 'lesson', teaches: [keyIdea(BRIDGE)],
+    teach: {
+      title: 'Move it to G', text: 'Make G home. The numbers move with it: 4 is now C, 5 is D, and 1 is G.',
+      parts: [{ label: '4', notes: [60, 64, 67], together: true }, { label: '5', notes: [62, 66, 69], together: true }, { label: '1', notes: [67, 71, 74], together: true }],
+    },
     slots: [ask(buildInG), ask(moveToG), ask(buildInG), ask(moveToG), ask(hear(...MINORS)), ask(buildInG), orReview(hear(...MINORS)), orReview(moveToG), orReview(hear(...SIX)), ask(MIXED_CHANGES)],
     reviews: [...SIX.map(chordIdea), 'scale', 'home'],
   },

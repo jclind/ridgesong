@@ -90,3 +90,9 @@ ridgesongSound.engine.facts()          // its state, its clock, how many times i
 
 The sound check page at `#sound` is not part of this folder. It changes no saved progress, so it ships, and a phone can open it on the hosted site.
 
+
+## The lesson's samples
+
+`lesson-sample.ts` is the design's own six-question lesson: the 5 chord's teaching screen, then a note to find, a chord shown, a note and a chord heard, a chord to build, and a change. It opens at `#/lesson?sample=picked`, with the looks the design picked, and at `#/lesson?sample=plain`, as the question screen was first drawn. A sample saves nothing and its report goes nowhere. The parity checks compare the lesson screen with its design on it, because parity is about the screen, not the content.
+
+`tools/browser/pages/lesson.ts` plays four real lessons of section 1 through the real shell, on saved progress in memory and the fake clock, and runs the remount check on the lesson screen.

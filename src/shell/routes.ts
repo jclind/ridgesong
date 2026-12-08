@@ -11,14 +11,20 @@ export type SoundRoute = { readonly name: 'sound' };
 /** The shared parts on their own, for the checks that compare them with the designs. Not in a production build. */
 export type PartsRoute = { readonly name: 'parts'; readonly params?: { readonly part?: string; readonly state?: string } };
 
-export type AppRoute = HomeRoute | CreditsRoute | SoundRoute | PartsRoute;
+/**
+ * A lesson. With no params it is the learner's next lesson. `run` names the sitting, so a
+ * reload picks the same one back up. `sample` asks for a fixed sample lesson, which only a
+ * build that is not production has.
+ */
+export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly section?: string; readonly lesson?: string; readonly run?: string; readonly sample?: string } };
+export type AppRoute = HomeRoute | CreditsRoute | SoundRoute | PartsRoute | LessonRoute;
 export type RouteName = AppRoute['name'];
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'credits', 'sound', 'parts'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'credits', 'sound', 'parts', 'lesson'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
@@ -26,5 +32,6 @@ export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as 
 export function appRoute(route: Route): AppRoute {
   if (!isRouteName(route.name)) return HOME;
   if (route.name === 'parts') return route.params ? { name: 'parts', params: route.params } : { name: 'parts' };
+  if (route.name === 'lesson') return route.params ? { name: 'lesson', params: route.params } : { name: 'lesson' };
   return { name: route.name };
 }
