@@ -102,8 +102,9 @@ window.proveShell = async () => {
   note(atStart.toys.join() === 'home' && atStart.stamp === 'home' && !atStart.focus, 'the shell shows home at the bare address, stamps the screen with the route, and leaves focus alone on the first load', [JSON.stringify(atStart)]);
   const bodyAtRest = document.body.children.length;
   const appAtRest = app.children.length;
+  // The watcher only looks while a screen is being torn down: `pending` changes nothing, so
+  // whatever is gone afterward is gone because the host took it away.
   const watch = watchPage();
-  watch.leftovers();
 
   const ways: [string, () => void, string][] = [
     ['ctx.nav.go', () => shell.nav.go({ name: 'home' }), 'home'],
@@ -116,7 +117,7 @@ window.proveShell = async () => {
     shell.nav.go({ name: 'credits' });
     await wait(160);
     const running = { ...busy };
-    const during = watch.leftovers();
+    const during = watch.pending();
     const old = busy.ctx as Ctx<AppRoute, AppRoute>;
     const hushedBefore = hushed;
     let aborted = false;
@@ -124,7 +125,7 @@ window.proveShell = async () => {
     leave();
     await frames(3);
     await wait(120);
-    const left = watch.leftovers();
+    const left = watch.pending();
     const after = { ...busy };
     // What a screen that kept its ctx might still try.
     old.clock.after(1, () => (busy.late += 1));
@@ -138,7 +139,7 @@ window.proveShell = async () => {
     const now = shown();
     const problems = [
       running.ticks > 3 && running.frames > 3 ? '' : `the busy screen was not busy: ${running.ticks} ticks and ${running.frames} frames`,
-      during.length >= 2 ? '' : `the watcher saw none of the busy screen's timers while it ran: ${during.join('; ')}`,
+      ['setTimeout', 'setInterval', 'requestAnimationFrame', '"keydown" listener', '"visibilitychange" listener'].every((kind) => during.some((line) => line.includes(kind))) ? '' : `the watcher did not see all five of the busy screen's timers, frames, and listeners while it ran: ${during.join('; ')}`,
       ...left,
       aborted && old.signal.aborted ? '' : 'the old signal was not aborted',
       after.disposed === running.disposed + 1 ? '' : `dispose ran ${after.disposed - running.disposed} times`,
@@ -158,12 +159,11 @@ window.proveShell = async () => {
   // A screen that navigates from inside its own mount.
   shell.nav.go({ name: 'home' });
   await frames(2);
-  watch.leftovers();
   location.hash = '#/parts?part=leave';
   await frames(3);
   await wait(120);
   const afterLeave = shown();
-  const leftByLeaver = watch.leftovers();
+  const leftByLeaver = watch.pending();
   note(afterLeave.toys.join() === 'home' && afterLeave.hash === '#/' && leftByLeaver.length === 0 && busy.late === 0, 'a screen that moves on from inside its own mount is disposed, and the screen it went to is the only one on the page', [JSON.stringify(afterLeave), ...leftByLeaver]);
 
   // An address with no screen.
@@ -174,7 +174,8 @@ window.proveShell = async () => {
 
   shell.stop();
   await frames(2);
-  const afterStop = watch.leftovers();
+  const afterStop = watch.pending();
+  watch.leftovers();
   watch.stop();
   note(afterStop.length === 0 && screen.children.length === 0, 'stopping the shell leaves no timer, frame, or listener of its own', afterStop);
 

@@ -59,7 +59,9 @@ interface Trace {
 }
 
 export interface Watch {
-  /** Lines for whatever the screen left on the page itself. Empties the lists. */
+  /** Lines for whatever is on the page now: timers and frames still waiting, listeners still set. Changes nothing. */
+  pending(): string[];
+  /** Lines for whatever the screen left on the page itself. Clears each one and empties the lists. */
   leftovers(): string[];
   stop(): void;
 }
@@ -166,14 +168,19 @@ export function watchPage(): Watch {
     },
   });
 
+  const pending = () => {
+    const found: string[] = [];
+    if (timeouts.size) found.push(`${timeouts.size} setTimeout left on the page`);
+    if (intervals.size) found.push(`${intervals.size} setInterval left on the page`);
+    if (frames.size) found.push(`${frames.size} requestAnimationFrame left on the page`);
+    for (const item of listeners) found.push(`a "${item.type}" listener left on ${nameOf(item.target)}`);
+    if (audio) found.push(`${audio} sound made outside ctx.sound`);
+    return found;
+  };
   return {
+    pending,
     leftovers() {
-      const found: string[] = [];
-      if (timeouts.size) found.push(`${timeouts.size} setTimeout left on the page`);
-      if (intervals.size) found.push(`${intervals.size} setInterval left on the page`);
-      if (frames.size) found.push(`${frames.size} requestAnimationFrame left on the page`);
-      for (const item of listeners) found.push(`a "${item.type}" listener left on ${nameOf(item.target)}`);
-      if (audio) found.push(`${audio} sound made outside ctx.sound`);
+      const found = pending();
       for (const id of timeouts) real.clearTimeout.call(window, id);
       for (const id of intervals) real.clearInterval.call(window, id);
       for (const id of frames) real.cancelAnimationFrame.call(window, id);
