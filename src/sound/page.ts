@@ -170,7 +170,7 @@ export function soundPage(engine: SoundEngine, build: string): { el: HTMLElement
     piano.textContent = now.piano ? 'Piano' : 'Synth';
     rebuilt.textContent = String(now.rebuilt);
     for (const [type, button] of pickOf) button.setAttribute('aria-pressed', String(type === now.asked));
-    sessionNote.textContent = `${SESSION_NOTES[now.asked].note} ${now.type === 'none' ? 'This browser has no audio session, so the choice changes nothing here.' : `The session says ${now.type}.`}`;
+    sessionNote.textContent = `${SESSION_NOTES[now.asked].note} ${now.type === 'none' ? 'This browser has no audio session.' : `The session says ${now.type}.`}`;
     const all = engine.log();
     const tail = all[all.length - 1] ?? '';
     if (all.length === lines && tail === last) return;
