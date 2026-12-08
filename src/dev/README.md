@@ -67,6 +67,13 @@ It mounts the screen, plays `length` milliseconds on a fake clock, and disposes 
 It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
 
 `npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.
+It runs it on the app's own screens as well: home, Credits, the sound check, and the shared parts page.
+
+`watchPage` in the same file is the counter of timers, frames, and listeners left on the page. The browser check uses it on the real router and host too, where the clock is the page's own.
+
+## The shared parts page
+
+`parts.ts` is a screen at `#/parts` that shows the parts every screen shares: the pill, the outlined pill, the round close button, the round back link, and the tab bar. `#/parts?part=pill` shows one part alone, where it sits in the designs, with `id="part"` on it. That is the page a part is measured on, and the page to look at after changing a shared part. A press says the part's name through the live region.
 
 ## The sound door
 

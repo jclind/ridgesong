@@ -58,7 +58,7 @@ interface Trace {
   readonly recorded: readonly string[];
 }
 
-interface Watch {
+export interface Watch {
   /** Lines for whatever the screen left on the page itself. Empties the lists. */
   leftovers(): string[];
   stop(): void;
@@ -71,7 +71,7 @@ const nameOf = (target: EventTarget) => (target === window ? 'window' : target =
  * Watches the page's own timers, frames, listeners, and audio for anything set and not
  * cleared. The screen is not supposed to use any of them, so each one left is a finding.
  */
-function watchPage(): Watch {
+export function watchPage(): Watch {
   const real = {
     setTimeout: window.setTimeout,
     clearTimeout: window.clearTimeout,

@@ -1,7 +1,7 @@
 /**
  * The checks that need a real browser: `npm run check:browser`.
  *
- * It builds the two pages in `pages/` against the app's own source, serves them on this
+ * It builds the pages in `pages/` against the app's own source, serves them on this
  * machine, opens them in a headless Chrome, and prints what happened. It exits 1 if
  * anything was not as expected.
  *
@@ -12,6 +12,9 @@
  *    each break one.
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
  *    `--mode check`, and a production build ignores them.
+ * 4. The shell: a route change made each way disposes the old screen with nothing left on
+ *    the page, the remount check passes on the app's own screens, and the built app opens
+ *    each address, the older ones included, and can be added to a home screen.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,7 +38,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -260,6 +263,10 @@ try {
   // Each broken screen breaks one rule, so the check should name that rule's mark and no other kind.
   note(Boolean(clean?.report.ok), 'remount check: the clean screen has no finding at all', clean?.report.problems ?? []);
 
+  // ---- the shell ----
+  await a.goto(`${site.url}/shell.html`);
+  for (const line of await a.evaluate('return window.proveShell()')) note(line.ok, `shell: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+
   // ---- the dev hook on the built app ----
   const KEY = 'ridgesong.progress';
   await a.goto(`${site.url}/check/index.html`);
@@ -279,12 +286,53 @@ try {
   await started();
   const reloaded = await a.evaluate(`return { same: localStorage.getItem('${KEY}') === args, offset: Number(sessionStorage.getItem('ridgesong.dev.clockOffset')) }`, seeded.text);
   note(reloaded.same && reloaded.offset === twoDays, 'check build: a reload keeps the seeded progress and the moved date');
-  await a.evaluate('localStorage.clear(); sessionStorage.clear(); localStorage.setItem(args, "kept")', KEY);
+  // The app opens the store when it starts, so what is saved here is real saved progress: the text the check build seeded.
+  await a.evaluate('localStorage.clear(); sessionStorage.clear(); localStorage.setItem(args[0], args[1])', [KEY, seeded.text]);
   await a.goto(`${site.url}/production/index.html?seed=fresh&days=2`);
   await started();
   const shipped = await a.evaluate(`return { text: localStorage.getItem('${KEY}'), offset: sessionStorage.getItem('ridgesong.dev.clockOffset'), search: location.search, hook: typeof window.ridgesongDev, shown: document.querySelector('h1')?.textContent }`);
-  note(shipped.text === 'kept' && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Ridgesong', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress still "${shipped.text}"`);
+  note(shipped.text === seeded.text && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Ridgesong', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress ${shipped.text === seeded.text ? 'as it was' : 'changed'}, ${shipped.text?.length ?? 0} characters`);
   await a.evaluate('localStorage.clear()');
+
+  // ---- the addresses of the built app ----
+  {
+    const at = () => a.evaluate('const s = document.querySelector(".screen"); return { hash: location.hash, stamp: s?.dataset.screen, focus: document.activeElement === s, h1: document.querySelector("h1")?.textContent ?? null, tabs: Boolean(document.querySelector(".tabs57")), lines: document.querySelectorAll(".liveline").length }');
+    const open = async (address) => {
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/${address}`);
+      await until(() => a.evaluate('return Boolean(document.querySelector(".screen")?.children.length)'), `a screen at ${address}`);
+      return at();
+    };
+    const first = await open('check/index.html');
+    note(first.hash === '#/' && first.stamp === 'home' && first.h1 === 'Ridgesong' && !first.focus && first.lines === 2, 'check build: the bare address opens home, writes #/ into the address, and the page holds the live region', JSON.stringify(first));
+    await a.evaluate('document.querySelector(".footlink").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
+    const onCredits = await at();
+    await a.evaluate('document.querySelector("a.back").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".wordmark"))'), 'home again');
+    const backHome = await at();
+    await a.evaluate('history.back()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page after Back');
+    const backAgain = await at();
+    note(
+      onCredits.hash === '#/credits' && onCredits.stamp === 'credits' && onCredits.focus && backHome.hash === '#/' && backHome.stamp === 'home' && backHome.focus && backAgain.stamp === 'credits',
+      "check build: home's link opens Credits and moves focus to the new screen, its Back link returns home, and the browser's Back button shows Credits again",
+      [JSON.stringify(onCredits), JSON.stringify(backHome)],
+    );
+    const old = await open('check/index.html#sound');
+    const older = await open('check/index.html#credits');
+    note(old.hash === '#/sound' && old.stamp === 'sound' && old.h1 === 'Sound check' && older.hash === '#/credits' && older.stamp === 'credits', 'check build: the older addresses #sound and #credits still open their pages, and the address is rewritten in full', [JSON.stringify(old), JSON.stringify(older)]);
+    const lost = await open('check/index.html#/nowhere');
+    const parts = await open('check/index.html#/parts?part=tabs');
+    const shippedParts = await open('production/index.html#/parts?part=tabs');
+    note(lost.hash === '#/' && lost.stamp === 'home' && parts.stamp === 'parts' && parts.tabs && shippedParts.hash === '#/' && shippedParts.stamp === 'home' && !shippedParts.tabs, 'an address the app does not have opens home, and the shared parts page is in the check build and not in the production build', [JSON.stringify(lost), JSON.stringify(shippedParts)]);
+    const install = await a.evaluate(`
+      const link = document.querySelector('link[rel="manifest"]');
+      const manifest = await (await fetch(link.href)).json();
+      const icons = await Promise.all([...manifest.icons.map((icon) => new URL(icon.src, link.href).href), document.querySelector('link[rel="apple-touch-icon"]').href].map(async (src) => { const got = await fetch(src); return got.ok && got.headers.get('content-type') === 'image/png'; }));
+      return { display: manifest.display, start: new URL(manifest.start_url, link.href).href, scope: new URL(manifest.scope, link.href).href, page: location.href.split('#')[0], icons };`);
+    note(install.display === 'standalone' && install.icons.length === 4 && install.icons.every(Boolean) && install.page.startsWith(install.scope) && install.start === install.scope, 'production build: the manifest loads from the page, its start address and scope are the folder the app is served from, and every icon it names is there', JSON.stringify(install));
+  }
 
   // ---- sound ----
   // The sound check page in a real browser: every sound plays without an error, and the
@@ -387,7 +435,7 @@ try {
   await a.goto('about:blank');
   await a.goto(`${site.url}/production/index.html`);
   await started();
-  await tap('a[href="#credits"]');
+  await tap('a[href="#/credits"]');
   await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
   const credits = await a.evaluate('return { text: document.querySelector(".credits").textContent, links: [...document.querySelectorAll(".credits a")].map((el) => el.getAttribute("href")) }');
   const samples = await a.evaluate('return performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.endsWith(".mp3")).length');

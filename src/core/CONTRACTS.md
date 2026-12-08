@@ -220,7 +220,7 @@ A controller may not:
 8. Act after an `await` without checking `ctx.signal.aborted` first. A font or a sample that loads after the screen is gone changes nothing.
 9. Hold lesson content. Questions and words come from course data through the engine.
 
-Teardown is split in two. When the host disposes a screen it calls the screen's `dispose`, then aborts `ctx.signal`, cancels everything started through `ctx.clock`, hushes `ctx.sound`, and empties `el`. `dispose` undoes what `ctx` never saw, such as an observer or an object URL. Calling `dispose` twice is safe.
+Teardown is split in two. When the host disposes a screen it calls the screen's `dispose`, then aborts `ctx.signal`, cancels everything started through `ctx.clock`, hushes `ctx.sound`, stops `ctx.haptics`, empties the live region, and empties `el`. `dispose` undoes what `ctx` never saw, such as an observer or an object URL. Calling `dispose` twice is safe.
 
 Every controller passes a remount test: mount it, dispose it at three points partway through its sequence, mount it again. Afterward no timer, listener, frame, sound, or element outside `el` is left, and the second run matches the first. `checkRemount` in `src/dev/remount.ts` is that test: it plays the host's part in a real page, with a clock it moves by hand.
 
@@ -252,6 +252,29 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
   };
 };
 ```
+
+## The shell
+
+Files: `src/shell`. `main.ts` calls `startShell` once. It puts three things in the page's root: a slot for the Turn sound on button, the screen's element, and the live region's two lines.
+
+**The router** (`router.ts`) is the one place that reads or writes an address. A route's address is `#/name`, with its params as a query in key order, and home is `#/`. Everything sits after the `#`, so the app runs from any folder with no server rule. The older `#credits` and `#sound` still open their pages, and the router rewrites them in full. An address it cannot read, or a name with no screen, shows home and puts `#/` in the address. `nav.back()` returns to the screen before. When the app was opened straight onto a screen there is none, so it shows home in the same history entry. The router keeps how deep the app is in the history entry's state to tell the two apart.
+
+**The host** (`host.ts`) mounts one screen at a time and tears it down in the order above. What it adds to that order:
+
+- A screen gets its own signal, its own clock, and its own `Sound` at every mount.
+- After a screen is disposed, everything it kept from `ctx` does nothing: a timer it starts never fires, `nav.go` and `nav.back` are ignored, `live.say`, every sound, and every haptic are dropped. `store.record` still saves, because losing an answer is worse than a late write.
+- A screen that calls `nav.go` from inside its own `mount` is disposed as soon as that `mount` returns, and the screen it went to stays.
+- A screen that throws from `mount` or `dispose` is reported to the console and torn down like any other.
+
+**The screen's element** carries `data-screen`, the route's name. `src/screens.css` uses it to keep a rule to one screen. A route change scrolls the page to the top and moves focus to that element, so a keyboard or a screen reader starts at the top of the new screen. The first load leaves focus alone.
+
+**The live region** (`live.ts`) is two lines, one polite and one assertive. `say` empties the line and writes the words 60 ms later, so the same words said twice are read twice. Of two lines asked for at once, the later is read. The host empties both when a screen goes.
+
+**The button tick** (`press.ts`). The shell plays the `tap` pattern through `ctx.haptics` when a finger goes down on a button, a `[role="button"]`, or a pill link, and `select` when the control picks one of several: `.tile`, a button in `.seg`, `[role="radio"]`, `[role="tab"]`. A screen does not tick its own buttons. It gets no tick on a disabled control, anything inside `[inert]`, a piano key, or a control marked `data-h="own"`, which is how a screen says it plays a pattern of its own for that press.
+
+**Shared parts** (`parts.ts`) builds the pill, the round button, and the tab bar, with the designs' class names. A screen imports them from there, and the routes from `routes.ts`, and nothing else from the shell.
+
+`tests/shell` holds each of these rules. `npm run check:browser` runs the real router and host in a page, with a toy screen that keeps timers, frames, and listeners going, and changes the route four ways: `nav.go`, the Back button, a typed address, and a link. After each it counts what is left on the page, which has to be nothing. It runs the remount check on the app's own screens too.
 
 ## Sound
 
@@ -326,6 +349,7 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 - The store in `src/store` imports only core. Only its web backend names `localStorage`, `window`, or the device clock.
 - The progress rules in `src/progress` import only core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, and they are handed the events and today, so they read no clock and no storage. `tests/progress/boundaries.test.ts` holds this and the line above. `src/progress/README.md` lists the rules.
 - Screens import the types in `controller.ts` and reach everything else through `ctx`.
+- The shell in `src/shell` imports core, the credits, and the app's name. The entry hands it the store, the clock, and the sound, so it names none of them. `tests/shell/boundaries.test.ts` holds this, and that only `router.ts` touches an address.
 
 ## Choices made here
 
@@ -350,3 +374,5 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 17. **Backup and restore are on `Store`**, because the page that offers them is a screen and reaches saved progress only through `ctx.store`.
 18. **A save stops waiting for the lock after two seconds.** Waiting for good would leave every later answer in the journal and nothing in the document. The cost is that two tabs can then write at once, which the rules for a browser with no Web Locks already cover.
 19. **The journal is one key for each event, not one key for all of them.** Two tabs that rewrite one shared key can each erase the other's entry, and a lock can't be taken inside a tap. With a key for each event nothing is ever rewritten. The cost is that a backend has to list keys and remove one, and that a page reads a few small keys when it loads.
+20. **Addresses are hash addresses.** A path address needs the host to send every path to the app, and the rule in `CLAUDE.md` is that nothing may depend on that. The cost is an address with `#/` in it. Changing it is a change to `router.ts` alone, since no screen builds an address.
+21. **The shell ticks every button**, in place of each screen remembering to. The cost is the `data-h="own"` mark on a control with its own pattern.

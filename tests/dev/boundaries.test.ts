@@ -29,15 +29,16 @@ describe('the dev folder', () => {
     const guard = main.indexOf("if (import.meta.env.MODE !== 'production') {");
     const end = main.indexOf('\n}', guard);
     expect(guard).toBeGreaterThan(-1);
-    // The hook and the sound door, and every mention of the folder, sit inside that check.
+    // The hook, the sound door, and the shared parts' page, and every mention of the folder, sit inside that check.
     const mentions = [...main.matchAll(/\.\/dev\//g)].map((match) => match.index);
-    expect(mentions).toHaveLength(2);
+    expect(mentions).toHaveLength(3);
     for (const at of mentions) {
       expect(at).toBeGreaterThan(guard);
       expect(at).toBeLessThan(end);
     }
     expect(main).toContain("import('./dev/hook')");
     expect(main).toContain("import('./dev/sound')");
+    expect(main).toContain("import('./dev/parts')");
   });
 
   it('does nothing when imported: no module in it runs code at the top level', () => {

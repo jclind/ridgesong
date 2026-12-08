@@ -13,11 +13,18 @@
   margin: 0;
 }
 
+/* A window wider than a phone shows the screen as a column on the board. */
 body {
-  background: var(--paper);
+  background: var(--board);
   color: var(--ink);
   font-family: Onest, system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
+}
+
+@media (max-width: 430px) {
+  body {
+    background: var(--paper);
+  }
 }
 
 /* The screen is an app. A long press on a phone selects nothing and opens no Copy menu.
@@ -37,11 +44,38 @@ body {
 /* As tall as the visible page, with no fixed floor, and clear of the notch and the home
    indicator. */
 #app {
+  position: relative;
   min-height: 100svh;
+  max-width: 430px;
+  margin: 0 auto;
+  background: var(--paper);
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-rows: 1fr;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
+}
+
+/* The screen's element. The designs drew it as a 780 px frame with a floor under it. The
+   app's screen is the page: as tall as the row it is given, with no floor and no corners.
+   It takes focus when the route changes and shows no ring for that. */
+#app .screen {
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
+  border-bottom: 0;
+  outline: none;
+}
+
+/* The live region's two lines: read aloud, never seen, and no room taken. */
+.liveline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .wordmark {
@@ -50,27 +84,12 @@ body {
   letter-spacing: -0.01em;
 }
 
-/* Until the router and the shared parts arrive: a top bar, the home page's footer link, and
-   two plain pages, Credits and the sound check. */
-.topbar {
-  height: 52px;
-  padding: 0 16px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
-.screen {
-  display: grid;
-  place-items: center;
-}
-
+/* Home until its design is built, and two plain pages, Credits and the sound check. */
 .home {
+  margin: auto;
   display: grid;
   justify-items: center;
   gap: 28px;
-  /* As much under the wordmark as the top bar takes above it. */
-  padding-bottom: 52px;
 }
 
 .footlink,
@@ -86,10 +105,8 @@ body {
 }
 
 .page {
-  align-self: start;
   width: 100%;
-  max-width: 560px;
-  padding: 0 20px 48px;
+  padding: 0 0 48px;
   line-height: 1.5;
 }
 
@@ -179,6 +196,14 @@ body {
   gap: 2px;
 }
 
+/* The screens' sheet has a `.fact` of its own, a line of small print. These tiles are not that. */
+.facts .fact {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+
 .fact b {
   font-size: 18px;
   font-weight: 500;
@@ -256,9 +281,23 @@ body {
   user-select: text;
 }
 
-/* The way to turn sound back on. It sits in the top bar, which keeps its height, so the
-   button showing moves nothing. */
+/* The way to turn sound back on. It floats over the top of whatever screen is showing,
+   clear of the notch, so its coming and going moves nothing. Only the button takes taps. */
+.soundslot {
+  position: fixed;
+  z-index: 10;
+  top: calc(env(safe-area-inset-top) + 8px);
+  left: 0;
+  right: 0;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
 .sound-on {
+  pointer-events: auto;
+  box-shadow: 0 6px 20px rgba(42, 42, 39, 0.18);
   min-height: 40px;
   padding: 8px 18px;
   border: 0;
@@ -274,4 +313,38 @@ body {
 
 .sound-on[hidden] {
   display: none;
+}
+
+/* The three tools share a row where they fit on one line each, and the last drops to a row of its own where they don't. */
+.soundrow.tools {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.tools .play {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+/* The shared parts on a screen of their own, in builds that are not production. */
+.partstitle {
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  margin: 24px 0 8px;
+}
+
+.partrow {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.partrow > div {
+  padding: 0;
+}
+
+.partlabel {
+  font-size: 13px;
+  color: var(--muted);
 }
