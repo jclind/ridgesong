@@ -1,0 +1,69 @@
+# Dev tools
+
+Code for putting the app in a known state and checking a screen. None of it ships: the entry loads this folder only when the build's mode is not `production`, and `tests/pipeline.test.ts` fails if a production build holds any of it. The reason is the seeder, which replaces saved progress.
+
+To use it against a built copy, run `npm run build:check`. That writes `dist-check/`, the same site with the hook in. `npm run dev` has it too.
+
+## The state seeder
+
+`seed.ts` makes saved progress for a named situation by playing a learner through the real store, the real builders, and the course data. Nothing is written by hand, so every seeded log is one the app could have produced. A state always ends now, by the clock it is given.
+
+| State | What the app should show |
+| --- | --- |
+| `fresh` | A first visit. Nothing saved. |
+| `warmed-up` | Warm-up finished today. Lesson 1 next, no streak. |
+| `lesson-3-next` | Two lessons, on the two days before today. Streak 2, today open. |
+| `lesson-3-done` | Three lessons, the third today. Streak 3, today kept. |
+| `checkpoint-next` | Every lesson done, the last one yesterday. |
+| `checkpoint-failed` | Checkpoint failed today. Still the next stop, today kept. |
+| `section-done` | Checkpoint passed today. Review lesson on offer. |
+| `review-due` | Section finished yesterday. Today open. |
+| `review-done` | Section finished yesterday, today's review lesson done. |
+| `freeze-used` | One missed day, covered by a freeze. One freeze left. |
+| `streak-lost` | Three lessons, then three missed days. Streak 0, no freezes. |
+| `test-open` | Today's mastery test try is five questions in. |
+| `test-failed` | Today's try failed. Next try tomorrow. |
+| `mastered` | Mastery test passed today. |
+| `year` | The section, then a review lesson a day for a year. For speed checks. |
+
+A new state is a few lines in `SEED_STATES` and a test in `tests/dev/seed.test.ts` that says what the progress rules make of it. The test that lists the names fails until both are there.
+
+## The dev hook
+
+`hook.ts` puts `ridgesongDev` on the page.
+
+```js
+ridgesongDev.states                  // every state and what it should show
+await ridgesongDev.seed('review-due') // replace saved progress, then reload
+ridgesongDev.shiftDays(1)            // the app's date moves a day on, then reload
+ridgesongDev.setNow('2026-12-25T09:00')
+ridgesongDev.reset()                 // back to the real date
+ridgesongDev.clear()                 // forget saved progress
+```
+
+The address does the same before the app starts: `?seed=review-due`, `?days=3`, `?now=2026-12-25T09:00`. The date is applied first, so `?now=...&seed=...` seeds a state that ends at that moment. The hook takes those words out of the address once used, so a reload doesn't seed again.
+
+The date offset is kept in `sessionStorage`. It lasts through reloads in one tab and never reaches another tab.
+
+The host isn't built yet. When it is, it reads the date through the hook where there is one: `openWebStore({ now: window.ridgesongDev?.now })` for the store, and `ridgesongDev.clock(base)` for `ctx.clock`. Until then the offset is stored and nothing reads it.
+
+## Clocks
+
+`clocks.ts` has two.
+
+- `createFakeClock(startAt)` only moves when told. `advance(ms)` fires each timer and frame that comes due, in order, with frames on a 60 a second grid. `setNow` and `shiftDays` jump the date the way a learner changing the device clock would, and leave timers alone. `pending()` counts what is still waiting.
+- `shiftClock(base, offset)` is a real clock with its date moved, for a run in a browser where animations should play as they do for a learner.
+
+## The remount check
+
+`remount.ts` runs the remount test from `src/core/CONTRACTS.md` on any screen. It needs a page, so it runs in a browser:
+
+```ts
+const report = await checkRemount({ mount, route, length: 1200, drive: (el, at) => at(300, () => el.querySelector('button')?.click()) });
+```
+
+It mounts the screen, plays `length` milliseconds on a fake clock, and disposes it the way the host does. Then it does the same three more times, stopping partway, and once more to the end. It reports a timer, frame, or listener set on the page itself, a sound made outside `ctx.sound`, any change outside the screen's element, anything done through `ctx` after dispose, a `dispose` that throws when called twice, and a last run that differs from the first.
+
+It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
+
+`npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.

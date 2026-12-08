@@ -1,0 +1,396 @@
+/**
+ * The state seeder: saved progress for a named situation, made by playing a learner
+ * through the real store, the real builders, and the real course data. Nothing is written
+ * by hand, so a seeded log is one the app itself could have produced.
+ *
+ * A state is a short script. It always ends "today", at the clock time it is given, so
+ * `streak-lost` means the streak ended as of now, whenever now is.
+ *
+ * Nothing here ships: `src/dev` is loaded only outside a production build.
+ */
+import { addDays, calendarDay } from '../core/day';
+import type { LocalDate } from '../core/day';
+import type { LessonId, ProgressEvent, Run, RunResult } from '../core/events';
+import { STORAGE_KEY } from '../core/storage';
+import type { Store } from '../core/storage';
+import { buildDailyReview, buildLesson, checkpointPartOf, inputsForRun, sectionPool } from '../engine';
+import type { BuiltLesson, CourseSpec, SectionSpec } from '../engine';
+import { POLICY, eventsForReview, nextLesson } from '../progress';
+import { createStore } from '../store/store';
+import { memoryBackend } from './memory-backend';
+import type { MemoryBackend } from './memory-backend';
+
+const DAY_MS = 86_400_000;
+
+/** Which questions of a run to miss: their places counting from 0, or how many from the start. */
+export type Misses = readonly number[] | number;
+
+/** A learner a script can steer. Every method records what a screen would record. */
+export interface Learner {
+  readonly store: Store;
+  readonly course: CourseSpec;
+  readonly section: SectionSpec;
+  today(): LocalDate;
+  events(): readonly ProgressEvent[];
+  /** Moves to the next day, or `days` days on. The script's days are calendar days in the store's zone. */
+  sleep(days?: number): void;
+  /** Finishes the first visit's warm-up. */
+  warmup(): void;
+  /** Plays the next lesson on the path and finishes it. Throws when the next stop is not a lesson. */
+  lesson(misses?: Misses): LessonId;
+  /** Plays the next `count` lessons, one a day, sleeping a day after each. */
+  lessonADay(count: number, misses?: Misses): void;
+  /** Takes the checkpoint. A fail misses enough spelling questions to fall under the part's floor. */
+  checkpoint(pass: boolean): void;
+  /** Plays a daily review lesson and finishes it. */
+  review(misses?: Misses): void;
+  /** Plays a practice lesson for the section's card and finishes it. */
+  practice(): void;
+  /**
+   * Takes the mastery test. `passed` answers every question right, `failed` misses until
+   * the test ends, and `open` answers `answered` questions right and leaves the try unfinished.
+   */
+  test(outcome: 'passed' | 'failed' | 'open', answered?: number): void;
+}
+
+export interface SeedState {
+  readonly name: string;
+  /** What the app should show, in a sentence. */
+  readonly about: string;
+  play(learner: Learner): void;
+}
+
+const missed = (misses: Misses, index: number) => (typeof misses === 'number' ? index < misses : misses.includes(index));
+
+interface LearnerOptions {
+  readonly course: CourseSpec;
+  /** The clock at the start of the script's day `index`, counting from 0. */
+  readonly clockFor: (index: number) => number;
+  /** Milliseconds between one event and the next inside a day. */
+  readonly gap: number;
+  readonly timeZone?: string;
+  /** Goes in front of every event and run ID, so two seeded logs never share one. */
+  readonly tag: string;
+}
+
+interface Played {
+  readonly learner: Learner;
+  readonly backend: MemoryBackend;
+  /** How many days the script slept through. Its last day is day `days`. */
+  days(): number;
+  /** How many events each of the script's days holds, by day index. */
+  perDay(): readonly number[];
+  /** The script's day index for each event, by event ID. */
+  dayIndexOf(id: string): number | undefined;
+}
+
+async function createLearner(options: LearnerOptions): Promise<Played> {
+  const { course, gap, tag } = options;
+  const section = course.sections[0];
+  if (!section) throw new Error(`course ${course.id} has no section to play`);
+  let dayIndex = 0;
+  let inDay = 0;
+  const counts: number[] = [];
+  const indexOf = new Map<string, number>();
+  let ids = 0;
+  let runs = 0;
+  const backend = memoryBackend();
+  const store = await createStore({
+    backend,
+    now: () => options.clockFor(dayIndex) + inDay * gap,
+    locks: null,
+    newId: () => `${tag}:${++ids}`,
+    ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
+  });
+  const runId = () => `${tag}:run-${++runs}`;
+  const events = () => store.events(course.id);
+  const record = (draft: Parameters<Store['record']>[1]) => {
+    const event = store.record(course.id, draft);
+    indexOf.set(event.id, dayIndex);
+    counts[dayIndex] = (counts[dayIndex] ?? 0) + 1;
+    inDay += 1;
+  };
+  const end = (run: Run, result: RunResult) => record({ type: 'end', run, result });
+  const built = (run: Run, lesson: LessonId | null): BuiltLesson => {
+    const inputs = inputsForRun(eventsForReview(events()), run.id, store.today());
+    return lesson === null ? buildDailyReview(section, inputs.answers, inputs.today, run.id) : buildLesson(section, lesson, inputs.answers, inputs.today, run.id);
+  };
+  /** Builds once, as a screen does when the run opens, and answers every question in order. */
+  const answerAll = (run: Run, lesson: LessonId | null, misses: Misses) => {
+    built(run, lesson).items.forEach((item, index) => record({ type: 'answer', run, questionId: item.question.id, correct: !missed(misses, index) }));
+  };
+  const nextOf = (kind: 'lesson' | 'checkpoint') => {
+    const id = nextLesson(events(), section);
+    const spec = section.lessons.find((lesson) => lesson.id === id);
+    if (!id || !spec) throw new Error(`section ${section.id} has no lesson left to play`);
+    if (spec.kind !== kind) throw new Error(`the next stop is "${id}", which is not a ${kind}`);
+    return id;
+  };
+
+  const learner: Learner = {
+    store,
+    course,
+    section,
+    today: () => store.today(),
+    events,
+    sleep(days = 1) {
+      if (!Number.isInteger(days) || days < 1) throw new Error('sleep takes a whole number of days, one or more');
+      dayIndex += days;
+      inDay = 0;
+    },
+    warmup() {
+      const run: Run = { kind: 'warmup', id: runId() };
+      const first = sectionPool(section)[0];
+      if (first) record({ type: 'answer', run, questionId: first.id, correct: true });
+      end(run, 'completed');
+    },
+    lesson(misses = []) {
+      const id = nextOf('lesson');
+      const run: Run = { kind: 'lesson', id: runId(), section: section.id, lesson: id };
+      answerAll(run, id, misses);
+      end(run, 'completed');
+      return id;
+    },
+    lessonADay(count, misses = []) {
+      for (let done = 0; done < count; done++) {
+        learner.lesson(misses);
+        learner.sleep();
+      }
+    },
+    checkpoint(pass) {
+      const id = nextOf('checkpoint');
+      const run: Run = { kind: 'checkpoint', id: runId(), section: section.id, lesson: id };
+      const partOf = checkpointPartOf(section.key);
+      const items = built(run, id).items;
+      const spelling = items.flatMap((item, index) => (partOf(item.question.id) === 'spelling' ? [index] : []));
+      // One more spelling miss than the part can take.
+      const allowed = spelling.length - (POLICY.checkpoint.parts['spelling'] ?? 0);
+      const misses = pass ? [] : spelling.slice(0, allowed + 1);
+      if (!pass && misses.length <= allowed) throw new Error('this checkpoint has too few spelling questions to fail on');
+      answerAll(run, id, misses);
+      end(run, pass ? 'passed' : 'failed');
+    },
+    review(misses = []) {
+      const run: Run = { kind: 'review', id: runId() };
+      answerAll(run, null, misses);
+      end(run, 'completed');
+    },
+    practice() {
+      const run: Run = { kind: 'practice', id: runId(), section: section.id };
+      const pool = sectionPool(section);
+      for (let asked = 0; asked < 10; asked++) {
+        const question = pool[asked % pool.length];
+        if (question) record({ type: 'answer', run, questionId: question.id, correct: true });
+      }
+      end(run, 'completed');
+    },
+    test(outcome, answered = 5) {
+      const rule = POLICY.test;
+      const run: Run = { kind: 'test', id: runId(), section: section.id };
+      const pool = sectionPool(section);
+      const ask = (index: number, correct: boolean) => {
+        const question = pool[index % pool.length];
+        if (question) record({ type: 'answer', run, questionId: question.id, correct });
+      };
+      if (outcome === 'passed') {
+        for (let index = 0; index < rule.questions; index++) ask(index, true);
+        end(run, 'passed');
+      } else if (outcome === 'failed') {
+        // Three right, then misses until the test ends.
+        for (let index = 0; index < 3; index++) ask(index, true);
+        for (let index = 0; index < rule.missesToFail; index++) ask(3 + index, false);
+        end(run, 'failed');
+      } else {
+        for (let index = 0; index < Math.min(answered, rule.questions - 1); index++) ask(index, true);
+      }
+    },
+  };
+  return { learner, backend, days: () => dayIndex, perDay: () => Array.from({ length: dayIndex + 1 }, (_, index) => counts[index] ?? 0), dayIndexOf: (id) => indexOf.get(id) };
+}
+
+/** Lessons before the checkpoint in a section. */
+const lessonCount = (learner: Learner) => learner.section.lessons.filter((lesson) => lesson.kind === 'lesson').length;
+
+/** Through the warm-up and every lesson, one a day, ending the day after the last lesson. */
+const toCheckpoint = (learner: Learner) => {
+  learner.warmup();
+  learner.lessonADay(lessonCount(learner), 1);
+};
+
+/** Through the whole section, with the checkpoint passed yesterday. */
+const sectionDoneYesterday = (learner: Learner) => {
+  toCheckpoint(learner);
+  learner.checkpoint(true);
+  learner.sleep();
+};
+
+export const SEED_STATES: readonly SeedState[] = [
+  { name: 'fresh', about: 'A first visit. Nothing is saved.', play: () => {} },
+  { name: 'warmed-up', about: 'The warm-up is finished today. Lesson 1 is next and there is no streak yet.', play: (learner) => learner.warmup() },
+  {
+    name: 'lesson-3-next',
+    about: 'Two lessons done, on the two days before today. Lesson 3 is next, the streak is 2, and today has no lesson yet.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(2, 1);
+    },
+  },
+  {
+    name: 'lesson-3-done',
+    about: 'Three lessons done, the third one today. The streak is 3 and today is kept.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(2, 1);
+      learner.lesson(1);
+    },
+  },
+  { name: 'checkpoint-next', about: 'Every lesson done, the last one yesterday. The checkpoint is next.', play: toCheckpoint },
+  {
+    name: 'checkpoint-failed',
+    about: 'The checkpoint was failed today. It is still the next stop, it can be taken again, and today is kept.',
+    play: (learner) => {
+      toCheckpoint(learner);
+      learner.checkpoint(false);
+    },
+  },
+  {
+    name: 'section-done',
+    about: 'The checkpoint was passed today. No lesson is left and the daily review lesson is on offer.',
+    play: (learner) => {
+      toCheckpoint(learner);
+      learner.checkpoint(true);
+    },
+  },
+  { name: 'review-due', about: 'The section was finished yesterday. Today has no lesson yet, and a review lesson would keep the streak.', play: sectionDoneYesterday },
+  {
+    name: 'review-done',
+    about: 'The section was finished yesterday and today\'s review lesson is done.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.review(1);
+    },
+  },
+  {
+    name: 'freeze-used',
+    about: 'A day was missed two days ago and a freeze covered it. One freeze is left and the streak held.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(2, 1);
+      learner.sleep();
+      learner.lesson(1);
+      learner.sleep();
+    },
+  },
+  {
+    name: 'streak-lost',
+    about: 'Three lessons, then three missed days. Both freezes went and the streak ended.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(3, 1);
+      learner.sleep(3);
+    },
+  },
+  {
+    name: 'test-open',
+    about: 'The section is done and today\'s mastery test try is five questions in, unfinished.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.test('open', 5);
+    },
+  },
+  {
+    name: 'test-failed',
+    about: 'Today\'s mastery test try failed. The next try is tomorrow.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.test('failed');
+    },
+  },
+  {
+    name: 'mastered',
+    about: 'The mastery test was passed today. The card is mastered.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.test('passed');
+    },
+  },
+  {
+    name: 'year',
+    about: 'The section, then a review lesson every day for a year, one question missed each day. For checking that a long log stays quick.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      for (let day = 0; day < 364; day++) {
+        learner.review(1);
+        learner.sleep();
+      }
+      learner.review(1);
+    },
+  },
+];
+
+export const seedNames = (): readonly string[] => SEED_STATES.map((state) => state.name);
+
+export interface SeedOptions {
+  readonly course: CourseSpec;
+  /** The moment the state ends at: the clock the app will read when it opens. Epoch milliseconds. */
+  readonly now: number;
+  /** An IANA zone. Leave it out for the device's own. */
+  readonly timeZone?: string;
+}
+
+export interface Seeded {
+  readonly state: SeedState;
+  /** The stored text, as the store wrote it, or `null` for a state with nothing saved. Put it under `STORAGE_KEY`. */
+  readonly text: string | null;
+  readonly events: readonly ProgressEvent[];
+  /** The day the log ends on, which is the calendar day of `now`. */
+  readonly today: LocalDate;
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Plays a named state so that it ends at `options.now`.
+ *
+ * The script runs twice. The first run counts the days it sleeps through and the events
+ * on each. The second gives each of those days a clock time on the right calendar day:
+ * today's events end at `now`, and an earlier day's sit at the same time of day, moved an
+ * hour or two where a daylight saving change would put them on the wrong date. Events are
+ * a second apart. If `now` is so soon after midnight that today's events would begin
+ * yesterday, the gap drops to a millisecond.
+ */
+export async function seed(name: string, options: SeedOptions): Promise<Seeded> {
+  const state = SEED_STATES.find((item) => item.name === name);
+  if (!state) throw new Error(`no seed state named "${name}". The states are: ${seedNames().join(', ')}`);
+  const { timeZone } = options;
+  const zone = timeZone === undefined ? {} : { timeZone };
+  const today = calendarDay(options.now, timeZone);
+
+  const measure = await createLearner({ course: options.course, clockFor: (index) => index * DAY_MS, gap: 1, tag: 'measure', timeZone: 'UTC' });
+  state.play(measure.learner);
+  const days = measure.days();
+  const perDay = measure.perDay();
+  const dateOf = (index: number) => addDays(today, index - days);
+
+  for (const gap of [1000, 1]) {
+    const span = (index: number) => (perDay[index] ?? 0) * gap;
+    const last = options.now - span(days);
+    const clockFor = (index: number) => {
+      if (index === days) return last;
+      const base = last - (days - index) * DAY_MS;
+      // The same time of day, unless a clock change or the day's own length puts it on another date.
+      for (const shift of [0, -HOUR_MS, HOUR_MS, -2 * HOUR_MS, 2 * HOUR_MS]) {
+        const start = base + shift;
+        if (calendarDay(start, timeZone) === dateOf(index) && calendarDay(start + span(index), timeZone) === dateOf(index)) return start;
+      }
+      return base;
+    };
+    const played = await createLearner({ course: options.course, clockFor, gap, tag: `seed:${state.name}:${today}`, ...zone });
+    state.play(played.learner);
+    await played.learner.store.settled();
+    const events = played.learner.events();
+    const onItsDay = events.every((event) => event.day === dateOf(played.dayIndexOf(event.id) ?? -1));
+    if (onItsDay && played.learner.today() === today) return { state, text: played.backend.peek(STORAGE_KEY), events, today };
+  }
+  throw new Error(`"${name}" could not be made to end today: the clock is within a moment of midnight. Try again.`);
+}

@@ -156,7 +156,9 @@ What is left is two tabs that both write in the instant between that last read a
 
 A subscriber that throws stops nothing. The other subscribers are still called, the write still starts, and the error goes to `onError`, which by default throws it again from a timer so the page's own error handling sees it.
 
-The code is in `src/store`: `createStore` takes the backend, the clock, and the locks, and `openWebStore` wires the browser's own.
+The code is in `src/store`: `createStore` takes the backend, the clock, and the locks, and `openWebStore` wires the browser's own. `openWebStore` takes another clock in place of the device's, for a scripted run that moves the date.
+
+The store is the only code that writes saved progress, with one exception outside the shipped app: the state seeder in `src/dev` replaces it with text the store itself wrote to memory. A production build does not hold the seeder.
 
 The host mounts no screen until the store has loaded.
 
@@ -194,7 +196,7 @@ A controller may not:
 
 Teardown is split in two. When the host disposes a screen it calls the screen's `dispose`, then aborts `ctx.signal`, cancels everything started through `ctx.clock`, hushes `ctx.sound`, and empties `el`. `dispose` undoes what `ctx` never saw, such as an observer or an object URL. Calling `dispose` twice is safe.
 
-Every controller passes a remount test: mount it, dispose it at three points partway through its sequence, mount it again. Afterward no timer, listener, frame, sound, or element outside `el` is left, and the second run matches the first.
+Every controller passes a remount test: mount it, dispose it at three points partway through its sequence, mount it again. Afterward no timer, listener, frame, sound, or element outside `el` is left, and the second run matches the first. `checkRemount` in `src/dev/remount.ts` is that test: it plays the host's part in a real page, with a clock it moves by hand.
 
 ```ts
 import type { Mount } from './controller';

@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import { addDays } from '../../src/core/day';
+import { STORAGE_KEY } from '../../src/core/storage';
+import { THEORY } from '../../src/courses';
+import { SECTION_1 } from '../../src/courses/theory';
+import { dueQuestionIds } from '../../src/engine';
+import { mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, firstVisitOver, lessonsDone } from '../../src/progress';
+import { createStore } from '../../src/store/store';
+import { memoryBackend } from '../../src/dev/memory-backend';
+import { SEED_STATES, seed, seedNames } from '../../src/dev/seed';
+import type { Seeded } from '../../src/dev/seed';
+
+const ZONE = 'America/New_York';
+/** Three in the afternoon in New York on 2026-12-08. */
+const NOW = Date.parse('2026-12-08T20:00:00Z');
+const TODAY = '2026-12-08';
+const day = (count: number) => addDays(TODAY, count);
+const make = (name: string, now = NOW) => seed(name, { course: THEORY, now, timeZone: ZONE });
+const streak = (seeded: Seeded) => streakOn(seeded.events, seeded.today);
+const next = (seeded: Seeded) => nextLesson(seeded.events, SECTION_1);
+const lessons = SECTION_1.lessons.filter((lesson) => lesson.kind === 'lesson');
+const checkpoint = SECTION_1.lessons[SECTION_1.lessons.length - 1]?.id ?? '';
+
+describe('the seeded states', () => {
+  it('fresh: nothing is saved', async () => {
+    const seeded = await make('fresh');
+    expect(seeded.text).toBeNull();
+    expect(seeded.events).toEqual([]);
+    expect(firstVisitOver(seeded.events)).toBe(false);
+  });
+
+  it('warmed-up: the first visit is over, lesson 1 is next, and there is no streak', async () => {
+    const seeded = await make('warmed-up');
+    expect(firstVisitOver(seeded.events)).toBe(true);
+    expect(next(seeded)).toBe(lessons[0]?.id);
+    expect(streak(seeded)).toMatchObject({ current: 0, todayDone: false, freezes: 2 });
+  });
+
+  it('lesson-3-next: two lessons on the two days before today, and today still open', async () => {
+    const seeded = await make('lesson-3-next');
+    expect(next(seeded)).toBe(lessons[2]?.id);
+    expect(streak(seeded)).toMatchObject({ current: 2, todayDone: false, freezes: 2 });
+    expect(seeded.events.every((event) => event.day === day(-2) || event.day === day(-1))).toBe(true);
+    // Yesterday's missed question is due today.
+    expect(dueQuestionIds(seeded.events.filter((event) => event.type === 'answer'), seeded.today).length).toBeGreaterThan(0);
+  });
+
+  it('lesson-3-done: the third lesson was today', async () => {
+    const seeded = await make('lesson-3-done');
+    expect(next(seeded)).toBe(lessons[3]?.id);
+    expect(streak(seeded)).toMatchObject({ current: 3, todayDone: true });
+    expect(seeded.events[seeded.events.length - 1]?.day).toBe(TODAY);
+  });
+
+  it('checkpoint-next: every lesson is done and the checkpoint is next', async () => {
+    const seeded = await make('checkpoint-next');
+    expect(lessonsDone(seeded.events, SECTION_1).size).toBe(lessons.length);
+    expect(next(seeded)).toBe(checkpoint);
+    expect(streak(seeded)).toMatchObject({ current: lessons.length, todayDone: false });
+    expect(mayTakeCheckpoint(seeded.events, SECTION_1.id, checkpoint, seeded.today)).toBe(true);
+  });
+
+  it('checkpoint-failed: still the next stop, open to another try, and today is kept', async () => {
+    const seeded = await make('checkpoint-failed');
+    expect(next(seeded)).toBe(checkpoint);
+    expect(reviewOffered(seeded.events, THEORY.sections)).toBe(false);
+    expect(mayTakeCheckpoint(seeded.events, SECTION_1.id, checkpoint, seeded.today)).toBe(true);
+    expect(streak(seeded)).toMatchObject({ current: lessons.length + 1, todayDone: true });
+    expect(seeded.events[seeded.events.length - 1]).toMatchObject({ type: 'end', result: 'failed', day: TODAY });
+  });
+
+  it('section-done: no lesson is left and the review lesson is on offer', async () => {
+    const seeded = await make('section-done');
+    expect(next(seeded)).toBeNull();
+    expect(reviewOffered(seeded.events, THEORY.sections)).toBe(true);
+    expect(streak(seeded)).toMatchObject({ current: lessons.length + 1, todayDone: true });
+  });
+
+  it('review-due: finished yesterday, with today still open', async () => {
+    const seeded = await make('review-due');
+    expect(reviewOffered(seeded.events, THEORY.sections)).toBe(true);
+    expect(streak(seeded)).toMatchObject({ current: lessons.length + 1, todayDone: false });
+  });
+
+  it('review-done: today is kept by a review lesson', async () => {
+    const seeded = await make('review-done');
+    expect(streak(seeded)).toMatchObject({ current: lessons.length + 2, todayDone: true });
+    expect(seeded.events[seeded.events.length - 1]).toMatchObject({ type: 'end', run: { kind: 'review' }, day: TODAY });
+  });
+
+  it('freeze-used: one missed day, covered', async () => {
+    const seeded = await make('freeze-used');
+    expect(streak(seeded)).toMatchObject({ current: 3, freezes: 1, frozenDays: [day(-2)], todayDone: false });
+  });
+
+  it('streak-lost: both freezes went and the streak ended', async () => {
+    const seeded = await make('streak-lost');
+    expect(streak(seeded)).toMatchObject({ current: 0, freezes: 0, best: 3, todayDone: false });
+  });
+
+  it('test-open: today\'s try resumes at question six', async () => {
+    const seeded = await make('test-open');
+    expect(testStatus(seeded.events, SECTION_1.id, seeded.today)).toMatchObject({ state: 'resume', try: { answered: 5, misses: 0, verdict: 'open' } });
+    expect(mastered(seeded.events, SECTION_1.id, seeded.today)).toBe(false);
+  });
+
+  it('test-failed: today\'s try is used', async () => {
+    const seeded = await make('test-failed');
+    expect(testStatus(seeded.events, SECTION_1.id, seeded.today)).toMatchObject({ state: 'used', try: { verdict: 'failed' } });
+    expect(testStatus(seeded.events, SECTION_1.id, day(1))).toEqual({ state: 'ready' });
+  });
+
+  it('mastered: the card is mastered', async () => {
+    const seeded = await make('mastered');
+    expect(mastered(seeded.events, SECTION_1.id, seeded.today)).toBe(true);
+  });
+
+  it('year: a review lesson on each of 365 days after the section', async () => {
+    const seeded = await make('year');
+    expect(streak(seeded)).toMatchObject({ current: lessons.length + 1 + 365, todayDone: true, freezes: 2 });
+    expect(seeded.events.length).toBeGreaterThan(4000);
+    expect((seeded.text ?? '').length).toBeLessThan(1_000_000);
+  }, 60_000);
+
+  it('every state has a test here', () => {
+    expect(seedNames()).toEqual(['fresh', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-failed', 'section-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-open', 'test-failed', 'mastered', 'year']);
+    for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
+  });
+});
+
+describe('the seeder', () => {
+  it('writes text the store opens as the same events', async () => {
+    const seeded = await make('review-done');
+    const store = await createStore({ backend: memoryBackend({ [STORAGE_KEY]: seeded.text ?? '' }), now: () => NOW, timeZone: ZONE, locks: null });
+    expect(store.problem()).toBeNull();
+    expect(store.today()).toBe(TODAY);
+    expect(store.events(THEORY.id)).toEqual(seeded.events);
+  });
+
+  it('makes the same log twice for the same state and moment', async () => {
+    const first = await make('checkpoint-failed');
+    const second = await make('checkpoint-failed');
+    expect(second.events).toEqual(first.events);
+  });
+
+  it('gives every event an ID that names its state and day, so two seeded logs share none', async () => {
+    const one = await make('lesson-3-done');
+    const other = await make('lesson-3-next');
+    const ids = new Set(one.events.map((event) => event.id));
+    expect(ids.size).toBe(one.events.length);
+    expect(other.events.some((event) => ids.has(event.id))).toBe(false);
+    expect(one.events[0]?.id.startsWith(`seed:lesson-3-done:${TODAY}:`)).toBe(true);
+  });
+
+  it('never dates an event after the moment it was asked for', async () => {
+    for (const name of ['lesson-3-done', 'mastered']) {
+      const seeded = await make(name);
+      expect(Math.max(...seeded.events.map((event) => event.at)), name).toBeLessThanOrEqual(NOW);
+    }
+  });
+
+  it('ends today even a few seconds after midnight', async () => {
+    // Three seconds past midnight in New York.
+    const justAfter = Date.parse('2026-12-08T05:00:03Z');
+    const seeded = await make('lesson-3-done', justAfter);
+    expect(seeded.today).toBe(TODAY);
+    expect(streak(seeded)).toMatchObject({ current: 3, todayDone: true });
+    expect(seeded.events.filter((event) => event.day === TODAY).length).toBe(11);
+  });
+
+  it('keeps each day on its own date across a daylight saving change, late at night', async () => {
+    // 23:30 in New York on 2026-11-03. Clocks went back on 2026-11-01.
+    const late = Date.parse('2026-11-04T04:30:00Z');
+    const seeded = await seed('checkpoint-next', { course: THEORY, now: late, timeZone: ZONE });
+    expect(seeded.today).toBe('2026-11-03');
+    expect(streakOn(seeded.events, seeded.today)).toMatchObject({ current: lessons.length, todayDone: false });
+    expect(new Set(seeded.events.map((event) => event.day)).size).toBe(lessons.length);
+  });
+
+  it('names the states when asked for one it does not have', async () => {
+    await expect(make('nope')).rejects.toThrow(/fresh, warmed-up/);
+  });
+});

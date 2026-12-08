@@ -1,0 +1,46 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { importsIn } from '../support/imports';
+
+/** Every `.ts` file under a folder, at any depth. */
+function sources(folder: string): string[] {
+  return readdirSync(folder).flatMap((name) => {
+    const path = join(folder, name);
+    if (statSync(path).isDirectory()) return sources(path);
+    return name.endsWith('.ts') ? [path] : [];
+  });
+}
+
+describe('the dev folder', () => {
+  const app = sources('src').filter((path) => !path.startsWith(join('src', 'dev')));
+
+  it('is imported by the app\'s entry and by nothing else in the app', () => {
+    expect(app.length).toBeGreaterThan(20);
+    for (const path of app.filter((name) => name !== join('src', 'main.ts'))) {
+      for (const from of importsIn(readFileSync(path, 'utf8'))) expect(/(^|\/)dev(\/|$)/.test(from), `${path} imports ${from}`).toBe(false);
+    }
+  });
+
+  it('is loaded by the entry only on demand, inside the check for a build that is not production', () => {
+    const main = readFileSync(join('src', 'main.ts'), 'utf8');
+    // No static import of it: a static import would put it in every build.
+    expect(main).not.toMatch(/^import[^(\n]*['"]\.\/dev\//m);
+    const guard = main.indexOf("if (import.meta.env.MODE !== 'production') {");
+    const load = main.indexOf("import('./dev/hook')");
+    expect(guard).toBeGreaterThan(-1);
+    expect(load).toBeGreaterThan(guard);
+    expect(main.indexOf('\n}', guard)).toBeGreaterThan(load);
+    expect(main.match(/\.\/dev\//g)).toHaveLength(1);
+  });
+
+  it('does nothing when imported: no module in it runs code at the top level', () => {
+    for (const path of sources(join('src', 'dev'))) {
+      const code = readFileSync(path, 'utf8');
+      for (const banned of ['window.ridgesongDev =', 'localStorage.', 'sessionStorage.']) {
+        const lines = code.split('\n').filter((line) => line.includes(banned) && !line.startsWith(' ') && !line.startsWith('/'));
+        expect(lines, `${path} uses ${banned} at the top level`).toEqual([]);
+      }
+    }
+  });
+});
