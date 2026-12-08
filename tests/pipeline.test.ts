@@ -26,7 +26,8 @@ describe('the built site', () => {
     const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? '');
     const files = refs.filter((ref) => !ref.startsWith('data:'));
     expect(files.length).toBeGreaterThanOrEqual(2);
-    for (const ref of files) expect(ref, ref).toMatch(/^\.\/assets\//);
+    // Built files sit in assets; the manifest and the icons are copied as they are.
+    for (const ref of files) expect(ref, ref).toMatch(/^\.\/(assets\/|icons\/|manifest\.json$)/);
   });
 
   it('carries the Onest font files itself', () => {
@@ -34,7 +35,8 @@ describe('the built site', () => {
       expect(assets.some((name) => name.startsWith(`onest-latin-${weight}-normal`) && name.endsWith('.woff2'))).toBe(true);
     }
     const css = assets.filter((name) => name.endsWith('.css')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
-    expect(css).not.toMatch(/https?:\/\//);
+    // A drawing written into the sheet as a data: address names the SVG namespace, which is not a place anything is fetched from.
+    expect(css.replace(/url\((['"])data:.*?\1\)/g, '')).not.toMatch(/https?:\/\//);
   });
 
   it('ships the font license beside the font', () => {
@@ -53,14 +55,38 @@ describe('the built site', () => {
 
   it('never serves the piano samples without their credit: the Credits page is in the same script', () => {
     const script = assets.filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
-    for (const fact of ['Salamander Grand Piano V3', 'Alexander Holm', 'https://archive.org/details/SalamanderGrandPianoV3', 'Creative Commons Attribution 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'cut to its first 6 seconds', '#credits']) {
+    for (const fact of ['Salamander Grand Piano V3', 'Alexander Holm', 'https://archive.org/details/SalamanderGrandPianoV3', 'Creative Commons Attribution 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'cut to its first 6 seconds']) {
       expect(script, fact).toContain(fact);
     }
+    // And the page has a route: the browser check follows home's link to it.
+    expect(script).toMatch(/name:\s*["'`]credits["'`]/);
+  });
+
+  it('can be added to a home screen: a manifest and icons, every path relative', () => {
+    const manifest = JSON.parse(readFileSync(path.join(out, 'manifest.json'), 'utf8')) as { name: string; short_name: string; start_url: string; scope: string; id: string; display: string; background_color: string; theme_color: string; icons: { src: string; sizes: string; type: string; purpose?: string }[] };
+    // Named .json so that any static host serves it as JSON with no header rule.
+    expect([manifest.name, manifest.short_name, manifest.display]).toEqual(['Ridgesong', 'Ridgesong', 'standalone']);
+    // Relative to the manifest, so the app opens from wherever the site is served.
+    expect([manifest.start_url, manifest.scope, manifest.id]).toEqual(['./', './', './']);
+    expect(manifest.background_color).toBe(manifest.theme_color);
+    expect(html).toContain(`<meta name="theme-color" content="${manifest.theme_color}"`);
+    expect(manifest.icons.map((icon) => `${icon.sizes} ${icon.purpose ?? 'any'}`).sort()).toEqual(['192x192 any', '512x512 any', '512x512 maskable']);
+    for (const icon of manifest.icons) {
+      expect(icon.src, icon.src).toMatch(/^\.\/icons\/[\w-]+\.png$/);
+      const file = readFileSync(path.join(out, icon.src));
+      // A PNG says its size at bytes 16 to 24.
+      expect(`${file.readUInt32BE(16)}x${file.readUInt32BE(20)}`, icon.src).toBe(icon.sizes);
+    }
+    const touch = readFileSync(path.join(out, 'icons', 'apple-touch-icon.png'));
+    expect([touch.readUInt32BE(16), touch.readUInt32BE(20)]).toEqual([180, 180]);
+    // An iPhone's home screen icon has no see-through corner: it would show black.
+    expect(touch.readUInt8(25), 'the color type of apple-touch-icon.png').not.toBe(6);
+    for (const tag of ['<link rel="manifest" href="./manifest.json"', '<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png"', '<meta name="apple-mobile-web-app-capable" content="yes"', '<meta name="apple-mobile-web-app-title" content="Ridgesong"']) expect(html, tag).toContain(tag);
   });
 });
 
 /** Words only the dev folder holds: the hook's name, the sound door's name, its storage key, a seed state, and a line from the remount check. */
-const DEV_WORDS = ['ridgesongDev', 'ridgesongSound', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named'];
+const DEV_WORDS = ['ridgesongDev', 'ridgesongSound', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named', 'Shared parts'];
 
 describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');

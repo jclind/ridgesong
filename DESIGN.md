@@ -50,6 +50,20 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - One motion idea per screen. Animations honor reduced motion. Sound timing does not change with it.
 - Nothing on a screen selects on a long press, except text boxes.
 - A screen is as tall as the visible page, with no fixed minimum height, and keeps clear of the notch and the home indicator.
+- In a window wider than 430 px the screen is a 430 px column on the board.
+- Turn sound on floats at the top center of whatever screen is showing, clear of the notch, so its coming and going moves nothing. This placement is a stand-in. No design round has drawn it yet.
+- The home screen icon is a stand-in too: the ridge in butter with an ink line, on paper.
+
+## The stylesheet
+
+- The screens share one stylesheet, `src/screens.css`, in one order, oldest design round first. Where two rules set the same thing, the later one wins. That is what every design page that loaded both already showed.
+- Six rules were written for one screen and match on others. Each is kept to its screen, or off one, by the `data-screen` the shell stamps:
+  - The first visit's card spaces its button 16 px down. Home's Start button sits flush in its card.
+  - Three rules lay out and light the warm-up card's small ridge on the first visit. Every other small ridge lays itself out and lights a stop at 7 px.
+  - The mastery test's last button sits 24 px up. The lesson's sits 22 px up.
+  - The map's and the cards' stops ease their size and fill. Home's stops change at once.
+- `touch-action: manipulation` is on every button, link, and piano key, on every screen, so a fast double tap never zooms the page.
+- Where two picked designs of one screen differ, the later pick wins: section complete takes its card's top row and 28 px margin from the later round, and the map takes its links without underlines and its 2 px gap after a folded section.
 
 ## Sound
 
@@ -69,6 +83,10 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - TypeScript is pinned to 6.0.3, not 7. typescript-eslint 8.75.0, the current release, refuses to load under TypeScript 7 ("typescript-eslint does not support TS 7.0"). The engine's type check and its 686 tests pass on both 6.0.3 and 7.0.2, so the move to 7 waits only on the linter.
 - Vitest is 5.1.2 and Vite is 8.4.1.
 - Asset paths in the build are relative, and nothing in the app depends on the host's redirect or headers to run.
+- Addresses are hash addresses, `#/name`, for the same reason. The older `#credits` and `#sound` still open.
+- A route change moves focus to the new screen and scrolls to its top.
+- The shell plays the touch tick for every button, so a screen never does.
+- The app has a web app manifest and icons, so a phone can add it to its home screen and open it without the browser's bars.
 - One branch, `main`. Every change arrives by pull request, and `npm run check` passes first.
 - The repo has no license file.
 
