@@ -3,7 +3,8 @@
  * and whether it has ended. Pure. The screen's mount hands it the events and today.
  */
 import type { LocalDate } from '../core/day';
-import type { AnswerEvent, LessonId, ListedQuestion, ProgressEvent, RunStartEvent } from '../core/events';
+import type { LessonId, ListedQuestion, ProgressEvent, RunStartEvent } from '../core/events';
+import type { QuestionId } from '../core/question-id';
 import type { SectionSpec } from '../engine/course';
 import { buildLesson } from '../engine/lesson';
 import type { LessonItem } from '../engine/lesson';
@@ -15,8 +16,12 @@ export interface OpenedRun {
   readonly items: readonly LessonItem[];
   /** The list to save when the first question shows, or `null` when the log already holds it. */
   readonly toSave: readonly ListedQuestion[] | null;
-  /** The run's answers so far, oldest first. */
-  readonly answers: readonly boolean[];
+  /**
+   * The run's answers so far, by question: its misses, then its right answer if it has one.
+   * Keyed by question and not by time, because a merged log orders a day by the device
+   * clock, which can run backward between two answers.
+   */
+  readonly answers: ReadonlyMap<QuestionId, readonly boolean[]>;
   /** True once the run's first question has been shown. */
   readonly started: boolean;
   readonly ended: boolean;
@@ -43,7 +48,15 @@ function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
 export function openRun(events: readonly ProgressEvent[], section: SectionSpec, lesson: LessonId, runId: string, today: LocalDate): OpenedRun {
   const own = events.filter((event) => sameRun(event, runId));
   const start = own.find((event): event is RunStartEvent => event.type === 'start');
-  const answers = own.filter((event): event is AnswerEvent => event.type === 'answer').sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((event) => event.correct);
+  const answers = new Map<QuestionId, boolean[]>();
+  for (const event of own) {
+    if (event.type !== 'answer') continue;
+    const tries = answers.get(event.questionId) ?? [];
+    // A question is asked again only after a miss, so its misses come before its right answer.
+    if (event.correct) tries.push(true);
+    else tries.unshift(false);
+    answers.set(event.questionId, tries);
+  }
   const ended = own.some((event) => event.type === 'end');
   const saved = start ? fromSaved(start) : null;
   if (saved) return { items: saved, toSave: null, answers, started: true, ended };
@@ -51,5 +64,5 @@ export function openRun(events: readonly ProgressEvent[], section: SectionSpec, 
   const items = buildLesson(section, lesson, inputs.answers, inputs.today, runId).items;
   const toSave = items.map((item): ListedQuestion => (item.choices ? { id: item.question.id, choices: item.choices } : { id: item.question.id }));
   // A run that has answers and no readable list was started by an older build. It keeps going unsaved.
-  return { items, toSave: start ? null : toSave, answers, started: answers.length > 0, ended };
+  return { items, toSave: start ? null : toSave, answers, started: answers.size > 0, ended };
 }

@@ -35,7 +35,10 @@ const HOME = { name: 'home' } as const;
 
 export function lessonMount({ course, samples, report }: LessonMountOptions): Mount<LessonRoute, AppRoute> {
   return (el, ctx) => {
+    // Only a mount that drew the lesson takes its class off. A mount that only sends the
+    // learner on returns before drawing, and the host may dispose it after the next one drew.
     const dispose: Dispose = () => el.classList.remove('lift');
+    const passOn: Dispose = () => {};
     const home = () => ctx.nav.go(HOME, { replace: true });
     const params = ctx.route.params ?? {};
 
@@ -57,18 +60,18 @@ export function lessonMount({ course, samples, report }: LessonMountOptions): Mo
     // A checkpoint has its own screen, which a later step builds. Until then it is not offered.
     if (!section || !spec || spec.kind !== 'lesson') {
       home();
-      return dispose;
+      return passOn;
     }
     // The run's ID goes in the address, so a reload picks this sitting back up.
     if (params.run === undefined) {
       ctx.nav.go({ name: 'lesson', params: { section: section.id, lesson: spec.id, run: newId() } }, { replace: true });
-      return dispose;
+      return passOn;
     }
     const run: Run = { kind: 'lesson', id: params.run, section: section.id, lesson: spec.id };
     const opened = openRun(events, section, spec.id, run.id, ctx.store.today());
     if (opened.ended) {
       home();
-      return dispose;
+      return passOn;
     }
     const asks = opened.items.map(askFor);
     lessonScreen(el, ctx, {

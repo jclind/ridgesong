@@ -48,7 +48,7 @@ describe('a run with no saved list', () => {
     const run = lessonRun('run-c');
     const opened = openRun([answer(run, DAY, 'v1:spellChord:C:5', true)], section, 'chord-5', 'run-c', DAY);
     expect(opened.started).toBe(true);
-    expect(opened.answers).toEqual([true]);
+    expect(opened.answers).toEqual(new Map([['v1:spellChord:C:5', [true]]]));
   });
 });
 
@@ -79,12 +79,25 @@ describe('a run with a saved list', () => {
     expect(later.items.map((item) => item.choices)).toEqual(shuffled.map((item) => item.choices));
   });
 
-  it('hands back its answers oldest first, and says when it has ended', () => {
+  it('hands back its answers by question, misses first, and says when it has ended', () => {
     const [q1, q2] = first.toSave ?? [];
-    const log: ProgressEvent[] = [saved, answer(run, DAY, q1?.id ?? 'v1:x', true), answer(run, DAY, q2?.id ?? 'v1:x', false)];
-    expect(openRun(log, section, 'chord-5', 'run-s', DAY).answers).toEqual([true, false]);
+    const a = q1?.id ?? ('v1:x' as QuestionId), b = q2?.id ?? ('v1:y' as QuestionId);
+    const log: ProgressEvent[] = [saved, answer(run, DAY, a, true), answer(run, DAY, b, false), answer(run, DAY, b, true)];
+    expect(openRun(log, section, 'chord-5', 'run-s', DAY).answers).toEqual(new Map([[a, [true]], [b, [false, true]]]));
     const ended = [...log, { ...stamp(DAY), type: 'end' as const, run, result: 'completed' as const }];
     expect(openRun(ended, section, 'chord-5', 'run-s', DAY).ended).toBe(true);
+  });
+
+  it('keeps each answer with its question when the device clock ran backward between them', () => {
+    const [q1, q2] = first.toSave ?? [];
+    const a = q1?.id ?? ('v1:x' as QuestionId), b = q2?.id ?? ('v1:y' as QuestionId);
+    // Right on A, a miss on B, then the clock goes back an hour, then B again, right.
+    const right = answer(run, DAY, a, true);
+    const missed = { ...answer(run, DAY, b, false), at: right.at + 1000 };
+    const again = { ...answer(run, DAY, b, true), at: right.at - 3_600_000 };
+    // The merged log orders a day by the clock, so B's second try comes first of all.
+    const log: ProgressEvent[] = [saved, again, right, missed];
+    expect(openRun(log, section, 'chord-5', 'run-s', DAY).answers).toEqual(new Map([[a, [true]], [b, [false, true]]]));
   });
 
   it('builds the list again when this build cannot read one of the saved questions, and does not save over it', () => {

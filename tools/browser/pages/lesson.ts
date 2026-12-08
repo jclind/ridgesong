@@ -105,6 +105,9 @@ window.proveLesson = async () => {
         }
         if (wrong && step.want.length > 1) {
           clock.advance(700);
+          // The keys to play can be reached by Tab, so the fix can be done without a pointer.
+          const keys = [...document.querySelectorAll('#kb g[data-m]')];
+          fixable.push(keys.length > 0 && keys.every((key) => key.getAttribute('tabindex') === '0') && document.activeElement?.matches('#kb g[data-m]') === true);
           for (const m of step.want) tap(`#kb g[data-m="${m}"]`);
           clock.advance(400);
         }
@@ -132,8 +135,13 @@ window.proveLesson = async () => {
   };
 
   /** Opens the next lesson from home's link and plays it. `misses` maps a question's place to the chord to get wrong, 0 for a single answer. */
+  /** For each wrong chord, whether its keys could be reached by Tab and one had focus. */
+  const fixable: boolean[] = [];
+  /** For each sitting opened from home, whether the screen kept the class its answers slide with. */
+  const lifted: boolean[] = [];
   const sit = async (plan: ReadonlyMap<number, number> | ((asks: readonly Ask[]) => ReadonlyMap<number, number>), options: { stopAfter?: number; reportAt?: number } = {}) => {
     const id = await open();
+    lifted.push(screen().classList.contains('lift'));
     if (find('.newidea')) tap('#go');
     clock.advance(50);
     const asks = asksOf(id);
@@ -180,6 +188,7 @@ window.proveLesson = async () => {
       endsOf(one.id).length === 1 ? '' : `${endsOf(one.id).length} ends`,
       heard.slice(before).every((name) => name === 'right') && heard.length - before === one.asks.reduce((sum, ask) => sum + (ask.form === 'keys' ? ask.steps.length : 1), 0) ? '' : `the cues were ${heard.slice(before).join(' ')}`,
       onHome() ? '' : `the lesson ended on ${location.hash}`,
+      lifted[0] === true ? '' : 'the screen opened from home lost its lift class, so the answers jump',
       next() === 'chord-1' ? '' : `the next lesson is ${next()}`,
     ].filter(Boolean);
     note(!problems.length, 'scripted run: lesson 1, "The scale numbers", answered all right: ten answers saved in the order shown, R19 on each Check, one end, home, and lesson 2 is next', problems.length ? problems : [one.asks.map((ask) => ask.form).join(' ')]);
@@ -215,6 +224,7 @@ window.proveLesson = async () => {
       answers.filter((answer) => !answer.correct).map((answer) => answer.questionId).join() === wrongIds.join() ? '' : 'the misses saved are not the questions missed',
       answers.slice(10).every((answer) => answer.correct) && answers.slice(10).map((answer) => answer.questionId).join() === wrongIds.join() ? '' : 'the misses did not come back at the end, in order, answered right',
       wrongIds.every((wrongId) => later.some((item) => item.questionId === wrongId && item.dueDay > store.today())) ? '' : 'a missed question is not due on a later day',
+      fixable.length === 1 && fixable[0] === true ? '' : `the keys of the wrong chord could not be reached by Tab: ${fixable.join()}`,
       reports.length === 1 && reports[0]?.text === 'The keys look wrong here.' && reports[0]?.id === two.asks[2]?.id ? '' : `reports: ${JSON.stringify(reports)}`,
       endsOf(two.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
       next() === 'chord-5' ? '' : `the next lesson is ${next()}`,

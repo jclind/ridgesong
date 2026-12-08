@@ -27,8 +27,8 @@ export interface LessonOptions {
   readonly look: LessonLook;
   /** True when a missed question comes back at the end until it is right. */
   readonly again: boolean;
-  /** The answers this run already holds, oldest first, when the screen picks a run back up. */
-  readonly resume?: readonly boolean[];
+  /** The answers this run already holds, by question ID, misses first, when the screen picks a run back up. */
+  readonly resume?: ReadonlyMap<string, readonly boolean[]>;
   /** True when the run has already shown its first question, so the teaching screen is skipped. */
   readonly started?: boolean;
   /** The first question is on the screen for the first time. */
@@ -360,7 +360,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const dots = st.fixing ? want : wrong ? want.filter((w) => !st.picked.some((m) => pc(m) === pc(w))) : [];
       const chips = !many ? '' : `<div class="steps" role="img" aria-label="Chord ${st.step + 1} of ${Q.steps.length}">${Q.steps.map((step, k) => `<span class="${k < st.step ? 'done' : k === st.step ? 'now' : ''}${st.missed.includes(k) ? (look.fix === 'none' ? ' missed' : ' fixed') : ''}${k === st.step && st.checked && st.ok ? (midStep ? ' done pop' : ' done') : ''}">${esc(step.label)}</span>`).join('')}</div>`;
       stage = `${chips}
-        <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked, label: 'Keyboard' })}</div>`;
+        <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
     } else if (Q.form === 'shown') {
       material = `<div class="kbwrap shown" id="kb">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
       stage = tiles(Q);
@@ -778,9 +778,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   // A run picked back up: play its answers through the same queue, with nothing drawn.
-  for (const correct of options.resume ?? []) {
+  // Questions are answered in queue order, so the answered ones are the queue's first stretch.
+  const left = new Map([...(options.resume ?? [])].map(([id, tries]) => [id, [...tries]]));
+  for (;;) {
     const now = queue[at];
-    if (!now) break;
+    const correct = now && now.ask.id !== null ? left.get(now.ask.id)?.shift() : undefined;
+    if (!now || correct === undefined) break;
     if (!now.back) results.push(correct);
     if (!correct && options.again) queue.push({ ask: now.ask, slot: now.slot, back: true });
     at += 1;
@@ -788,6 +791,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   prev = results.length;
 
   el.classList.add('lift');
-  if (options.teach && !started && !(options.resume ?? []).length) teach(options.teach);
+  if (options.teach && !started && !options.resume?.size) teach(options.teach);
   else begin();
 }
