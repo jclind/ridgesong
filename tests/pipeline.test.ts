@@ -42,6 +42,41 @@ describe('the built site', () => {
   });
 });
 
+/** Words only the dev folder holds: the hook's name, its storage key, a seed state, and a line from the remount check. */
+const DEV_WORDS = ['ridgesongDev', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named'];
+
+describe('the dev hook, which replaces saved progress', () => {
+  const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');
+  let production = '';
+  let checking = '';
+  const outs: string[] = [];
+
+  beforeAll(async () => {
+    for (const mode of ['production', 'check']) {
+      const out = mkdtempSync(path.join(tmpdir(), `ridgesong-${mode}-`));
+      outs.push(out);
+      await build({ root, mode, logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+      if (mode === 'production') production = scripts(out);
+      else checking = scripts(out);
+    }
+  });
+
+  afterAll(() => {
+    for (const out of outs) rmSync(out, { recursive: true, force: true });
+  });
+
+  it('is not in the production build, in any script', () => {
+    expect(production.length).toBeGreaterThan(0);
+    for (const word of DEV_WORDS) expect(production.includes(word), word).toBe(false);
+    // Nor is the course data it would need to seed, which the one page doesn't use yet.
+    expect(production).not.toMatch(/\?seed=/);
+  });
+
+  it('is in a build made with --mode check', () => {
+    for (const word of DEV_WORDS) expect(checking.includes(word), word).toBe(true);
+  });
+});
+
 describe('netlify.toml', () => {
   const toml = readFileSync(path.join(root, 'netlify.toml'), 'utf8');
 

@@ -47,8 +47,13 @@ export function webBackend(storage: () => TextStorage, events?: StorageEvents): 
   };
 }
 
+export interface WebStoreOptions {
+  /** The clock the store stamps events with. Left out, it is the device clock. A scripted run passes a shifted one. */
+  readonly now?: (() => number) | undefined;
+}
+
 /** The store for a page in a browser. */
-export function openWebStore(): Promise<Store> {
+export function openWebStore(options: WebStoreOptions = {}): Promise<Store> {
   const locks: Locks | null = typeof navigator !== 'undefined' && navigator.locks ? { request: (name, run) => navigator.locks.request(name, run) } : null;
-  return createStore({ backend: webBackend(() => window.localStorage, window), now: () => Date.now(), locks });
+  return createStore({ backend: webBackend(() => window.localStorage, window), now: options.now ?? (() => Date.now()), locks });
 }
