@@ -6,7 +6,7 @@ import { isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { isRunKind } from '../core/events';
 import type { ProgressEvent } from '../core/events';
-import { STORAGE_VERSION } from '../core/storage';
+import { JOURNAL_VERSION, STORAGE_VERSION } from '../core/storage';
 import type { CourseId } from '../core/storage';
 
 /** One entry in a stored log. Merging needs its ID and nothing else. */
@@ -147,4 +147,32 @@ export function isReadable(event: StoredEvent): boolean {
  */
 export function readableEvents(document: StoredDocument, course: CourseId): readonly ProgressEvent[] {
   return eventsOf(document, course).filter(isReadable) as unknown as readonly ProgressEvent[];
+}
+
+/** The text of one journal entry. Plain JSON: it is written inside a tap, and compressing takes too long for that. */
+export function journalText(course: CourseId, event: StoredEvent): string {
+  return JSON.stringify({ version: JOURNAL_VERSION, course, event });
+}
+
+/**
+ * Reads one journal entry as a document that holds its one event, ready to merge.
+ * `null` for text that is no entry of a layout this build knows. Such text is left where
+ * it is: a newer build may have written it.
+ */
+export function journalEntry(text: string): { readonly id: string; readonly document: StoredDocument } | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(value) || value.version !== JOURNAL_VERSION || typeof value.course !== 'string' || value.course === '' || !isStoredEvent(value.event)) return null;
+  return { id: value.event.id, document: { version: STORAGE_VERSION, courses: Object.fromEntries([[value.course, { events: [value.event] }]]) } };
+}
+
+/** The ID of every entry in the document, in every course. */
+export function idsOf(document: StoredDocument): Set<string> {
+  const ids = new Set<string>();
+  for (const log of Object.values(document.courses)) for (const event of log.events) ids.add(event.id);
+  return ids;
 }

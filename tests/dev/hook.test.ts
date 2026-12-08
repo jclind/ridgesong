@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STORAGE_KEY, UNREADABLE_KEY } from '../../src/core/storage';
+import { JOURNAL_PREFIX, STORAGE_KEY, UNREADABLE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { nextLesson, streakOn } from '../../src/progress';
@@ -19,6 +19,10 @@ function storage(start: Record<string, string> = {}) {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
     removeItem: (key: string) => void items.delete(key),
+    key: (index: number) => [...items.keys()][index] ?? null,
+    get length() {
+      return items.size;
+    },
   };
 }
 
@@ -65,6 +69,16 @@ describe('the dev hook', () => {
     const { tools, local } = page({ [STORAGE_KEY]: 'old', [UNREADABLE_KEY]: 'older' });
     tools.clear();
     expect(local.items.size).toBe(0);
+  });
+
+  it('seed and clear empty the journal, so an event a dead page left there does not join the new state', async () => {
+    const left = { [`${JOURNAL_PREFIX}a`]: 'one', [`${JOURNAL_PREFIX}b`]: 'two', other: 'kept' };
+    const seeded = page({ [STORAGE_KEY]: 'old', ...left });
+    await seeded.tools.seed('warmed-up');
+    expect([...seeded.local.items.keys()].sort()).toEqual(['other', STORAGE_KEY].sort());
+    const cleared = page({ [STORAGE_KEY]: 'old', ...left });
+    cleared.tools.clear();
+    expect([...cleared.local.items.keys()]).toEqual(['other']);
   });
 
   it('moves the date by days, keeps the move in the session, and follows the device clock', () => {

@@ -18,7 +18,7 @@
  * never reaches another tab or another visit.
  */
 import type { Clock } from '../core/controller';
-import { STORAGE_KEY, UNREADABLE_KEY } from '../core/storage';
+import { JOURNAL_PREFIX, STORAGE_KEY, UNREADABLE_KEY } from '../core/storage';
 import type { CourseSpec } from '../engine';
 import { shiftClock } from './clocks';
 import { SEED_STATES, seed } from './seed';
@@ -49,7 +49,7 @@ export interface DevTools {
 
 /** The parts of a page the hook touches. A test passes stand-ins. */
 export interface DevPage {
-  readonly localStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+  readonly localStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
   readonly sessionStorage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
   /** The device clock. */
   deviceNow(): number;
@@ -65,17 +65,28 @@ export function createDevTools(page: DevPage, course: CourseSpec): DevTools {
     else page.sessionStorage.setItem(OFFSET_KEY, String(ms));
   };
   const now = () => page.deviceNow() + offset();
+  /** Events a page recorded and had not saved yet would be merged into whatever is stored next. */
+  const emptyJournal = () => {
+    const keys: string[] = [];
+    for (let index = 0; index < page.localStorage.length; index++) {
+      const key = page.localStorage.key(index);
+      if (key?.startsWith(JOURNAL_PREFIX)) keys.push(key);
+    }
+    for (const key of keys) page.localStorage.removeItem(key);
+  };
   return {
     states: SEED_STATES.map(({ name, about }) => ({ name, about })),
     async seed(name) {
       const seeded = await seed(name, { course, now: now() });
       page.localStorage.removeItem(UNREADABLE_KEY);
+      emptyJournal();
       if (seeded.text === null) page.localStorage.removeItem(STORAGE_KEY);
       else page.localStorage.setItem(STORAGE_KEY, seeded.text);
     },
     clear() {
       page.localStorage.removeItem(STORAGE_KEY);
       page.localStorage.removeItem(UNREADABLE_KEY);
+      emptyJournal();
     },
     now,
     offset,

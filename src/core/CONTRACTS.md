@@ -113,15 +113,32 @@ File: `storage.ts`.
 - The stored text is `rs1.` followed by the document as JSON, compressed with raw deflate and written in URL-safe base64. A backup code is that same text. Plain JSON is still read, and a browser with no `CompressionStream`, or one whose `CompressionStream` refuses raw deflate, writes it. A new layout gets a new prefix.
 - Restoring a backup code is a merge. Whitespace inside a pasted code is ignored. `Store.restore` says how many events the code added, and refuses text that is no code and a code from a newer build. It also refuses, as no code, text longer than `RESTORE_LIMIT` (16 MiB) or text that unpacks to more than that, so a small pasted text can't unpack into all of a phone's memory. The store's own text is read with no such limit: a long log is never taken for a damaged one.
 - The text sits under `STORAGE_KEY`. A document that won't parse moves to `UNREADABLE_KEY`, the app starts fresh, and `Store.problem()` says `unreadable` until the page is closed. If the copy under `UNREADABLE_KEY` can't be written, the unreadable text is not written over.
-- A document whose `version` is higher than `STORAGE_VERSION` belongs to a newer build. This build reads what it can of it and never rewrites it. `Store.problem()` says `newer-build`, and events recorded in that page stay in its memory only. Text with a later prefix, `rs2.` and up, is a newer build's too, and so is a document with a later `version` in a layout this build can't read. Neither is damaged, so neither is moved to `UNREADABLE_KEY` or written over.
+- A document whose `version` is higher than `STORAGE_VERSION` belongs to a newer build. This build reads what it can of it and never rewrites it. `Store.problem()` says `newer-build`, and events recorded in that page wait in the journal, where a build that can write the document finds them. Text with a later prefix, `rs2.` and up, is a newer build's too, and so is a document with a later `version` in a layout this build can't read. Neither is damaged, so neither is moved to `UNREADABLE_KEY` or written over.
 - A failed write or a failed read sets `Store.problem()` to `write-failed`. The events stay in memory and go out with the next write that works. Nothing is written when the read failed, since that write would be blind. A compressed document in a browser that can't decompress is left alone the same way.
 - The size test, `tests/store/size.test.ts`, builds two heavy years: a lesson or review lesson every day, a second sitting on one day in three, a test try a week. That is 14,809 events, 2.52 MB as plain JSON and 0.47 MB as stored. The test fails past `STORED_LIMIT`, 1,000,000 characters, and it also fails if plain JSON would have fit, because then the compression is no longer earning its place.
 
+### The journal
+
+Compressing the document takes about 25 ms, and a phone can close the app inside that time. So an answer is saved twice: at once and alone in the journal, then with everything else in the document.
+
+- `record` writes the new event under `JOURNAL_PREFIX` followed by the event's ID before it returns. The text is plain JSON, `{ "version": 1, "course": "theory", "event": { ... } }`, a few hundred characters. Nothing waits on that write.
+- One key holds one event. Two tabs never write the same key, so the journal needs no lock, which matters because no lock can be taken inside a tap.
+- An entry is removed only after a save of the document that holds its event is confirmed: the backend's `write` of that document resolved, or a read found the event already in the stored text. An event recorded while a save was in flight keeps its entry until a later save holds it.
+- Every read, merge, and write starts by reading the journal entries the page has not seen, and merges them by event ID like any other events. So a page that loads finds what a page that died left, and a tab that is open finds another tab's unsaved events at its next save.
+- A page can die at any point. Before the journal write, the answer was never given as far as storage knows. After it and before the save, the next page finds the entry and saves it. After the save and before the entry is removed, the next page finds an event the document already holds, merges it to nothing, and removes the entry.
+- A tab may remove another tab's entry, by the same rule: only for an event its own confirmed save held.
+- Entries are removed after the lock is let go. One key holds one event, so removing it needs no lock, and a slow removal holds nobody up.
+- Text under the prefix that is no entry this build can read, such as one with a later `version`, is left where it is and never read as events.
+- A journal that can't be written, or read, or cleared stops nothing. The event is in memory and the save of the document follows as before. A removal that failed is tried again after the next confirmed save.
+- "Saved inside the tap" is as true as the backend is synchronous. `localStorage` is. What the browser does between `setItem` returning and the bytes reaching the disk is the browser's.
+
 ### The backend
 
-`StorageBackend` holds text under a key. On the web it wraps `localStorage`. In a native shell it is a file the app owns, which is why every method is async. `watch` reports another tab's write, and a backend with one writer leaves it out.
+`StorageBackend` holds text under a key. On the web it wraps `localStorage`. In a native shell it is a folder of files the app owns, which is why every method is async. `watch` reports another tab's write, and a backend with one writer leaves it out.
 
 - A write is whole or not at all. A reader never finds half of a text. A file backend writes a new file beside the old one and renames it over, because the system can stop the app partway through a write.
+- Where the storage allows it, the text is stored before `write` returns, not only before its promise resolves. The journal leans on that.
+- `keys(prefix)` lists the keys that start with a prefix, and `remove(key)` takes one away. The journal is the only user of both. Removing a key that isn't there is not an error.
 - `watch` passes the text the other writer stored when the backend knows it, as a `storage` event does. A third writer may have replaced that text by the time anyone reads the key, and the events in it are still wanted.
 
 ```ts
@@ -136,23 +153,32 @@ export function memoryBackend(): StorageBackend {
       texts.set(key, text);
       return Promise.resolve();
     },
+    keys: (prefix) => Promise.resolve([...texts.keys()].filter((key) => key.startsWith(prefix))),
+    remove: (key) => {
+      texts.delete(key);
+      return Promise.resolve();
+    },
   };
 }
 ```
 
 ### The store
 
-`Store` is what a screen sees. `record` stamps the event and returns it at once, so a screen's timing never waits on storage. The write starts right away, inside a lock that covers the whole read, merge, and write.
+`Store` is what a screen sees. `record` stamps the event, puts it in the journal, and returns it at once, so a screen's timing never waits on storage. The write of the document starts right away, inside a lock that covers the whole read, merge, and write.
 
 The store never forgets an event it has seen, whether it read it, recorded it, restored it, or was handed it by `watch`, and it merges all of them into every write. On every `watch` call it takes in the text it was handed, reads the stored text again, and writes only if that text lacks an event it knows.
 
-Where the browser has no Web Locks, three things stand in for the lock:
+A save waits `LOCK_WAIT`, two seconds, to be given the lock. A save takes tens of milliseconds, so a wait that long means the lock is not coming. Then the save goes ahead without it, under the rules below, and so does every later save until that request is granted. Two ways this happens: a tab is frozen in the background while it holds the lock, and a page is reloaded while it holds the lock and another tab waits. In the second, Chrome 158 keeps the old page for the back button, drops its hold when the new page asks, and then grants the lock to nobody: `npm run check:browser` runs that case. The journal means nothing recorded in those two seconds can be lost.
+
+Where the browser has no Web Locks, or the lock doesn't come, three things stand in for it:
 
 - Just before it writes, the store reads the text once more. If the text changed while the document was being compressed, the write gives way and the whole pass runs again on the new text. After five in a row it writes anyway. This is also what keeps a newer build's text from being written over when it appears between the read and the write.
 - An event one tab overwrote goes back as soon as that tab hears of the write, and at its next write even if it never hears.
 - If the tab that wrote the event has closed, the tab that overwrote it still gets the event from the text `watch` handed over, and writes it back.
 
 What is left is two tabs that both write in the instant between that last read and the write, where the one overwritten then closes before it hears and the other's backend passes no text. No browser that lacks Web Locks is in that position with `localStorage`, since its `storage` event carries the text.
+
+The journal narrows this further. Two tabs that each record before either starts its save find each other's events in the journal, and neither write drops anything. The order above still happens when one tab read the journal before the other recorded, and the three things above repair it as they did.
 
 A subscriber that throws stops nothing. The other subscribers are still called, the write still starts, and the error goes to `onError`, which by default throws it again from a timer so the page's own error handling sees it.
 
@@ -245,7 +271,7 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 4. **Sections and lessons are named by ID text, not by position**, so reordering lessons doesn't change what an old event means.
 5. **A test and a practice lesson belong to a section.** The card a test is taken on is that section's card.
 6. **Event IDs are random**, 12 characters. No device ID and no counter, so two tabs never need to agree on anything to make one.
-7. **`record` returns at once and the write follows.** Awaiting storage inside an answer's sound and motion would move timings that were tuned by ear.
+7. **`record` returns at once and the write follows.** Awaiting storage inside an answer's sound and motion would move timings that were tuned by ear. The journal closes the gap that leaves: the event is stored on its own before `record` returns.
 8. **The backend is async** because a file in a native shell is.
 9. **A route is `{ name, params }` with text params**, and each step that adds screens adds its routes to the union. Nothing here picks hash addresses over path addresses.
 10. **The host does the common teardown**, and `ctx.signal` exists so a listener outside `el` can't outlive its screen.
@@ -256,3 +282,5 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 15. **A page that meets a newer build's document says so and saves nothing.** The other choices were to refuse to start, or to write and risk erasing what the newer build added.
 16. **A test try with no `end` gets its verdict from its answers.** A try closed in the instant between its last answer and its `end` is then still the pass or the fail it was. The cost is that such a try's verdict follows the current rule, not the rule on the day it was taken.
 17. **Backup and restore are on `Store`**, because the page that offers them is a screen and reaches saved progress only through `ctx.store`.
+18. **A save stops waiting for the lock after two seconds.** Waiting for good would leave every later answer in the journal and nothing in the document. The cost is that two tabs can then write at once, which the rules for a browser with no Web Locks already cover.
+19. **The journal is one key for each event, not one key for all of them.** Two tabs that rewrite one shared key can each erase the other's entry, and a lock can't be taken inside a tap. With a key for each event nothing is ever rewritten. The cost is that a backend has to list keys and remove one, and that a page reads a few small keys when it loads.

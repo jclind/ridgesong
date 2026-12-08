@@ -6,7 +6,8 @@
  * anything was not as expected.
  *
  * 1. Two tabs on one saved progress, with Web Locks and without, including the write
- *    order that loses an event if nothing repairs it.
+ *    order that loses an event if nothing repairs it, and a page that leaves between an
+ *    answer and its save.
  * 2. The remount check on a screen that keeps the controller rules and on screens that
  *    each break one.
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
@@ -52,11 +53,13 @@ try {
    * Loads both tabs again, empties storage, and opens a store in each as asked. The order
    * matters: a store that is still open puts its events back when storage is cleared.
    */
-  const fresh = async (locks) => {
+  const fresh = async (locks, more = {}, opening = [a, b]) => {
     for (const tab of [a, b]) await tab.goto(`${site.url}/tabs.html`);
     await a.evaluate('localStorage.clear()');
-    for (const [tab, name] of [[a, 'a'], [b, 'b']]) await tab.evaluate('await window.tab.open(args)', { name, locks });
+    for (const [tab, name] of [[a, 'a'], [b, 'b']]) if (opening.includes(tab)) await tab.evaluate('await window.tab.open(args)', { name, locks, ...more });
   };
+  /** What storage holds, read from a tab that may have no store open. */
+  const peek = (tab) => tab.evaluate('return { stored: await window.tab.stored(), journal: window.tab.journal() }');
   const settle = async (tabs = [a, b]) => {
     // A write in one tab wakes the other, which may write in turn. Quiet means two rounds with nothing new.
     let last = '';
@@ -68,7 +71,7 @@ try {
       last = now;
     }
   };
-  const state = async (tab) => tab.evaluate('return { known: window.tab.known(), stored: await window.tab.stored(), writes: window.tab.writes(), heard: window.tab.heard(), problem: window.tab.problem() }');
+  const state = async (tab) => tab.evaluate('return { known: window.tab.known(), stored: await window.tab.stored(), journal: window.tab.journal(), writes: window.tab.writes(), heard: window.tab.heard(), problem: window.tab.problem() }');
 
   note(hasLocks, 'this Chrome has Web Locks');
 
@@ -102,12 +105,15 @@ try {
     await fresh(false);
     await a.evaluate('window.tab.holdWrites(true)');
     await b.evaluate('window.tab.holdWrites(true)');
-    const [idA] = await a.evaluate('return window.tab.record(1)');
+    // Tab b goes first and reads the journal before tab a has recorded, so its write will
+    // lack tab a's event. Recorded together, each finds the other's event in the journal.
     const [idB] = await b.evaluate('return window.tab.record(1)');
-    await until(async () => (await a.evaluate('return window.tab.held()')) === 1 && (await b.evaluate('return window.tab.held()')) === 1, 'both tabs to reach their writes');
+    await until(() => b.evaluate('return window.tab.held() === 1'), 'tab b to reach its write');
+    const [idA] = await a.evaluate('return window.tab.record(1)');
+    await until(() => a.evaluate('return window.tab.held() === 1'), 'tab a to reach its write');
     const afterA = await a.evaluate('window.tab.holdWrites(false); return window.tab.release()');
     const afterB = await b.evaluate('window.tab.holdWrites(false); return window.tab.release()');
-    const overwritten = same(afterA, [idA]) && same(afterB, [idB]);
+    const overwritten = same(afterA, sorted([idA, idB])) && same(afterB, [idB]);
     await settle();
     const [inA, inB] = [await state(a), await state(b)];
     const both = sorted([idA, idB]);
@@ -120,9 +126,10 @@ try {
     await fresh(false);
     await a.evaluate('window.tab.holdWrites(true)');
     await b.evaluate('window.tab.holdWrites(true)');
-    const [idA] = await a.evaluate('return window.tab.record(1)');
     const [idB] = await b.evaluate('return window.tab.record(1)');
-    await until(async () => (await a.evaluate('return window.tab.held()')) === 1 && (await b.evaluate('return window.tab.held()')) === 1, 'both tabs to reach their writes');
+    await until(() => b.evaluate('return window.tab.held() === 1'), 'tab b to reach its write');
+    const [idA] = await a.evaluate('return window.tab.record(1)');
+    await until(() => a.evaluate('return window.tab.held() === 1'), 'tab a to reach its write');
     await a.evaluate('window.tab.holdWrites(false); return window.tab.release()');
     await until(() => b.evaluate('return window.tab.heard() >= 1'), 'tab b to hear of tab a\'s write');
     // Tab a leaves. It will never hear that its event was overwritten.
@@ -142,6 +149,101 @@ try {
     const all = sorted([...fromA, ...fromB]);
     const [inA, inB] = [await state(a), await state(b)];
     note(same(inA.stored, all) && same(inA.known, all) && same(inB.known, all) && !inA.problem && !inB.problem, 'no Web Locks: 25 events from each tab at once, all 50 stored and known to both tabs', `writes: a ${inA.writes}, b ${inB.writes}. storage events heard: a ${inA.heard}, b ${inB.heard}`);
+  }
+  // 6 to 8. The journal: a page that dies between an answer and its save, with Web Locks and without.
+  for (const locks of [true, false]) {
+    const mode = locks ? 'Web Locks on' : 'no Web Locks';
+
+    // 6. Tab a's save is held, and tab a leaves. Nobody else is recording. A new page opens.
+    {
+      await fresh(locks);
+      await a.evaluate('window.tab.holdWrites(true)');
+      const [idA] = await a.evaluate('return window.tab.record(1)');
+      await until(() => a.evaluate('return window.tab.held() === 1'), 'tab a to reach its write');
+      await a.goto('about:blank');
+      const left = await state(b);
+      await a.goto(`${site.url}/tabs.html`);
+      await a.evaluate('await window.tab.open(args)', { name: 'a2', locks });
+      await settle();
+      const end = await state(a);
+      note(
+        same(left.stored, []) && same(left.journal, [idA]) && same(end.known, [idA]) && same(end.stored, [idA]) && same(end.journal, []) && !end.problem,
+        `${mode}: tab a left with its answer unsaved, the answer was in the journal, and the next page to open saved it`,
+        `after tab a left: document [${left.stored}], journal [${left.journal}]. After the next page opened: document [${end.stored}], journal [${end.journal}]`,
+      );
+    }
+
+    // 7. The same, and tab b stays open. It finds the entry the next time it saves.
+    {
+      await fresh(locks);
+      await a.evaluate('window.tab.holdWrites(true)');
+      const [idA] = await a.evaluate('return window.tab.record(1)');
+      await until(() => a.evaluate('return window.tab.held() === 1'), 'tab a to reach its write');
+      await a.goto('about:blank');
+      const [idB] = await b.evaluate('return window.tab.record(1)');
+      await settle([b]);
+      const end = await state(b);
+      const both = sorted([idA, idB]);
+      note(same(end.known, both) && same(end.stored, both) && same(end.journal, []) && !end.problem, `${mode}: tab a left with its answer unsaved, and tab b saved it with its own at its next save`, `document [${end.stored}], journal [${end.journal}], tab b wrote ${end.writes} times`);
+      await a.goto(`${site.url}/tabs.html`);
+    }
+
+    // 8. Tab a saves and leaves before it clears the journal. The event is in both places, and must count once.
+    // Tab b has no store open here: one that did would clear the entry itself when it heard of the save.
+    {
+      await fresh(locks, {}, [a]);
+      await a.evaluate('window.tab.keepJournal(true)');
+      const [idA] = await a.evaluate('return window.tab.record(1)');
+      await until(async () => same(await a.evaluate('return window.tab.stored()'), [idA]), 'tab a\'s save to land');
+      await a.goto('about:blank');
+      const left = await peek(b);
+      await a.goto(`${site.url}/tabs.html`);
+      await a.evaluate('await window.tab.open(args)', { name: 'a2', locks });
+      await b.evaluate('await window.tab.open(args)', { name: 'b', locks });
+      await settle();
+      const [inA, inB] = [await state(a), await state(b)];
+      note(
+        same(left.stored, [idA]) && same(left.journal, [idA]) && same(inA.known, [idA]) && same(inB.known, [idA]) && same(inA.stored, [idA]) && same(inA.journal, []),
+        `${mode}: tab a left after its save and before it cleared the journal, and the event counts once`,
+        `after tab a left: document [${left.stored}], journal [${left.journal}]. After the next pages opened: known [${inA.known}] and [${inB.known}], document [${inA.stored}], journal [${inA.journal}]`,
+      );
+    }
+
+    // 9. Both tabs record at once, and the journal ends empty.
+    {
+      await fresh(locks);
+      const [fromA, fromB] = await Promise.all([a.evaluate('return window.tab.record(25, 4)'), b.evaluate('return window.tab.record(25, 4)')]);
+      await settle();
+      const all = sorted([...fromA, ...fromB]);
+      const end = await state(a);
+      note(same(end.stored, all) && same(end.journal, []), `${mode}: after 25 events from each tab at once, every event is in the document once and the journal is empty`, `journal [${end.journal}]`);
+    }
+  }
+  // 10. Web Locks on. Tab a is reloaded in the middle of a save, holding the lock, while tab b
+  // waits for it. Chrome keeps the old page for the back button, and when the new page asks
+  // for the lock Chrome 158 drops the old page's hold and then grants the lock to nobody.
+  // Each save waits `lockWait` and goes ahead without it.
+  {
+    const lockWait = 400;
+    await fresh(true, { lockWait });
+    await a.evaluate('window.tab.holdWrites(true)');
+    const [idA] = await a.evaluate('return window.tab.record(1)');
+    await until(() => a.evaluate('return window.tab.held() === 1'), 'tab a to reach its write');
+    const [idB] = await b.evaluate('return window.tab.record(1)');
+    await until(async () => (await b.evaluate('return window.tab.lockState()')).pending === 1, 'tab b to wait for the lock');
+    await a.goto(`${site.url}/tabs.html?again`);
+    const began = Date.now();
+    await a.evaluate('await window.tab.open(args)', { name: 'a2', locks: true, lockWait });
+    const opened = Date.now() - began;
+    await settle();
+    const lock = await b.evaluate('return window.tab.lockState()');
+    const [inA, inB] = [await state(a), await state(b)];
+    const both = sorted([idA, idB]);
+    note(
+      same(inA.stored, both) && same(inA.known, both) && same(inB.known, both) && same(inA.journal, []) && !inA.problem && !inB.problem,
+      'Web Locks on: tab a was reloaded mid-save while tab b waited for the lock, and both events were saved whether or not the browser handed the lock on',
+      [`afterward the browser showed ${lock.held} holding the lock and ${lock.pending} waiting. ${lock.held === 0 && lock.pending > 0 ? 'Nobody was ever granted it, so each save went ahead after its wait' : 'The lock was handed on'}`, `the new page opened in ${opened} ms with a wait of ${lockWait} ms. writes: a ${inA.writes}, b ${inB.writes}`],
+    );
   }
   note(a.errors.length + b.errors.length === 0, 'neither tab threw an error', [...a.errors, ...b.errors]);
   await a.evaluate('localStorage.clear()');

@@ -6,12 +6,13 @@ import type { StorageBackend, Store } from '../core/storage';
 import { createStore } from './store';
 import type { Locks } from './store';
 
-type TextStorage = Pick<Storage, 'getItem' | 'setItem'>;
+type TextStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
 type StorageEvents = Pick<Window, 'addEventListener' | 'removeEventListener'>;
 
 /**
  * `storage` is a function because reading `window.localStorage` itself can throw, in a
  * browser set to block site data. A throw there, or a full store, rejects the call.
+ * `localStorage` is synchronous, so a write is stored before `write` returns.
  */
 export function webBackend(storage: () => TextStorage, events?: StorageEvents): StorageBackend {
   const backend: StorageBackend = {
@@ -25,6 +26,27 @@ export function webBackend(storage: () => TextStorage, events?: StorageEvents): 
     write: (key, text) => {
       try {
         storage().setItem(key, text);
+        return Promise.resolve();
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error('Storage could not be written'));
+      }
+    },
+    keys: (prefix) => {
+      try {
+        const store = storage();
+        const found: string[] = [];
+        for (let index = 0; index < store.length; index++) {
+          const key = store.key(index);
+          if (key !== null && key.startsWith(prefix)) found.push(key);
+        }
+        return Promise.resolve(found);
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error('Storage could not be read'));
+      }
+    },
+    remove: (key) => {
+      try {
+        storage().removeItem(key);
         return Promise.resolve();
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new Error('Storage could not be written'));

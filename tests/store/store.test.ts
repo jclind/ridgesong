@@ -7,7 +7,7 @@ import { RESTORE_LIMIT, createStore } from '../../src/store/store';
 import type { StoreOptions } from '../../src/store/store';
 import { nextLesson, streakOn } from '../../src/progress';
 import { reviewSchedule } from '../../src/engine';
-import { eventIds, fakeLocks, idsIn, origin } from '../support/origin';
+import { eventIds, fakeLocks, idsIn, origin, unwatched } from '../support/origin';
 import type { Tab } from '../support/origin';
 
 const ZONE = 'America/New_York';
@@ -359,7 +359,7 @@ describe('a write that fails', () => {
     const home = origin();
     const tab = home.tab();
     let wake = () => {};
-    const backend = { read: tab.read, write: tab.write, watch: (_key: string, changed: () => void) => ((wake = changed), () => {}) };
+    const backend = { ...tab, watch: (_key: string, changed: () => void) => ((wake = changed), () => {}) };
     const store = await createStore({ backend, now: () => at('2026-12-07T15:00:00Z'), timeZone: ZONE, locks: fakeLocks() });
     const first = store.record('theory', miss);
     await store.settled();
@@ -443,7 +443,7 @@ describe('a backup code', () => {
     const home = origin();
     // This page hears of no other tab's write, so it learns of one only when it next reads.
     const tab = home.tab();
-    const store = await createStore({ backend: { read: tab.read, write: tab.write }, now: () => at('2026-12-07T15:00:00Z'), timeZone: ZONE, locks: fakeLocks() });
+    const store = await createStore({ backend: unwatched(tab), now: () => at('2026-12-07T15:00:00Z'), timeZone: ZONE, locks: fakeLocks() });
     const other = await open(home.tab(), '2026-12-07T15:00:00Z');
     const code = await encodeDocument({ version: 1, courses: { theory: { events: [{ id: 'from-code', day: '2026-12-01', at: 1, type: 'end', run, result: 'completed' }] } } });
     // The other tab saves an event this page has not heard of yet, and the restore's own write reads it in.
