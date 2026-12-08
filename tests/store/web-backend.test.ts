@@ -42,4 +42,16 @@ describe('the web backend', () => {
     fire('k');
     expect(heard).toBe(2);
   });
+
+  it('hands over the text the other tab stored, and nothing for a clear', () => {
+    const target = new EventTarget();
+    const backend = webBackend(fakeStorage, target as unknown as Window);
+    const texts: (string | null | undefined)[] = [];
+    backend.watch?.('k', (text) => texts.push(text));
+    const fire = (key: string | null, newValue: string | null) => target.dispatchEvent(Object.assign(new Event('storage'), { key, newValue }));
+    fire('k', 'their text');
+    fire('k', null);
+    fire(null, null);
+    expect(texts).toEqual(['their text', null, undefined]);
+  });
 });

@@ -37,7 +37,17 @@ export interface StoreOptions {
   readonly newId?: () => string;
   /** The compression classes. A test takes one away. */
   readonly streams?: Streams;
+  /**
+   * Takes what a subscriber threw. The store goes on either way. Left out, the error is
+   * thrown again from a timer, so it reaches the page's own error handling.
+   */
+  readonly onError?: (error: unknown) => void;
 }
+
+/** How many times in a row a write without Web Locks gives way to someone else's write before it goes ahead. */
+const GIVE_WAY = 5;
+/** The most a pasted backup code may hold once it is opened, in bytes. Two heavy years is about 2.5 MB. */
+export const RESTORE_LIMIT = 16 * 1024 * 1024;
 
 /** Opens the store and loads what is saved. The host mounts no screen until this resolves. Never rejects. */
 export async function createStore(options: StoreOptions): Promise<Store> {
@@ -56,9 +66,23 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   let newerBuild = false;
   let shownProblem: StoreProblem | null = null;
 
+  const onError =
+    options.onError ??
+    ((error: unknown) => {
+      setTimeout(() => {
+        throw error;
+      }, 0);
+    });
   const listeners = new Set<() => void>();
+  /** A subscriber that throws must not stop the others, the write that follows, or the loop that called. */
   const tell = () => {
-    for (const changed of [...listeners]) changed();
+    for (const changed of [...listeners]) {
+      try {
+        changed();
+      } catch (error) {
+        onError(error);
+      }
+    }
   };
   const currentProblem = (): StoreProblem | null => (writeFailed ? 'write-failed' : newerBuild ? 'newer-build' : unreadable ? 'unreadable' : null);
 
@@ -79,10 +103,29 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    */
   let seen: { readonly text: string; readonly count: number } | null = null;
 
-  const write = async (): Promise<void> => {
+  /** Texts another writer stored, as `watch` handed them over. Each may hold events that a later write has already replaced. */
+  const heard: string[] = [];
+  let gaveWay = 0;
+  let again = false;
+
+  /**
+   * Writes everything this page knows. `read` is the stored text as this pass read it.
+   *
+   * Compressing takes a while, and without Web Locks another tab can write in that time. So
+   * the text is read once more just before the write, and if it has changed the write gives
+   * way: the pass runs again and merges what the other tab stored. That leaves only the gap
+   * between that second read and the write, and what `watch` hands over covers it.
+   */
+  const write = async (read: string | null): Promise<void> => {
     const document = { ...known, version: STORAGE_VERSION };
     try {
       const text = await encodeDocument(document, streams);
+      if (!locks && gaveWay < GIVE_WAY && (await backend.read(STORAGE_KEY)) !== read) {
+        gaveWay += 1;
+        again = true;
+        return;
+      }
+      gaveWay = 0;
       await backend.write(STORAGE_KEY, text);
       seen = { text, count: countStored(document) };
       writeFailed = false;
@@ -94,6 +137,16 @@ export async function createStore(options: StoreOptions): Promise<Store> {
 
   /** One read, merge, and write. Returns true when the events this page knows changed. */
   const pass = async (): Promise<boolean> => {
+    // What another tab wrote may be gone from storage by now, written over by a third. Its events are still wanted.
+    let told = false;
+    for (const other of heard.splice(0)) {
+      const decoded = await decodeDocument(other, streams);
+      if (decoded.kind === 'document' && decoded.document.version <= STORAGE_VERSION && learn(decoded.document)) told = true;
+    }
+    return (await readMergeWrite()) || told;
+  };
+
+  const readMergeWrite = async (): Promise<boolean> => {
     let text: string | null;
     try {
       text = await backend.read(STORAGE_KEY);
@@ -103,7 +156,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     }
     if (seen && text === seen.text) {
       if (countStored(known) === seen.count) writeFailed = false;
-      else await write();
+      else await write(text);
       return false;
     }
     seen = null;
@@ -146,12 +199,11 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       writeFailed = false;
       return changed;
     }
-    await write();
+    await write(text);
     return changed;
   };
 
   let running: Promise<void> | null = null;
-  let again = false;
   const sync = (): Promise<void> => {
     if (running) {
       again = true;
@@ -217,7 +269,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return encodeDocument(known, streams);
     },
     async restore(code: BackupCode): Promise<RestoreResult> {
-      const decoded = await decodeDocument(code, streams);
+      const decoded = await decodeDocument(code, streams, RESTORE_LIMIT);
       if (decoded.kind === 'newer-build') return { ok: false, reason: 'newer-build' };
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
@@ -234,7 +286,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     },
   };
 
-  backend.watch?.(STORAGE_KEY, () => void sync());
+  backend.watch?.(STORAGE_KEY, (text) => {
+    if (typeof text === 'string') heard.push(text);
+    void sync();
+  });
   await sync();
   await settled();
   return store;

@@ -64,6 +64,11 @@ describe('two tabs', () => {
     // Both tabs have read the empty store. Neither has written.
     await until(() => tabA.waiting() === 1 && tabB.waiting() === 1);
     expect(home.writes).toEqual([]);
+    // Each looks once more just before it writes. Hold those reads too, so both still see nothing.
+    tabA.release();
+    tabB.release();
+    await until(() => tabA.waiting() === 1 && tabB.waiting() === 1);
+    expect(home.writes).toEqual([]);
     tabA.holdReads = false;
     tabB.holdReads = false;
     tabA.release();
@@ -80,6 +85,82 @@ describe('two tabs', () => {
     expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([eventA.id, eventB.id].sort());
     expect(storeA.events('theory').map((event) => event.id).sort()).toEqual([eventA.id, eventB.id].sort());
     expect(storeB.events('theory').map((event) => event.id).sort()).toEqual([eventA.id, eventB.id].sort());
+  });
+
+  it('without Web Locks, a write gives way when the stored text changed while it was being compressed, so the common interleaving does no damage', async () => {
+    const home = origin();
+    const [tabA, tabB] = [home.tab(), home.tab()];
+    const [storeA, storeB] = [await open(tabA, null), await open(tabB, null)];
+
+    tabA.holdReads = true;
+    tabB.holdReads = true;
+    const eventA = storeA.record('theory', draft);
+    const eventB = storeB.record('theory', draft);
+    await until(() => tabA.waiting() === 1 && tabB.waiting() === 1);
+    // Both have read the empty store. From here every read is answered as it stands.
+    tabA.holdReads = false;
+    tabB.holdReads = false;
+    tabA.release();
+    await until(() => home.writes.length === 1);
+    tabB.release();
+    await quiet(storeA, storeB);
+
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([eventA.id, eventB.id].sort());
+    // Tab B saw tab A's text before it wrote, and merged. No write dropped an event an earlier one held.
+    let before: string[] = [];
+    for (const write of home.writes) {
+      const now = await idsIn(write.text);
+      expect(now).toEqual(expect.arrayContaining(before));
+      before = now;
+    }
+  });
+
+  it('without Web Locks, an event survives when the tab that wrote it closes before it is written over: the other tab took it from what it heard', async () => {
+    const home = origin();
+    const [tabA, tabB] = [home.tab(), home.tab()];
+    // Tab A never hears of anything and is never touched again after its one write, as if it had closed.
+    const storeA = await open({ read: tabA.read, write: tabA.write }, null);
+    const storeB = await open(tabB, null);
+
+    tabA.holdReads = true;
+    tabB.holdReads = true;
+    const eventA = storeA.record('theory', draft);
+    const eventB = storeB.record('theory', draft);
+    await until(() => tabA.waiting() === 1 && tabB.waiting() === 1);
+    tabA.release();
+    tabB.release();
+    // Both have looked a second time and still seen nothing.
+    await until(() => tabA.waiting() === 1 && tabB.waiting() === 1);
+    tabA.holdReads = false;
+    tabB.holdReads = false;
+    tabA.release();
+    await until(() => home.writes.length === 1);
+    tabB.release();
+    await until(() => home.writes.length >= 2);
+    // Tab B wrote over tab A's event, and tab A is gone.
+    expect(await idsIn(home.writes[1]?.text)).toEqual([eventB.id]);
+
+    await quiet(storeB);
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([eventA.id, eventB.id].sort());
+    expect(storeB.events('theory').map((event) => event.id).sort()).toEqual([eventA.id, eventB.id].sort());
+  });
+
+  it('without Web Locks, a newer build\'s text that appears between this tab\'s read and its write is left alone', async () => {
+    const home = origin();
+    const tab = home.tab();
+    const store = await open(tab, null);
+    tab.holdReads = true;
+    store.record('theory', draft);
+    await until(() => tab.waiting() === 1);
+    // The tab has read an empty store. A newer build now saves, in a layout this build can't read.
+    home.texts.set(STORAGE_KEY, 'rs2.AAAA');
+    tab.holdReads = false;
+    tab.release();
+    await quiet(store);
+
+    expect(home.texts.get(STORAGE_KEY)).toBe('rs2.AAAA');
+    expect(home.writes).toEqual([]);
+    expect(store.problem()).toBe('newer-build');
   });
 
   it('without Web Locks, an overwritten event also returns at that tab\'s next write, with no storage event to prompt it', async () => {
