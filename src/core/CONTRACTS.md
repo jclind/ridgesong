@@ -62,8 +62,9 @@ Rules:
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test resume.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
 - A run's ID comes from `newId()` when the run starts. A run that has to resume after a reload, such as a test, rebuilds its question list from that ID, because nothing else is stored. The list is built from the run's ID and the log as it stood at the run's first answer, not the log as it is now, since the run's own answers change what review is due. The engine's `inputsForRun` works that out.
-- An `end` says `completed` for a run nobody can fail, and `passed` or `failed` for a checkpoint or a test. A test with answers and no `end` by the close of its day has failed. Nothing is written for that.
-- A log can hold an event whose `type` this build knows and whose run `kind` it doesn't, written by a newer build. Review counts such an `answer` like any other, because a miss is a miss wherever it happened, so `Store.events` has to hand it over. A rule that reads by run kind, such as the streak or a test try, skips a kind it doesn't know. The `Run` type lists only the kinds this build writes.
+- An `end` says `completed` for a run nobody can fail, and `passed` or `failed` for a checkpoint or a test. The screen works the result out and writes it, and every later rule reads it, so a change to a pass rule never rewrites a result a learner was shown.
+- A test try is one `test` run, and it belongs to the day of its first answer. Only answers given on that day count toward it. With no `end`, a try has failed at the miss that ends the test, has passed once every question is answered, and has failed when its day closes with questions left. Nothing is written for that last case.
+- A log can hold an event whose `type` this build knows and whose run `kind` it doesn't, written by a newer build. Review counts such an `answer` like any other, because a miss is a miss wherever it happened, so `Store.events` hands it over. A rule that reads by run kind, such as the streak or a test try, skips a kind it doesn't know. The `Run` type lists only the kinds this build writes, so an event from `Store.events` can carry a `run.kind` outside it. `isRunKind` says which is which.
 
 The two kinds are enough for the rules to work out everything else:
 
@@ -71,8 +72,9 @@ The two kinds are enough for the rules to work out everything else:
 |---|---|
 | The day's lesson for the streak | an `end` event on that `day`, by run kind |
 | A missed day, a freeze used or earned | the days that have such an `end`, in date order |
-| A test try used today | an `answer` in a `test` run for that section with that `day` |
-| Where to resume a test | how many `answer` events the run has |
+| A lesson done and its stop inked | an `end` for that lesson's run: `completed`, or `passed` for a checkpoint |
+| A test try used today | a `test` run for that section whose first `answer` has that `day` |
+| Where to resume a test | how many `answer` events the run has on its own day |
 | A checkpoint's score | the run's `answer` events, sorted with `SkillOf` |
 | What review is due | every `answer`, by `questionId` and `day`, whatever its run |
 | The first visit is over | an `end` for the `warmup` run |
@@ -103,12 +105,14 @@ File: `storage.ts`.
 - The document is keyed by course and holds events. Nothing worked out from events is stored: no streak, no freeze count, no attempts. Two tabs then have nothing to disagree about except which events exist, and merging settles that.
 - Merging two documents is the union of their events by `id`. Events never change, so where both sides hold an ID either copy will do. Merging the same document twice changes nothing.
 - A merge keeps what it doesn't understand: a course this build has never heard of, and an event whose `type` it doesn't know. An older tab must not erase what a newer one wrote. The stored text carries those events through every write, and `Store.events` leaves them out, so the rules only ever see the two types they know.
+- An entry of a known type that isn't laid out as that type, such as an answer with no day or a lesson run with no lesson, is carried the same way and left out the same way. An entry with no `id` can't be merged, and it is dropped.
 - A merged log is ordered by `day`, then `at`, then `id`. Inside one day `at` can run backward after a clock change, so rules count a day's events and don't lean on their order.
-- A backup code is this same document, compressed and encoded as text. Restoring one is a merge.
-- The text sits under `STORAGE_KEY`. A document that won't parse moves to `UNREADABLE_KEY`, the app starts fresh, and `Store.problem()` says `unreadable`.
-- A document whose `version` is higher than `STORAGE_VERSION` belongs to a newer build. This build doesn't rewrite it.
-- A failed write sets `Store.problem()` to `write-failed`. The events stay in memory and go out with the next write that works.
-- Plain JSON of this shape runs near 200 bytes an event, about 1.9 MB for two years of one lesson a day. The same log compressed and base64-encoded is about 0.27 MB. So the text the store writes should be the compressed form a backup code uses, not plain JSON.
+- The stored text is `rs1.` followed by the document as JSON, compressed with raw deflate and written in URL-safe base64. A backup code is that same text. Plain JSON is still read, and a browser with no `CompressionStream`, or one whose `CompressionStream` refuses raw deflate, writes it. A new layout gets a new prefix.
+- Restoring a backup code is a merge. Whitespace inside a pasted code is ignored. `Store.restore` says how many events the code added, and refuses text that is no code and a code from a newer build.
+- The text sits under `STORAGE_KEY`. A document that won't parse moves to `UNREADABLE_KEY`, the app starts fresh, and `Store.problem()` says `unreadable` until the page is closed. If the copy under `UNREADABLE_KEY` can't be written, the unreadable text is not written over.
+- A document whose `version` is higher than `STORAGE_VERSION` belongs to a newer build. This build reads what it can of it and never rewrites it. `Store.problem()` says `newer-build`, and events recorded in that page stay in its memory only. Text with a later prefix, `rs2.` and up, is a newer build's too, and so is a document with a later `version` in a layout this build can't read. Neither is damaged, so neither is moved to `UNREADABLE_KEY` or written over.
+- A failed write or a failed read sets `Store.problem()` to `write-failed`. The events stay in memory and go out with the next write that works. Nothing is written when the read failed, since that write would be blind. A compressed document in a browser that can't decompress is left alone the same way.
+- The size test, `tests/store/size.test.ts`, builds two heavy years: a lesson or review lesson every day, a second sitting on one day in three, a test try a week. That is 14,809 events, 2.52 MB as plain JSON and 0.47 MB as stored. The test fails past `STORED_LIMIT`, 1,000,000 characters, and it also fails if plain JSON would have fit, because then the compression is no longer earning its place.
 
 ### The backend
 
@@ -132,7 +136,11 @@ export function memoryBackend(): StorageBackend {
 
 ### The store
 
-`Store` is what a screen sees. `record` stamps the event and returns it at once, so a screen's timing never waits on storage. The write starts right away, inside a lock that covers the whole read, merge, and write. Where the browser has no Web Locks, the store keeps the events it wrote in memory and merges them back in on every `watch` call and before every write.
+`Store` is what a screen sees. `record` stamps the event and returns it at once, so a screen's timing never waits on storage. The write starts right away, inside a lock that covers the whole read, merge, and write.
+
+The store never forgets an event it has seen, whether it read it, recorded it, or restored it, and it merges all of them into every write. On every `watch` call it reads the stored text again, and it writes only if that text lacks an event it knows. So where the browser has no Web Locks and two tabs interleave, the event one tab overwrote goes back as soon as that tab hears of the write, and at its next write even if it never hears.
+
+The code is in `src/store`: `createStore` takes the backend, the clock, and the locks, and `openWebStore` wires the browser's own.
 
 The host mounts no screen until the store has loaded.
 
@@ -205,7 +213,8 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 
 - `src/core` imports nothing from the rest of `src`. A test holds that.
 - The engine imports `day.ts` and `question-id.ts`, and reads the event types from `events.ts`. It never touches storage. Course data under `src/courses` imports only the engine. `tests/engine/boundaries.test.ts` holds both.
-- The progress rules import all of core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, so the two can be built at the same time without importing each other.
+- The store in `src/store` imports only core. Only its web backend names `localStorage`, `window`, or the device clock.
+- The progress rules in `src/progress` import only core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, and they are handed the events and today, so they read no clock and no storage. `tests/progress/boundaries.test.ts` holds this and the line above. `src/progress/README.md` lists the rules.
 - Screens import the types in `controller.ts` and reach everything else through `ctx`.
 
 ## Choices made here
@@ -224,5 +233,8 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 10. **The host does the common teardown**, and `ctx.signal` exists so a listener outside `el` can't outlive its screen.
 11. **`Sound` has no voices yet.** They join with the sound port, when their real signatures are known.
 12. **A merge keeps unknown courses and unknown event types, and a newer `version` is never rewritten.**
-13. **The stored text should be the compressed form.** The progress rules' size test decides. The engine has no stake in it: it reads events the store has already loaded.
-14. **An answer from a run kind this build doesn't know still counts for review.** Dropping it would hide a miss. The cost is that the store can't filter events by the `Run` type alone.
+13. **The stored text is the compressed form**, and a backup code is the same text. Plain JSON of two years is past the 1 MB limit and the compressed text is under half of it. The cost is that the stored text can't be read by eye in the browser's tools, and that every write compresses the whole document.
+14. **An answer from a run kind this build doesn't know still counts for review.** Dropping it would hide a miss. The cost is that the store can't filter events by the `Run` type alone, and that `run.kind` on a handed-over event is checked with `isRunKind` before a rule reads by it.
+15. **A page that meets a newer build's document says so and saves nothing.** The other choices were to refuse to start, or to write and risk erasing what the newer build added.
+16. **A test try with no `end` gets its verdict from its answers.** A try closed in the instant between its last answer and its `end` is then still the pass or the fail it was. The cost is that such a try's verdict follows the current rule, not the rule on the day it was taken.
+17. **Backup and restore are on `Store`**, because the page that offers them is a screen and reaches saved progress only through `ctx.store`.

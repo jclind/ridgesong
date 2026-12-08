@@ -32,6 +32,12 @@ export const UNREADABLE_KEY = 'ridgesong.progress.unreadable';
 /** A backup code: the document, compressed and encoded as text. Restoring one merges by event ID. */
 export type BackupCode = string;
 
+/** What restoring a backup code did. `added` counts the events the code held that this browser did not. */
+export type RestoreResult =
+  | { readonly ok: true; readonly added: number }
+  /** `unreadable`: the text is not a backup code. `newer-build`: a newer build made it, and this one won't guess at it. */
+  | { readonly ok: false; readonly reason: 'unreadable' | 'newer-build' };
+
 export function emptyDocument(): StorageDocument {
   return { version: STORAGE_VERSION, courses: {} };
 }
@@ -65,8 +71,10 @@ export interface StorageBackend {
 export type StoreProblem =
   /** The stored document would not parse. It was kept under `UNREADABLE_KEY` and the app started fresh. */
   | 'unreadable'
-  /** A write failed. Events since then live only in this page's memory. */
-  | 'write-failed';
+  /** A write or a read failed. Events since then live only in this page's memory. */
+  | 'write-failed'
+  /** A newer build wrote the stored document. This page reads it and never rewrites it, so its own events are not saved. */
+  | 'newer-build';
 
 /** What a screen sees of saved progress, through `ctx.store`. */
 export interface Store {
@@ -75,6 +83,8 @@ export interface Store {
   /**
    * A course's events, oldest day first. Includes events recorded in this page that are still being written.
    * Leaves out any stored event whose `type` this build doesn't know. Those stay in the stored text.
+   * An event of a known type from a run kind this build doesn't know is handed over, so its
+   * `run.kind` can be text outside `RunKind`. Check with `isRunKind` before reading by kind.
    */
   events(course: CourseId): readonly ProgressEvent[];
   /**
@@ -84,6 +94,10 @@ export interface Store {
   record(course: CourseId, draft: EventDraft): ProgressEvent;
   /** Resolves when every event recorded so far has been written or has failed. Never rejects. */
   settled(): Promise<void>;
+  /** Everything saved so far, as a backup code. */
+  backupCode(): Promise<BackupCode>;
+  /** Merges a backup code into saved progress, by event ID. Restoring the same code twice adds nothing. Never rejects. */
+  restore(code: BackupCode): Promise<RestoreResult>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
   /** Calls `changed` after the events or the problem change, from this page or another. Returns a function that stops it. */
