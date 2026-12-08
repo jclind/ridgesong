@@ -57,6 +57,11 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Cue sounds are synthesized in the app, not played from files.
 - A screen that queues sounds drops them when it leaves.
 - Safari starts sound only from inside a tap, so a tap handler wakes the audio context itself.
+- A piano note is let go three tenths of the way through its length and then falls slowly. That is the release for lessons, for keys the learner taps, and for a stop's note on the path. A tune played on a card keeps the long ring.
+- Picking an answer makes no sound.
+- Cues sit under the piano, at 0.3 of its level.
+- A phone can stop a page's sound and not give it back. The app resumes on every tap, throws the audio context away and makes a new one when a resume does not take or the audio clock stands still, and shows a button, Turn sound on, when only a tap can help. `src/core/CONTRACTS.md` has the rules.
+- The mastered card's reveal has its build and its hit. The tune that follows them is not written yet.
 
 ## Code
 

@@ -42,9 +42,67 @@ export interface Clock {
   frame(run: (elapsed: number) => void): Cancel;
 }
 
+/** How a piano note is let go. `at` is how far through its length the key comes up, and `release` is the time constant of the fade after it, in seconds. */
+export interface NoteRelease {
+  readonly release: number;
+  readonly at: number;
+}
+
+export interface NoteOptions {
+  /** Seconds from now, or from `from`. Left out, the note starts at once. */
+  readonly when?: number;
+  /** How long the note lasts, in seconds, before its release. Left out, 1.4. */
+  readonly length?: number;
+  /** How loud, where a single lesson note is 0.22. */
+  readonly level?: number;
+  /** `fade`, the one a note gets unless it asks, is the release picked for lessons and for keys the learner taps: let go three tenths of the way through, then a slow fall. `ring` holds the key for most of the length, for a tune played on a card. */
+  readonly shape?: 'ring' | 'fade' | NoteRelease;
+  /** An audio clock time to count `when` from, so a passage scheduled note by note keeps one clock. */
+  readonly from?: number;
+}
+
+/** When the parts of the longer cues fall, in seconds from the cue's start. A screen times its motion to these. */
+export interface CueTimes {
+  readonly card: { readonly run: number; readonly land: number };
+  readonly chip: { readonly whoosh: number; readonly land: number };
+  readonly fill: { readonly whoosh: number; readonly flag: number };
+  readonly streak: { readonly taps: readonly number[]; readonly land: number; readonly today: number };
+  readonly barFull: { readonly run: number; readonly step: number };
+  readonly reveal: { readonly build: number; readonly hit: number; readonly glints: number };
+}
+
 /**
- * Sound, as far as the lifecycle goes. The voices (piano notes, cues) join this interface
- * with the sound port. The object in `ctx` belongs to one mounted screen.
+ * The cues: every sound that is not a lesson note. Each takes `at`, seconds from now, and
+ * plays through the cue output, under the piano. Picking an answer is silent on purpose.
+ */
+export interface Cues {
+  /** A right answer. */
+  right(at?: number): void;
+  /** A wrong answer. */
+  wrong(at?: number): void;
+  /** The fill running to the next stop. `note` is that stop's own note: the cue plays it on the piano and ends on it an octave up. */
+  fill(note: number, at?: number): void;
+  /** A card turning over to show its tune. */
+  card(at?: number): void;
+  /** A tune dropping into its songbook slot. */
+  slot(at?: number): void;
+  /** The streak chip lighting. */
+  chip(at?: number): void;
+  /** The stats page: one note as each of its three tiles lands. `at` is when each lands. */
+  stats(at: readonly [number, number, number]): void;
+  /** The streak page's build, chord, and bass. */
+  streak(at?: number): void;
+  /** The test bar filling, after the right-answer cue. */
+  barFull(at?: number): void;
+  /** The mastered card's reveal: the build and the hit. */
+  reveal(at?: number): void;
+  readonly times: CueTimes;
+}
+
+/**
+ * Sound. The object in `ctx` belongs to one mounted screen: `hush` stops what this screen
+ * queued and nothing else. A sound asked for while sound is blocked is dropped, not kept
+ * for later.
  */
 export interface Sound {
   /** Starts or resumes audio. Call it inside a tap handler; Safari allows it nowhere else. */
@@ -55,6 +113,11 @@ export interface Sound {
   now(): number;
   /** Stops and forgets every sound this screen queued. The host also calls it at dispose. */
   hush(): void;
+  /** How long sound takes to reach the ear after it is scheduled, in seconds, 0.3 at most. Bluetooth headphones add a tenth of a second or more. A picture that must land with a sound waits this long. */
+  latency(): number;
+  /** One note on the piano. Until the piano's samples have loaded, a small synth plays it. */
+  note(midi: number, options?: NoteOptions): void;
+  readonly cues: Cues;
 }
 
 /** The page's one live region, which a screen reader speaks. */
@@ -62,10 +125,20 @@ export interface LiveRegion {
   say(text: string, urgency?: 'polite' | 'assertive'): void;
 }
 
+/** Seconds a named haptic pattern is timed by, such as when a page's chord lands. */
+export type HapticTiming = Readonly<Record<string, number | readonly number[]>>;
+
 /** Touch feedback. Does nothing on the web. */
 export interface Haptics {
   tap(weight?: 'light' | 'medium' | 'heavy'): void;
   notify(kind: 'success' | 'warning' | 'error'): void;
+  /**
+   * Plays a pattern by name, asked for together with the sound it belongs to so both count
+   * from the same moment. A shell that has no pattern of that name does nothing.
+   */
+  play(name: string, timing?: HapticTiming): void;
+  /** Stops a pattern that is still playing. The host also calls it at dispose. */
+  stop(): void;
 }
 
 /** `unavailable` is the answer on the web, where there are no reminders. */

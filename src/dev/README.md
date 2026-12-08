@@ -67,3 +67,19 @@ It mounts the screen, plays `length` milliseconds on a fake clock, and disposes 
 It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
 
 `npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.
+
+## The sound door
+
+`sound.ts` puts `ridgesongSound` on the page in a build that is not `production`. A screen can ask `ctx.sound` for a note or a cue and for nothing smaller. This door also plays one voice at a time, which is what a check needs to compare a voice with the designs sample by sample.
+
+```js
+ridgesongSound.sound.cues.right()      // a cue, as a screen asks for it
+ridgesongSound.sound.note(60)          // a piano note
+ridgesongSound.voices.marimba(84)      // one voice: marimba, glass, block, tick, whoosh, synth
+await ridgesongSound.ready             // true once the piano has loaded
+ridgesongSound.engine.log()            // what happened to the audio context
+ridgesongSound.engine.facts()          // its state, its clock, how many times it was rebuilt
+```
+
+The sound check page at `#sound` is not part of this folder. It changes no saved progress, so it ships, and a phone can open it on the hosted site.
+

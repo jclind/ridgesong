@@ -4,6 +4,8 @@ import type { Haptics, Reminders } from './controller';
 export const webHaptics: Haptics = {
   tap() {},
   notify() {},
+  play() {},
+  stop() {},
 };
 
 export const webReminders: Reminders = {

@@ -33,8 +33,9 @@ describe('the examples in CONTRACTS.md', () => {
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  it('are found: one for days, events, the backend, and a controller', () => {
-    expect(blocks).toHaveLength(4);
+  it('are found: one for days, events, the backend, a controller, and a screen asking for sound', () => {
+    expect(blocks).toHaveLength(5);
+    expect(blocks.join('\n')).toMatch(/ctx\.sound\.cues\.fill\(/);
     expect(blocks.join('\n')).toMatch(/dayOf\(/);
     expect(blocks.join('\n')).toMatch(/store\.record\(/);
     expect(blocks.join('\n')).toMatch(/StorageBackend/);

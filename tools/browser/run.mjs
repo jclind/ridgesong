@@ -285,6 +285,117 @@ try {
   const shipped = await a.evaluate(`return { text: localStorage.getItem('${KEY}'), offset: sessionStorage.getItem('ridgesong.dev.clockOffset'), search: location.search, hook: typeof window.ridgesongDev, shown: document.querySelector('h1')?.textContent }`);
   note(shipped.text === 'kept' && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Ridgesong', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress still "${shipped.text}"`);
   await a.evaluate('localStorage.clear()');
+
+  // ---- sound ----
+  // The sound check page in a real browser: every sound plays without an error, and the
+  // rules that bring sound back are run against a real audio context made to misbehave.
+  // What a context does on an iPhone after the app was in the background is not something
+  // a desktop Chrome can show. These cases prove the rules do what they say when it happens.
+  const tap = async (selector) => {
+    const point = await a.evaluate('const el = document.querySelector(args); if (!el || el.hidden) return null; el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
+    if (!point) throw new Error(`nothing to tap at ${selector}`);
+    await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+    await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+  };
+  const sound = () => a.evaluate('const s = window.ridgesongSound; return { facts: s.engine.facts(), log: s.engine.log(), control: !document.querySelector(".sound-on").hidden, buttons: [...document.querySelectorAll("[data-sound]")].map((el) => el.dataset.sound) }');
+  const openSound = async () => {
+    // A change of the word after the # alone is no page load, so each case starts from a blank page.
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/check/index.html#sound`);
+    await until(() => a.evaluate('return Boolean(window.ridgesongSound && document.querySelector("[data-sound]"))'), 'the sound check page');
+    return a.evaluate('return window.ridgesongSound.ready');
+  };
+  /** Runs in the page before any sound: the first audio context made is handed to `spoil`, and every context is kept in `__contexts`. */
+  const spoilFirst = (spoil) =>
+    a.evaluate(`const Real = window.AudioContext; window.__contexts = []; window.AudioContext = class extends Real { constructor(options) { super(options); window.__contexts.push(this); if (window.__contexts.length === 1) { ${spoil} } } };`);
+
+  const pianoIn = await openSound();
+  const first = await sound();
+  const SOUNDS = ['piano', 'piano-ring', 'right', 'wrong', 'fill', 'chip', 'stats', 'streak', 'card', 'slot', 'bar-full', 'reveal'];
+  note(pianoIn === true && first.facts.piano && first.facts.context === 'none' && same(first.buttons, [...SOUNDS, 'synth', 'stop', 'rebuild']), 'sound check page: the piano loads without a tap, no audio context exists before one, and there is a button for every picked sound', `buttons: ${first.buttons.join(', ')}`);
+  for (const name of [...SOUNDS, 'synth']) {
+    await tap(`[data-sound="${name}"]`);
+    await sleep(40);
+  }
+  const clockAt = (await sound()).facts.clock;
+  await sleep(300);
+  const played = await sound();
+  note(played.facts.context === 'running' && played.facts.clock > clockAt + 0.2 && played.facts.rebuilt === 0 && !played.control && a.errors.length === 0, 'sound check page: every sound plays on one running context, whose clock moves, with no error and no rebuild', [`log: ${played.log.join(' | ')}`, ...a.errors]);
+  await tap('[data-sound="stop"]');
+
+  // A context that stays suspended whatever is asked of it.
+  await openSound();
+  await spoilFirst('this.suspend(); this.resume = () => new Promise(() => {});');
+  await tap('[data-sound="right"]');
+  await sleep(150);
+  const waiting = await sound();
+  await sleep(450);
+  const stuck = await sound();
+  note(waiting.facts.rebuilt === 0 && !waiting.control && stuck.facts.rebuilt === 1 && stuck.control && stuck.facts.status === 'blocked' && stuck.log.some((line) => line.includes('rebuild: still suspended 400 ms after a resume inside a tap')), 'a context still suspended 400 ms after a tap asked it to resume is thrown away, and Turn sound on shows', `log: ${stuck.log.join(' | ')}`);
+  await tap('.sound-on');
+  await tap('[data-sound="piano"]');
+  await sleep(200);
+  const back = await sound();
+  const contexts = await a.evaluate('return window.__contexts.map((c) => c.state)');
+  note(back.facts.context === 'running' && !back.control && back.facts.piano && same(contexts, ['closed', 'running']), 'the next tap makes a new context that runs, the old one is closed, the control goes, and the piano is still loaded', `contexts: ${contexts.join(', ')}`);
+
+  // A context that says running while its clock stands still.
+  await openSound();
+  await spoilFirst('Object.defineProperty(this, "currentTime", { get: () => 1.5 });');
+  await tap('[data-sound="right"]');
+  await sleep(700);
+  await tap('[data-sound="right"]');
+  await sleep(300);
+  const tooSoon = await sound();
+  await sleep(400);
+  await tap('[data-sound="right"]');
+  await sleep(150);
+  const frozen = await sound();
+  const after = await a.evaluate('return window.__contexts.map((c) => c.state)');
+  note(tooSoon.facts.rebuilt === 0 && frozen.facts.rebuilt === 1 && frozen.facts.context === 'running' && !frozen.control && same(after, ['closed', 'running']) && frozen.log.some((line) => line.includes('the audio clock stood at 1.500')), 'a running context whose clock reads the same at two taps over 600 ms apart is rebuilt at the second, and that tap already plays on the new one', `log: ${frozen.log.slice(-4).join(' | ')}`);
+
+  // The page goes to the background and comes back with its context stopped, as on a phone.
+  await openSound();
+  await spoilFirst('');
+  await tap('[data-sound="right"]');
+  await sleep(100);
+  const other = await chrome.newTab('about:blank');
+  await chrome.send('Target.activateTarget', { targetId: other.targetId });
+  await until(() => a.evaluate('return document.visibilityState === "hidden"'), 'the sound page to be hidden');
+  await a.evaluate('const c = window.__contexts[0]; await c.suspend(); c.resume = () => new Promise(() => {});');
+  await chrome.send('Target.activateTarget', { targetId: a.targetId });
+  await until(() => a.evaluate('return document.visibilityState === "visible"'), 'the sound page to be shown');
+  await sleep(550);
+  const returned = await sound();
+  note(returned.control && returned.facts.rebuilt === 0 && returned.facts.context === 'suspended' && returned.log.some((line) => line.includes('page hidden')) && returned.log.some((line) => line.includes('resume, page back, while suspended')), 'back from the background with a stopped context: a resume is tried, nothing is rebuilt, and Turn sound on shows', `log: ${returned.log.slice(-6).join(' | ')}`);
+  await a.evaluate('delete window.__contexts[0].resume');
+  await tap('.sound-on');
+  await sleep(200);
+  const woken = await sound();
+  note(woken.facts.context === 'running' && !woken.control && woken.facts.rebuilt === 0, 'one tap on Turn sound on brings the same context back, and the control goes');
+  await other.close();
+
+  // The production build: the same page with no dev door, and the credits.
+  await a.goto('about:blank');
+  await a.goto(`${site.url}/production/index.html#sound`);
+  await until(() => a.evaluate('return Boolean(document.querySelector("[data-sound]"))'), 'the sound check page in the production build');
+  await tap('[data-sound="reveal"]');
+  await sleep(200);
+  const shippedSound = await a.evaluate('return { door: typeof window.ridgesongSound, state: document.querySelector(".fact b").textContent, lines: document.querySelectorAll(".soundlog li").length, build: document.querySelector(".build").textContent }');
+  note(shippedSound.door === 'undefined' && shippedSound.state === 'running' && shippedSound.lines >= 1 && /^Build \S+$/.test(shippedSound.build), 'production build: the sound check page plays and shows the log and the build, with no dev door on the page', `${shippedSound.build}, context ${shippedSound.state}, ${shippedSound.lines} log lines`);
+  await tap('[data-sound="stop"]');
+  await a.goto('about:blank');
+  await a.goto(`${site.url}/production/index.html`);
+  await started();
+  await tap('a[href="#credits"]');
+  await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
+  const credits = await a.evaluate('return { text: document.querySelector(".credits").textContent, links: [...document.querySelectorAll(".credits a")].map((el) => el.getAttribute("href")) }');
+  const samples = await a.evaluate('return performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.endsWith(".mp3")).length');
+  note(
+    samples === 17 && ['Salamander Grand Piano V3', 'Alexander Holm', 'Creative Commons Attribution 3.0', 'cut to its first 6 seconds'].every((fact) => credits.text.includes(fact)) && credits.links.includes('https://archive.org/details/SalamanderGrandPianoV3') && credits.links.includes('https://creativecommons.org/licenses/by/3.0/'),
+    'production build: the page that fetched the 17 piano samples links to Credits, which names the author, the title, the source, the license, and the changes',
+    `${samples} samples fetched. Links: ${credits.links.join(', ')}`,
+  );
   note(a.errors.length === 0, 'no page threw an error', a.errors);
 } finally {
   await chrome.close();

@@ -6,7 +6,7 @@ It is for people who already play by ear or from chord charts and never learned 
 
 ## Status
 
-Early. The repo has the build pipeline and one page. The lessons are not here yet.
+Early. The repo has the build pipeline, the course data, saved progress, and sound. The lessons' screens are not here yet. The site shows the name, a Credits page, and a sound check page at `#sound` that plays every sound the app makes.
 
 ## Run it
 
@@ -28,7 +28,7 @@ npm run check:browser   # the checks that need a Chrome on the machine
 - `tools/browser/` holds the checks that run in a headless Chrome. Set `CHROME_PATH` if Chrome isn't in a usual place.
 - `netlify.toml` sets the redirect and the response headers for the hosted site.
 - `DESIGN.md` records what has been decided. `IDEAS.md` holds what hasn't.
-- `NOTICE` lists third-party work that ships with the app.
+- `NOTICE` lists third-party work that ships with the app. The app's Credits page says the same.
 
 ## Contact
 
