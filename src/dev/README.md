@@ -66,4 +66,4 @@ It mounts the screen, plays `length` milliseconds on a fake clock, and disposes 
 
 It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
 
-`npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.
+`npm run check:browser` proves it on a screen that keeps the rules and on ten that each break one.
