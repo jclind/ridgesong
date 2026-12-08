@@ -6,15 +6,16 @@
 import { TOP_BANDS, TOP_EDGES } from './edge';
 import type { TopEdge, TopEdgeControl } from './edge';
 
-const NAMES: { readonly [Mode in TopEdge]: string } = { cover: 'Covered', clear: 'Clear', off: 'As before' };
+const NAMES: { readonly [Mode in TopEdge]: string } = { bar: 'Bar', frame: 'Frame', cover: 'Covered', off: 'Off' };
 const NOTES: { readonly [Mode in TopEdge]: string } = {
-  cover: 'The screen starts below the band, and a strip of paper hides what scrolls up into it.',
-  clear: 'The screen starts below the band. What scrolls up still passes under the clock.',
-  off: 'The screen starts at the safe area, as it did before this page existed.',
+  bar: 'A real strip of paper is fixed over the band. iOS should take it for a bar, paint the clock to match, and stop blurring.',
+  frame: 'The page never scrolls. The screen scrolls in its own box below the band, so nothing passes under the clock.',
+  cover: 'The first try: a painted strip over the band. iOS does not find it, so what scrolls under still blurs.',
+  off: 'The screen starts at the safe area, as it did before.',
 };
 
 /** The ruler's rows: each is 12 px tall and says how far its top is from the top of the screen. */
-const RULER_ROWS = 12;
+const RULER_ROWS = 18;
 const RULER_STEP = 12;
 
 /** What the page reads from the window. */
@@ -23,6 +24,12 @@ export interface EdgeReadings {
   safeTop(): number;
   /** The page's height and the whole screen's, in px. */
   heights(): { readonly page: number; readonly screen: number };
+  /** How far the page's visible part has moved from its layout, in px: 0 unless the page is zoomed or a keyboard is up. */
+  viewOffset(): number;
+  /** Where the box of an element fixed at `top: 0` starts, in the page's own px. */
+  fixedTop(): number;
+  /** Calls `change` when any reading may have changed. Returns the way to stop. */
+  watch(change: () => void): () => void;
 }
 
 export interface EdgePageOptions {
@@ -61,6 +68,9 @@ export function edgePage({ doc, control, readings, ask }: EdgePageOptions): { re
   const opened = fact('Opened as');
   const safe = fact('Safe area at the top');
   const size = fact('Page height');
+  const starts = fact('Page top on screen');
+  const fixed = fact('Fixed top: 0 box');
+  const offset = fact('Viewport offset');
   const now = fact('Top of the screen');
   page.append(facts);
 
@@ -95,35 +105,39 @@ export function edgePage({ doc, control, readings, ask }: EdgePageOptions): { re
     'edge-mode',
     TOP_EDGES.map((mode) => ({ label: NAMES[mode], value: mode, pick: () => control.set(mode), on: () => control.mode() === mode })),
   );
-  // Three lines are kept for the note whichever it is, so picking a way moves nothing below.
+  // The note keeps room for its longest wording, so picking a way moves nothing below.
   const note = make('p', 'edgenote');
   modes.append(note);
   const bands = group(
-    'Band below the safe area',
+    'Band below the safe area, px',
     'edge-band',
-    TOP_BANDS.map((band) => ({ label: `${band} px`, value: String(band), pick: () => control.set(control.mode(), band), on: () => control.band() === band })),
+    TOP_BANDS.map((band) => ({ label: `${band}`, value: String(band), pick: () => control.set(control.mode(), band), on: () => control.band() === band })),
   );
   const choices = make('div', 'sounds');
   choices.append(modes, bands);
   page.append(choices);
 
-  // The ruler lies over the very top of the screen, above the strip, so the blur falls on it.
+  // The ruler hangs from the true top of the screen. Opened from the Home Screen, a page's
+  // top: 0 is the bottom of the clock's area, so the ruler is pulled up by that much. It
+  // keeps to the left, clear of the point where iOS looks for a bar, so showing it changes
+  // nothing about the way being tested.
   const ruler = make('ol', 'edgeruler');
   ruler.hidden = true;
   ruler.setAttribute('aria-hidden', 'true');
-  for (let row = 0; row < RULER_ROWS; row++) ruler.append(make('li', undefined, `${row * RULER_STEP} px  sharp or soft?  ${row * RULER_STEP}`));
+  for (let row = 0; row < RULER_ROWS; row++) ruler.append(make('li', undefined, `${row * RULER_STEP}  sharp?`));
   const rulerButton = make('button', 'play quiet', 'Show the ruler');
   rulerButton.type = 'button';
   rulerButton.dataset['edge'] = 'ruler';
   rulerButton.setAttribute('aria-pressed', 'false');
   rulerButton.addEventListener('click', () => {
     ruler.hidden = !ruler.hidden;
+    // The label stays, so the button keeps its size. Pressed says the ruler is showing.
     rulerButton.setAttribute('aria-pressed', String(!ruler.hidden));
-    rulerButton.textContent = ruler.hidden ? 'Show the ruler' : 'Hide the ruler';
+    rulerButton.classList.toggle('quiet', ruler.hidden);
   });
   const tools = make('div', 'soundrow edgetools');
   tools.append(rulerButton);
-  page.append(make('h2', undefined, 'Ruler'), make('p', 'edgenote short', 'Each row says how far it is from the top of the screen. Find the first row that is sharp.'), tools, ruler);
+  page.append(make('h2', undefined, 'Ruler'), make('p', 'edgenote short', 'Each row says how far it is from the top of the screen. Scroll, then find the first row that is sharp.'), tools, ruler);
 
   // Enough rows to scroll, so the top can be watched while lines pass under the clock.
   page.append(make('h2', undefined, 'Lines to scroll'));
@@ -133,28 +147,46 @@ export function edgePage({ doc, control, readings, ask }: EdgePageOptions): { re
 
   function show() {
     const { page: pageHeight, screen } = readings.heights();
+    // Opened from the Home Screen the page reaches the bottom of the screen, so what is left
+    // over is above it. In a browser tab the browser's own bars take some, and the page cannot tell.
+    const pageTop = control.standalone ? Math.max(0, screen - pageHeight) : 0;
+    const fixedTop = readings.fixedTop();
     opened.textContent = control.standalone ? 'Home Screen app' : 'Browser tab';
     safe.textContent = `${readings.safeTop()} px`;
     size.textContent = `${pageHeight} of ${screen}`;
-    now.textContent = NAMES[control.mode()];
+    starts.textContent = control.standalone ? `${pageTop} px` : 'Unknown';
+    fixed.textContent = `${fixedTop} px`;
+    offset.textContent = `${readings.viewOffset()} px`;
+    now.textContent = control.mode() === 'off' ? NAMES.off : `${NAMES[control.mode()]}, ${control.band()}`;
     note.textContent = NOTES[control.mode()];
+    ruler.style.top = `${-(pageTop + fixedTop)}px`;
     for (const pick of picks) pick();
   }
   show();
-  return { el: page, dispose: () => {} };
+  return { el: page, dispose: readings.watch(show) };
 }
 
 /** The window's readings. The safe area is read off an element padded by it, the only way a page can see it. */
 export function webEdgeReadings(win: Window): EdgeReadings {
+  const probe = (css: string, read: (el: HTMLElement) => number) => {
+    const el = win.document.createElement('div');
+    el.style.cssText = `position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;${css}`;
+    win.document.body.append(el);
+    const value = read(el);
+    el.remove();
+    return Math.round(value);
+  };
   return {
-    safeTop() {
-      const probe = win.document.createElement('div');
-      probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top)';
-      win.document.body.append(probe);
-      const px = parseFloat(win.getComputedStyle(probe).paddingTop) || 0;
-      probe.remove();
-      return Math.round(px);
-    },
+    safeTop: () => probe('padding-top:env(safe-area-inset-top)', (el) => parseFloat(win.getComputedStyle(el).paddingTop) || 0),
     heights: () => ({ page: win.innerHeight, screen: win.screen.height }),
+    viewOffset: () => Math.round(win.visualViewport?.offsetTop ?? 0),
+    fixedTop: () => probe('', (el) => el.getBoundingClientRect().top),
+    watch(change) {
+      const stop = new AbortController();
+      win.addEventListener('resize', change, { signal: stop.signal });
+      win.visualViewport?.addEventListener('resize', change, { signal: stop.signal });
+      win.visualViewport?.addEventListener('scroll', change, { signal: stop.signal });
+      return () => stop.abort();
+    },
   };
 }

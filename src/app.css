@@ -55,15 +55,70 @@ body {
     env(safe-area-inset-left);
 }
 
-/* Opened from an iPhone's Home Screen, the system blurs the top of the page, and the blur
-   reaches a little past the safe area. The page cannot turn it off, so the screen starts a
-   band lower and nothing to read or tap sits in it. */
-html:is([data-top='cover'], [data-top='clear']) #app {
+/* Opened from an iPhone's Home Screen, iOS blurs what scrolls up under the clock, and the
+   blur reaches a little past it. Every way but off starts the screen a band lower.
+   src/shell/edge.ts has the rule each way relies on. */
+html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) #app {
   padding-top: calc(env(safe-area-inset-top) + var(--top-band, 24px));
 }
 
-/* A strip of paper over the band. What scrolls up goes behind it and never shows through
-   the blur, and flat paper looks the same blurred. */
+#topbar {
+  display: none;
+}
+
+/* The bar: a real element fixed across the top, which iOS takes for the page's own bar. It
+   paints the clock's area to match and stops blurring. iOS reads the bar's color only if it
+   is taller than 10 px, and looks for it 4 px down, so a band of 0 still gets a 12 px bar,
+   over the top of the screen's own padding. Board beside the column, paper on it. */
+html[data-top='bar'] #topbar {
+  display: block;
+  position: fixed;
+  z-index: 9;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(env(safe-area-inset-top) + max(var(--top-band, 24px), 12px));
+  background: var(--board);
+}
+
+html[data-top='bar'] #topbar::before {
+  content: '';
+  display: block;
+  width: min(100%, 430px);
+  height: 100%;
+  margin: 0 auto;
+  background: var(--paper);
+}
+
+@media (max-width: 430px) {
+  html[data-top='bar'] #topbar {
+    background: var(--paper);
+  }
+}
+
+/* The frame: the page never scrolls, and the screen scrolls inside its own box below the
+   band, so nothing passes under the clock. It costs the tap on the clock that scrolls to
+   the top, and the page's bounce at either end. */
+html[data-top='frame'],
+html[data-top='frame'] body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html[data-top='frame'] #app {
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html[data-top='frame'] #app .screen {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The first try, kept on the check page to compare: a painted strip over the band. iOS
+   does not find a ::before box, so it blurs what scrolls under. */
 html[data-top='cover'] #app::before {
   content: '';
   position: fixed;
@@ -76,7 +131,7 @@ html[data-top='cover'] #app::before {
   background: var(--paper);
 }
 
-html:is([data-top='cover'], [data-top='clear']) .soundslot {
+html:is([data-top='bar'], [data-top='cover'], [data-top='frame']) .soundslot {
   top: calc(env(safe-area-inset-top) + var(--top-band, 24px) + 8px);
 }
 
@@ -329,10 +384,10 @@ html:is([data-top='cover'], [data-top='clear']) .soundslot {
   user-select: text;
 }
 
-/* The top edge check. The note keeps three lines whichever it is, so picking a way moves nothing. */
+/* The top edge check. The note keeps room for its longest wording, so picking a way moves nothing. */
 .edgenote {
   margin-top: 10px;
-  min-height: 4.5em;
+  min-height: 6em;
   color: var(--muted);
   font-size: 15px;
 }
@@ -343,37 +398,38 @@ html:is([data-top='cover'], [data-top='clear']) .soundslot {
 }
 
 .picks {
-  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
 .picks .play {
-  padding: 10px 6px;
+  padding: 10px 4px;
+  font-size: 15px;
 }
 
 .edgetools {
   margin-bottom: 28px;
 }
 
-/* The ruler lies over the top of the screen from its very edge, above the strip of paper. */
+/* The ruler hangs from the top of the screen, down the left. It keeps clear of the middle
+   of the top edge, where iOS would take it for the page's bar. */
 .edgeruler {
   position: fixed;
   z-index: 20;
   top: 0;
-  left: 50%;
-  width: min(100%, 430px);
-  transform: translateX(-50%);
+  left: max(0px, calc(50% - 215px));
+  width: 96px;
   list-style: none;
   padding: 0;
   pointer-events: none;
   font-family: ui-monospace, 'SF Mono', Menlo, monospace;
   font-size: 10px;
   line-height: 12px;
-  text-align: center;
   white-space: pre;
 }
 
 .edgeruler li {
   height: 12px;
+  padding-left: 6px;
   box-shadow: inset 0 1px 0 rgba(42, 42, 39, 0.35);
 }
 

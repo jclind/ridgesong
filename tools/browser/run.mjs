@@ -338,59 +338,152 @@ try {
 
   // ---- the top of the screen, opened from the Home Screen ----
   // An iPhone blurs the top of a Home Screen web app, past the safe area. No desktop Chrome
-  // shows the blur. These cases prove where things sit: with a safe area of 62 px, nothing
-  // to read or tap is above 62 px plus the band, and what scrolls up is behind the strip.
+  // shows the blur. These cases prove where things sit, with a safe area of 62 px, and run
+  // WebKit's own test for a bar (src/shell/edge.ts) against each way of keeping clear.
   {
     const asHomeScreen = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: 'Object.defineProperty(Navigator.prototype, "standalone", { get: () => true, configurable: true });' });
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom: 34 } });
-    await a.send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+    const phone = { width: 402, height: 874, deviceScaleFactor: 1, mobile: true };
+    await a.send('Emulation.setDeviceMetricsOverride', phone);
+    // WebKit's test: the point 4 px below the middle of the top edge, with pointer-events
+    // ignored. The element there or one it sits inside is the bar if it is fixed or sticky,
+    // nine tenths of the page wide or more, and has a background or a child.
+    const webkitBar = `(() => {
+      const all = document.createElement('style');
+      all.textContent = '* { pointer-events: auto !important; }';
+      document.head.append(all);
+      const hit = document.elementFromPoint(innerWidth / 2, 4);
+      all.remove();
+      for (let el = hit; el; el = el.parentElement) {
+        const css = getComputedStyle(el);
+        if (css.position !== 'fixed' && css.position !== 'sticky') continue;
+        const filled = css.backgroundColor !== 'rgba(0, 0, 0, 0)' || css.backgroundImage !== 'none' || el.firstChild;
+        if (el.getBoundingClientRect().width >= innerWidth * 0.9 && filled) return el.id ? '#' + el.id : el.tagName.toLowerCase() + '.' + el.className;
+      }
+      return null;
+    })()`;
     const top = () =>
       a.evaluate(`
         const app = document.querySelector('#app');
         const strip = getComputedStyle(app, '::before');
+        const bar = document.querySelector('#topbar');
+        const barBox = bar.getBoundingClientRect();
         const first = [...document.querySelectorAll('.screen a, .screen button, .screen h1, .screen b')].map((el) => Math.round(el.getBoundingClientRect().top)).sort((x, y) => x - y)[0];
         const under = document.elementFromPoint(201, 70);
-        return { mode: document.documentElement.dataset.top, pad: getComputedStyle(app).paddingTop, strip: strip.content === 'none' ? null : [strip.position, strip.height, strip.backgroundColor], first, under: under === app ? 'app' : under?.closest('.screen') ? 'screen' : String(under?.tagName), slot: Math.round(document.querySelector('.soundslot').getBoundingClientRect().top), wide: document.documentElement.scrollWidth };`);
+        return {
+          mode: document.documentElement.dataset.top,
+          pad: getComputedStyle(app).paddingTop,
+          bar: getComputedStyle(bar).display === 'none' ? null : [getComputedStyle(bar).position, barBox.top, barBox.width, barBox.height, getComputedStyle(bar).backgroundColor],
+          strip: strip.content === 'none' ? null : strip.height,
+          webkit: ${webkitBar},
+          first,
+          under: under === bar ? 'bar' : under === app ? 'app' : under?.closest('.screen') ? 'screen' : String(under?.tagName),
+          slot: Math.round(document.querySelector('.soundslot').getBoundingClientRect().top),
+          wide: document.documentElement.scrollWidth,
+        };`);
     const open = async (address, ready) => {
       await a.goto('about:blank');
       await a.goto(`${site.url}/${address}`);
       await until(() => a.evaluate(`return Boolean(document.querySelector(${JSON.stringify(ready)}))`), `a screen at ${address}`);
       return top();
     };
+    const pick = (value) => a.evaluate(`document.querySelector('[data-edge="${value}"]').click()`);
+    const paper = 'rgb(244, 244, 239)';
+
     const credits = await open('production/index.html#/credits', '.credits');
     const home = await open('production/index.html', '.wordmark');
     const sound = await open('production/index.html#/sound', '[data-sound]');
-    const paper = 'rgb(244, 244, 239)';
-    const clear = (at) => at.mode === 'cover' && at.pad === '86px' && at.strip?.[0] === 'fixed' && at.strip?.[1] === '86px' && at.strip?.[2] === paper && at.first >= 86 && at.under === 'app' && at.slot === 94 && at.wide === 402;
-    note(clear(credits) && clear(home) && clear(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check the screen starts 86 px down, nothing to read or tap is higher, and a strip of paper covers the band', [JSON.stringify(credits), JSON.stringify(sound)]);
+    const barred = (at) => at.mode === 'bar' && at.pad === '86px' && same(at.bar, ['fixed', 0, 402, 86, paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 86 && at.under === 'bar' && at.slot === 94 && at.wide === 402;
+    note(barred(credits) && barred(home) && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(sound)]);
 
     const edge = await open('production/index.html#/edge', '[data-edge]');
-    const scrolled = async () => {
-      await a.evaluate('window.scrollTo(0, 300)');
-      return a.evaluate('const el = document.elementFromPoint(201, 70); return { y: Math.round(window.scrollY), under: el === document.querySelector("#app") ? "app" : el?.closest(".screen") ? "screen" : String(el?.tagName) }');
-    };
-    const covered = await scrolled();
-    await a.evaluate('window.scrollTo(0, 0); document.querySelector(\'[data-edge="clear"]\').click()');
-    const afterClear = await top();
-    const passing = await scrolled();
-    await a.evaluate('window.scrollTo(0, 0); document.querySelector(\'[data-edge="40"]\').click(); document.querySelector(\'[data-edge="cover"]\').click()');
+    const scrolled = () => a.evaluate('window.scrollTo(0, 300); const el = document.elementFromPoint(201, 70); return { y: Math.round(window.scrollY), under: el === document.querySelector("#topbar") ? "bar" : el === document.querySelector("#app") ? "app" : el?.closest(".screen") ? "screen" : String(el?.tagName) }');
+    const behindBar = await scrolled();
+    await a.evaluate('window.scrollTo(0, 0)');
+    await pick('cover');
+    const cover = await top();
+    const behindCover = await scrolled();
+    await a.evaluate('window.scrollTo(0, 0)');
+    await pick('40');
+    await pick('bar');
     const wider = await top();
+    await pick('0');
+    const none = await top();
+    await pick('40');
     await a.evaluate('document.querySelector("a.back").click()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".wordmark"))'), 'home after the top edge check');
     const kept = await top();
     note(
-      edge.first >= 86 && covered.y === 300 && covered.under === 'app' && afterClear.mode === 'clear' && afterClear.strip === null && afterClear.pad === '86px' && passing.under === 'screen' && wider.pad === '102px' && wider.strip?.[1] === '102px' && kept.mode === 'cover' && kept.pad === '102px',
-      'the top edge check: scrolled, the strip hides what passes under the clock; Clear takes the strip away and keeps the room; a 40 px band moves the screen to 102 px, and the choice holds on the next screen',
-      [JSON.stringify(covered), JSON.stringify(passing), JSON.stringify(wider), JSON.stringify(kept)],
+      edge.webkit === '#topbar' && behindBar.y === 300 && behindBar.under === 'bar' && cover.mode === 'cover' && cover.bar === null && cover.strip === '86px' && cover.webkit === null && behindCover.under === 'app' &&
+        wider.pad === '102px' && wider.bar?.[3] === 102 && none.pad === '62px' && none.bar?.[3] === 74 && none.webkit === '#topbar' && kept.mode === 'bar' && kept.pad === '102px',
+      'the top edge check: scrolled, the bar hides what passes under the clock; Covered paints a strip WebKit\'s test does not find; a band of 40 moves the screen to 102 px and holds on the next screen; a band of 0 still leaves a 12 px bar for WebKit to find',
+      [JSON.stringify(behindBar), JSON.stringify(cover), JSON.stringify(none), JSON.stringify(kept)],
     );
-    const ruler = await a.evaluate('location.hash = "#/edge"; await new Promise((r) => setTimeout(r, 100)); document.querySelector(\'[data-edge="ruler"]\').click(); const r = document.querySelector(".edgeruler"); const rows = [...r.children].map((li) => Math.round(li.getBoundingClientRect().top)); return { rows, labels: [...r.children].map((li) => parseInt(li.textContent, 10)), z: getComputedStyle(r).zIndex }');
-    note(ruler.rows.length === 12 && ruler.rows.every((y, i) => y === ruler.labels[i]) && Number(ruler.z) > 9, 'the ruler lies over the very top of the screen, above the strip, and each row says its own distance from the top', JSON.stringify(ruler));
+
+    // The frame: the page never scrolls, the screen scrolls in its own box, and keys and focus still scroll it.
+    await a.evaluate('location.hash = "#/edge"');
+    await until(() => a.evaluate('return Boolean(document.querySelector("[data-edge]"))'), 'the top edge check again');
+    await pick('frame');
+    await pick('24');
+    const frame = await a.evaluate(`
+      const screen = document.querySelector('.screen');
+      window.scrollTo(0, 300);
+      const page = Math.round(window.scrollY);
+      screen.scrollTop = 300;
+      const under = document.elementFromPoint(201, 70);
+      return { page, box: Math.round(screen.getBoundingClientRect().top), scrolled: screen.scrollTop, tall: screen.scrollHeight > screen.clientHeight, doc: document.documentElement.scrollHeight, under: under === document.querySelector('#app') ? 'app' : under?.closest('.screen') ? 'screen' : String(under?.tagName), webkit: ${webkitBar} };`);
+    await a.evaluate('document.querySelector(".screen").scrollTop = 0; document.querySelector(".screen").focus()');
+    for (const type of ['keyDown', 'keyUp']) await a.send('Input.dispatchKeyEvent', { type, key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
+    await sleep(300);
+    const byKey = await a.evaluate('return document.querySelector(".screen").scrollTop');
+    await a.evaluate('document.querySelector("a.back").focus()');
+    await sleep(100);
+    const byFocus = await a.evaluate('return document.querySelector(".screen").scrollTop');
+    await a.evaluate('document.querySelector(".screen").scrollTop = 400; location.hash = "#/sound"');
+    await until(() => a.evaluate('return Boolean(document.querySelector("[data-sound]"))'), 'the sound check from the frame');
+    const fresh = await a.evaluate('const screen = document.querySelector(".screen"); return { scrolled: screen.scrollTop, tall: screen.scrollHeight > screen.clientHeight + 400, focused: document.activeElement === screen, mode: document.documentElement.dataset.top }');
+    note(
+      frame.page === 0 && frame.box === 86 && frame.scrolled === 300 && frame.tall && frame.doc === 874 && frame.under === 'app' && frame.webkit === null && byKey > 300 && byFocus === 0 && fresh.scrolled === 0 && fresh.tall && fresh.focused && fresh.mode === 'frame',
+      'the frame: the page never scrolls, the screen scrolls in a box that starts 86 px down so nothing passes above it, End scrolls the box and focus scrolls it back, and the next screen starts at its top with focus',
+      [JSON.stringify(frame), `End: ${byKey}, focus on Back: ${byFocus}`, JSON.stringify(fresh)],
+    );
+
+    // The ruler hangs from the true top of the screen. On a phone a Home Screen app's top: 0
+    // is below the clock, so the page is shorter than the screen by that much: 62 px here.
+    const rulerRows = async () => {
+      await a.evaluate('location.hash = "#/edge"');
+      await until(() => a.evaluate('return Boolean(document.querySelector("[data-edge=ruler]"))'), 'the ruler button');
+      return a.evaluate(`
+        if (document.querySelector('.edgeruler').hidden) document.querySelector('[data-edge="ruler"]').click();
+        const r = document.querySelector('.edgeruler');
+        const box = r.getBoundingClientRect();
+        const facts = Object.fromEntries([...document.querySelectorAll('.fact')].map((tile) => [tile.querySelector('small').textContent, tile.querySelector('b').textContent]));
+        return { rows: [...r.children].map((li) => Math.round(li.getBoundingClientRect().top)), labels: [...r.children].map((li) => parseInt(li.textContent, 10)), right: box.right, width: box.width, z: getComputedStyle(r).zIndex, facts };`);
+    };
+    const tests = {};
+    for (const mode of ['bar', 'frame', 'cover', 'off']) {
+      await rulerRows();
+      await pick(mode);
+      tests[mode] = await a.evaluate(`return ${webkitBar}`);
+    }
+    const full = await rulerRows();
+    await a.send('Emulation.setDeviceMetricsOverride', { ...phone, height: 812, screenWidth: 402, screenHeight: 874 });
+    await sleep(100);
+    const below = await rulerRows();
+    await a.send('Emulation.setDeviceMetricsOverride', phone);
+    note(
+      full.rows.length === 18 && full.rows.every((y, i) => y === full.labels[i]) && below.rows.every((y, i) => y === below.labels[i] - 62) && below.facts['Page top on screen'] === '62 px' &&
+        full.facts['Safe area at the top'] === '62 px' && full.facts['Fixed top: 0 box'] === '0 px' && full.facts['Viewport offset'] === '0 px' && full.right <= 201 && Number(full.z) > 9 &&
+        same(tests, { bar: '#topbar', frame: null, cover: null, off: null }),
+      'the ruler: each row says its distance from the screen\'s top, also when the page starts 62 px down; it keeps left of the point WebKit tests, so with it showing, WebKit\'s test finds the bar only in Bar',
+      [JSON.stringify({ full: full.rows.slice(0, 4), below: below.rows.slice(0, 4), right: full.right, facts: below.facts }), JSON.stringify(tests)],
+    );
 
     // A browser tab: the app leaves the top alone, as it did before.
     await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: asHomeScreen.identifier });
     const tab = await open('production/index.html#/credits', '.credits');
-    const tabEdge = await open('production/index.html#/edge?top=clear&band=32', '[data-edge]');
-    note(tab.mode === 'off' && tab.pad === '62px' && tab.strip === null && tab.slot === 70 && tabEdge.mode === 'clear' && tabEdge.pad === '94px', 'in a browser tab the screen starts at the safe area with no strip, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
+    const tabEdge = await open('production/index.html#/edge?top=frame&band=12', '[data-edge]');
+    note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tab.slot === 70 && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
     const links = await open('production/index.html', '.wordmark').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
     note(links.length === 1 && links[0] === 'Credits', 'home links only to Credits off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });

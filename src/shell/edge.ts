@@ -1,28 +1,41 @@
 /**
  * The top of the screen when the app is opened from an iPhone's Home Screen.
  *
- * Since iOS 26 the system draws a soft blur under the clock of a Home Screen web app, and
- * the blur reaches past the safe area into the page (WebKit bug 301994, still open on iOS
- * 27.2). A page has no way to turn it off. So the app keeps out of it: the screen starts a
- * band below the safe area, and a strip of paper covers the band, so what scrolls up goes
- * behind the strip and never shows through the blur. Flat paper looks the same blurred.
+ * Since iOS 26 the system blurs what a page scrolls up under the clock (the top scroll
+ * pocket), and the blur reaches a little past it into the page (WebKit bug 301994). A page
+ * has no switch for it. WebKit does have a rule that hides it: when a fixed or sticky
+ * element lies across the top of the page, WebKit takes it for the page's own bar, paints
+ * the clock's area in the bar's color, and hides the pocket.
+ *
+ * WebKit looks for the bar at one point, 4 px below the middle of the page's top edge. The
+ * element there, or one it sits inside, has to be fixed or sticky, at least nine tenths of
+ * the page wide, and have a background or a child. A hit on a `::before` box counts as a
+ * hit on its host element, so a painted strip is never found. WebKit's source:
+ * `LocalFrameView::fixedContainerEdges` finds the bar, `HitTestResult::setInnerNonSharedNode`
+ * swaps a pseudo-element for its host, and `-[WKWebView _shouldHideTopScrollPocket]` hides
+ * the pocket once the clock's area is painted.
  *
  * In a browser tab the browser draws its own top, and the app leaves it alone.
  */
 
-/** `cover`: start below the band, with a strip of paper over it. `clear`: start below it, no strip. `off`: neither. */
-export type TopEdge = 'cover' | 'clear' | 'off';
+/**
+ * `bar`: a real fixed strip of paper over the band, `#topbar` in `index.html`, for WebKit to find.
+ * `frame`: the page never scrolls, and each screen scrolls inside its own box below the band.
+ * `cover`: the first try, a painted strip over the band, which WebKit does not find. Kept to compare.
+ * `off`: the screen starts at the safe area, as before.
+ */
+export type TopEdge = 'bar' | 'frame' | 'cover' | 'off';
 
-export const TOP_EDGES: readonly TopEdge[] = ['cover', 'clear', 'off'];
+export const TOP_EDGES: readonly TopEdge[] = ['bar', 'frame', 'cover', 'off'];
 
-/** How far past the safe area the screen starts, in px. One report on the bug measured the blur 20 px past it. */
+/** How far below the safe area the screen starts, in px. One report on the bug measured the blur 20 px past it. */
 export const TOP_BAND = 24;
 
-/** The bands the check page offers, for finding the blur's real reach on a phone. */
-export const TOP_BANDS: readonly number[] = [16, 24, 32, 40];
+/** The bands the check page offers, in px. With a bar in place the blur may be gone, and 0 tests that. */
+export const TOP_BANDS: readonly number[] = [0, 12, 24, 40];
 
-/** What the app does at the top without being told: keep clear from the Home Screen, nothing in a browser tab. */
-export const topEdgeFor = (standalone: boolean): TopEdge => (standalone ? 'cover' : 'off');
+/** What the app does at the top without being told: a bar from the Home Screen, nothing in a browser tab. */
+export const topEdgeFor = (standalone: boolean): TopEdge => (standalone ? 'bar' : 'off');
 
 /** The part of the page's root element this file writes to. */
 export interface EdgeRoot {
@@ -35,7 +48,7 @@ export interface TopEdgeControl {
   readonly standalone: boolean;
   mode(): TopEdge;
   band(): number;
-  /** Changes the top for as long as the page stays open. The stylesheet reads both from the root element. */
+  /** Changes the top for as long as the page stays open. With no band named, the band stays. */
   set(mode: TopEdge, band?: number): void;
 }
 
