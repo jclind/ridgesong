@@ -55,8 +55,8 @@ describe('the credits', () => {
     walk(path.join(root, 'src'));
     walk(path.join(root, 'public'));
     // A new kind of file here, such as a sound pack's .wav, needs its own entry in NOTICE and on the page first.
-    // The .png, .svg, and .webmanifest files are the app's own icon and its manifest, checked by name below.
-    expect([...kinds].sort()).toEqual(['.css', '.md', '.mp3', '.png', '.svg', '.ts', '.txt', '.webmanifest']);
+    // The .png, .svg, and .json files are the app's own icon and its manifest, checked by name below.
+    expect([...kinds].sort()).toEqual(['.css', '.json', '.md', '.mp3', '.png', '.svg', '.ts', '.txt']);
   });
 
   it("ships no picture but the app's own icon, which is drawn for it and needs no credit", () => {
@@ -65,11 +65,11 @@ describe('the credits', () => {
       for (const entry of readdirSync(folder, { withFileTypes: true })) {
         const full = path.join(folder, entry.name);
         if (entry.isDirectory()) walk(full);
-        else if (/\.(png|svg|jpe?g|gif|webp|avif|ico|webmanifest)$/.test(entry.name)) pictures.push(path.relative(root, full));
+        else if (/\.(png|svg|jpe?g|gif|webp|avif|ico|json)$/.test(entry.name)) pictures.push(path.relative(root, full));
       }
     };
     walk(path.join(root, 'src'));
     walk(path.join(root, 'public'));
-    expect(pictures.sort()).toEqual(['public/icons/apple-touch-icon.png', 'public/icons/icon-192.png', 'public/icons/icon-512.png', 'public/icons/icon-maskable-512.png', 'public/icons/icon.svg', 'public/manifest.webmanifest']);
+    expect(pictures.sort()).toEqual(['public/icons/apple-touch-icon.png', 'public/icons/icon-192.png', 'public/icons/icon-512.png', 'public/icons/icon-maskable-512.png', 'public/icons/icon.svg', 'public/manifest.json']);
   });
 });
