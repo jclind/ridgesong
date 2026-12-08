@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { EventDraft, Run } from '../../src/core/events';
-import { STORAGE_KEY } from '../../src/core/storage';
+import { STORAGE_KEY, STORAGE_VERSION } from '../../src/core/storage';
+import { encodeDocument } from '../../src/store/codec';
+import type { StoredEvent } from '../../src/store/document';
 import { createStore } from '../../src/store/store';
 import type { Locks } from '../../src/store/store';
 import { fakeLocks, idsIn, origin, tick, until } from '../support/origin';
@@ -161,6 +163,43 @@ describe('two tabs', () => {
     expect(home.texts.get(STORAGE_KEY)).toBe('rs2.AAAA');
     expect(home.writes).toEqual([]);
     expect(store.problem()).toBe('newer-build');
+  });
+
+  it('without Web Locks, only give-ways in a row count toward writing anyway: five that each ended with nothing left to write do not use the allowance up', async () => {
+    const home = origin();
+    const tab = home.tab();
+    const store = await open(tab, null);
+    const textOf = (events: readonly { id: string }[]) => encodeDocument({ version: STORAGE_VERSION, courses: { theory: { events: events as StoredEvent[] } } });
+
+    // Five times over: while this tab compresses, someone else stores a text that already holds everything the tab knows.
+    for (let round = 0; round < 5; round++) {
+      tab.holdReads = true;
+      store.record('theory', draft);
+      await until(() => tab.waiting() === 1);
+      home.texts.set(STORAGE_KEY, await textOf(store.events('theory')));
+      tab.holdReads = false;
+      tab.release();
+      await quiet(store);
+    }
+    // Each write gave way, and the pass after it found nothing to write.
+    expect(home.writes).toEqual([]);
+
+    // Now a real clash: another tab stores an event this tab has never seen, while this tab compresses.
+    const elsewhere = await open(origin().tab(), null);
+    const theirs = elsewhere.record('theory', draft);
+    tab.holdReads = true;
+    const mine = store.record('theory', draft);
+    await until(() => tab.waiting() === 1);
+    const others = store.events('theory').filter((event) => event.id !== mine.id);
+    home.texts.set(STORAGE_KEY, await textOf([...others, theirs]));
+    tab.holdReads = false;
+    tab.release();
+    await quiet(store);
+
+    // The write gave way once more, so their event was merged and not written over.
+    for (const write of home.writes) expect(await idsIn(write.text)).toContain(theirs.id);
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual(expect.arrayContaining([mine.id, theirs.id]));
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toHaveLength(7);
   });
 
   it('without Web Locks, an overwritten event also returns at that tab\'s next write, with no storage event to prompt it', async () => {

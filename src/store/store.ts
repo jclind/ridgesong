@@ -105,7 +105,9 @@ export async function createStore(options: StoreOptions): Promise<Store> {
 
   /** Texts another writer stored, as `watch` handed them over. Each may hold events that a later write has already replaced. */
   const heard: string[] = [];
+  /** How many passes in a row ended with the write giving way. A pass that didn't give way starts the count again. */
   let gaveWay = 0;
+  let yielded = false;
   let again = false;
 
   /**
@@ -122,10 +124,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const text = await encodeDocument(document, streams);
       if (!locks && gaveWay < GIVE_WAY && (await backend.read(STORAGE_KEY)) !== read) {
         gaveWay += 1;
+        yielded = true;
         again = true;
         return;
       }
-      gaveWay = 0;
       await backend.write(STORAGE_KEY, text);
       seen = { text, count: countStored(document) };
       writeFailed = false;
@@ -218,6 +220,9 @@ export async function createStore(options: StoreOptions): Promise<Store> {
         } catch {
           writeFailed = true;
         }
+        // Only give-ways in a row count. One that the next pass settled, by a write or by finding nothing left to write, is forgotten.
+        if (!yielded) gaveWay = 0;
+        yielded = false;
         const problem = currentProblem();
         if (changed || problem !== shownProblem) {
           shownProblem = problem;
