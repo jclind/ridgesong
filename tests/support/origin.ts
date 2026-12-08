@@ -31,7 +31,7 @@ export interface Origin {
 export function origin(): Origin {
   const texts = new Map<string, string>();
   const writes: { key: string; text: string }[] = [];
-  const watchers = new Set<{ tab: Tab; key: string; changed: () => void }>();
+  const watchers = new Set<{ tab: Tab; key: string; changed: (text?: string | null) => void }>();
   return {
     texts,
     writes,
@@ -55,7 +55,8 @@ export function origin(): Origin {
           if (tab.failWrites) return Promise.reject(new Error('storage full'));
           texts.set(key, text);
           writes.push({ key, text });
-          for (const watcher of watchers) if (watcher.tab !== tab && watcher.key === key) setTimeout(watcher.changed, 0);
+          // Like a `storage` event, each carries the text that was written, even if another write has replaced it by then.
+          for (const watcher of watchers) if (watcher.tab !== tab && watcher.key === key) setTimeout(() => watcher.changed(text), 0);
           return Promise.resolve();
         },
         watch(key, changed) {

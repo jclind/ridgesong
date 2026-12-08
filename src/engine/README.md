@@ -20,6 +20,7 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `review.ts` | The review boxes, replayed from the answer log |
 | `course.ts` | The shape of course data, and when a lesson may ask a question |
 | `lesson.ts` | The lesson builder and the daily review builder |
+| `check.ts` | What is wrong with a section's data, in plain sentences |
 | `random.ts` | A seeded source of picks |
 
 ## Question kinds
@@ -65,6 +66,12 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - The daily review lesson takes every due review, up to its ten places, then fills from the section's pools: missed on the most days first, then seen longest ago. It always has ten questions.
 - Both builders take a seed, the run's ID. The same seed, answers, and day give the same questions.
 - A run's own answers change what is due. So a run takes its answers and its day from `inputsForRun`: the whole log and today until its first answer, and after that the log as it stood at that first answer, on that answer's day. That is how a run reloaded at question six gets the same question six, even past midnight.
+
+## Adding a section or a lesson
+
+Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, or a question asked before the lesson that teaches it.
+
+What that check can't know is what the section means to teach. A section's own test file, like `tests/courses/section1.test.ts`, holds those: the order of its lessons, its checkpoint's mix, when a named change may appear.
 
 ## Reordering a section
 

@@ -37,7 +37,9 @@ export function webBackend(storage: () => TextStorage, events?: StorageEvents): 
     watch(key, changed) {
       // A null key means the other tab cleared everything.
       const heard = (event: StorageEvent) => {
-        if (event.key === null || event.key === key) changed();
+        // The event carries the text the other tab stored, which may already be written over.
+        if (event.key === key) changed(event.newValue);
+        else if (event.key === null) changed();
       };
       events.addEventListener('storage', heard);
       return () => events.removeEventListener('storage', heard);

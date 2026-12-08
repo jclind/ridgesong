@@ -64,9 +64,31 @@ function fromBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
   }
 }
 
-async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
-  const piped = new Blob([bytes]).stream().pipeThrough(stream);
-  return new Uint8Array(await new Response(piped).arrayBuffer());
+/** Thrown inside `through` when the output passes its limit. */
+class TooLarge extends Error {}
+
+/** Runs bytes through a stream. Past `limit` bytes of output it stops and throws, so a small text can't unpack into all of memory. */
+async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, limit = Infinity): Promise<Uint8Array<ArrayBuffer>> {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > limit) {
+      await reader.cancel();
+      throw new TooLarge();
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(new ArrayBuffer(size));
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
 }
 
 /** The text to store for a document, and to hand out as a backup code. */
@@ -94,8 +116,13 @@ function parse(json: string): Decoded {
 /**
  * Reads stored text or a pasted backup code. Whitespace anywhere in it is ignored, since a
  * code that was pasted through a message can pick up line breaks. Never throws.
+ *
+ * `limit` is for text a person pasted: text longer than that, or text that unpacks to more
+ * bytes than that, is `unreadable`. The store's own text is read with no limit, so a long
+ * log is never mistaken for a damaged one.
  */
-export async function decodeDocument(text: string, streams: Streams = globalThis): Promise<Decoded> {
+export async function decodeDocument(text: string, streams: Streams = globalThis, limit = Infinity): Promise<Decoded> {
+  if (text.length > limit) return { kind: 'unreadable' };
   const trimmed = text.trim();
   if (trimmed.startsWith('{')) return parse(trimmed);
   const compact = trimmed.replace(/\s+/g, '');
@@ -105,7 +132,7 @@ export async function decodeDocument(text: string, streams: Streams = globalThis
   const stream = streamOf(streams.DecompressionStream);
   if (!stream) return { kind: 'no-decoder' };
   try {
-    const json = new TextDecoder('utf-8', { fatal: true }).decode(await through(bytes, stream));
+    const json = new TextDecoder('utf-8', { fatal: true }).decode(await through(bytes, stream, limit));
     return parse(json);
   } catch {
     return { kind: 'unreadable' };

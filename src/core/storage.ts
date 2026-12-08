@@ -58,13 +58,18 @@ export function lastStoredDay(document: StorageDocument): LocalDate | null {
 export interface StorageBackend {
   /** The text under `key`, or `null` when there is none. */
   read(key: string): Promise<string | null>;
-  /** Replaces the text under `key`. Rejects when the write fails, such as a full or blocked store. */
+  /**
+   * Replaces the text under `key`. Rejects when the write fails, such as a full or blocked store.
+   * The write is whole or not at all: a reader never finds half of a text. A file backend
+   * writes beside the file and renames over it.
+   */
   write(key: string, text: string): Promise<void>;
   /**
    * Calls `changed` when someone else, such as another tab, writes `key`. Returns a function that stops it.
-   * A backend with only one writer leaves this out.
+   * A backend that knows the text the other writer stored passes it, because a later write
+   * may already have replaced it. A backend with only one writer leaves `watch` out.
    */
-  watch?(key: string, changed: () => void): () => void;
+  watch?(key: string, changed: (text?: string | null) => void): () => void;
 }
 
 /** Why progress is not being saved as it should. The host turns each into a notice. */

@@ -32,6 +32,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | What a failed checkpoint does. | `lessonsDone`, `mayTakeCheckpoint`, `missesReturn`, `countsAsDayLesson`, `eventsForReview` | `tests/progress/checkpoint.test.ts` |
 | One test try per card per local day, used at the first answer. | `testStatus` | `tests/progress/mastery.test.ts` |
 | A test resumes at the same question that day, and fails if its day ends first. | `testTries`, `testTry` | `tests/progress/mastery.test.ts` |
+| A try still open in a second tab can't go on once the day's tries are decided. | `testStatus` | `tests/progress/mastery.test.ts` |
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
 | The daily review lesson is offered once a section has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |

@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { importsIn } from '../support/imports';
 import { TUNES } from '../../src/engine';
 
 function files(folder: string): string[] {
@@ -10,9 +11,22 @@ function files(folder: string): string[] {
   });
 }
 
-const imports = (path: string) => [...readFileSync(path, 'utf8').matchAll(/from '([^']+)'/g)].map((match) => match[1] as string);
+const imports = (path: string) => importsIn(readFileSync(path, 'utf8'));
 
 describe('who imports what', () => {
+  it('the check reads an import however it is written', () => {
+    const code = [
+      "import { a } from './a';",
+      'import type { B } from "../core/b";',
+      "import './side';",
+      "const c = await import('../store/c');",
+      'const d = require("../progress/d");',
+      'const e = await import(`./e`);',
+      '// Words in a comment, such as from `pool`, are not imports.',
+    ].join('\n');
+    expect(importsIn(code).sort()).toEqual(['../core/b', '../progress/d', '../store/c', './a', './e', './side']);
+  });
+
   it('the engine takes days, question IDs, and event types from core, and nothing else from outside itself', () => {
     const allowed = ['../core/day', '../core/question-id', '../core/events'];
     for (const path of files('src/engine').filter((name) => name.endsWith('.ts'))) {

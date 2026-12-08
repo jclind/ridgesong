@@ -53,6 +53,18 @@ describe('one try per card per local day', () => {
   });
 });
 
+describe('two tries started on one day in two tabs', () => {
+  it('a try still open in one tab cannot go on once the day\'s try has failed in the other', () => {
+    const failed = tried(2, day(0), [1, 2]);
+    const open = tried(1, day(0));
+    for (const log of [[...failed.events, ...open.events], [...open.events, ...failed.events]]) {
+      expect(testStatus(log, '1', day(0))).toMatchObject({ state: 'used', try: { runId: failed.run.id, verdict: 'failed' } });
+    }
+    // Tomorrow is a new day either way.
+    expect(testStatus([...failed.events, ...open.events], '1', day(1))).toEqual({ state: 'ready' });
+  });
+});
+
 describe('a try is used when the first question is answered, not when the intro opens', () => {
   it('opening the intro writes nothing, so the try is unused', () => {
     const run = runs.test();

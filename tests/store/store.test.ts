@@ -3,7 +3,7 @@ import type { EventDraft, Run } from '../../src/core/events';
 import { STORAGE_KEY, UNREADABLE_KEY } from '../../src/core/storage';
 import type { Store } from '../../src/core/storage';
 import { STORED_PREFIX, decodeDocument, encodeDocument } from '../../src/store/codec';
-import { createStore } from '../../src/store/store';
+import { RESTORE_LIMIT, createStore } from '../../src/store/store';
 import type { StoreOptions } from '../../src/store/store';
 import { nextLesson, streakOn } from '../../src/progress';
 import { reviewSchedule } from '../../src/engine';
@@ -97,6 +97,33 @@ describe('what is stored', () => {
     store.record('theory', finish);
     await store.settled();
     expect(calls).toBe(1);
+  });
+
+  it('a subscriber that throws stops nothing: the event is recorded and written, and the other subscribers still hear', async () => {
+    const home = origin();
+    const thrown: unknown[] = [];
+    const { store } = await open(home.tab(), '2026-12-07T15:00:00Z', { onError: (error) => thrown.push(error) });
+    let heard = 0;
+    store.subscribe(() => {
+      throw new Error('a screen broke');
+    });
+    store.subscribe(() => (heard += 1));
+
+    const event = store.record('theory', miss);
+    await store.settled();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([event.id]);
+    expect(heard).toBe(1);
+    expect(thrown).toHaveLength(1);
+
+    // The same when the news comes from another tab, where a throw used to stop every later write.
+    const other = await open(home.tab(), '2026-12-07T15:00:00Z');
+    const theirs = other.store.record('theory', miss);
+    await other.store.settled();
+    for (let round = 0; round < 5; round++) await new Promise((resolve) => setTimeout(resolve, 0)).then(() => store.settled());
+    expect(heard).toBe(2);
+    const next = store.record('theory', finish);
+    await store.settled();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([event.id, theirs.id, next.id].sort());
   });
 
   it('keeps each course in its own log', async () => {
@@ -434,6 +461,28 @@ describe('a backup code', () => {
     const wrapped = `  ${code.slice(0, 10)}\n${code.slice(10, 20)} \r\n${code.slice(20)}\n`;
     const { store } = await open(origin().tab(), '2026-12-07T20:00:00Z');
     expect(await store.restore(wrapped)).toEqual({ ok: true, added: 1 });
+  });
+
+  it('refuses a code that unpacks to more than the restore limit, and still loads a stored log that large', async () => {
+    const big = { version: 1, courses: { theory: { events: [{ id: 'padded', filler: ' '.repeat(RESTORE_LIMIT + 1) }] } } };
+    const code = await encodeDocument(big);
+    // The code itself is small. Only what it unpacks to is large.
+    expect(code.length).toBeLessThan(100_000);
+
+    const home = origin();
+    const { store } = await open(home.tab(), '2026-12-07T15:00:00Z');
+    expect(await store.restore(code)).toEqual({ ok: false, reason: 'unreadable' });
+    expect(await store.restore(' '.repeat(RESTORE_LIMIT + 1))).toEqual({ ok: false, reason: 'unreadable' });
+    await store.settled();
+    expect(home.writes).toEqual([]);
+
+    // The limit is for pasted text. The store's own text is never called damaged for its size.
+    const long = origin();
+    long.texts.set(STORAGE_KEY, code);
+    const { store: reopened } = await open(long.tab(), '2026-12-07T15:00:00Z');
+    expect(reopened.problem()).toBeNull();
+    expect(long.texts.has(UNREADABLE_KEY)).toBe(false);
+    expect(await idsIn(long.texts.get(STORAGE_KEY))).toEqual(['padded']);
   });
 
   it('refuses text that is not a code, and a code from a newer build, and changes nothing', async () => {
