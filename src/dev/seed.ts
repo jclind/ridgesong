@@ -11,6 +11,7 @@
 import { addDays, calendarDay } from '../core/day';
 import type { LocalDate } from '../core/day';
 import type { LessonId, ProgressEvent, Run, RunResult } from '../core/events';
+import type { QuestionId } from '../core/question-id';
 import { STORAGE_KEY } from '../core/storage';
 import type { Store } from '../core/storage';
 import { buildDailyReview, buildLesson, checkpointPartOf, inputsForRun, sectionPool } from '../engine';
@@ -36,7 +37,7 @@ export interface Learner {
   sleep(days?: number): void;
   /** Finishes the first visit's warm-up. */
   warmup(): void;
-  /** Plays the next lesson on the path and finishes it. Throws when the next stop is not a lesson. */
+  /** Plays the next lesson on the path and finishes it. A missed question comes back at the end and is answered right. Throws when the next stop is not a lesson. */
   lesson(misses?: Misses): LessonId;
   /** Plays the next `count` lessons, one a day, sleeping a day after each. */
   lessonADay(count: number, misses?: Misses): void;
@@ -115,9 +116,19 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     const inputs = inputsForRun(eventsForReview(events()), run.id, store.today());
     return lesson === null ? buildDailyReview(section, inputs.answers, inputs.today, run.id) : buildLesson(section, lesson, inputs.answers, inputs.today, run.id);
   };
-  /** Builds once, as a screen does when the run opens, and answers every question in order. */
-  const answerAll = (run: Run, lesson: LessonId | null, misses: Misses) => {
-    built(run, lesson).items.forEach((item, index) => record({ type: 'answer', run, questionId: item.question.id, correct: !missed(misses, index) }));
+  /**
+   * Builds once, as a screen does when the run opens, and answers every question in order.
+   * With `replay`, each missed question comes back at the end and is answered right, as it
+   * does in a lesson. A checkpoint doesn't bring its misses back.
+   */
+  const answerAll = (run: Run, lesson: LessonId | null, misses: Misses, replay: boolean) => {
+    const again: QuestionId[] = [];
+    built(run, lesson).items.forEach((item, index) => {
+      const wrong = missed(misses, index);
+      record({ type: 'answer', run, questionId: item.question.id, correct: !wrong });
+      if (wrong) again.push(item.question.id);
+    });
+    if (replay) for (const questionId of again) record({ type: 'answer', run, questionId, correct: true });
   };
   const nextOf = (kind: 'lesson' | 'checkpoint') => {
     const id = nextLesson(events(), section);
@@ -147,7 +158,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     lesson(misses = []) {
       const id = nextOf('lesson');
       const run: Run = { kind: 'lesson', id: runId(), section: section.id, lesson: id };
-      answerAll(run, id, misses);
+      answerAll(run, id, misses, true);
       end(run, 'completed');
       return id;
     },
@@ -167,12 +178,12 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
       const allowed = spelling.length - (POLICY.checkpoint.parts['spelling'] ?? 0);
       const misses = pass ? [] : spelling.slice(0, allowed + 1);
       if (!pass && misses.length <= allowed) throw new Error('this checkpoint has too few spelling questions to fail on');
-      answerAll(run, id, misses);
+      answerAll(run, id, misses, false);
       end(run, pass ? 'passed' : 'failed');
     },
     review(misses = []) {
       const run: Run = { kind: 'review', id: runId() };
-      answerAll(run, null, misses);
+      answerAll(run, null, misses, true);
       end(run, 'completed');
     },
     practice() {

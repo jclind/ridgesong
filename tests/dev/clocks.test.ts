@@ -92,6 +92,52 @@ describe('the fake clock', () => {
     expect(inner).toBe(1);
   });
 
+  it('a frame fires on its own boundary when a timer is due at the same instant', () => {
+    const clock = createFakeClock(START);
+    const fired: string[] = [];
+    clock.frame((elapsed) => fired.push(`frame at ${elapsed.toFixed(2)}`));
+    clock.after(FRAME_MS, () => fired.push('timer'));
+    clock.advance(FRAME_MS);
+    expect(fired).toEqual(['timer', `frame at ${FRAME_MS.toFixed(2)}`]);
+  });
+
+  it('a frame asked for by a timer on a boundary waits for the next boundary', () => {
+    const clock = createFakeClock(START);
+    const seen: number[] = [];
+    clock.after(FRAME_MS, () => clock.frame((elapsed) => seen.push(elapsed)));
+    clock.advance(FRAME_MS * 1.5);
+    expect(seen).toEqual([]);
+    clock.advance(FRAME_MS);
+    expect(seen[0]).toBeCloseTo(2 * FRAME_MS, 6);
+  });
+
+  it('a frame callback can cancel another callback of the same frame', () => {
+    const clock = createFakeClock(START);
+    const fired: string[] = [];
+    const cancels: (() => void)[] = [];
+    clock.frame(() => {
+      fired.push('first');
+      cancels[0]?.();
+    });
+    cancels.push(clock.frame(() => fired.push('second')));
+    clock.frame(() => fired.push('third'));
+    clock.advance(FRAME_MS);
+    expect(fired).toEqual(['first', 'third']);
+  });
+
+  it('cancelAll inside a frame callback stops the rest of that frame', () => {
+    const clock = createFakeClock(START);
+    const fired: string[] = [];
+    clock.frame(() => {
+      fired.push('first');
+      clock.cancelAll();
+    });
+    clock.frame(() => fired.push('second'));
+    clock.after(FRAME_MS * 2, () => fired.push('timer'));
+    clock.advance(100);
+    expect(fired).toEqual(['first']);
+  });
+
   it('a canceled frame never fires', () => {
     const clock = createFakeClock(START);
     let count = 0;

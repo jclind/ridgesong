@@ -139,6 +139,16 @@ const SCREENS: Record<string, { mount: Mount<Here, Route>; catches: RegExp | nul
       return () => {};
     },
   },
+  'timer after dispose': {
+    catches: /after dispose, the screen called clock\.after/,
+    mount(el, ctx) {
+      wellBehaved(el, ctx);
+      // The same mistake, with a timer in place of the announcement. The host has already canceled the screen's timers by then.
+      const loaded = new Promise<void>((resolve) => ctx.signal.addEventListener('abort', () => resolve()));
+      void loaded.then(() => ctx.clock.after(5000, () => {}));
+      return () => {};
+    },
+  },
   'dispose not safe twice': {
     catches: /a second dispose threw/,
     mount(el, ctx) {

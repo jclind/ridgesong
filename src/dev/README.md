@@ -41,7 +41,7 @@ ridgesongDev.reset()                 // back to the real date
 ridgesongDev.clear()                 // forget saved progress
 ```
 
-The address does the same before the app starts: `?seed=review-due`, `?days=3`, `?now=2026-12-25T09:00`. The date is applied first, so `?now=...&seed=...` seeds a state that ends at that moment. The hook takes those words out of the address once used, so a reload doesn't seed again.
+The address does the same before the app starts: `?seed=review-due`, `?days=3`, `?now=2026-12-25T09:00`. A state it doesn't have stops the app from starting, with the reason in the console. The date is applied first, so `?now=...&seed=...` seeds a state that ends at that moment. The hook takes those words out of the address once used, so a reload doesn't seed again.
 
 The date offset is kept in `sessionStorage`. It lasts through reloads in one tab and never reaches another tab.
 
@@ -62,8 +62,8 @@ The host isn't built yet. When it is, it reads the date through the hook where t
 const report = await checkRemount({ mount, route, length: 1200, drive: (el, at) => at(300, () => el.querySelector('button')?.click()) });
 ```
 
-It mounts the screen, plays `length` milliseconds on a fake clock, and disposes it the way the host does. Then it does the same three more times, stopping partway, and once more to the end. It reports a timer, frame, or listener set on the page itself, a sound made outside `ctx.sound`, any change outside the screen's element, anything done through `ctx` after dispose, a `dispose` that throws when called twice, and a last run that differs from the first.
+It mounts the screen, plays `length` milliseconds on a fake clock, and disposes it the way the host does. Then it does the same three more times, stopping partway, and once more to the end. It reports a timer, frame, or listener set on the page itself, a sound made outside `ctx.sound`, any change outside the screen's element, anything done through `ctx` after dispose, a timer started on `ctx.clock` after dispose, a `dispose` that throws when called twice, and a last run that differs from the first.
 
 It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
 
-`npm run check:browser` proves it on a screen that keeps the rules and on ten that each break one.
+`npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.

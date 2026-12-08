@@ -265,7 +265,23 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
           return store.record(id, draft);
         },
       },
-      clock,
+      // The run's own clock, with a note of anything asked of it once the screen is gone.
+      clock: {
+        now: () => clock.now(),
+        elapsed: () => clock.elapsed(),
+        after: (ms, step) => {
+          if (disposed) late.push('clock.after');
+          return clock.after(ms, step);
+        },
+        every: (ms, step) => {
+          if (disposed) late.push('clock.every');
+          return clock.every(ms, step);
+        },
+        frame: (step) => {
+          if (disposed) late.push('clock.frame');
+          return clock.frame(step);
+        },
+      },
       sound: {
         wake: () => {
           awake = true;
@@ -334,7 +350,13 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
     run.clock.advance(length);
     await settle();
     await new Promise<void>((resolve) => realTimeout(resolve, 60));
+    // A promise that settled after the first pass may have started a timer. Give it its time too.
+    run.clock.advance(length);
+    await settle();
     for (const line of run.late()) problems.push(`${label}: after dispose, the screen called ${line}`);
+    const left = run.clock.pending();
+    if (left.timers + left.intervals + left.frames > 0) problems.push(`${label}: after dispose, ${left.timers} timers, ${left.intervals} repeating timers, and ${left.frames} frames are still waiting on ctx.clock`);
+    run.clock.cancelAll();
     for (const line of watch.leftovers()) problems.push(`${label}: ${line}`);
     if (run.el.childNodes.length) problems.push(`${label}: after dispose, the screen put something back in its element`);
     const after = outside(frame);

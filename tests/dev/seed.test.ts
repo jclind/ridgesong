@@ -165,7 +165,8 @@ describe('the seeder', () => {
     const seeded = await make('lesson-3-done', justAfter);
     expect(seeded.today).toBe(TODAY);
     expect(streak(seeded)).toMatchObject({ current: 3, todayDone: true });
-    expect(seeded.events.filter((event) => event.day === TODAY).length).toBe(11);
+    // Ten answers, the missed one again, and the end.
+    expect(seeded.events.filter((event) => event.day === TODAY).length).toBe(12);
   });
 
   it('keeps each day on its own date across a daylight saving change, late at night', async () => {
@@ -175,6 +176,21 @@ describe('the seeder', () => {
     expect(seeded.today).toBe('2026-11-03');
     expect(streakOn(seeded.events, seeded.today)).toMatchObject({ current: lessons.length, todayDone: false });
     expect(new Set(seeded.events.map((event) => event.day)).size).toBe(lessons.length);
+  });
+
+  it('brings a lesson\'s missed question back at the end, answered right, and leaves a checkpoint\'s alone', async () => {
+    const seeded = await make('checkpoint-failed');
+    const answersOf = (kind: string) => {
+      const last = seeded.events.filter((event) => event.type === 'end' && event.run.kind === kind).pop();
+      return seeded.events.filter((event) => event.type === 'answer' && event.run.id === last?.run.id);
+    };
+    const lesson = answersOf('lesson');
+    expect(lesson).toHaveLength(11);
+    expect(lesson[0]).toMatchObject({ correct: false });
+    expect(lesson[10]).toMatchObject({ correct: true, questionId: lesson[0]?.type === 'answer' ? lesson[0].questionId : '' });
+    const checkpoint = answersOf('checkpoint');
+    expect(checkpoint).toHaveLength(10);
+    expect(checkpoint.filter((event) => event.type === 'answer' && !event.correct).length).toBeGreaterThan(0);
   });
 
   it('names the states when asked for one it does not have', async () => {

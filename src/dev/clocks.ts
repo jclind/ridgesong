@@ -53,7 +53,8 @@ export function createFakeClock(startAt: number): FakeClock {
   let steady = 0;
   let ids = 0;
   const timers = new Map<number, Timer>();
-  let frames = new Map<number, (elapsed: number) => void>();
+  /** Each waiting frame callback, with the frame boundary it was asked for. */
+  const frames = new Map<number, { readonly due: number; readonly run: (elapsed: number) => void }>();
 
   const add = (ms: number, repeat: number | null, run: () => void): Cancel => {
     const id = ++ids;
@@ -85,7 +86,8 @@ export function createFakeClock(startAt: number): FakeClock {
     every: (ms, run) => add(ms, ms, run),
     frame(run) {
       const id = ++ids;
-      frames.set(id, run);
+      // The boundary is fixed when the frame is asked for, so a timer that fires on the same boundary first can't push it a frame later.
+      frames.set(id, { due: nextFrameAt(steady), run });
       return () => void frames.delete(id);
     },
     advance(ms) {
@@ -95,8 +97,9 @@ export function createFakeClock(startAt: number): FakeClock {
         if (fired > MOST_FIRINGS) throw new Error('a timer keeps rescheduling itself with no gap');
         const timer = nextTimer();
         const timerDue = timer && timer.due <= end ? timer.due : Infinity;
-        const frameAt = nextFrameAt(steady);
-        const frameDue = frames.size > 0 && frameAt <= end ? frameAt : Infinity;
+        let frameAt = Infinity;
+        for (const waiting of frames.values()) if (waiting.due < frameAt) frameAt = waiting.due;
+        const frameDue = frameAt <= end ? frameAt : Infinity;
         if (timerDue === Infinity && frameDue === Infinity) break;
         if (timer && timerDue <= frameDue) {
           moveTo(Math.max(steady, timerDue));
@@ -104,11 +107,11 @@ export function createFakeClock(startAt: number): FakeClock {
           else timer.due = steady + timer.repeat;
           timer.run();
         } else {
-          moveTo(frameDue);
-          // Callbacks asked for during this frame wait for the next one, as in a browser.
-          const due = frames;
-          frames = new Map();
-          for (const run of due.values()) run(steady);
+          moveTo(Math.max(steady, frameDue));
+          // Callbacks asked for during this frame wait for the next one, as in a browser. One
+          // canceled by an earlier callback of the same frame is gone from the map by its turn.
+          const due = [...frames].filter(([, waiting]) => waiting.due <= frameDue);
+          for (const [id, waiting] of due) if (frames.delete(id)) waiting.run(steady);
         }
       }
       moveTo(end);
