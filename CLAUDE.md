@@ -25,6 +25,7 @@ Anything private a session needs, such as where the design mockups live, goes in
 - Asset paths stay relative, and nothing may depend on `netlify.toml`'s redirect or headers to run. `tests/pipeline.test.ts` checks the paths.
 - A screen never selects on a long press, and is sized to the visible page with safe-area padding. `src/app.css` has both rules.
 - Remove the `X-Robots-Tag` line from `netlify.toml` only at release.
+- The engine in `src/engine` is pure: no clock, no storage, no page, no `Math.random`. Course content is data under `src/courses`, and a section's lesson order is the order of its `LESSONS` list. `src/engine/README.md` lists the question kinds and their IDs. A shipped question ID never changes meaning.
 - `src/core/CONTRACTS.md` holds the rules for days, question IDs, saved events, the storage document, and what a screen's controller may touch. Read it before working on the engine, saved progress, or a screen. Change it and the types in `src/core` in the same pull request.
 
 ## Writing

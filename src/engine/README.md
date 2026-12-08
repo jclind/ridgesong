@@ -1,0 +1,73 @@
+# Engine
+
+Music facts, questions, review, and the lesson builders. Plain TypeScript with no dependencies. Everything it returns is JSON-serializable data.
+
+The engine is pure. It reads no clock, no storage, and no page, and it never calls `Math.random`. "Today" and the answer log are passed in. `tests/engine/boundaries.test.ts` holds this.
+
+`src/core/CONTRACTS.md` has the rules for days, question IDs, and saved events. This page covers what the engine adds.
+
+## Files
+
+| File | What it holds |
+|---|---|
+| `pitch.ts` | Note spelling, pitch classes, MIDI numbers |
+| `keys.ts` | Eleven major keys, their relative minors, spelled scales |
+| `chords.ts` | Triads and sevenths of a key, chord numbers, naming a chord from its notes |
+| `progressions.ts` | Voicing a chord or a change in a playable range, and the cadence that sets the key |
+| `tunes.ts` | The tunes the course is built around: one melody line and the plain chords under it |
+| `questions.ts` | The nine question kinds, checking an answer, and building a question again from its ID |
+| `skills.ts` | The six skills the learner sees, and the three parts a checkpoint counts |
+| `review.ts` | The review boxes, replayed from the answer log |
+| `course.ts` | The shape of course data, and when a lesson may ask a question |
+| `lesson.ts` | The lesson builder and the daily review builder |
+| `random.ts` | A seeded source of picks |
+
+## Question kinds
+
+A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Scale numbers run 1 to 7.
+
+| Kind | ID | The learner | Answer |
+|---|---|---|---|
+| `findHome` | `v1:findHome:C` | taps the home note | one tap, any octave |
+| `findNote` | `v1:findNote:C:6` | taps the key for a scale number | one tap, any octave |
+| `nameNote` | `v1:nameNote:C:3` | sees a named note and picks its number | a label |
+| `hearNote` | `v1:hearNote:C:3` | hears a note after the cadence and picks its number | a label |
+| `spellChord` | `v1:spellChord:C:5` | builds a chord | three taps, any octave and order |
+| `nameChord` | `v1:nameChord:C:5:see` | sees a chord and picks its number | a label |
+| `nameChord` | `v1:nameChord:C:5:hear` | hears a chord after the cadence and picks its number | a label |
+| `followChange` | `v1:followChange:C:1:4:5` | builds two to four chords in order | three taps per chord |
+| `transposeChord` | `v1:transposeChord:C:G:5` | moves a chord to another key and builds it | three taps |
+| `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
+
+- A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.
+- `questionById` returns `null` for an ID it can't rebuild. It never throws.
+- Hearing a chord and seeing it are separate IDs, so review tracks them apart.
+- The answer tiles of a label question are not part of the question. The builder picks them for the lesson the question is asked in.
+- The prompts are working text. The course's words replace them.
+
+## Review
+
+- Boxes are 1, 2, 4, 8, and 16 days. A first right day puts a question in the 2-day box.
+- The unit is the learner's local day as stored on each answer. Review never reads a clock time.
+- If any answer to a question on a day was a miss, that day is a miss day and the question is due the next day. The order of the day's answers doesn't matter, and neither does which lesson they were in.
+- A day with only right answers moves the question up one box, however many times it was asked that day.
+- An answer counts whatever kind of run it came from.
+
+## Lessons
+
+Course data is a list of lessons. A lesson has ten places, each with a pool of questions to draw from, the ideas it teaches, and the ideas it may review.
+
+- A lesson may ask a question only when every idea in it has been taught, in that lesson or an earlier one.
+- A listening question waits longer. Each idea sets how many lessons pass after it is taught before the ear is tested on it alone.
+- Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay.
+- A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
+- A checkpoint's mix is fixed and it takes no reviews.
+- The daily review lesson takes every due review, up to its ten places, then fills from the section's pools: missed on the most days first, then seen longest ago. It always has ten questions.
+- Both builders take a seed, the run's ID. The same seed, answers, and day give the same questions.
+- A run's own answers change what is due. So a run takes its answers and its day from `inputsForRun`: the whole log and today until its first answer, and after that the log as it stood at that first answer, on that answer's day. That is how a run reloaded at question six gets the same question six, even past midnight.
+
+## Reordering a section
+
+Move entries in the `LESSONS` list of the section's file under `src/courses`. Nothing else stores a lesson's position. Then run the tests: `tests/courses/section1.test.ts` fails if the new order asks about an idea before the lesson that teaches it, or tests the ear on an idea too soon.
+
+Saved events name lessons by ID, so reordering does not change what an old event means. Renaming a lesson's ID does.
