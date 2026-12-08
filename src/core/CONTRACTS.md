@@ -172,7 +172,7 @@ A save waits `LOCK_WAIT`, two seconds, to be given the lock. A save takes tens o
 
 Where the browser has no Web Locks, or the lock doesn't come, three things stand in for it:
 
-- Just before it writes, the store reads the text once more. If the text changed while the document was being compressed, the write gives way and the whole pass runs again on the new text. After five in a row it writes anyway. This is also what keeps a newer build's text from being written over when it appears between the read and the write.
+- Just before it writes, the store reads the text once more. If the text changed while the document was being compressed, the write gives way and the whole pass runs again on the new text. After five in a row it writes anyway. This is also what keeps a newer build's text from being written over when it appears between the read and the write. A page that holds the lock does this too, because the lock no longer proves nobody else wrote: a tab that stopped waiting may have saved while this page sat frozen with the lock.
 - An event one tab overwrote goes back as soon as that tab hears of the write, and at its next write even if it never hears.
 - If the tab that wrote the event has closed, the tab that overwrote it still gets the event from the text `watch` handed over, and writes it back.
 

@@ -97,6 +97,67 @@ describe('a lock that is not granted', () => {
     for (const write of home.writes) expect(await idsIn(write.text)).toContain('theirs');
   });
 
+  it('a page that holds the lock still looks again before it writes, because a tab that stopped waiting may have written', async () => {
+    const home = origin();
+    const tab = home.tab();
+    const stuck = stuckLocks();
+    // This page never hears of another tab's write, so only that second look can save the other tab's event.
+    const opening = createStore({ backend: unwatched(tab), now: () => NOW, locks: stuck.locks, lockWait: 5000 });
+    await until(() => stuck.waiting() === 1);
+    await stuck.grant();
+    const store = await opening;
+    const theirs = await encodeDocument({ version: 1, courses: { theory: { events: [{ id: 'theirs', day: '2026-12-08', at: NOW, type: 'end', run, result: 'completed' }] } } });
+
+    tab.holdReads = true;
+    const mine = store.record('theory', answer);
+    await until(() => stuck.waiting() === 1);
+    // This page is given the lock and reads the empty store. Then it is frozen, as a page kept for the back button is.
+    const granted = stuck.grant();
+    await until(() => tab.waiting() === 1);
+    tab.holdReads = false;
+    tab.release();
+    // Another tab gave up on the lock, saved, cleared its journal, and closed.
+    home.texts.set(STORAGE_KEY, theirs);
+    await granted;
+    // It gave way, and asks for the lock again to merge what it found.
+    await until(() => stuck.waiting() === 1);
+    await stuck.grant();
+    await store.settled();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual([mine.id, 'theirs'].sort());
+    for (const write of home.writes) expect(await idsIn(write.text)).toContain('theirs');
+  });
+
+  it('a page that holds the lock does not write over what a newer build saved while it was frozen', async () => {
+    const home = origin();
+    const tab = home.tab();
+    const stuck = stuckLocks();
+    const opening = createStore({ backend: unwatched(tab), now: () => NOW, locks: stuck.locks, lockWait: 5000 });
+    await until(() => stuck.waiting() === 1);
+    await stuck.grant();
+    const store = await opening;
+    const newer = await encodeDocument({ version: 2, courses: { theory: { events: [{ id: 'theirs', day: '2026-12-08', at: NOW, type: 'end', run, result: 'completed' }] } } });
+
+    tab.holdReads = true;
+    const mine = store.record('theory', answer);
+    await until(() => stuck.waiting() === 1);
+    const granted = stuck.grant();
+    await until(() => tab.waiting() === 1);
+    tab.holdReads = false;
+    tab.release();
+    home.texts.set(STORAGE_KEY, newer);
+    await granted;
+    // It gave way, and asks for the lock again to merge what it found.
+    await until(() => stuck.waiting() === 1);
+    await stuck.grant();
+    await store.settled();
+    expect(home.texts.get(STORAGE_KEY)).toBe(newer);
+    expect(home.writes).toHaveLength(0);
+    expect(store.problem()).toBe('newer-build');
+    // The answer is still on screen and still in the journal, for the newer build to pick up.
+    expect(store.events('theory').map((event) => event.id)).toContain(mine.id);
+    expect(home.journal.filter((entry) => entry.did === 'remove')).toHaveLength(0);
+  });
+
   it('a request granted long after it was given up on runs nothing, and the next save uses the lock again', async () => {
     const home = origin();
     const stuck = stuckLocks();

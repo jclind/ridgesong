@@ -208,18 +208,19 @@ export async function createStore(options: StoreOptions): Promise<Store> {
 
   /**
    * Writes everything this page knows. `read` is the stored text as this pass read it.
-   * `guarded` is true when the pass holds the lock.
    *
-   * Compressing takes a while, and without the lock another tab can write in that time. So
-   * the text is read once more just before the write, and if it has changed the write gives
-   * way: the pass runs again and merges what the other tab stored. That leaves only the gap
-   * between that second read and the write, and what `watch` hands over covers it.
+   * Compressing takes a while, and another tab can write in that time: always where there
+   * is no lock, and with a lock too, when a tab stopped waiting for it while this page held
+   * it frozen. So the text is read once more just before the write, lock or no lock, and if
+   * it has changed the write gives way: the pass runs again and merges what the other tab
+   * stored. That leaves only the gap between that second read and the write, and what
+   * `watch` hands over covers it.
    */
-  const write = async (read: string | null, guarded: boolean): Promise<void> => {
+  const write = async (read: string | null): Promise<void> => {
     const document = { ...known, version: STORAGE_VERSION };
     try {
       const text = await encodeDocument(document, streams);
-      if (!guarded && gaveWay < GIVE_WAY && (await backend.read(STORAGE_KEY)) !== read) {
+      if (gaveWay < GIVE_WAY && (await backend.read(STORAGE_KEY)) !== read) {
         gaveWay += 1;
         yielded = true;
         again = true;
@@ -237,7 +238,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   };
 
   /** One read, merge, and write. Returns true when the events this page knows changed. */
-  const pass = async (guarded: boolean): Promise<boolean> => {
+  const pass = async (): Promise<boolean> => {
     // What another tab wrote may be gone from storage by now, written over by a third. Its events are still wanted.
     let told = false;
     for (const other of heard.splice(0)) {
@@ -245,10 +246,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       if (decoded.kind === 'document' && decoded.document.version <= STORAGE_VERSION && learn(decoded.document)) told = true;
     }
     if (await readJournal()) told = true;
-    return (await readMergeWrite(guarded)) || told;
+    return (await readMergeWrite()) || told;
   };
 
-  const readMergeWrite = async (guarded: boolean): Promise<boolean> => {
+  const readMergeWrite = async (): Promise<boolean> => {
     let text: string | null;
     try {
       text = await backend.read(STORAGE_KEY);
@@ -260,7 +261,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       if (countStored(known) === seen.count) {
         writeFailed = false;
         saved = known;
-      } else await write(text, guarded);
+      } else await write(text);
       return false;
     }
     seen = null;
@@ -304,7 +305,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       saved = stored;
       return changed;
     }
-    await write(text, guarded);
+    await write(text);
     return changed;
   };
 
@@ -317,7 +318,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    * granted, which may be never.
    */
   const guardedPass = (): Promise<boolean> => {
-    if (!locks || lockStuck) return pass(false);
+    if (!locks || lockStuck) return pass();
     const held = locks;
     return new Promise<boolean>((resolve, reject) => {
       let state: 'waiting' | 'running' | 'gave-up' = 'waiting';
@@ -325,7 +326,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
         if (state !== 'waiting') return;
         state = 'gave-up';
         lockStuck = true;
-        pass(false).then(resolve, reject);
+        pass().then(resolve, reject);
       }, lockWait);
       const refused = (error: unknown) => {
         if (state !== 'waiting') return;
@@ -344,7 +345,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
             state = 'running';
             clearTimeout(timer);
             // Held until the pass is over, whether it worked or not.
-            await pass(true).then(resolve, reject);
+            await pass().then(resolve, reject);
           })
           .catch(refused);
       } catch (error) {
