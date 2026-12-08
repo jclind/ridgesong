@@ -46,7 +46,8 @@ export function edgePage({ doc, control, readings, ask }: EdgePageOptions): { re
 
   const page = make('div', 'page edgecheck');
   const back = make('a', 'back', 'Back');
-  back.href = '#/';
+  // The shell rewrites this to wherever the router says home is.
+  back.href = '#';
   page.append(back, make('h1', undefined, 'Top edge check'));
 
   const facts = make('div', 'facts');
