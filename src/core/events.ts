@@ -83,7 +83,24 @@ export interface RunEndEvent extends EventStamp {
   readonly result: RunResult;
 }
 
-export type ProgressEvent = AnswerEvent | RunEndEvent;
+/** One question on a run's saved list. `choices` are a label question's answer tiles, in the order shown. */
+export interface ListedQuestion {
+  readonly id: QuestionId;
+  readonly choices?: readonly string[];
+}
+
+/**
+ * The questions a run asks, in order. Written once, when the run shows its first question,
+ * so a reload, a clock change, or a new build asks the same ones. A run with no such event
+ * builds its list the older way, from its ID and the log.
+ */
+export interface RunStartEvent extends EventStamp {
+  readonly type: 'start';
+  readonly run: Run;
+  readonly questions: readonly ListedQuestion[];
+}
+
+export type ProgressEvent = AnswerEvent | RunEndEvent | RunStartEvent;
 
 /** An event before the store stamps it. Screens hand these to `Store.record`. */
-export type EventDraft = Omit<AnswerEvent, keyof EventStamp> | Omit<RunEndEvent, keyof EventStamp>;
+export type EventDraft = Omit<AnswerEvent, keyof EventStamp> | Omit<RunEndEvent, keyof EventStamp> | Omit<RunStartEvent, keyof EventStamp>;

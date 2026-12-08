@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
 import type { LocalDate } from '../../src/core/day';
 import { newId } from '../../src/core/events';
-import type { ProgressEvent, Run, RunResult } from '../../src/core/events';
+import type { ListedQuestion, ProgressEvent, Run, RunResult } from '../../src/core/events';
+import type { QuestionId } from '../../src/core/question-id';
 import { SECTION_1 } from '../../src/courses/theory';
 import { buildDailyReview, buildLesson, createQuestion, seededRandom, sectionPool } from '../../src/engine';
 import { STORED_LIMIT, decodeDocument, encodeDocument } from '../../src/store/codec';
@@ -12,7 +13,8 @@ import type { StoredDocument } from '../../src/store/document';
  * Two years of daily use, with the questions the app would really ask and IDs as random as
  * the real ones: the nine lessons, then a review lesson every day, a second sitting on one
  * day in three, a mastery test try every week, and a miss about one answer in six, each
- * miss coming back once more at the end of its lesson.
+ * miss coming back once more at the end of its lesson. Every sitting starts by saving its
+ * question list, with the tiles of each label question, as a lesson does.
  */
 function twoYears(): StoredDocument {
   const random = seededRandom('two years');
@@ -24,6 +26,9 @@ function twoYears(): StoredDocument {
     events.push(('result' in more ? { id: id(), day, at, type: 'end', run, ...more } : { id: id(), day, at, type: 'answer', run, ...more }) as ProgressEvent);
   };
   const sit = (day: LocalDate, run: Run, questions: readonly string[], result: RunResult) => {
+    at += 1000;
+    const listed = questions.map((questionId, index): ListedQuestion => (index % 2 ? { id: questionId as QuestionId, choices: ['1', '4', '5', '6m'] } : { id: questionId as QuestionId }));
+    events.push({ id: id(), day, at, type: 'start', run, questions: listed });
     const again: string[] = [];
     for (const questionId of questions) {
       const correct = random() > 1 / 6;
