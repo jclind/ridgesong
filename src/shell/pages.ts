@@ -7,22 +7,41 @@ import { creditsPage } from '../credits';
 import { APP_NAME } from '../name';
 import type { AppRoute, CreditsRoute, HomeRoute } from './routes';
 
-/** Home until step 9 builds it: the name, and the way to the credits. */
-export const home: Mount<HomeRoute, AppRoute> = (el, ctx) => {
-  const doc = el.ownerDocument;
-  const page = doc.createElement('div');
-  page.className = 'home';
-  const title = doc.createElement('h1');
-  title.className = 'wordmark';
-  title.textContent = APP_NAME;
-  const credits = doc.createElement('a');
-  credits.className = 'footlink';
-  credits.href = ctx.nav.href({ name: 'credits' });
-  credits.textContent = 'Credits';
-  page.append(title, credits);
-  el.replaceChildren(page);
-  return () => {};
-};
+/** A link home shows under Credits. */
+export interface HomeLink {
+  readonly label: string;
+  readonly to: AppRoute;
+}
+
+/**
+ * Home until step 9 builds it: the name, and the way to the credits. `more` adds links
+ * under it, which is how a deploy preview reaches the check pages from the Home Screen,
+ * where no address can be typed.
+ */
+export const homePage =
+  (more: readonly HomeLink[] = []): Mount<HomeRoute, AppRoute> =>
+  (el, ctx) => {
+    const doc = el.ownerDocument;
+    const page = doc.createElement('div');
+    page.className = 'home';
+    const title = doc.createElement('h1');
+    title.className = 'wordmark';
+    title.textContent = APP_NAME;
+    const links = doc.createElement('div');
+    links.className = 'footlinks';
+    for (const { label, to } of [{ label: 'Credits', to: { name: 'credits' } as AppRoute }, ...more]) {
+      const link = doc.createElement('a');
+      link.className = 'footlink';
+      link.href = ctx.nav.href(to);
+      link.textContent = label;
+      links.append(link);
+    }
+    page.append(title, links);
+    el.replaceChildren(page);
+    return () => {};
+  };
+
+export const home: Mount<HomeRoute, AppRoute> = homePage();
 
 /**
  * A page built outside the shell, as a screen: the page's element, and a dispose if it has

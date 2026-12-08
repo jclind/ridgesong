@@ -50,6 +50,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - One motion idea per screen. Animations honor reduced motion. Sound timing does not change with it.
 - Nothing on a screen selects on a long press, except text boxes.
 - A screen is as tall as the visible page, with no fixed minimum height, and keeps clear of the notch and the home indicator.
+- Opened from an iPhone's Home Screen, iOS 26 and later blur the top of the page, and the blur reaches past the safe area (WebKit bug 301994). A page cannot turn it off. There the screen starts 24 px below the safe area, and a strip of paper covers the band, so nothing to read or tap is ever in the blur. In a browser tab the top is left alone. `src/shell/edge.ts` holds the rule.
 - In a window wider than 430 px the screen is a 430 px column on the board.
 - Turn sound on floats at the top center of whatever screen is showing, clear of the notch, so its coming and going moves nothing. This placement is a stand-in. No design round has drawn it yet.
 - The home screen icon is a stand-in too: the ridge in butter with an ink line, on paper.

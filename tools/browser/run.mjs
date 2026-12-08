@@ -334,6 +334,67 @@ try {
     note(install.display === 'standalone' && install.icons.length === 4 && install.icons.every(Boolean) && install.page.startsWith(install.scope) && install.start === install.scope, 'production build: the manifest loads from the page, its start address and scope are the folder the app is served from, and every icon it names is there', JSON.stringify(install));
   }
 
+  // ---- the top of the screen, opened from the Home Screen ----
+  // An iPhone blurs the top of a Home Screen web app, past the safe area. No desktop Chrome
+  // shows the blur. These cases prove where things sit: with a safe area of 62 px, nothing
+  // to read or tap is above 62 px plus the band, and what scrolls up is behind the strip.
+  {
+    const asHomeScreen = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: 'Object.defineProperty(Navigator.prototype, "standalone", { get: () => true, configurable: true });' });
+    await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom: 34 } });
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+    const top = () =>
+      a.evaluate(`
+        const app = document.querySelector('#app');
+        const strip = getComputedStyle(app, '::before');
+        const first = [...document.querySelectorAll('.screen a, .screen button, .screen h1, .screen b')].map((el) => Math.round(el.getBoundingClientRect().top)).sort((x, y) => x - y)[0];
+        const under = document.elementFromPoint(201, 70);
+        return { mode: document.documentElement.dataset.top, pad: getComputedStyle(app).paddingTop, strip: strip.content === 'none' ? null : [strip.position, strip.height, strip.backgroundColor], first, under: under === app ? 'app' : under?.closest('.screen') ? 'screen' : String(under?.tagName), slot: Math.round(document.querySelector('.soundslot').getBoundingClientRect().top), wide: document.documentElement.scrollWidth };`);
+    const open = async (address, ready) => {
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/${address}`);
+      await until(() => a.evaluate(`return Boolean(document.querySelector(${JSON.stringify(ready)}))`), `a screen at ${address}`);
+      return top();
+    };
+    const credits = await open('production/index.html#/credits', '.credits');
+    const home = await open('production/index.html', '.wordmark');
+    const sound = await open('production/index.html#/sound', '[data-sound]');
+    const paper = 'rgb(244, 244, 239)';
+    const clear = (at) => at.mode === 'cover' && at.pad === '86px' && at.strip?.[0] === 'fixed' && at.strip?.[1] === '86px' && at.strip?.[2] === paper && at.first >= 86 && at.under === 'app' && at.slot === 94 && at.wide === 402;
+    note(clear(credits) && clear(home) && clear(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check the screen starts 86 px down, nothing to read or tap is higher, and a strip of paper covers the band', [JSON.stringify(credits), JSON.stringify(sound)]);
+
+    const edge = await open('production/index.html#/edge', '[data-edge]');
+    const scrolled = async () => {
+      await a.evaluate('window.scrollTo(0, 300)');
+      return a.evaluate('const el = document.elementFromPoint(201, 70); return { y: Math.round(window.scrollY), under: el === document.querySelector("#app") ? "app" : el?.closest(".screen") ? "screen" : String(el?.tagName) }');
+    };
+    const covered = await scrolled();
+    await a.evaluate('window.scrollTo(0, 0); document.querySelector(\'[data-edge="clear"]\').click()');
+    const afterClear = await top();
+    const passing = await scrolled();
+    await a.evaluate('window.scrollTo(0, 0); document.querySelector(\'[data-edge="40"]\').click(); document.querySelector(\'[data-edge="cover"]\').click()');
+    const wider = await top();
+    await a.evaluate('document.querySelector("a.back").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".wordmark"))'), 'home after the top edge check');
+    const kept = await top();
+    note(
+      edge.first >= 86 && covered.y === 300 && covered.under === 'app' && afterClear.mode === 'clear' && afterClear.strip === null && afterClear.pad === '86px' && passing.under === 'screen' && wider.pad === '102px' && wider.strip?.[1] === '102px' && kept.mode === 'cover' && kept.pad === '102px',
+      'the top edge check: scrolled, the strip hides what passes under the clock; Clear takes the strip away and keeps the room; a 40 px band moves the screen to 102 px, and the choice holds on the next screen',
+      [JSON.stringify(covered), JSON.stringify(passing), JSON.stringify(wider), JSON.stringify(kept)],
+    );
+    const ruler = await a.evaluate('location.hash = "#/edge"; await new Promise((r) => setTimeout(r, 100)); document.querySelector(\'[data-edge="ruler"]\').click(); const r = document.querySelector(".edgeruler"); const rows = [...r.children].map((li) => Math.round(li.getBoundingClientRect().top)); return { rows, labels: [...r.children].map((li) => parseInt(li.textContent, 10)), z: getComputedStyle(r).zIndex }');
+    note(ruler.rows.length === 12 && ruler.rows.every((y, i) => y === ruler.labels[i]) && Number(ruler.z) > 9, 'the ruler lies over the very top of the screen, above the strip, and each row says its own distance from the top', JSON.stringify(ruler));
+
+    // A browser tab: the app leaves the top alone, as it did before.
+    await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: asHomeScreen.identifier });
+    const tab = await open('production/index.html#/credits', '.credits');
+    const tabEdge = await open('production/index.html#/edge?top=clear&band=32', '[data-edge]');
+    note(tab.mode === 'off' && tab.pad === '62px' && tab.strip === null && tab.slot === 70 && tabEdge.mode === 'clear' && tabEdge.pad === '94px', 'in a browser tab the screen starts at the safe area with no strip, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
+    const links = await open('production/index.html', '.wordmark').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
+    note(links.length === 1 && links[0] === 'Credits', 'home links only to Credits off a deploy preview', JSON.stringify(links));
+    await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+    await a.send('Emulation.clearDeviceMetricsOverride');
+  }
+
   // ---- sound ----
   // The sound check page in a real browser: every sound plays without an error, and the
   // rules that bring sound back are run against a real audio context made to misbehave.

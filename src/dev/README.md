@@ -88,5 +88,5 @@ ridgesongSound.engine.log()            // what happened to the audio context
 ridgesongSound.engine.facts()          // its state, its clock, how many times it was rebuilt
 ```
 
-The sound check page at `#sound` is not part of this folder. It changes no saved progress, so it ships, and a phone can open it on the hosted site.
+The sound check page at `#/sound` and the top edge check at `#/edge` are not part of this folder. They change no saved progress, so they ship, and a phone can open them on the hosted site. A deploy preview links both from home, because an app opened from the Home Screen has no address bar.
 
