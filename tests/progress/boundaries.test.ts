@@ -1,11 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { importsIn } from '../support/imports';
 import { POLICY } from '../../src/progress';
 import { RUN_KINDS, isRunKind } from '../../src/core/events';
 
 const sources = (folder: string) => readdirSync(folder).filter((name) => name.endsWith('.ts')).map((name) => join(folder, name));
-const imports = (path: string) => [...readFileSync(path, 'utf8').matchAll(/from '([^']+)'/g)].map((match) => match[1] as string);
+const imports = (path: string) => importsIn(readFileSync(path, 'utf8'));
 const fromCoreOrHere = (from: string) => from.startsWith('./') || /^\.\.\/core\/[a-z-]+$/.test(from);
 
 describe('who imports what', () => {

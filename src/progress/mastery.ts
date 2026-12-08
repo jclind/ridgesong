@@ -70,14 +70,20 @@ export type TestStatus =
   /** Today's tries are used. `try` is the last one, with its verdict. */
   | { readonly state: 'used'; readonly try: TestTry };
 
-/** Where a section's test stands on `today`: one try per card per local day, unless the rule allows more. */
+/**
+ * Where a section's test stands on `today`: one try per card per local day, unless the rule
+ * allows more. A screen with a try open asks this before it records each answer, as well as
+ * `testTry`: `used` with another run's ID means the day's try was settled in another tab.
+ */
 export function testStatus(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): TestStatus {
   const todays = testTries(events, section, today, rule).filter((item) => item.day === today);
+  // Two tabs can each start a try before either has answered. Once the day's tries are decided, one still open in the other tab is not a way to go on.
+  const decided = todays.filter((item) => item.verdict !== 'open');
+  const last = decided[decided.length - 1];
+  if (last && decided.length >= rule.triesPerDay) return { state: 'used', try: last };
   const open = todays.find((item) => item.verdict === 'open');
   if (open) return { state: 'resume', try: open };
-  const last = todays[todays.length - 1];
-  if (!last || todays.length < rule.triesPerDay) return { state: 'ready' };
-  return { state: 'used', try: last };
+  return { state: 'ready' };
 }
 
 /**

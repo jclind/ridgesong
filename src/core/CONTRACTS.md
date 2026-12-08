@@ -62,7 +62,10 @@ Rules:
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test resume.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
 - A run's ID comes from `newId()` when the run starts. A run that has to resume after a reload, such as a test, rebuilds its question list from that ID, because nothing else is stored. The list is built from the run's ID and the log as it stood at the run's first answer, not the log as it is now, since the run's own answers change what review is due. The engine's `inputsForRun` works that out.
+- So the list a learner is shown has to be the one that first answer would build. A screen that built a run's list on one day and still has no answer for it when `ctx.store.today()` moves on builds the list again before it shows or records anything more. Without that, a lesson opened before midnight and first answered after it would come back from a reload with different questions.
+- `inputsForRun` draws its line by stored day and clock time. An answer from another run stamped in the same millisecond as the run's first answer, or stamped during the run after the clock was set back, can land on the wrong side. The run still builds, and a reload may then ask different questions from the ones first shown. Nothing saved is lost either way.
 - An `end` says `completed` for a run nobody can fail, and `passed` or `failed` for a checkpoint or a test. The screen works the result out and writes it, and every later rule reads it, so a change to a pass rule never rewrites a result a learner was shown.
+- Two tabs can each start a test try before either has an answer. Once as many of the day's tries are decided as the rule allows, a try still open in another tab can't go on: `testStatus` says `used`, and the screen holding the open try asks it before recording each answer.
 - A test try is one `test` run, and it belongs to the day of its first answer. Only answers given on that day count toward it. With no `end`, a try has failed at the miss that ends the test, has passed once every question is answered, and has failed when its day closes with questions left. Nothing is written for that last case.
 - A log can hold an event whose `type` this build knows and whose run `kind` it doesn't, written by a newer build. Review counts such an `answer` like any other, because a miss is a miss wherever it happened, so `Store.events` hands it over. A rule that reads by run kind, such as the streak or a test try, skips a kind it doesn't know. The `Run` type lists only the kinds this build writes, so an event from `Store.events` can carry a `run.kind` outside it. `isRunKind` says which is which.
 
@@ -108,7 +111,7 @@ File: `storage.ts`.
 - An entry of a known type that isn't laid out as that type, such as an answer with no day or a lesson run with no lesson, is carried the same way and left out the same way. An entry with no `id` can't be merged, and it is dropped.
 - A merged log is ordered by `day`, then `at`, then `id`. Inside one day `at` can run backward after a clock change, so rules count a day's events and don't lean on their order.
 - The stored text is `rs1.` followed by the document as JSON, compressed with raw deflate and written in URL-safe base64. A backup code is that same text. Plain JSON is still read, and a browser with no `CompressionStream`, or one whose `CompressionStream` refuses raw deflate, writes it. A new layout gets a new prefix.
-- Restoring a backup code is a merge. Whitespace inside a pasted code is ignored. `Store.restore` says how many events the code added, and refuses text that is no code and a code from a newer build.
+- Restoring a backup code is a merge. Whitespace inside a pasted code is ignored. `Store.restore` says how many events the code added, and refuses text that is no code and a code from a newer build. It also refuses, as no code, text longer than `RESTORE_LIMIT` (16 MiB) or text that unpacks to more than that, so a small pasted text can't unpack into all of a phone's memory. The store's own text is read with no such limit: a long log is never taken for a damaged one.
 - The text sits under `STORAGE_KEY`. A document that won't parse moves to `UNREADABLE_KEY`, the app starts fresh, and `Store.problem()` says `unreadable` until the page is closed. If the copy under `UNREADABLE_KEY` can't be written, the unreadable text is not written over.
 - A document whose `version` is higher than `STORAGE_VERSION` belongs to a newer build. This build reads what it can of it and never rewrites it. `Store.problem()` says `newer-build`, and events recorded in that page stay in its memory only. Text with a later prefix, `rs2.` and up, is a newer build's too, and so is a document with a later `version` in a layout this build can't read. Neither is damaged, so neither is moved to `UNREADABLE_KEY` or written over.
 - A failed write or a failed read sets `Store.problem()` to `write-failed`. The events stay in memory and go out with the next write that works. Nothing is written when the read failed, since that write would be blind. A compressed document in a browser that can't decompress is left alone the same way.
@@ -117,6 +120,9 @@ File: `storage.ts`.
 ### The backend
 
 `StorageBackend` holds text under a key. On the web it wraps `localStorage`. In a native shell it is a file the app owns, which is why every method is async. `watch` reports another tab's write, and a backend with one writer leaves it out.
+
+- A write is whole or not at all. A reader never finds half of a text. A file backend writes a new file beside the old one and renames it over, because the system can stop the app partway through a write.
+- `watch` passes the text the other writer stored when the backend knows it, as a `storage` event does. A third writer may have replaced that text by the time anyone reads the key, and the events in it are still wanted.
 
 ```ts
 import type { StorageBackend } from './storage';
@@ -138,7 +144,17 @@ export function memoryBackend(): StorageBackend {
 
 `Store` is what a screen sees. `record` stamps the event and returns it at once, so a screen's timing never waits on storage. The write starts right away, inside a lock that covers the whole read, merge, and write.
 
-The store never forgets an event it has seen, whether it read it, recorded it, or restored it, and it merges all of them into every write. On every `watch` call it reads the stored text again, and it writes only if that text lacks an event it knows. So where the browser has no Web Locks and two tabs interleave, the event one tab overwrote goes back as soon as that tab hears of the write, and at its next write even if it never hears.
+The store never forgets an event it has seen, whether it read it, recorded it, restored it, or was handed it by `watch`, and it merges all of them into every write. On every `watch` call it takes in the text it was handed, reads the stored text again, and writes only if that text lacks an event it knows.
+
+Where the browser has no Web Locks, three things stand in for the lock:
+
+- Just before it writes, the store reads the text once more. If the text changed while the document was being compressed, the write gives way and the whole pass runs again on the new text. After five in a row it writes anyway. This is also what keeps a newer build's text from being written over when it appears between the read and the write.
+- An event one tab overwrote goes back as soon as that tab hears of the write, and at its next write even if it never hears.
+- If the tab that wrote the event has closed, the tab that overwrote it still gets the event from the text `watch` handed over, and writes it back.
+
+What is left is two tabs that both write in the instant between that last read and the write, where the one overwritten then closes before it hears and the other's backend passes no text. No browser that lacks Web Locks is in that position with `localStorage`, since its `storage` event carries the text.
+
+A subscriber that throws stops nothing. The other subscribers are still called, the write still starts, and the error goes to `onError`, which by default throws it again from a timer so the page's own error handling sees it.
 
 The code is in `src/store`: `createStore` takes the backend, the clock, and the locks, and `openWebStore` wires the browser's own.
 

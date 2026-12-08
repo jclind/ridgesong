@@ -1,0 +1,95 @@
+/**
+ * Checks course data before a learner meets it. The builders trust a section to be laid out
+ * right: ten places a lesson, something to draw in each, nothing asked before it is taught.
+ * A section that breaks one of those builds a short lesson, or throws in the middle of one.
+ *
+ * `tests/courses/every-section.test.ts` runs these on every section of every course, so a
+ * new section is checked the moment it joins `COURSES`. Each problem is one plain sentence.
+ */
+import { LESSON_LENGTH, lessonPool, opensAt, sectionPool } from './course';
+import type { CourseSpec, SectionSpec } from './course';
+import { createQuestion } from './questions';
+import type { Question, QuestionSpec } from './questions';
+
+function built(spec: QuestionSpec): Question | null {
+  try {
+    return createQuestion(spec);
+  } catch {
+    return null;
+  }
+}
+
+function repeats(values: readonly string[]): string[] {
+  return [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
+}
+
+/** What is wrong with a section's data, one sentence each. Empty when nothing is. */
+export function sectionProblems(section: SectionSpec): string[] {
+  const problems: string[] = [];
+  const where = `Section ${section.id}`;
+  const ideas = section.ideas.map((idea) => idea.id);
+  const known = new Set(ideas);
+
+  for (const id of repeats(ideas)) problems.push(`${where} lists the idea ${id} twice.`);
+  for (const id of repeats(section.lessons.map((lesson) => lesson.id))) problems.push(`${where} has two lessons called ${id}.`);
+  if (!section.lessons.length) problems.push(`${where} has no lessons.`);
+
+  const named: [string, readonly string[]][] = [
+    ['before', section.before],
+    ['after', section.after],
+    ['chords', section.chords.map((item) => item.idea)],
+    ...section.lessons.flatMap((lesson): [string, readonly string[]][] => [
+      [`lesson ${lesson.id}'s teaches`, lesson.teaches],
+      [`lesson ${lesson.id}'s reviews`, lesson.reviews],
+    ]),
+  ];
+  for (const [place, list] of named) {
+    for (const idea of list) if (!known.has(idea)) problems.push(`${where}: ${place} names the idea ${idea}, which the section doesn't list.`);
+  }
+  const taught = [...section.before, ...section.lessons.flatMap((lesson) => lesson.teaches)];
+  for (const idea of repeats(taught)) problems.push(`${where} teaches the idea ${idea} more than once.`);
+
+  section.lessons.forEach((lesson, index) => {
+    const at = index + 1;
+    const here = `${where}, lesson ${lesson.id}`;
+    const last = index === section.lessons.length - 1;
+    if (lesson.kind === 'checkpoint' && !last) problems.push(`${here} is a checkpoint and isn't the last lesson.`);
+    if (lesson.slots.length !== LESSON_LENGTH) problems.push(`${here} has ${lesson.slots.length} places, not ${LESSON_LENGTH}.`);
+    let sound = true;
+    lesson.slots.forEach((slot, place) => {
+      if (!slot.pool.length) {
+        problems.push(`${here}, place ${place + 1} has nothing to draw from.`);
+        sound = false;
+      }
+      for (const spec of slot.pool) {
+        if (!built(spec)) {
+          problems.push(`${here}, place ${place + 1} holds a ${spec.kind} question that can't be built.`);
+          sound = false;
+        }
+      }
+    });
+    if (!sound) return;
+    for (const question of lessonPool(lesson)) {
+      const about = section.ideasOf(question);
+      if (!about || !about.length) problems.push(`${here} asks ${question.id}, which isn't about any idea in the section.`);
+      else if (opensAt(section, question) > at) problems.push(`${here} asks ${question.id} before the section allows it, at lesson ${opensAt(section, question)}.`);
+    }
+  });
+
+  for (const spec of section.testOnly) {
+    const question = built(spec);
+    if (!question) problems.push(`${where}'s test holds a ${spec.kind} question that can't be built.`);
+    else if (!section.ideasOf(question)?.length) problems.push(`${where}'s test asks ${question.id}, which isn't about any idea in the section.`);
+  }
+  if (!problems.length && !sectionPool(section).length) problems.push(`${where} has no questions at all.`);
+  return problems;
+}
+
+/** What is wrong with a course's data: each section's problems, and sections that share an ID. */
+export function courseProblems(course: CourseSpec): string[] {
+  const problems: string[] = [];
+  if (!course.sections.length) problems.push(`Course ${course.id} has no sections.`);
+  for (const id of repeats(course.sections.map((section) => section.id))) problems.push(`Course ${course.id} has two sections called ${id}.`);
+  for (const section of course.sections) problems.push(...sectionProblems(section));
+  return problems;
+}

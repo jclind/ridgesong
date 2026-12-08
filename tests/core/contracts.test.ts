@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { importsIn } from '../support/imports';
 import type { Ctx, Mount, Route } from '../../src/core/controller';
 import type { LocalDate } from '../../src/core/day';
 import type { EventDraft, ProgressEvent, Run, RunEndEvent } from '../../src/core/events';
@@ -65,7 +66,7 @@ describe('src/core', () => {
     expect(files.length).toBeGreaterThanOrEqual(6);
     for (const name of files) {
       const text = readFileSync(path.join(core, name), 'utf8');
-      const specifiers = [...text.matchAll(/(?:from|import)\s+['"]([^'"]+)['"]/g)].map((match) => match[1] ?? '');
+      const specifiers = importsIn(text);
       for (const specifier of specifiers) expect(specifier, `${name} imports ${specifier}`).toMatch(/^\.\/[a-z-]+$/);
     }
   });

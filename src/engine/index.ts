@@ -9,3 +9,4 @@ export * from './review';
 export * from './random';
 export * from './course';
 export * from './lesson';
+export * from './check';

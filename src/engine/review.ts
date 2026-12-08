@@ -40,8 +40,12 @@ export interface BuildInputs {
  * question six.
  *
  * "Since" goes by the stored day, then the clock time. A clock that was changed in the
- * middle of a run can put a same-day answer on the wrong side of that line. The run still
- * builds, and may differ from what was first shown.
+ * middle of a run can put a same-day answer on the wrong side of that line, and so can an
+ * answer from another run stamped in the same millisecond as this run's first. The run
+ * still builds, and may differ from what was first shown.
+ *
+ * A run built on one day and first answered on the next is the screen's to handle: it
+ * builds again when the day changes and no answer is in. CONTRACTS.md has the rule.
  */
 export function inputsForRun(events: readonly ProgressEvent[], runId: string, today: LocalDate): BuildInputs {
   const answers = answersIn(events);
