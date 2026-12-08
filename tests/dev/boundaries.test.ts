@@ -27,11 +27,17 @@ describe('the dev folder', () => {
     // No static import of it: a static import would put it in every build.
     expect(main).not.toMatch(/^import[^(\n]*['"]\.\/dev\//m);
     const guard = main.indexOf("if (import.meta.env.MODE !== 'production') {");
-    const load = main.indexOf("import('./dev/hook')");
+    const end = main.indexOf('\n}', guard);
     expect(guard).toBeGreaterThan(-1);
-    expect(load).toBeGreaterThan(guard);
-    expect(main.indexOf('\n}', guard)).toBeGreaterThan(load);
-    expect(main.match(/\.\/dev\//g)).toHaveLength(1);
+    // The hook and the sound door, and every mention of the folder, sit inside that check.
+    const mentions = [...main.matchAll(/\.\/dev\//g)].map((match) => match.index);
+    expect(mentions).toHaveLength(2);
+    for (const at of mentions) {
+      expect(at).toBeGreaterThan(guard);
+      expect(at).toBeLessThan(end);
+    }
+    expect(main).toContain("import('./dev/hook')");
+    expect(main).toContain("import('./dev/sound')");
   });
 
   it('does nothing when imported: no module in it runs code at the top level', () => {

@@ -40,10 +40,27 @@ describe('the built site', () => {
   it('ships the font license beside the font', () => {
     expect(readFileSync(path.join(out, 'licenses', 'Onest-OFL.txt'), 'utf8')).toContain('SIL Open Font License');
   });
+
+  it('carries the 17 piano samples itself, by relative path', () => {
+    const samples = assets.filter((name) => name.endsWith('.mp3'));
+    expect(samples).toHaveLength(17);
+    const script = assets.filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
+    for (const name of samples) expect(script, name).toContain(name);
+    // No sample is fetched from another site, and none by a path from the domain root.
+    expect(script).not.toMatch(/["'`]\/assets\/[^"'`]+\.mp3/);
+    expect(script).not.toMatch(/https?:\/\/[^"'`\s]+\.mp3/);
+  });
+
+  it('never serves the piano samples without their credit: the Credits page is in the same script', () => {
+    const script = assets.filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
+    for (const fact of ['Salamander Grand Piano V3', 'Alexander Holm', 'https://archive.org/details/SalamanderGrandPianoV3', 'Creative Commons Attribution 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'cut to its first 6 seconds', '#credits']) {
+      expect(script, fact).toContain(fact);
+    }
+  });
 });
 
-/** Words only the dev folder holds: the hook's name, its storage key, a seed state, and a line from the remount check. */
-const DEV_WORDS = ['ridgesongDev', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named'];
+/** Words only the dev folder holds: the hook's name, the sound door's name, its storage key, a seed state, and a line from the remount check. */
+const DEV_WORDS = ['ridgesongDev', 'ridgesongSound', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named'];
 
 describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');

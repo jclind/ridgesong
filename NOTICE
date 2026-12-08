@@ -6,3 +6,14 @@ Onest (typeface)
   The license text is in public/licenses/Onest-OFL.txt and is served with the site at
   licenses/Onest-OFL.txt.
   Font files come from the @fontsource/onest package, unchanged.
+
+Salamander Grand Piano V3 (piano samples)
+  By Alexander Holm.
+  Source: https://archive.org/details/SalamanderGrandPianoV3
+  Licensed under the Creative Commons Attribution 3.0 license:
+  https://creativecommons.org/licenses/by/3.0/
+  Changes: the app uses 17 of the notes (C2 to C6, every minor third, one loudness each), as
+  the MP3 copies made by the Tone.js project (https://github.com/Tonejs/audio), each cut to
+  its first 6 seconds without encoding it again.
+  The files are in src/sound/piano/. The app's Credits page says the same, and ships in
+  every build that serves them.

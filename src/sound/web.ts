@@ -1,0 +1,96 @@
+/**
+ * The browser side of sound: the real audio context, the piano's files, and the page
+ * events the engine's rules listen to.
+ */
+import { createSoundEngine } from './engine';
+import type { AudioSessionLike, SoundEngine, SoundEnv } from './engine';
+import { ANCHORS, sampleName } from './voices';
+
+type AudioWindow = Window & {
+  AudioContext?: typeof AudioContext;
+  webkitAudioContext?: typeof AudioContext;
+  OfflineAudioContext?: typeof OfflineAudioContext;
+  webkitOfflineAudioContext?: typeof OfflineAudioContext;
+};
+
+/** The piano's files by name, as addresses relative to the built script. */
+const FILES = import.meta.glob<string>('./piano/*.mp3', { eager: true, query: '?url', import: 'default' });
+
+/** The address of an anchor note's sample. */
+export function sampleUrl(anchor: number): string | undefined {
+  return FILES[`./piano/${sampleName(anchor)}.mp3`];
+}
+
+export function webSoundEnv(page: Window): SoundEnv {
+  const view = page as AudioWindow;
+  return {
+    makeContext() {
+      const Context = view.AudioContext ?? view.webkitAudioContext;
+      return Context ? new Context({ latencyHint: 'interactive' }) : null;
+    },
+    now: () => page.performance.now(),
+    later: (run, ms) => void page.setTimeout(run, ms),
+    session: () => (page.navigator as Navigator & { audioSession?: AudioSessionLike }).audioSession,
+    random: () => Math.random(),
+    stamp: () => new Date().toTimeString().slice(0, 8),
+  };
+}
+
+/**
+ * Fetches and decodes the piano. The decoder is an offline context, which needs no tap, so
+ * the first note a learner plays is usually already a piano. Its buffers belong to no one
+ * context, so they outlive a rebuild. One missing file fails the whole load, and the synth
+ * stays.
+ */
+export async function loadPiano(page: Window): Promise<ReadonlyMap<number, AudioBuffer>> {
+  const view = page as AudioWindow;
+  const Offline = view.OfflineAudioContext ?? view.webkitOfflineAudioContext;
+  if (!Offline) throw new Error('no offline audio context');
+  const decoder = new Offline(2, 1, 44100);
+  const samples = new Map<number, AudioBuffer>();
+  await Promise.all(
+    ANCHORS.map(async (anchor) => {
+      const url = sampleUrl(anchor);
+      if (!url) throw new Error(`${sampleName(anchor)} is not in the build`);
+      const response = await page.fetch(url);
+      if (!response.ok) throw new Error(`${sampleName(anchor)}: ${response.status}`);
+      samples.set(anchor, await decoder.decodeAudioData(await response.arrayBuffer()));
+    }),
+  );
+  return samples;
+}
+
+/**
+ * Makes the page's sound engine and wires it to the page: every finger down and key down
+ * runs the recovery rules before the screen sees the tap, every click and key resumes a
+ * context that exists, and the engine hears when the page is hidden and shown. Returns the
+ * engine and a function that unwires it.
+ */
+export function startSound(page: Window): { engine: SoundEngine; stop: () => void } {
+  const engine = createSoundEngine(webSoundEnv(page));
+  const doc = page.document;
+  const down = () => engine.tapped();
+  // iOS unlocks sound when the finger lifts, which is when a click arrives.
+  const up = () => engine.wake(false);
+  const seen = () => engine.shown(doc.visibilityState === 'visible');
+  const back = (event: PageTransitionEvent) => {
+    if (event.persisted) engine.shown(true);
+  };
+  page.addEventListener('pointerdown', down, true);
+  page.addEventListener('keydown', down, true);
+  page.addEventListener('click', up, true);
+  page.addEventListener('keyup', up, true);
+  doc.addEventListener('visibilitychange', seen);
+  page.addEventListener('pageshow', back);
+  return {
+    engine,
+    stop() {
+      page.removeEventListener('pointerdown', down, true);
+      page.removeEventListener('keydown', down, true);
+      page.removeEventListener('click', up, true);
+      page.removeEventListener('keyup', up, true);
+      doc.removeEventListener('visibilitychange', seen);
+      page.removeEventListener('pageshow', back);
+    },
+  };
+}

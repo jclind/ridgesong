@@ -176,9 +176,9 @@ A screen is a module with one export, `mount(el, ctx)`. It builds the screen ins
 | `nav` | `go`, `back`, and `href`. Routes are data. |
 | `store` | Saved progress: `today`, `events`, `record`, and `settled`, `problem`, `subscribe` for a screen that shows whether saving worked. |
 | `clock` | `now`, `elapsed`, and the timers `after`, `every`, `frame`. |
-| `sound` | `wake`, `awake`, `now`, `hush` today. The piano and the cues join it with the sound port. |
+| `sound` | The piano, the cues, `wake`, `awake`, `now`, `hush`, and `latency`. See Sound below. |
 | `live` | The page's one live region. |
-| `haptics` | Touch feedback. Does nothing on the web. |
+| `haptics` | Touch feedback: `tap`, `notify`, a pattern by name with `play`, and `stop`. Does nothing on the web. |
 | `reminders` | The daily reminder. Does nothing on the web. |
 | `signal` | Aborts when the screen is disposed. |
 
@@ -227,6 +227,72 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 };
 ```
 
+## Sound
+
+Files: `src/sound/`. The `Sound` type a screen sees is in `controller.ts`.
+
+A screen asks for a sound by what it means and never builds one. It gets:
+
+| On `ctx.sound` | What it does |
+|---|---|
+| `wake()` | Starts or resumes audio. A tap handler calls it before it asks for a sound. |
+| `awake` | True when sound can be heard now. |
+| `now()` | The audio clock in seconds. |
+| `hush()` | Stops what this screen queued. The host calls it at dispose. |
+| `latency()` | Seconds between scheduling a sound and hearing it, 0.3 at most. A picture that must land with a sound waits this long. |
+| `note(midi, options)` | One piano note. `when`, `length`, `level`, `shape`, and `from`, an audio clock time to count from. |
+| `cues` | `right`, `wrong`, `fill(note)`, `card`, `slot`, `chip`, `stats(at)`, `streak`, `barFull`, `reveal`. Each takes `at`, seconds from now. |
+| `cues.times` | When the parts of the longer cues fall, so motion is timed to the sound from one set of numbers. |
+
+Picking an answer makes no sound, on purpose. There is no cue for it.
+
+The rules the engine keeps:
+
+- **One audio context for the page**, made the first time anything asks for sound. Before it is made the audio session is asked for `playback`, which is what lets an iPhone play with the silent switch on.
+- **Every sound takes one way out.** A cue voice goes through the cue gain, at 0.3, then the screen's output, then the speakers. A piano note skips the cue gain. Each mounted screen has its own output, so one screen's `hush` cannot cut another's sound. A hushed output fades in 30 ms and is unplugged 200 ms later.
+- **A note is the piano.** Until its 17 samples have loaded, and if they fail to load, a small synth plays it. A note is let go the lesson way, `fade`, unless it asks for `ring`, which is for a tune played on a card.
+- **A cue is scheduled whole, at the call**, against the audio clock read once. Nothing in a cue waits on a timer, so a page that is slow to draw cannot pull a cue's parts apart.
+- **A sound asked for while sound is blocked is dropped.** Queued against a stopped clock it would play late, all at once, when sound came back.
+
+Sound stops on a phone for reasons a page cannot see: another app, a call, the screen locking. So the engine keeps rules for bringing it back. `tapped` runs at every finger down and key down, before the screen's own handlers:
+
+- **Not running: resume.** If the context is still not running 400 ms after a resume asked for inside a tap, it is closed and thrown away, and the next tap makes a new one. The piano's samples belong to no one context and are kept.
+- **Running, with a clock that has not moved.** If the audio clock reads the same at two taps more than 600 ms apart, the context is rebuilt the same way.
+- **An audio session that says `interrupted` under a running context** is rebuilt, at most once in five seconds. A session with no `state` at all, which is what iOS 27 has, is never read as broken.
+- **A resume asked for outside a tap** is tried when the page comes back to the front and when a screen asks for a sound with no tap. If it has not taken in 400 ms nothing is rebuilt, because a browser may rightly refuse until a tap. Sound is then blocked, what was queued is unplugged, and a button, Turn sound on, shows until a tap brings sound back.
+
+One fault is past these rules: a context that says running, whose clock moves, and that is silent (WebKit bug 240646). Nothing a page can read tells it apart from sound that works. The sound check page has a button that rebuilds by hand.
+
+The engine keeps a log of the last 60 things that happened to sound: a context made, each change of its state, each change of the session's state, the page hidden and shown with the audio clock's reading, each resume, and each rebuild with its reason. The sound check page, at `#sound`, shows it, with the state and the clock live and a button for every sound.
+
+`ctx.haptics.play(name, timing)` asks for a pattern by name, in the same call stack as the sound it belongs to and with the same numbers, so both count from one moment. On the web it does nothing.
+
+```ts
+import type { Mount } from './controller';
+
+type Here = { readonly name: 'home' };
+
+export const mount: Mount<Here, Here> = (el, ctx) => {
+  const stop = document.createElement('button');
+  stop.type = 'button';
+  stop.textContent = 'Lesson 3';
+  el.replaceChildren(stop);
+
+  const finish = () => {
+    ctx.sound.wake();
+    // The stop's own note, the whoosh, and the flag, scheduled together.
+    ctx.sound.cues.fill(67);
+    const { whoosh, flag } = ctx.sound.cues.times.fill;
+    ctx.haptics.play('homeRun', { from: whoosh, to: flag });
+    // The flag is drawn when the ear hears it land.
+    ctx.clock.after((flag + ctx.sound.latency()) * 1000, () => stop.classList.add('flagged'));
+  };
+  stop.addEventListener('click', finish, { signal: ctx.signal });
+
+  return () => {};
+};
+```
+
 ## Who builds on what
 
 - `src/core` imports nothing from the rest of `src`. A test holds that.
@@ -249,7 +315,7 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 8. **The backend is async** because a file in a native shell is.
 9. **A route is `{ name, params }` with text params**, and each step that adds screens adds its routes to the union. Nothing here picks hash addresses over path addresses.
 10. **The host does the common teardown**, and `ctx.signal` exists so a listener outside `el` can't outlive its screen.
-11. **`Sound` has no voices yet.** They join with the sound port, when their real signatures are known.
+11. **`Sound` takes a cue by name and a note by number, and no voice.** A screen that could reach a marimba would tune one, and the cues were picked by ear as wholes. A single voice is in reach only of the dev build's sound door. The cost is that a new cue is a change to `Sound`.
 12. **A merge keeps unknown courses and unknown event types, and a newer `version` is never rewritten.**
 13. **The stored text is the compressed form**, and a backup code is the same text. Plain JSON of two years is past the 1 MB limit and the compressed text is under half of it. The cost is that the stored text can't be read by eye in the browser's tools, and that every write compresses the whole document.
 14. **An answer from a run kind this build doesn't know still counts for review.** Dropping it would hide a miss. The cost is that the store can't filter events by the `Run` type alone, and that `run.kind` on a handed-over event is checked with `isRunKind` before a rule reads by it.

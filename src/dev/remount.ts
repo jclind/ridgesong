@@ -16,6 +16,7 @@ import type { Ctx, Dispose, Mount, Route } from '../core/controller';
 import type { ProgressEvent } from '../core/events';
 import type { Store } from '../core/storage';
 import { webReminders } from '../core/web';
+import { CUE_TIMES } from '../sound/cues';
 import { createStore } from '../store/store';
 import { FRAME_MS, createFakeClock } from './clocks';
 import type { FakeClock } from './clocks';
@@ -292,9 +293,29 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
         },
         now: () => clock.elapsed() / 1000,
         hush: () => note(sound, 'hush'),
+        latency: () => 0,
+        note: (midi, options) => note(sound, `note ${midi} ${JSON.stringify(options ?? {})}`),
+        cues: {
+          right: (at) => note(sound, `cue right ${at ?? 0}`),
+          wrong: (at) => note(sound, `cue wrong ${at ?? 0}`),
+          fill: (stop, at) => note(sound, `cue fill ${stop} ${at ?? 0}`),
+          card: (at) => note(sound, `cue card ${at ?? 0}`),
+          slot: (at) => note(sound, `cue slot ${at ?? 0}`),
+          chip: (at) => note(sound, `cue chip ${at ?? 0}`),
+          stats: (at) => note(sound, `cue stats ${at.join(' ')}`),
+          streak: (at) => note(sound, `cue streak ${at ?? 0}`),
+          barFull: (at) => note(sound, `cue barFull ${at ?? 0}`),
+          reveal: (at) => note(sound, `cue reveal ${at ?? 0}`),
+          times: CUE_TIMES,
+        },
       },
       live: { say: (text, urgency) => note(said, `${urgency ?? 'polite'}: ${text}`) },
-      haptics: { tap: (weight) => note(felt, `tap ${weight ?? 'light'}`), notify: (kind) => note(felt, `notify ${kind}`) },
+      haptics: {
+        tap: (weight) => note(felt, `tap ${weight ?? 'light'}`),
+        notify: (kind) => note(felt, `notify ${kind}`),
+        play: (name, timing) => note(felt, `play ${name} ${JSON.stringify(timing ?? {})}`),
+        stop: () => note(felt, 'stop'),
+      },
       reminders: webReminders,
       signal: abort.signal,
     };
