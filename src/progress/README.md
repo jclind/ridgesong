@@ -1,0 +1,48 @@
+# Progress rules
+
+What the app works out from the saved log: the streak, the freezes, the place on the path, a checkpoint's result, and where a mastery test stands. Nothing here is stored. Every function is handed the events and today, and gives the same answer for the same inputs.
+
+The store that saves the log is in `src/store`. The contracts both follow are in `src/core/CONTRACTS.md`.
+
+## The settings
+
+`policy.ts` holds every default a person might want to change. Each is one value, and each has a test that fails when the value changes.
+
+| Setting | Default | What it decides |
+|---|---|---|
+| `dayLesson` | lesson, checkpoint, review, practice: yes. warm-up, test: no | Which finished runs keep the streak |
+| `failedCheckpoint.inksStop` | `false` | Whether a failed checkpoint inks its stop on the path |
+| `failedCheckpoint.retry` | `'at-once'` | When a failed checkpoint can be taken again. The other value is `'next-day'` |
+| `failedCheckpoint.missesReturnAtEnd` | `false` | Whether a failed checkpoint brings its misses back at the end |
+| `failedCheckpoint.countsAsDayLesson` | `true` | Whether a failed checkpoint keeps the streak |
+| `failedCheckpoint.missesGoToReview` | `true` | Whether a failed checkpoint's misses come due in review |
+| `freezes` | 2 at the start, 2 at most, 7 lesson days to earn one | The freeze reserve |
+| `checkpoint` | 10 questions, 8 right, 4 spelling, 2 listening | A checkpoint's pass rule, when its section brings none |
+| `test` | 20 questions, out at miss 2, 1 try a day | The mastery test |
+
+## The rules and their tests
+
+| Rule | Function | Test file |
+|---|---|---|
+| A finished lesson, review lesson, or practice lesson is the day's lesson. The warm-up and a test aren't. | `countsAsDayLesson`, `lessonDays` | `tests/progress/streak.test.ts` |
+| The streak rises one a day. A missed day uses a freeze, which keeps the number. With none left, the streak ends. | `streakOn` | `tests/progress/streak.test.ts` |
+| A freeze returns after seven days with a lesson. Missed days pause the count. Nothing banks while two are held. | `streakOn` | `tests/progress/streak.test.ts` |
+| Missed days are taken in date order. | `streakOn` | `tests/progress/streak.test.ts` |
+| A checkpoint passes at 8 of 10 with 4 of 5 spelling and 2 of 3 listening. | `checkpointScore`, `checkpointVerdict` | `tests/progress/checkpoint.test.ts` |
+| What a failed checkpoint does. | `lessonsDone`, `mayTakeCheckpoint`, `missesReturn`, `countsAsDayLesson`, `eventsForReview` | `tests/progress/checkpoint.test.ts` |
+| One test try per card per local day, used at the first answer. | `testStatus` | `tests/progress/mastery.test.ts` |
+| A test resumes at the same question that day, and fails if its day ends first. | `testTries`, `testTry` | `tests/progress/mastery.test.ts` |
+| A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
+| A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
+| The daily review lesson is offered once a section has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
+
+`tests/progress/flow.test.ts` runs one learner through all of it with the real store and the real engine.
+
+## How a screen uses them
+
+A screen reads `ctx.store.events(course)` and `ctx.store.today()` and passes both in. It never keeps a result between events.
+
+- Before building a lesson, pass the events through `eventsForReview`, then through the engine's `inputsForRun`.
+- At a checkpoint's last answer, call `checkpointScore` with the engine's `checkpointPartOf`, then `checkpointVerdict`, and record the `end` with that result. `missesReturn` says whether the missed questions come back first.
+- Before recording each test answer, call `testTry` with the run's ID. If it says `failed` with an earlier `day`, the test was left open past midnight: show that day's miss screen and record nothing.
+- When `testTry` says a verdict is decided and `recorded` is false, record the `end` with that verdict.

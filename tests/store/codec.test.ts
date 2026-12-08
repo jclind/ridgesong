@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import { STORED_PREFIX, decodeDocument, encodeDocument } from '../../src/store/codec';
+import { countStored, emptyStored, holdsAll, lastDayStored, mergeStored, storedFromJson } from '../../src/store/document';
+import type { StoredDocument } from '../../src/store/document';
+
+const doc = (...ids: string[]): StoredDocument => ({ version: 1, courses: { theory: { events: ids.map((id, index) => ({ id, day: '2026-12-07', at: index })) } } });
+
+describe('the stored text', () => {
+  it('goes out and comes back unchanged', async () => {
+    const document = doc('a', 'b', 'c');
+    const text = await encodeDocument(document);
+    expect(text.startsWith(STORED_PREFIX)).toBe(true);
+    expect(await decodeDocument(text)).toEqual({ kind: 'document', document });
+  });
+
+  it('holds text outside ASCII', async () => {
+    const document: StoredDocument = { version: 1, courses: { 'théorie ♭': { events: [{ id: 'a', note: 'B♭ and F♯, 音楽' }] } } };
+    expect(await decodeDocument(await encodeDocument(document))).toEqual({ kind: 'document', document });
+  });
+
+  it('handles a document far larger than one chunk', async () => {
+    const document = doc(...Array.from({ length: 20_000 }, (_, index) => `event-${index}-${Math.sin(index)}`));
+    const decoded = await decodeDocument(await encodeDocument(document));
+    expect(decoded.kind === 'document' && countStored(decoded.document)).toBe(20_000);
+  });
+
+  it('never throws on text that is not a document', async () => {
+    for (const bad of ['', ' ', 'rs1.', 'rs2.AAAA', 'rs1.****', 'rs1.AAAA', 'null', '{', '{}', '{"version":0,"courses":{}}', '{"version":1.5,"courses":{}}', '{"version":1,"courses":[]}', '{"version":1,"courses":{"a":null}}']) {
+      expect(await decodeDocument(bad), JSON.stringify(bad)).toEqual({ kind: 'unreadable' });
+    }
+  });
+
+  it('says so when the text is compressed and there is nothing to decompress it with', async () => {
+    const text = await encodeDocument(doc('a'));
+    expect(await decodeDocument(text, {})).toEqual({ kind: 'no-decoder' });
+    expect(await encodeDocument(doc('a'), {})).toBe(JSON.stringify(doc('a')));
+  });
+});
+
+describe('merging', () => {
+  it('is the union of events by ID, in every course', () => {
+    const merged = mergeStored(doc('a', 'b'), { version: 1, courses: { theory: { events: [{ id: 'b' }, { id: 'c' }] }, rhythm: { events: [{ id: 'r' }] } } });
+    expect(merged.courses.theory?.events.map((event) => event.id).sort()).toEqual(['a', 'b', 'c']);
+    expect(merged.courses.rhythm?.events).toEqual([{ id: 'r' }]);
+  });
+
+  it('changes nothing the second time', () => {
+    const once = mergeStored(doc('a', 'b'), doc('b', 'c'));
+    expect(mergeStored(once, doc('b', 'c'))).toEqual(once);
+    expect(mergeStored(once, once)).toEqual(once);
+  });
+
+  it('gives the same log whichever side comes first', () => {
+    const [left, right] = [doc('a', 'b'), doc('c', 'd')];
+    expect(mergeStored(left, right).courses.theory?.events.map((event) => event.id)).toEqual(mergeStored(right, left).courses.theory?.events.map((event) => event.id));
+  });
+
+  it('is safe with a course named like a built-in', () => {
+    const odd = storedFromJson(JSON.parse('{"version":1,"courses":{"__proto__":{"events":[{"id":"p"}]},"constructor":{"events":[{"id":"c"}]}}}'));
+    if (!odd) throw new Error('unreadable');
+    const merged = mergeStored(emptyStored(), odd);
+    expect(countStored(merged)).toBe(2);
+    expect(Object.keys(merged.courses).sort()).toEqual(['__proto__', 'constructor']);
+    expect(({} as Record<string, unknown>).events).toBeUndefined();
+  });
+
+  it('knows when one document holds everything in another', () => {
+    expect(holdsAll(doc('a', 'b'), doc('a'))).toBe(true);
+    expect(holdsAll(doc('a'), doc('a', 'b'))).toBe(false);
+    expect(holdsAll(doc('a'), emptyStored())).toBe(true);
+  });
+
+  it('finds the latest day and ignores a day that is not a date', () => {
+    const document: StoredDocument = { version: 1, courses: { a: { events: [{ id: '1', day: '2026-12-05' }, { id: '2', day: '9999-99-99' }, { id: '3', day: 20261209 }] }, b: { events: [{ id: '4', day: '2026-12-08' }] } } };
+    expect(lastDayStored(document)).toBe('2026-12-08');
+    expect(lastDayStored(emptyStored())).toBeNull();
+  });
+});

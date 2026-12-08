@@ -41,6 +41,14 @@ export type Run =
 
 export type RunKind = Run['kind'];
 
+/** Every run kind this build writes. A log can hold others, written by a newer build. */
+export const RUN_KINDS = ['warmup', 'lesson', 'checkpoint', 'review', 'practice', 'test'] as const satisfies readonly RunKind[];
+
+/** True for a run kind this build knows. A rule that reads by run kind skips the rest. */
+export function isRunKind(kind: unknown): kind is RunKind {
+  return (RUN_KINDS as readonly unknown[]).includes(kind);
+}
+
 /** What the store adds to every event at the moment it happens. */
 export interface EventStamp {
   readonly id: EventId;

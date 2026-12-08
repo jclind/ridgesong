@@ -1,0 +1,96 @@
+/**
+ * The mastery test's tries, worked out from the log.
+ *
+ * A try is one `test` run. It belongs to the day of its first answer, and it is used the
+ * moment that answer is given: opening the intro writes nothing. Each answer is saved as
+ * it is given, so a try that is closed or reloaded resumes at the next question the same
+ * day. A try that isn't finished when its day ends has failed. Nothing is written for that.
+ */
+import type { LocalDate } from '../core/day';
+import type { AnswerEvent, ProgressEvent, RunId, SectionId } from '../core/events';
+import { POLICY } from './policy';
+import type { TestRule } from './policy';
+import { answersIn, byTime, endsIn, runOfKind } from './runs';
+
+export type TryVerdict = 'passed' | 'failed' | 'open';
+
+export interface TestTry {
+  readonly runId: RunId;
+  readonly section: SectionId;
+  /** The day of the try's first answer. The try belongs to this day whatever happens later. */
+  readonly day: LocalDate;
+  /** Questions answered. The next question to ask is this number, counting from 0. */
+  readonly answered: number;
+  readonly misses: number;
+  /** `open` only on the try's own day, and only while it can still go either way. */
+  readonly verdict: TryVerdict;
+  /** True when the run's `end` event is in the log. When false and the verdict is decided, the screen writes it, on the try's own day only. */
+  readonly recorded: boolean;
+}
+
+/**
+ * Every try at a section's test, in the order they started.
+ *
+ * A try's verdict is its `end` event's result when it has one. Without one: failed at the
+ * miss that ends the test, passed once every question is answered, failed when its day is
+ * over, and open otherwise. Only answers given on the try's own day count toward it.
+ */
+export function testTries(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): readonly TestTry[] {
+  const byRun = new Map<RunId, AnswerEvent[]>();
+  for (const answer of answersIn(events)) {
+    const run = runOfKind(answer, 'test');
+    if (!run || run.section !== section) continue;
+    let answers = byRun.get(run.id);
+    if (!answers) byRun.set(run.id, (answers = []));
+    answers.push(answer);
+  }
+  const results = new Map<RunId, 'passed' | 'failed'>();
+  for (const end of endsIn(events)) {
+    const run = runOfKind(end, 'test');
+    if (run && run.section === section && end.result !== 'completed' && !results.has(run.id)) results.set(run.id, end.result);
+  }
+  const tries: (TestTry & { readonly startedAt: number })[] = [];
+  for (const [runId, all] of byRun) {
+    const first = all.reduce((early, answer) => (answer.day < early.day || (answer.day === early.day && byTime(answer, early) < 0) ? answer : early));
+    const own = all.filter((answer) => answer.day === first.day);
+    const misses = own.filter((answer) => !answer.correct).length;
+    const result = results.get(runId);
+    const verdict: TryVerdict = result ?? (misses >= rule.missesToFail ? 'failed' : own.length >= rule.questions ? 'passed' : first.day < today ? 'failed' : 'open');
+    tries.push({ runId, section, day: first.day, answered: own.length, misses, verdict, recorded: result !== undefined, startedAt: first.at });
+  }
+  tries.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.startedAt - b.startedAt || (a.runId < b.runId ? -1 : 1)));
+  return tries.map((item): TestTry => ({ runId: item.runId, section: item.section, day: item.day, answered: item.answered, misses: item.misses, verdict: item.verdict, recorded: item.recorded }));
+}
+
+export type TestStatus =
+  /** Today's try is unused. The test can start. */
+  | { readonly state: 'ready' }
+  /** Today's try is under way. Resume it at `try.answered`. */
+  | { readonly state: 'resume'; readonly try: TestTry }
+  /** Today's tries are used. `try` is the last one, with its verdict. */
+  | { readonly state: 'used'; readonly try: TestTry };
+
+/** Where a section's test stands on `today`: one try per card per local day, unless the rule allows more. */
+export function testStatus(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): TestStatus {
+  const todays = testTries(events, section, today, rule).filter((item) => item.day === today);
+  const open = todays.find((item) => item.verdict === 'open');
+  if (open) return { state: 'resume', try: open };
+  const last = todays[todays.length - 1];
+  if (!last || todays.length < rule.triesPerDay) return { state: 'ready' };
+  return { state: 'used', try: last };
+}
+
+/**
+ * One try, by its run ID, for the screen that has it open. `null` while the run has no
+ * answer yet. A screen asks this before it records each answer: a try left open past
+ * midnight comes back `failed` with yesterday's `day`, and the screen shows that day's
+ * miss screen without recording anything, so today's try stays unused.
+ */
+export function testTry(events: readonly ProgressEvent[], section: SectionId, runId: RunId, today: LocalDate, rule: TestRule = POLICY.test): TestTry | null {
+  return testTries(events, section, today, rule).find((item) => item.runId === runId) ?? null;
+}
+
+/** True once any try at the section's test has passed. The card stays mastered. */
+export function mastered(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): boolean {
+  return testTries(events, section, today, rule).some((item) => item.verdict === 'passed');
+}

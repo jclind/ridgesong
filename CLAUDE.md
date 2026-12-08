@@ -26,6 +26,7 @@ Anything private a session needs, such as where the design mockups live, goes in
 - A screen never selects on a long press, and is sized to the visible page with safe-area padding. `src/app.css` has both rules.
 - Remove the `X-Robots-Tag` line from `netlify.toml` only at release.
 - The engine in `src/engine` is pure: no clock, no storage, no page, no `Math.random`. Course content is data under `src/courses`, and a section's lesson order is the order of its `LESSONS` list. `src/engine/README.md` lists the question kinds and their IDs. A shipped question ID never changes meaning.
+- The progress rules in `src/progress` are pure too: they are handed the events and today, and they import only `src/core`. Every default a person might change is a value in `src/progress/policy.ts`. `src/progress/README.md` lists the rules and the test that names each. The store in `src/store` is the only code that writes saved progress.
 - `src/core/CONTRACTS.md` holds the rules for days, question IDs, saved events, the storage document, and what a screen's controller may touch. Read it before working on the engine, saved progress, or a screen. Change it and the types in `src/core` in the same pull request.
 
 ## Writing
