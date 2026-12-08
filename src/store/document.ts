@@ -4,6 +4,7 @@
  */
 import { isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
+import { isRunKind } from '../core/events';
 import type { ProgressEvent } from '../core/events';
 import { STORAGE_VERSION } from '../core/storage';
 import type { CourseId } from '../core/storage';
@@ -114,8 +115,18 @@ export function lastDayStored(document: StoredDocument): LocalDate | null {
   return last;
 }
 
+const isText = (value: unknown): boolean => typeof value === 'string' && value !== '';
+
+/**
+ * A run of a kind this build writes has to carry what that kind carries: its section, and
+ * its lesson for a lesson or a checkpoint. A kind this build doesn't know is taken as it comes.
+ */
 function isRun(value: unknown): boolean {
-  return isRecord(value) && typeof value.id === 'string' && value.id !== '' && typeof value.kind === 'string' && value.kind !== '';
+  if (!isRecord(value) || !isText(value.id) || !isText(value.kind)) return false;
+  if (!isRunKind(value.kind)) return true;
+  const needsSection = value.kind !== 'warmup' && value.kind !== 'review';
+  const needsLesson = value.kind === 'lesson' || value.kind === 'checkpoint';
+  return (!needsSection || isText(value.section)) && (!needsLesson || isText(value.lesson));
 }
 
 /**

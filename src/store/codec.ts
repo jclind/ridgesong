@@ -4,6 +4,7 @@
  *
  * Plain JSON is still read, and it is what a browser with no CompressionStream writes.
  */
+import { STORAGE_VERSION } from '../core/storage';
 import { storedFromJson } from './document';
 import type { StoredDocument } from './document';
 
@@ -24,7 +25,24 @@ export type Decoded =
   /** The text is no document: cut short, garbled, or something else entirely. */
   | { readonly kind: 'unreadable' }
   /** The text is compressed and this browser can't decompress. It may be a good document. */
-  | { readonly kind: 'no-decoder' };
+  | { readonly kind: 'no-decoder' }
+  /** The text says a newer build wrote it, in a layout this build can't read. It is not damaged. */
+  | { readonly kind: 'newer-build' };
+
+const FORMAT = 'deflate-raw';
+
+/**
+ * The stream, or `null` where the browser has no such class or the class refuses raw
+ * deflate. Chromium shipped the classes some versions before it took this format.
+ */
+function streamOf<Stream>(Class: (new (format: CompressionFormat) => Stream) | undefined): Stream | null {
+  if (typeof Class !== 'function') return null;
+  try {
+    return new Class(FORMAT);
+  } catch {
+    return null;
+  }
+}
 
 const CHUNK = 0x8000;
 
@@ -54,15 +72,20 @@ async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream
 /** The text to store for a document, and to hand out as a backup code. */
 export async function encodeDocument(document: StoredDocument, streams: Streams = globalThis): Promise<string> {
   const json = JSON.stringify(document);
-  if (typeof streams.CompressionStream !== 'function') return json;
-  const packed = await through(new TextEncoder().encode(json), new streams.CompressionStream('deflate-raw'));
+  const stream = streamOf(streams.CompressionStream);
+  if (!stream) return json;
+  const packed = await through(new TextEncoder().encode(json), stream);
   return STORED_PREFIX + toBase64Url(packed);
 }
 
 function parse(json: string): Decoded {
   try {
-    const document = storedFromJson(JSON.parse(json));
-    return document ? { kind: 'document', document } : { kind: 'unreadable' };
+    const value: unknown = JSON.parse(json);
+    const document = storedFromJson(value);
+    if (document) return { kind: 'document', document };
+    // A document this build can't lay out, with a later version on it, is a newer build's and not a damaged one.
+    const version = typeof value === 'object' && value !== null ? (value as { version?: unknown }).version : undefined;
+    return { kind: typeof version === 'number' && Number.isInteger(version) && version > STORAGE_VERSION ? 'newer-build' : 'unreadable' };
   } catch {
     return { kind: 'unreadable' };
   }
@@ -76,12 +99,13 @@ export async function decodeDocument(text: string, streams: Streams = globalThis
   const trimmed = text.trim();
   if (trimmed.startsWith('{')) return parse(trimmed);
   const compact = trimmed.replace(/\s+/g, '');
-  if (!compact.startsWith(STORED_PREFIX)) return { kind: 'unreadable' };
+  if (!compact.startsWith(STORED_PREFIX)) return { kind: /^rs[0-9]+\./.test(compact) ? 'newer-build' : 'unreadable' };
   const bytes = fromBase64Url(compact.slice(STORED_PREFIX.length));
   if (!bytes || !bytes.length) return { kind: 'unreadable' };
-  if (typeof streams.DecompressionStream !== 'function') return { kind: 'no-decoder' };
+  const stream = streamOf(streams.DecompressionStream);
+  if (!stream) return { kind: 'no-decoder' };
   try {
-    const json = new TextDecoder('utf-8', { fatal: true }).decode(await through(bytes, new streams.DecompressionStream('deflate-raw')));
+    const json = new TextDecoder('utf-8', { fatal: true }).decode(await through(bytes, stream));
     return parse(json);
   } catch {
     return { kind: 'unreadable' };

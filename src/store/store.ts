@@ -116,6 +116,11 @@ export async function createStore(options: StoreOptions): Promise<Store> {
         writeFailed = true;
         return false;
       }
+      if (decoded.kind === 'newer-build') {
+        // A newer build's text in a layout this build can't read. It is theirs: nothing is copied or written.
+        newerBuild = true;
+        return false;
+      }
       if (decoded.kind === 'unreadable') {
         try {
           await backend.write(UNREADABLE_KEY, text);
@@ -213,15 +218,19 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     },
     async restore(code: BackupCode): Promise<RestoreResult> {
       const decoded = await decodeDocument(code, streams);
+      if (decoded.kind === 'newer-build') return { ok: false, reason: 'newer-build' };
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
       const before = countStored(known);
-      if (learn(decoded.document)) {
+      const fresh = learn(decoded.document);
+      // Counted now: the write that follows may also bring in another tab's events, and those are not the code's.
+      const added = countStored(known) - before;
+      if (fresh) {
         tell();
         void sync();
       }
       await settled();
-      return { ok: true, added: countStored(known) - before };
+      return { ok: true, added };
     },
   };
 

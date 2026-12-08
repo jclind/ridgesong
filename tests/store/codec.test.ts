@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STORED_PREFIX, decodeDocument, encodeDocument } from '../../src/store/codec';
+import type { Streams } from '../../src/store/codec';
 import { countStored, emptyStored, holdsAll, lastDayStored, mergeStored, storedFromJson } from '../../src/store/document';
 import type { StoredDocument } from '../../src/store/document';
 
@@ -25,7 +26,7 @@ describe('the stored text', () => {
   });
 
   it('never throws on text that is not a document', async () => {
-    for (const bad of ['', ' ', 'rs1.', 'rs2.AAAA', 'rs1.****', 'rs1.AAAA', 'null', '{', '{}', '{"version":0,"courses":{}}', '{"version":1.5,"courses":{}}', '{"version":1,"courses":[]}', '{"version":1,"courses":{"a":null}}']) {
+    for (const bad of ['', ' ', 'rs1.', 'rs.AAAA', 'xrs2.AAAA', 'rs1.****', 'rs1.AAAA', 'null', '{', '{}', '{"version":0,"courses":{}}', '{"version":1.5,"courses":{}}', '{"version":1,"courses":[]}', '{"version":1,"courses":{"a":null}}']) {
       expect(await decodeDocument(bad), JSON.stringify(bad)).toEqual({ kind: 'unreadable' });
     }
   });
@@ -34,6 +35,25 @@ describe('the stored text', () => {
     const text = await encodeDocument(doc('a'));
     expect(await decodeDocument(text, {})).toEqual({ kind: 'no-decoder' });
     expect(await encodeDocument(doc('a'), {})).toBe(JSON.stringify(doc('a')));
+  });
+
+  it('a browser whose stream classes refuse raw deflate is a browser with none: plain JSON out, and compressed text is not called damaged', async () => {
+    const Refuses = function () {
+      throw new TypeError('Unsupported compression format: deflate-raw');
+    };
+    const old = { CompressionStream: Refuses, DecompressionStream: Refuses } as unknown as Streams;
+    expect(await encodeDocument(doc('a'), old)).toBe(JSON.stringify(doc('a')));
+    expect(await decodeDocument(await encodeDocument(doc('a')), old)).toEqual({ kind: 'no-decoder' });
+    expect(await decodeDocument(JSON.stringify(doc('a')), old)).toEqual({ kind: 'document', document: doc('a') });
+  });
+
+  it('tells a newer build\'s text from a damaged one: a later prefix, or a later version in a layout it cannot read', async () => {
+    for (const newer of ['rs2.AAAA', 'rs10.x', ' rs2.\nAAAA ', '{"version":2,"courses":[]}', '{"version":3,"log":"elsewhere"}', '{"version":2,"courses":{"theory":{"events":"packed"}}}']) {
+      expect(await decodeDocument(newer), newer).toEqual({ kind: 'newer-build' });
+    }
+    for (const damaged of ['{"version":1,"courses":[]}', '{"version":"2","courses":[]}', '{"version":2.5}', 'rs1.AAAA']) {
+      expect(await decodeDocument(damaged), damaged).toEqual({ kind: 'unreadable' });
+    }
   });
 });
 

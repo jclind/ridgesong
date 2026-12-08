@@ -412,6 +412,20 @@ describe('a backup code', () => {
     expect(store.events('theory')).toContainEqual(mine);
   });
 
+  it('counts only what the code added, not what another tab saved in the meantime', async () => {
+    const home = origin();
+    // This page hears of no other tab's write, so it learns of one only when it next reads.
+    const tab = home.tab();
+    const store = await createStore({ backend: { read: tab.read, write: tab.write }, now: () => at('2026-12-07T15:00:00Z'), timeZone: ZONE, locks: fakeLocks() });
+    const other = await open(home.tab(), '2026-12-07T15:00:00Z');
+    const code = await encodeDocument({ version: 1, courses: { theory: { events: [{ id: 'from-code', day: '2026-12-01', at: 1, type: 'end', run, result: 'completed' }] } } });
+    // The other tab saves an event this page has not heard of yet, and the restore's own write reads it in.
+    const theirs = other.store.record('theory', miss);
+    await other.store.settled();
+    expect(await store.restore(code)).toEqual({ ok: true, added: 1 });
+    expect(store.events('theory').map((event) => event.id)).toEqual(['from-code', theirs.id]);
+  });
+
   it('survives line breaks and spaces picked up on the way', async () => {
     const old = origin();
     const before = await open(old.tab(), '2026-12-07T15:00:00Z');
@@ -460,6 +474,31 @@ describe('what a merge keeps', () => {
     expect(streakOn(store.events('theory'), store.today()).current).toBe(0);
   });
 
+  it('leaves out a run of a known kind that lacks what the kind carries, and keeps it in the stored text', async () => {
+    const home = origin();
+    const end = (id: string, run: unknown) => ({ id, day: '2026-12-07', at: 5, type: 'end', run, result: 'completed' });
+    const bad = [
+      end('no-lesson', { kind: 'lesson', id: 'r', section: '1' }),
+      end('no-section', { kind: 'lesson', id: 'r', lesson: 'chord-1' }),
+      end('bare-lesson', { kind: 'lesson', id: 'r' }),
+      end('bare-checkpoint', { kind: 'checkpoint', id: 'r', section: '1', lesson: '' }),
+      end('bare-practice', { kind: 'practice', id: 'r' }),
+      end('bare-test', { kind: 'test', id: 'r', section: 7 }),
+    ];
+    const good = [end('lesson', run), end('warmup', { kind: 'warmup', id: 'w' }), end('review', { kind: 'review', id: 'v' }), end('practice', { kind: 'practice', id: 'p', section: '1' }), end('duel', { kind: 'duel', id: 'd' })];
+    home.texts.set(STORAGE_KEY, JSON.stringify({ version: 1, courses: { theory: { events: [...bad, ...good] } } }));
+    const { store } = await open(home.tab(), '2026-12-07T15:00:00Z');
+    expect(store.events('theory').map((event) => event.id).sort()).toEqual(good.map((event) => event.id).sort());
+    // So a lesson run with no lesson earns no day.
+    const alone = origin();
+    alone.texts.set(STORAGE_KEY, JSON.stringify({ version: 1, courses: { theory: { events: bad } } }));
+    const lone = await open(alone.tab(), '2026-12-07T15:00:00Z');
+    expect(streakOn(lone.store.events('theory'), lone.store.today()).current).toBe(0);
+    store.record('theory', miss);
+    await store.settled();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual(expect.arrayContaining(bad.map((event) => event.id)));
+  });
+
   it('orders a log by day, then clock time, then ID', async () => {
     const home = origin();
     const make = (id: string, day: string, time: number) => ({ id, day, at: time, type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: true });
@@ -484,6 +523,25 @@ describe('a document from a newer build', () => {
     expect(store.events('theory')).toEqual([theirs, mine]);
     expect(home.texts.get(STORAGE_KEY)).toBe(text);
     expect(home.writes).toEqual([]);
+  });
+});
+
+describe('a newer build\'s text in a layout this build cannot read', () => {
+  it.each([
+    ['a later prefix', 'rs2.AAAA'],
+    ['a later version with its logs laid out another way', '{"version":2,"courses":{"theory":{"events":"packed"}}}'],
+  ])('is not treated as damaged: nothing is copied, nothing is written, and the page says so: %s', async (_name, text) => {
+    const home = origin();
+    home.texts.set(STORAGE_KEY, text);
+    const { store } = await open(home.tab(), '2026-12-07T15:00:00Z');
+    expect(store.problem()).toBe('newer-build');
+    const mine = store.record('theory', miss);
+    await store.settled();
+    expect(store.events('theory')).toEqual([mine]);
+    expect(home.texts.get(STORAGE_KEY)).toBe(text);
+    expect(home.texts.has(UNREADABLE_KEY)).toBe(false);
+    expect(home.writes).toEqual([]);
+    expect(await store.restore(text)).toEqual({ ok: false, reason: 'newer-build' });
   });
 });
 
