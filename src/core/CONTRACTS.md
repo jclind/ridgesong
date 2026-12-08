@@ -257,7 +257,7 @@ The rules the engine keeps:
 Sound stops on a phone for reasons a page cannot see: another app, a call, the screen locking. So the engine keeps rules for bringing it back. `tapped` runs at every finger down and key down, before the screen's own handlers:
 
 - **Not running: resume.** If the context is still not running 400 ms after a resume asked for inside a tap, it is closed and thrown away, and the next tap makes a new one. The piano's samples belong to no one context and are kept.
-- **Running, with a clock that has not moved.** If the audio clock reads the same at two taps more than 600 ms apart, the context is rebuilt the same way.
+- **Running, with a clock that has not moved.** If the audio clock reads the same at two taps more than 600 ms apart, the context is rebuilt the same way. The 600 ms counts from the first tap that saw the reading, so quick taps on a silent phone add up to it.
 - **An audio session that says `interrupted` under a running context** is rebuilt, at most once in five seconds. A session with no `state` at all, which is what iOS 27 has, is never read as broken.
 - **A resume asked for outside a tap** is tried when the page comes back to the front and when a screen asks for a sound with no tap. If it has not taken in 400 ms nothing is rebuilt, because a browser may rightly refuse until a tap. Sound is then blocked, what was queued is unplugged, and a button, Turn sound on, shows until a tap brings sound back.
 

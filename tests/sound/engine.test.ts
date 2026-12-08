@@ -355,6 +355,26 @@ describe('a context that will not run', () => {
     expect(engine.status()).toBe('on');
   });
 
+  it('a resume inside a tap that takes ends its wait: a stop soon after is the browser\'s, and rebuilds nothing', () => {
+    const { env, engine, sound } = start((e) => {
+      e.startAs = 'suspended';
+      e.resumeMode = 'ignored';
+    });
+    sound.wake();
+    expect(env.context.state).toBe('suspended');
+    env.advance(100);
+    env.context.become('running');
+    // The phone is locked 200 ms after the tap, inside the tap's 400 ms.
+    env.advance(100);
+    env.context.become('interrupted');
+    env.advance(STUCK_AFTER - 1);
+    expect(engine.status()).toBe('on');
+    env.advance(1);
+    expect(engine.status()).toBe('blocked');
+    expect(engine.facts().rebuilt).toBe(0);
+    expect(env.made).toHaveLength(1);
+  });
+
   it('a sound asked for on a closed context is dropped', () => {
     const { env, sound } = start();
     sound.wake();
@@ -379,6 +399,20 @@ describe('running and silent', () => {
     sound.cues.right();
     expect(env.made).toHaveLength(2);
     expect(engine.status()).toBe('on');
+  });
+
+  it('taps closer together than the limit add up: a clock that stays put is rebuilt once the first reading is old enough', () => {
+    const { env, engine, sound } = start();
+    sound.wake();
+    env.context.currentTime = 3.5;
+    engine.tapped();
+    env.advance(500);
+    engine.tapped();
+    expect(engine.facts().rebuilt).toBe(0);
+    env.advance(500);
+    engine.tapped();
+    expect(engine.facts().rebuilt).toBe(1);
+    expect(said(engine, 'the audio clock stood at 3.500 for 1000 ms')).toBe(1);
   });
 
   it('a clock that moved, taps close together, or a first tap are not a frozen clock', () => {

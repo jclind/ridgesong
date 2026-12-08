@@ -159,6 +159,8 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
       log(`context ${c.state}${c === ctx ? '' : ' (an old one)'}`);
       if (c !== ctx) return;
       if (c.state === 'running') {
+        // The wait for a resume is over. A stop after this is a new one, with its own wait.
+        if (pending?.c === c) pending = null;
         if (blocked) {
           blocked = false;
           tell();
@@ -245,6 +247,9 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
       resume(c, 'tap');
       arm(c, true);
     }
+    // A running clock still at the reading an earlier tap saw keeps that tap's time, so taps
+    // closer together than the limit add up to it.
+    if (seen && seen.c === c && seen.running && c.state === 'running' && c.currentTime === seen.t) return;
     seen = { c, t: c.currentTime, at, running: c.state === 'running' };
   };
 
