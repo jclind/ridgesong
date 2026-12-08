@@ -1,7 +1,8 @@
 /** The page side of sound: which page events reach the engine, and where the piano's files are. */
 import { describe, expect, it } from 'vitest';
 import { ANCHORS, sampleName } from '../../src/sound/voices';
-import { loadPiano, sampleUrl, startSound, webSoundEnv } from '../../src/sound/web';
+import { SESSION } from '../../src/sound/engine';
+import { inShell, loadPiano, sampleUrl, sessionFor, startSound, webSoundEnv } from '../../src/sound/web';
 import { FakeContext } from '../support/audio';
 
 type Heard = { type: string; listener: (event: unknown) => void; capture: boolean };
@@ -120,7 +121,7 @@ describe('the page events', () => {
     fire(onDocument, 'visibilitychange');
     fire(onWindow, 'pageshow', { persisted: false });
     fire(onWindow, 'pageshow', { persisted: true });
-    expect(engine.log().map((line) => line.slice(9))).toEqual(['page hidden', 'page visible', 'page visible']);
+    expect(engine.log().map((line) => line.slice(13))).toEqual(['page hidden', 'page visible', 'page visible']);
   });
 
   it('stop takes every listener off again', () => {
@@ -128,5 +129,51 @@ describe('the page events', () => {
     startSound(page).stop();
     expect(onWindow).toEqual([]);
     expect(onDocument).toEqual([]);
+  });
+});
+
+describe('the page and the app', () => {
+  const withBridge = (bridge: unknown) => {
+    const made = fakePage();
+    (made.raw as { Capacitor?: unknown }).Capacitor = bridge;
+    (made.raw.navigator as { audioSession?: unknown }).audioSession = { type: 'auto' };
+    return made;
+  };
+  const typeOf = (page: Window) => (page.navigator as unknown as { audioSession: { type: string } }).audioSession.type;
+
+  it('a log line is stamped to the millisecond', () => {
+    expect(webSoundEnv(fakePage().page).stamp()).toMatch(/^\d\d:\d\d:\d\d\.\d\d\d$/);
+  });
+
+  it('knows the iOS app by the bridge object the app puts on the window, and nothing else', () => {
+    expect(inShell(fakePage().page)).toBe(false);
+    expect(inShell(withBridge({ isNativePlatform: () => true }).page)).toBe(true);
+    // The same library loaded on a web page says it is not native.
+    expect(inShell(withBridge({ isNativePlatform: () => false }).page)).toBe(false);
+    expect(inShell(withBridge({}).page)).toBe(false);
+    expect(inShell(withBridge({ isNativePlatform: () => 'yes' }).page)).toBe(false);
+    expect(
+      inShell(
+        withBridge({
+          isNativePlatform: () => {
+            throw new Error('no');
+          },
+        }).page,
+      ),
+    ).toBe(false);
+  });
+
+  it('on the web the page asks the session for playback, and inside the app for ambient, which never stops other audio', () => {
+    expect(SESSION).toEqual({ web: 'playback', shell: 'ambient' });
+    const web = withBridge(undefined);
+    expect(sessionFor(web.page)).toBe('playback');
+    startSound(web.page).engine.screen().wake();
+    expect(typeOf(web.page)).toBe('playback');
+    const app = withBridge({ isNativePlatform: () => true });
+    expect(sessionFor(app.page)).toBe('ambient');
+    const { engine } = startSound(app.page);
+    engine.screen().wake();
+    expect(typeOf(app.page)).toBe('ambient');
+    expect(engine.facts().asked).toBe('ambient');
   });
 });

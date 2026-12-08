@@ -4,7 +4,8 @@
  * after the app has been in the background. It changes no saved progress.
  */
 import type { Sound } from '../core/controller';
-import type { SoundEngine } from './engine';
+import { SESSION_TYPES } from './engine';
+import type { SessionType, SoundEngine } from './engine';
 import { synth } from './voices';
 
 interface Entry {
@@ -71,6 +72,14 @@ export const SOUNDS: readonly Group[] = [
   },
 ];
 
+/** What each session type does on an iPhone, in a line. The full account is beside `SessionType`. */
+export const SESSION_NOTES: Readonly<Record<SessionType, { label: string; note: string }>> = {
+  playback: { label: 'Playback', note: 'Stops other audio. Sounds with the silent switch on.' },
+  ambient: { label: 'Ambient', note: 'Plays over other audio. The silent switch mutes it.' },
+  transient: { label: 'Transient', note: 'On an iPhone, the same as Ambient.' },
+  auto: { label: 'Auto', note: 'The browser picks. For this page on an iPhone, Ambient.' },
+};
+
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] => {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -97,6 +106,22 @@ export function soundPage(engine: SoundEngine, build: string): { el: HTMLElement
     return value;
   };
   const [state, clock, piano, rebuilt] = [fact('Context'), fact('Audio clock'), fact('Lesson notes'), fact('Rebuilds')];
+
+  // The audio session type, to try each with music playing in another app.
+  const session = el('section', 'sessionpick');
+  session.append(el('h2', '', 'Other audio'));
+  const picks = el('div', 'soundrow');
+  const pickOf = new Map<SessionType, HTMLButtonElement>();
+  for (const type of SESSION_TYPES) {
+    const button = el('button', 'play quiet', SESSION_NOTES[type].label);
+    button.type = 'button';
+    button.dataset.session = type;
+    button.addEventListener('click', () => engine.setSessionType(type));
+    pickOf.set(type, button);
+    picks.append(button);
+  }
+  const sessionNote = el('p', 'sessionnote');
+  session.append(picks, sessionNote);
 
   const groups = el('div', 'sounds');
   for (const group of SOUNDS) {
@@ -144,6 +169,8 @@ export function soundPage(engine: SoundEngine, build: string): { el: HTMLElement
     state.textContent = now.context;
     piano.textContent = now.piano ? 'Piano' : 'Synth';
     rebuilt.textContent = String(now.rebuilt);
+    for (const [type, button] of pickOf) button.setAttribute('aria-pressed', String(type === now.asked));
+    sessionNote.textContent = `${SESSION_NOTES[now.asked].note} ${now.type === 'none' ? 'This browser has no audio session, so the choice changes nothing here.' : `The session says ${now.type}.`}`;
     const all = engine.log();
     const tail = all[all.length - 1] ?? '';
     if (all.length === lines && tail === last) return;
@@ -159,7 +186,7 @@ export function soundPage(engine: SoundEngine, build: string): { el: HTMLElement
   draw();
   tick();
 
-  page.append(back, head, facts, groups, tools, logTitle, log);
+  page.append(back, head, facts, session, groups, tools, logTitle, log);
   return {
     el: page,
     dispose() {
