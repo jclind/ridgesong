@@ -322,7 +322,7 @@ One fault is past these rules: a context that says running, whose clock moves, a
 
 The engine keeps a log of the last 60 things that happened to sound: a context made, each change of its state, the session type asked for and what the session answered, each change of the session's state, the page hidden and shown with the audio clock's reading, each resume, and each rebuild with its reason, stamped to the millisecond. The sound check page, at `#sound`, shows it, with the state and the clock live and a button for every sound.
 
-`ctx.haptics.play(name, timing)` asks for a pattern by name, in the same call stack as the sound it belongs to and with the same numbers, so both count from one moment. On the web it does nothing.
+`ctx.haptics.play(name, timing)` asks for a pattern by name, in the same call stack as the sound it belongs to and with the same numbers, so both count from one moment. On the web it does nothing. In a build that is not production the shell is handed haptics that log each name, as `{ name, at }` on `window.__haptics`, so a check can see which pattern a screen asked for and when.
 
 ```ts
 import type { Mount } from './controller';
