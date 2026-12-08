@@ -31,6 +31,40 @@ export interface SoundEnv {
   stamp(): string;
 }
 
+/**
+ * What the page asks the audio session to be. On an iPhone each type is one of the
+ * system's audio categories, and the category decides two things at once: whether the
+ * app's sound stops other apps' audio, and whether the silent switch mutes it. From
+ * WebKit's source (`DOMAudioSession.cpp`, `AudioSessionIOS.mm`) and Apple's notes on each
+ * category:
+ *
+ * - `playback`: the Playback category with no options. It sounds with the silent switch
+ *   on. Starting it stops whatever another app was playing, and that app has to be
+ *   started again by hand.
+ * - `ambient`: the Ambient category. It plays over other apps' audio and never stops it.
+ *   The silent switch and a locked screen mute it.
+ * - `transient`: WebKit uses the same Ambient category as for `ambient`.
+ * - `auto`: the browser picks. A page that only uses Web Audio gets Ambient, and a page
+ *   with a playing audio or video element gets Playback.
+ *
+ * No type both plays over other audio and sounds under the silent switch. WebKit never
+ * asks for Playback's mix-with-others option, and an app's own category does not reach the
+ * web view's audio, which plays in a process of WebKit's (WebKit bug 167788).
+ */
+export type SessionType = 'playback' | 'ambient' | 'transient' | 'auto';
+export const SESSION_TYPES: readonly SessionType[] = ['playback', 'ambient', 'transient', 'auto'];
+/**
+ * The type each place the app runs asks for. On the web a lesson has to be heard, so the
+ * page asks for playback. Inside the iOS app the page asks for ambient, which never stops
+ * the learner's music, and leaves the silent switch to the app's own code.
+ */
+export const SESSION: { readonly web: SessionType; readonly shell: SessionType } = { web: 'playback', shell: 'ambient' };
+
+export interface SoundOptions {
+  /** The session type to ask for. Left out, it is the web's. */
+  readonly session?: SessionType;
+}
+
 /** A context that is still not running this long after it was asked to resume is stuck. */
 export const STUCK_AFTER = 400;
 /** A running context whose audio clock reads the same at two taps more than this far apart is frozen. */
@@ -51,6 +85,10 @@ export interface SoundFacts {
   readonly context: string;
   /** The audio session's state, `no state` where it has none, or `none`. */
   readonly session: string;
+  /** The session type the page asks for. */
+  readonly asked: SessionType;
+  /** The type the session says it has, or `none` where the browser has no session. */
+  readonly type: string;
   /** The audio clock in seconds. It moves while sound can play. */
   readonly clock: number;
   readonly rate: number | null;
@@ -86,13 +124,21 @@ export interface SoundEngine {
   facts(): SoundFacts;
   /** Throws the context away. The next sound makes a new one. The samples are kept. */
   reset(why: string): void;
+  /**
+   * Asks the session for another type and throws the context away, so the next sound
+   * starts under the new type. Call it inside a tap.
+   */
+  setSessionType(type: SessionType): void;
 }
 
 /** Fade is what a note gets unless it asks: it is the release picked for lessons, for keys the learner taps, and for a stop's note. */
 const shapeOf = (shape: NoteOptions['shape']): NoteRelease => (shape === 'ring' ? RING : shape === undefined || shape === 'fade' ? FADE : shape);
 
-export function createSoundEngine(env: SoundEnv): SoundEngine {
+export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): SoundEngine {
   let ctx: AudioContext | null = null;
+  let asked: SessionType = options.session ?? SESSION.web;
+  /** False between the page being hidden and shown again. */
+  let visible = true;
   let blocked = false;
   let rebuilt = 0;
   let hiss: AudioBuffer | null = null;
@@ -124,23 +170,27 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
     outs.clear();
   };
 
+  /** Asks the session for the type and says in the log what the session answered. */
+  const askSession = () => {
+    const session = env.session();
+    if (!session) return;
+    try {
+      session.type = asked;
+      log(`session type ${asked} asked for, the session says ${session.type ?? 'nothing'}`);
+    } catch {
+      log(`the audio session refused the ${asked} type`);
+    }
+    if (!sessionHeard) {
+      sessionHeard = true;
+      session.addEventListener?.('statechange', () => log(`session ${session.state ?? 'no state'}`));
+    }
+  };
+
   /** The context, made at the first call. Null where the browser has no Web Audio. */
   const ac = (): AudioContext | null => {
     if (ctx) return ctx;
-    const session = env.session();
-    if (session) {
-      // iPhone Safari mutes Web Audio under the silent switch unless the page asks for
-      // playback. It has to be set before the context starts.
-      try {
-        session.type = 'playback';
-      } catch {
-        log('the audio session refused the playback type');
-      }
-      if (!sessionHeard) {
-        sessionHeard = true;
-        session.addEventListener?.('statechange', () => log(`session ${session.state ?? 'no state'}`));
-      }
-    }
+    // The type has to be set before the context starts.
+    askSession();
     const make = (): AudioContext | null => {
       try {
         return env.makeContext();
@@ -155,7 +205,10 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
     }
     ctx = c;
     log(`new context, ${c.state}, ${c.sampleRate} Hz`);
+    let was: string = c.state;
     c.addEventListener('statechange', () => {
+      const from = was;
+      was = c.state;
       log(`context ${c.state}${c === ctx ? '' : ' (an old one)'}`);
       if (c !== ctx) return;
       if (c.state === 'running') {
@@ -166,6 +219,10 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
           tell();
         }
       } else if (c.state !== 'closed') {
+        // On an iPhone a resume asked for while the context is interrupted ends the
+        // interruption and leaves the context suspended, and a second resume is what starts
+        // it. Asking again here saves waiting for the finger to lift or for another tap.
+        if (from === 'interrupted' && c.state === 'suspended' && visible) resume(c, 'the interruption ended');
         // The browser stopped it: a phone call, another app, the page in the background.
         // If it has not come back by itself shortly, sound needs a tap.
         arm(c, false);
@@ -267,7 +324,8 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
     }
   };
 
-  const shown = (visible: boolean) => {
+  const shown = (now: boolean) => {
+    visible = now;
     const c = ctx;
     log(`page ${visible ? 'visible' : 'hidden'}${c ? `, context ${c.state}, clock ${c.currentTime.toFixed(3)}` : ''}`);
     if (!visible || !c || c.state === 'running') return;
@@ -397,6 +455,8 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
         const session = env.session();
         return session ? (session.state ?? 'no state') : 'none';
       })(),
+      asked,
+      type: env.session()?.type ?? 'none',
       clock: ctx?.currentTime ?? 0,
       rate: ctx?.sampleRate ?? null,
       rebuilt,
@@ -405,6 +465,15 @@ export function createSoundEngine(env: SoundEnv): SoundEngine {
     }),
     reset(why) {
       if (ctx) rebuild(why);
+    },
+    setSessionType(type) {
+      asked = type;
+      // An iPhone settles the category when sound starts, so a context that is already
+      // running keeps the old one. The next sound makes a new context under the new type.
+      if (ctx) rebuild(`the session type changed to ${type}`);
+      if (env.session()) askSession();
+      else log(`session type ${type} asked for, and this browser has no audio session`);
+      tell();
     },
   };
 }

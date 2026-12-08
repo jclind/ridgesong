@@ -62,7 +62,39 @@ export async function serve(dir) {
  * shares one profile, so two tabs on one address share `localStorage`, Web Locks, and
  * `storage` events, as two tabs of a learner's browser do.
  */
+/** Every Chrome this process started and has not closed, with its profile folder. */
+const live = new Set();
+let watching = false;
+/** Kills what is left, without waiting. It runs as the process goes, where nothing can be awaited. */
+function reap() {
+  for (const one of live) {
+    try {
+      one.chrome.kill('SIGKILL');
+    } catch {
+      // Gone already.
+    }
+    try {
+      rmSync(one.profile, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+    } catch {
+      // Chrome may still be letting go of a file. The folder is in the system's temp space.
+    }
+  }
+  live.clear();
+}
+/**
+ * A check that throws, or is stopped by a signal, never reaches its own `close`. So the
+ * first launch hooks the ways a process ends: `exit` covers a throw and a plain exit, and
+ * each signal is turned into an exit with the code a shell would report for it.
+ */
+function watch() {
+  if (watching) return;
+  watching = true;
+  process.on('exit', reap);
+  for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) process.on(signal, () => process.exit(code));
+}
+
 export async function launchChrome({ args = [] } = {}) {
+  watch();
   const profile = mkdtempSync(path.join(tmpdir(), 'ridgesong-chrome-'));
   const chrome = spawn(
     findChrome(),
@@ -83,6 +115,9 @@ export async function launchChrome({ args = [] } = {}) {
     ],
     { stdio: 'ignore' },
   );
+  const mine = { chrome, profile };
+  live.add(mine);
+  chrome.once('exit', () => live.delete(mine));
   const portFile = path.join(profile, 'DevToolsActivePort');
   await until(() => existsSync(portFile) && readFileSync(portFile, 'utf8').includes('\n'), 'Chrome to start', 20_000);
   const [port, browserPath] = readFileSync(portFile, 'utf8').split('\n');
@@ -167,12 +202,13 @@ export async function launchChrome({ args = [] } = {}) {
     send,
     newTab,
     async close() {
-      try {
-        await send('Browser.close');
-      } catch {
-        chrome.kill();
-      }
-      await new Promise((resolve) => (chrome.exitCode === null ? chrome.once('exit', resolve) : resolve()));
+      // A Chrome that does not answer is killed after two seconds.
+      const gone = new Promise((resolve) => (chrome.exitCode === null && chrome.signalCode === null ? chrome.once('exit', resolve) : resolve()));
+      send('Browser.close').catch(() => chrome.kill());
+      const timer = setTimeout(() => chrome.kill('SIGKILL'), 2000);
+      await gone;
+      clearTimeout(timer);
+      live.delete(mine);
       rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     },
   };

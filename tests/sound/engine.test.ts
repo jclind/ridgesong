@@ -5,7 +5,8 @@
  * the app brought it back.
  */
 import { describe, expect, it } from 'vitest';
-import { FROZEN_AFTER, LOG_LINES, MAX_LATENCY, SESSION_FIX_EVERY, STUCK_AFTER, createSoundEngine } from '../../src/sound/engine';
+import { FROZEN_AFTER, LOG_LINES, MAX_LATENCY, SESSION, SESSION_FIX_EVERY, SESSION_TYPES, STUCK_AFTER, createSoundEngine } from '../../src/sound/engine';
+import type { SessionType } from '../../src/sound/engine';
 import { ANCHORS, CUE_LEVEL, FADE, RING, hz } from '../../src/sound/voices';
 import { fakeEnv, fakeSession, pathsFrom } from '../support/audio';
 import type { FakeEnv } from '../support/audio';
@@ -546,6 +547,203 @@ describe('a rebuild', () => {
   });
 });
 
+describe('the audio session type', () => {
+  const withType = (session: SessionType | undefined, set: (env: FakeEnv) => void = () => {}) => {
+    const env = fakeEnv();
+    env.theSession = fakeSession();
+    set(env);
+    const engine = createSoundEngine(env, session ? { session } : {});
+    return { env, engine, sound: engine.screen() };
+  };
+
+  it('asks for the type the engine was made with before the context is made, and for the web\'s when given none', () => {
+    for (const [given, want] of [[undefined, SESSION.web], ['ambient', 'ambient'], ['transient', 'transient'], ['auto', 'auto']] as const) {
+      const { env, engine, sound } = withType(given, (e) => {
+        const make = e.makeContext.bind(e);
+        e.makeContext = () => {
+          expect(e.theSession?.type).toBe(want);
+          return make();
+        };
+      });
+      expect(env.theSession?.type).toBe('auto');
+      sound.wake();
+      expect(env.made).toHaveLength(1);
+      expect(engine.facts().asked).toBe(want);
+      expect(engine.facts().type).toBe(want);
+      expect(said(engine, `session type ${want} asked for, the session says ${want}`)).toBe(1);
+    }
+  });
+
+  it('the switch can ask for every type there is a line of explanation for', () => {
+    expect([...SESSION_TYPES]).toEqual(['playback', 'ambient', 'transient', 'auto']);
+  });
+
+  it('a change of type asks the session at once and throws the running context away, so the next sound starts under the new type', () => {
+    const { env, engine, sound } = withType(undefined);
+    let told = 0;
+    engine.subscribe(() => (told += 1));
+    sound.cues.right();
+    const first = env.context;
+    const before = told;
+    engine.setSessionType('ambient');
+    expect(env.theSession?.type).toBe('ambient');
+    expect(first.closed).toBe(1);
+    expect(engine.facts().rebuilt).toBe(1);
+    expect(engine.facts().asked).toBe('ambient');
+    expect(told).toBeGreaterThan(before);
+    expect(said(engine, 'rebuild: the session type changed to ambient')).toBe(1);
+    expect(said(engine, 'session type ambient asked for, the session says ambient')).toBe(1);
+    sound.cues.right();
+    expect(env.made).toHaveLength(2);
+    expect(env.theSession?.type).toBe('ambient');
+    expect(env.context.sources.length).toBeGreaterThan(0);
+  });
+
+  it('a change of type before any sound makes no context and rebuilds nothing', () => {
+    const { env, engine } = withType(undefined);
+    engine.setSessionType('auto');
+    expect(env.made).toHaveLength(0);
+    expect(engine.facts().rebuilt).toBe(0);
+    expect(env.theSession?.type).toBe('auto');
+    expect(engine.facts().asked).toBe('auto');
+  });
+
+  it('says what the session answered when it keeps another type, and when it refuses', () => {
+    const stubborn = withType('ambient', (e) => {
+      Object.defineProperty(e.theSession, 'type', { get: () => 'auto', set: () => {} });
+    });
+    stubborn.sound.wake();
+    expect(said(stubborn.engine, 'session type ambient asked for, the session says auto')).toBe(1);
+    expect(stubborn.engine.facts().type).toBe('auto');
+    const refusing = withType('ambient', (e) => {
+      Object.defineProperty(e.theSession, 'type', {
+        get: () => 'auto',
+        set() {
+          throw new Error('no');
+        },
+      });
+    });
+    refusing.sound.cues.right();
+    expect(said(refusing.engine, 'the audio session refused the ambient type')).toBe(1);
+    expect(refusing.env.context.sources.length).toBeGreaterThan(0);
+  });
+
+  it('a browser with no audio session takes the change, says so in the log, and still plays', () => {
+    const { env, engine, sound } = start();
+    sound.cues.right();
+    engine.setSessionType('ambient');
+    expect(engine.facts().type).toBe('none');
+    expect(engine.facts().asked).toBe('ambient');
+    expect(said(engine, 'session type ambient asked for, and this browser has no audio session')).toBe(1);
+    sound.cues.right();
+    expect(env.made).toHaveLength(2);
+    expect(env.context.sources.length).toBeGreaterThan(0);
+  });
+});
+
+describe('an interruption that ends', () => {
+  /** A running context the browser interrupts, left long enough that sound needs a tap. */
+  const interrupted = () => {
+    const made = start();
+    made.sound.cues.right();
+    made.env.context.resumeMode = 'ignored';
+    made.env.context.become('interrupted');
+    made.env.advance(STUCK_AFTER);
+    expect(made.engine.status()).toBe('blocked');
+    return made;
+  };
+
+  it('a tap\'s resume that leaves the context suspended is followed by a second resume at once, with no second tap', () => {
+    const { env, engine } = interrupted();
+    // The finger goes down. On an iPhone this resume ends the interruption and starts nothing.
+    engine.tapped();
+    expect(env.context.resumes).toBe(1);
+    env.context.resumeMode = 'works';
+    env.context.become('suspended');
+    expect(env.context.resumes).toBe(2);
+    expect(env.context.state).toBe('running');
+    expect(said(engine, 'resume, the interruption ended, while suspended')).toBe(1);
+    expect(engine.status()).toBe('on');
+    env.advance(STUCK_AFTER * 2);
+    expect(engine.facts().rebuilt).toBe(0);
+    expect(env.made).toHaveLength(1);
+  });
+
+  it('the sound that tap asks for is heard: it is queued while the context starts, and nothing unplugs it', () => {
+    const { env, engine, sound } = interrupted();
+    engine.tapped();
+    // The finger lifts: the screen wakes sound and asks for its cue before the context runs.
+    sound.wake();
+    const before = env.context.sources.length;
+    sound.cues.right();
+    expect(env.context.sources.length).toBeGreaterThan(before);
+    const output = env.context.nodes.filter((node) => node.to.includes(env.context.destination)).pop();
+    env.context.resumeMode = 'works';
+    env.advance(120);
+    env.context.become('suspended');
+    expect(env.context.state).toBe('running');
+    env.advance(STUCK_AFTER * 2);
+    expect(output?.disconnected).toBe(false);
+    expect(engine.status()).toBe('on');
+  });
+
+  it(`a sound a tap asks for on a stopped context is never heard more than ${STUCK_AFTER} ms late: the context that took longer is thrown away with what was queued`, () => {
+    const { env, engine, sound } = interrupted();
+    engine.tapped();
+    sound.wake();
+    sound.cues.right();
+    const stuck = env.context;
+    const output = stuck.nodes.filter((node) => node.to.includes(stuck.destination)).pop();
+    env.context.become('suspended');
+    // The second resume is ignored too.
+    expect(stuck.resumes).toBeGreaterThanOrEqual(2);
+    env.advance(STUCK_AFTER - 1);
+    expect(output?.disconnected).toBe(false);
+    env.advance(1);
+    expect(output?.disconnected).toBe(true);
+    expect(stuck.closed).toBe(1);
+    expect(engine.facts().rebuilt).toBe(1);
+    // It starts after all, a second late. Nothing of the old tap plays, and nothing changes.
+    env.advance(600);
+    stuck.become('running');
+    expect(engine.status()).toBe('blocked');
+  });
+
+  it('with no tap at all, an interruption that ends suspended is resumed once, and sound comes back by itself where the browser allows it', () => {
+    const { env, engine } = interrupted();
+    env.context.resumeMode = 'works';
+    env.context.become('suspended');
+    expect(env.context.resumes).toBe(1);
+    expect(engine.status()).toBe('on');
+    expect(engine.facts().rebuilt).toBe(0);
+  });
+
+  it('where the browser refuses that resume, nothing is rebuilt and the control stays until a tap', () => {
+    const { env, engine } = interrupted();
+    env.context.become('suspended');
+    expect(env.context.resumes).toBe(1);
+    env.advance(STUCK_AFTER * 3);
+    expect(engine.status()).toBe('blocked');
+    expect(engine.facts().rebuilt).toBe(0);
+    expect(env.context.resumes).toBe(1);
+  });
+
+  it('is left alone while the page is hidden, and when the context was not interrupted', () => {
+    const hidden = interrupted();
+    hidden.engine.shown(false);
+    hidden.env.context.become('suspended');
+    expect(hidden.env.context.resumes).toBe(0);
+    const plain = start();
+    plain.sound.cues.right();
+    plain.env.context.resumeMode = 'ignored';
+    // The browser suspends a running context: there was no interruption to end.
+    plain.env.context.become('suspended');
+    expect(plain.env.context.resumes).toBe(0);
+    plain.env.context.become('interrupted');
+    expect(plain.env.context.resumes).toBe(0);
+  });
+});
+
 describe('the page going away and coming back', () => {
   it('coming back with a stopped context tries a resume, and shows the control only if that fails', () => {
     const { env, engine, sound } = start();
@@ -589,7 +787,7 @@ describe('the page going away and coming back', () => {
 });
 
 describe('the log', () => {
-  it('says what happened to the context, the session, and the page, with the audio clock', () => {
+  it('says what happened to the context, the session and its type, and the page, with the audio clock', () => {
     const { env, engine, sound } = start((e) => {
       e.theSession = fakeSession('active');
       e.startAs = 'suspended';
@@ -604,6 +802,7 @@ describe('the log', () => {
     }
     engine.shown(true);
     expect(engine.log()).toEqual([
+      '12:00:00 session type playback asked for, the session says playback',
       '12:00:00 new context, suspended, 44100 Hz',
       '12:00:00 resume, tap, while suspended',
       '12:00:00 context running',
@@ -640,12 +839,12 @@ describe('the log', () => {
     expect(seen).toHaveLength(count);
   });
 
-  it('the facts show the state, the clock, the rate, and whether the piano is in', async () => {
+  it('the facts show the state, the session type asked for and answered, the clock, the rate, and whether the piano is in', async () => {
     const { env, engine, sound } = start();
-    expect(engine.facts()).toEqual({ context: 'none', session: 'none', clock: 0, rate: null, rebuilt: 0, piano: false, status: 'idle' });
+    expect(engine.facts()).toEqual({ context: 'none', session: 'none', asked: 'playback', type: 'none', clock: 0, rate: null, rebuilt: 0, piano: false, status: 'idle' });
     sound.wake();
     env.context.currentTime = 3;
     await engine.load(() => Promise.resolve(samples()));
-    expect(engine.facts()).toEqual({ context: 'running', session: 'none', clock: 3, rate: 44100, rebuilt: 0, piano: true, status: 'on' });
+    expect(engine.facts()).toEqual({ context: 'running', session: 'none', asked: 'playback', type: 'none', clock: 3, rate: 44100, rebuilt: 0, piano: true, status: 'on' });
   });
 });

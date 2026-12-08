@@ -238,6 +238,24 @@ body {
   outline-offset: 2px;
 }
 
+.sessionpick {
+  margin-bottom: 28px;
+}
+
+.play[aria-pressed='true'] {
+  background: var(--butter);
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+
+/* Three lines kept whatever the note says, so picking a type moves nothing below. */
+.sessionnote {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.45;
+  min-height: 4.35em;
+}
+
 .tools {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-bottom: 32px;

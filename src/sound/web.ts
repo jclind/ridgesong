@@ -2,8 +2,8 @@
  * The browser side of sound: the real audio context, the piano's files, and the page
  * events the engine's rules listen to.
  */
-import { createSoundEngine } from './engine';
-import type { AudioSessionLike, SoundEngine, SoundEnv } from './engine';
+import { SESSION, createSoundEngine } from './engine';
+import type { AudioSessionLike, SessionType, SoundEngine, SoundEnv } from './engine';
 import { ANCHORS, sampleName } from './voices';
 
 type AudioWindow = Window & {
@@ -32,7 +32,11 @@ export function webSoundEnv(page: Window): SoundEnv {
     later: (run, ms) => void page.setTimeout(run, ms),
     session: () => (page.navigator as Navigator & { audioSession?: AudioSessionLike }).audioSession,
     random: () => Math.random(),
-    stamp: () => new Date().toTimeString().slice(0, 8),
+    // To the millisecond: the rules above count in hundreds of them.
+    stamp: () => {
+      const now = new Date();
+      return `${now.toTimeString().slice(0, 8)}.${String(now.getMilliseconds()).padStart(3, '0')}`;
+    },
   };
 }
 
@@ -61,13 +65,32 @@ export async function loadPiano(page: Window): Promise<ReadonlyMap<number, Audio
 }
 
 /**
+ * True inside the iOS app, where the page runs in the app's web view. The app's bridge
+ * puts a `Capacitor` object on the window before any page script runs, so the same build
+ * serves the site and the app and nothing has to tell it which one it is in.
+ */
+export function inShell(page: Window): boolean {
+  const bridge = (page as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  try {
+    return bridge?.isNativePlatform?.() === true;
+  } catch {
+    return false;
+  }
+}
+
+/** The audio session type this page asks for: the app's inside the app, the web's everywhere else. */
+export function sessionFor(page: Window): SessionType {
+  return inShell(page) ? SESSION.shell : SESSION.web;
+}
+
+/**
  * Makes the page's sound engine and wires it to the page: every finger down and key down
  * runs the recovery rules before the screen sees the tap, every click and key resumes a
  * context that exists, and the engine hears when the page is hidden and shown. Returns the
  * engine and a function that unwires it.
  */
 export function startSound(page: Window): { engine: SoundEngine; stop: () => void } {
-  const engine = createSoundEngine(webSoundEnv(page));
+  const engine = createSoundEngine(webSoundEnv(page), { session: sessionFor(page) });
   const doc = page.document;
   const down = () => engine.tapped();
   // iOS unlocks sound when the finger lifts, which is when a click arrives.

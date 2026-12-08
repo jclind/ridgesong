@@ -30,6 +30,8 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sorted = (ids) => [...ids].sort();
 
 const out = mkdtempSync(path.join(tmpdir(), 'ridgesong-browser-'));
+// The built pages go with the process however it ends. The Chrome and its profile are the launcher's to clear.
+process.on('exit', () => rmSync(out, { recursive: true, force: true }));
 await build({
   root: path.join(here, 'pages'),
   configFile: false,
@@ -374,6 +376,62 @@ try {
   const woken = await sound();
   note(woken.facts.context === 'running' && !woken.control && woken.facts.rebuilt === 0, 'one tap on Turn sound on brings the same context back, and the control goes');
   await other.close();
+
+  // The session type. Chrome has no audio session, so the page is given one that takes what it is told.
+  await openSound();
+  await a.evaluate('window.__session = { type: "auto" }; Object.defineProperty(navigator, "audioSession", { value: window.__session, configurable: true });');
+  await spoilFirst('');
+  await tap('[data-sound="right"]');
+  await sleep(150);
+  const asWeb = await a.evaluate('return { type: window.__session.type, pressed: [...document.querySelectorAll("[data-session]")].filter((el) => el.getAttribute("aria-pressed") === "true").map((el) => el.dataset.session), all: [...document.querySelectorAll("[data-session]")].map((el) => el.dataset.session), note: document.querySelector(".sessionnote").textContent }');
+  const noteTop = await a.evaluate('return document.querySelector(".sounds").getBoundingClientRect().top + scrollY');
+  await tap('[data-session="ambient"]');
+  await sleep(100);
+  const switched = await a.evaluate('return { type: window.__session.type, pressed: [...document.querySelectorAll("[data-session]")].filter((el) => el.getAttribute("aria-pressed") === "true").map((el) => el.dataset.session), note: document.querySelector(".sessionnote").textContent, states: window.__contexts.map((c) => c.state), top: document.querySelector(".sounds").getBoundingClientRect().top + scrollY }');
+  await tap('[data-sound="right"]');
+  await sleep(150);
+  const onNew = await sound();
+  const typeWhenMade = await a.evaluate('return { states: window.__contexts.map((c) => c.state), type: window.__session.type }');
+  note(
+    asWeb.type === 'playback' && same(asWeb.pressed, ['playback']) && same(asWeb.all, ['playback', 'ambient', 'transient', 'auto']) && switched.type === 'ambient' && same(switched.pressed, ['ambient']) && same(switched.states, ['closed']) && switched.top === noteTop && switched.note.includes('The session says ambient.') && same(typeWhenMade.states, ['closed', 'running']) && typeWhenMade.type === 'ambient' && onNew.facts.rebuilt === 1 && onNew.log.some((line) => line.includes('rebuild: the session type changed to ambient')) && onNew.log.some((line) => line.includes('session type ambient asked for, the session says ambient')),
+    'the session type: a web page asks for playback, the switch on the sound check page asks for another at once, throws the context away, moves nothing below it, and the next sound plays on a new context under the new type',
+    `before: ${asWeb.type}. After the switch: ${switched.type}, contexts ${typeWhenMade.states.join(', ')}. Note: "${switched.note}"`,
+  );
+
+  // Inside the app: the bridge object is on the window before the page's script runs.
+  await a.goto('about:blank');
+  const { identifier: bridgeScript } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.Capacitor = { isNativePlatform: () => true }; window.__session = { type: "auto" }; Object.defineProperty(navigator, "audioSession", { value: window.__session, configurable: true });' });
+  await a.goto(`${site.url}/production/index.html#sound`);
+  await until(() => a.evaluate('return Boolean(document.querySelector("[data-sound]"))'), 'the sound check page with the app\'s bridge');
+  await tap('[data-sound="right"]');
+  await sleep(150);
+  const inApp = await a.evaluate('return { type: window.__session.type, pressed: [...document.querySelectorAll("[data-session]")].filter((el) => el.getAttribute("aria-pressed") === "true").map((el) => el.dataset.session), state: document.querySelector(".fact b").textContent }');
+  await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: bridgeScript });
+  note(inApp.type === 'ambient' && same(inApp.pressed, ['ambient']) && inApp.state === 'running', 'production build with the app\'s bridge object on the window: the page asks the session for ambient, which never stops other audio, and plays', `session type ${inApp.type}, context ${inApp.state}`);
+
+  // An interruption that ends: the context says interrupted, a tap's resume leaves it suspended, and the engine resumes again by itself.
+  await openSound();
+  await spoilFirst('this.__state = null; Object.defineProperty(this, "state", { get: () => this.__state ?? Object.getOwnPropertyDescriptor(Real.prototype.__proto__, "state").get.call(this), configurable: true });');
+  await tap('[data-sound="right"]');
+  await sleep(150);
+  // The phone takes the audio away. Nothing resumes it until asked twice, as on an iPhone.
+  await a.evaluate('const c = window.__contexts[0]; await c.suspend(); c.__real = c.resume; c.__asked = 0; c.resume = () => { c.__asked += 1; if (c.__state === "interrupted") { c.__state = "suspended"; setTimeout(() => c.dispatchEvent(new Event("statechange")), 20); return new Promise(() => {}); } c.__state = null; return c.__real(); }; c.__state = "interrupted"; c.dispatchEvent(new Event("statechange"));');
+  await sleep(550);
+  const cut = await sound();
+  // One finger down, held: no finger up, so no click and no second tap.
+  const point = await a.evaluate('const el = document.querySelector("[data-sound=\\"right\\"]"); el.scrollIntoView({ block: "center" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }');
+  await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+  await sleep(250);
+  const held = await sound();
+  const asked = await a.evaluate('return window.__contexts[0].__asked');
+  await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+  await sleep(150);
+  const lifted = await sound();
+  note(
+    cut.control && cut.facts.context === 'interrupted' && asked === 2 && held.facts.context === 'running' && !held.control && held.facts.rebuilt === 0 && held.log.some((line) => line.includes('resume, the interruption ended, while suspended')) && lifted.facts.context === 'running' && lifted.facts.rebuilt === 0 && (await a.evaluate('return window.__contexts.length')) === 1,
+    'an interrupted context that a tap\'s resume leaves suspended is resumed again at once: it runs while the finger is still down, on the same context, with no rebuild',
+    `resumes asked for: ${asked}. log: ${held.log.slice(-5).join(' | ')}`,
+  );
 
   // The production build: the same page with no dev door, and the credits.
   await a.goto('about:blank');
