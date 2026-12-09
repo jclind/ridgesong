@@ -90,17 +90,26 @@ describe('the bottom of the screen, under the answer sheet', () => {
     expect(sheetEdgeFor('?sheet=')).toBe('card');
   });
 
-  it('floats the card inside the screen, never fixed, with the designs\' corner on all four corners', () => {
+  it('floats the card inside the screen, never fixed, with Continue exactly where Check was', () => {
     const app = readFileSync('src/app.css', 'utf8');
     const screens = readFileSync('src/screens.css', 'utf8');
     const card = rule(app, "html:not([data-sheet='edge']) #app .sheet12");
-    for (const line of ['left: 20px;', 'right: 20px;', 'bottom: 20px;']) expect(card).toContain(line);
     expect(card).not.toContain('position');
     // The designs' sheet is absolute in the screen, so the card is too.
     expect(rule(screens, '.sheet12')).toContain('position: absolute;');
-    const top = /\.sheet12 > \.bg12 \{[^}]*border-radius: (\d+px) \1 0 0;/.exec(screens)?.[1];
-    expect(top).toBe('26px');
-    expect(rule(app, "html:not([data-sheet='edge']) #app .sheet12 > .bg12")).toContain(`border-radius: ${top};`);
+    // The designs' sheet pads its Continue button as far in as the Check button under it.
+    // The card's inset and its own padding add up to the same, so the button doesn't move.
+    const px = (text: string, name: string) => Number(new RegExp(`(?:^|[\\s;{])${name}: (\\d+)px;`).exec(text)?.[1]);
+    const pad = (text: string) => /padding: (\d+)px (\d+)px (\d+)px;/.exec(text)?.slice(2).map(Number) ?? [Number.NaN, Number.NaN];
+    const [side = Number.NaN, foot = Number.NaN] = pad(rule(screens, '.sheet12'));
+    const [cardSide = Number.NaN, cardFoot = Number.NaN] = pad(card);
+    expect([side, foot]).toEqual([20, 22]);
+    expect(px(card, 'left') + cardSide).toBe(side);
+    expect(px(card, 'right') + cardSide).toBe(side);
+    expect(px(card, 'bottom') + cardFoot).toBe(foot);
+    // Its corners are the pill's radius plus the padding beside the button.
+    const pill = px(rule(screens, '.pill'), 'border-radius');
+    expect(rule(app, "html:not([data-sheet='edge']) #app .sheet12 > .bg12")).toContain(`border-radius: ${pill + cardSide}px;`);
     // Only the full-bleed sheet is fixed.
     expect([...app.matchAll(/^([^\n{]*\.sheet12[^\n{]*) \{[^}]*position: fixed;/gm)].map((match) => match[1])).toEqual(["html[data-sheet='edge'] #app .sheet12", "html[data-sheet='edge'] #app .sheet12 > .edge12"]);
   });

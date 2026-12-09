@@ -146,23 +146,25 @@ html:is([data-top='bar'], [data-top='cover'], [data-top='frame']) .soundslot {
   outline: none;
 }
 
-/* The lesson's answer sheet, a card that floats over the bottom of the screen. Its four
-   corners have the radius of the designs' top corners, and it sits the screen's margin in
-   from the sides and the bottom: above Safari's floating toolbar in Safari, and above the
-   home indicator from the Home Screen. It is not fixed, so the strip iOS paints around
-   Safari's toolbar stays the page's paper whatever the sheet shows. src/shell/edge.ts has
-   WebKit's rule. The shadow reaches no further than the margin, so the screen's edge never
-   cuts it. */
+/* The lesson's answer sheet, a card that floats over the bottom of the screen. It sits 8 px
+   in from the sides and the bottom, above Safari's floating toolbar in Safari and above the
+   home indicator from the Home Screen, and pads its Continue button 12 px in from the sides
+   and 14 px up from the bottom. That puts Continue exactly where the Check button it covers
+   was, 20 px from the sides and 22 px from the bottom, so the button never moves when the
+   sheet comes up. Its corners are the pill's radius plus that 12 px, so the button's ends
+   follow the card's. It is not fixed, so the strip iOS paints around Safari's toolbar stays
+   the page's paper whatever the sheet shows. src/shell/edge.ts has WebKit's rule. The shadow
+   reaches no further than the 8 px margin, so the screen's edge never cuts it. */
 html:not([data-sheet='edge']) #app .sheet12 {
-  left: 20px;
-  right: 20px;
-  bottom: 20px;
-  padding: 12px 16px 16px;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 12px 12px 14px;
 }
 
 html:not([data-sheet='edge']) #app .sheet12 > .bg12 {
-  border-radius: 26px;
-  box-shadow: 0 2px 18px rgba(42, 42, 39, 0.14);
+  border-radius: 38px;
+  box-shadow: 0 1px 6px rgba(42, 42, 39, 0.16);
 }
 
 /* The first try, kept to compare at `?sheet=edge`: the sheet's color runs to the bottom
