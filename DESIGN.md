@@ -60,6 +60,32 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The report flag on the sheet sends a few lines about a question to Netlify Forms. It stays hidden in a production build until the site's form detection is turned on.
 - The words on the sheets are working text, written from the question. Section 1's own words replace them.
 
+## The end of a lesson
+
+- A finished lesson opens the stats: three tiles for how many were right the first time, how long it took, and how many of the section's notes are found. They land on C, G, and the C above.
+- Time is the time between saved answers. One gap counts for two minutes at most, so a lesson left open or picked up the next day isn't timed by the gap.
+- After the day's first lesson, and no other, the streak page follows. The icon's three keys press as the sound climbs, it jumps on the chord, the count rolls in, the week arrives, and today's key fills. Whether a lesson was the day's first is settled as it ends and kept in the address.
+- The streak counts to the day the lesson was finished on, so a lesson finished just before midnight shows its own day. The page's address, opened two days later or more, goes home.
+- A page plays only when the page before it sent the learner there. Reloaded, or come back to, it stands as it ended, with no sound and no motion, and Continue goes on from there. So nothing plays twice, and a reload loses nothing.
+- Continue takes no tap until it can be seen, so a double tap never skips a page.
+
+## Home
+
+- The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens nothing until the course map is built.
+- The ridge has a stop for each lesson, with the flag on the next one. A lit stop takes a tap 18 px from its middle, and sounds its note.
+- The card has the next lesson and Start. Start's ring bounces 2 s a bounce while home waits for a tap. A tap in home's first 450 ms is ignored, because it is the second half of a double tap on the button before.
+- After a lesson, home plays it: the stop inks on its own note, the butter runs on, the flag lands, and after the day's first lesson the streak lights. The ring waits for that to end. A lesson played again inks nothing. Any other way of coming home shows home at rest.
+- A lesson that reaches the checkpoint finds the flag on its stop. The checkpoint has no screen yet, so the card offers the last lesson again and says it is until the checkpoint is ready. With every stop done it offers the same until the next section is ready. Today can still have its lesson that way.
+- Home fits a tall phone. On a short one the page scrolls under the header.
+- Under the card is one quiet row of small links: Credits, and on a deploy preview the two check pages. It is as tall as the tab bar that takes its place.
+- An app left open past midnight turns over by itself: the streak's keys go gray for the new day. It looks every 30 seconds and each time the app comes back to the front.
+
+## The streak page
+
+- Behind home's streak: the count, and the last four weeks as octaves of piano keys, Monday on C. A day with a lesson is butter, a freeze gray, a missed day white. A day still to come, or before the first lesson ever, is dashed, because it can't be missed. A dot sits under today.
+- Tapping a week plays it: a note a day up the scale, a wood tap for a freeze, nothing for a day without a lesson, and the C above after a full week. A week with nothing to hear is a picture and no button.
+- While today's lesson is still to play, its key has a heavy outline and the foot has a button for it. With today done, the button's place stays empty.
+
 ## Saved progress
 
 - No accounts in the first release. Progress is saved in the browser as an append-only log of answers, keyed by course. The streak, the freezes, and test attempts are worked out from that log.
@@ -76,7 +102,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A screen is as tall as the visible page, with no fixed minimum height, and keeps clear of the notch and the home indicator.
 - Opened from an iPhone's Home Screen, iOS 26 and later blur the top of the page, and the blur reaches past the safe area (WebKit bug 301994). A page has no switch for it, but WebKit hides the blur when it finds a fixed element across the top of the page and takes it for the page's own bar. So from the Home Screen a real strip of paper, `#topbar`, is fixed over the top, and the screen starts 24 px below the safe area. A painted `::before` strip does not count. In a browser tab the top is left alone. `src/shell/edge.ts` holds the rule, and the check page at `#/edge` switches between it and the other ways tried.
 - In a window wider than 430 px the screen is a 430 px column on the board.
-- Turn sound on floats at the top center of whatever screen is showing, clear of the notch, so its coming and going moves nothing. This placement is a stand-in. No design round has drawn it yet.
+- Turn sound on floats at the top center of whatever screen is showing, clear of the notch, and below home's header, so its coming and going moves nothing. This placement is a stand-in. No design round has drawn it yet.
 - The app's icon is the name's own melody. The note letters in riDGEsonG, in order, are D, G, E, G, and the icon is a ridge through those four pitches at their true heights, in butter with an ink line on paper. It runs off both edges, still rising on the right.
 
 ## The stylesheet
