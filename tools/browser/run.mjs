@@ -283,6 +283,8 @@ try {
     await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
     await a.goto('about:blank');
     await a.goto(`${site.url}/home.html`);
+    const wide = await a.evaluate('return window.innerWidth');
+    if (wide !== width) note(false, `home at ${width} by ${height}: the page is laid out as wide as the phone`, `${wide} px`);
     for (const line of await a.evaluate('return window.proveHome()')) note(line.ok, `home at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
   }
   // The first visit, at the same sizes.
@@ -290,6 +292,8 @@ try {
     await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
     await a.goto('about:blank');
     await a.goto(`${site.url}/first.html`);
+    const wide = await a.evaluate('return window.innerWidth');
+    if (wide !== width) note(false, `first visit at ${width} by ${height}: the page is laid out as wide as the phone`, `${wide} px`);
     for (const line of await a.evaluate('return window.proveFirst()')) note(line.ok, `first visit at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
   }
   await a.send('Emulation.clearDeviceMetricsOverride');
