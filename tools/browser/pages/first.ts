@@ -66,23 +66,30 @@ window.proveFirst = async () => {
     readonly at: number;
     readonly options?: NoteOptions;
   }
-  /** The app over a seeded state. `latency` is the sound's, in seconds. */
-  const open = async (state: string, { hash = '#/', latency = 0, awake = true } = {}) => {
+  /** The app over a seeded state. `latency` is the sound's, in seconds. `startsIn` is how long after the first tap sound runs, in ms, and `null` is never. */
+  const open = async (state: string, { hash = '#/', latency = 0, startsIn = 0 as number | null } = {}) => {
     const { text } = await seed(state, { course: THEORY, now: NOON, timeZone: 'UTC' });
     const clock = createFakeClock(NOON);
     const store = await createStore({ backend: memoryBackend(text === null ? {} : { [STORAGE_KEY]: text }), now: () => clock.now(), timeZone: 'UTC', locks: null });
     const heard: Heard[] = [];
     const felt: string[] = [];
     let woken = 0;
+    let wokenAt: number | null = null;
+    const awake = () => startsIn !== null && wokenAt !== null && clock.elapsed() - wokenAt >= startsIn;
     const cue = (name: string) => (at: unknown) => void heard.push({ name, at: typeof at === 'number' ? at : 0 });
     const sound = (): Sound => ({
-      wake: () => void (woken += 1), awake, now: () => clock.elapsed() / 1000, hush: () => void heard.push({ name: 'hush', at: 0 }), latency: () => latency,
+      wake: () => {
+        woken += 1;
+        wokenAt ??= clock.elapsed();
+      },
+      get awake() { return awake(); },
+      now: () => (awake() ? 1 + clock.elapsed() / 1000 : 0), hush: () => void heard.push({ name: 'hush', at: 0 }), latency: () => latency,
       note: (midi, options = {}) => void heard.push({ name: `${midi}`, at: options.when ?? 0, options }),
       cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);
-    const start = () => startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, haptics, screens: { home: homeMount({ course: THEORY }), first: firstMount({ course: THEORY }), lesson: () => () => {} } });
+    const start = () => startShell({ win: window, app, sound, store, clock, haptics, screens: { home: homeMount({ course: THEORY }), first: firstMount({ course: THEORY }), lesson: () => () => {} } });
     let shell = start();
     return {
       clock, store, heard, felt,
@@ -101,6 +108,8 @@ window.proveFirst = async () => {
     };
   };
   type App = Awaited<ReturnType<typeof open>>;
+  /** Get started, on a phone whose sound is ready at once: the keyboard is there when the tap is over. */
+  const begin = () => tap('#go');
   const settle = (app: App, question: number, right = true) => {
     tap(ANSWERS[question]?.[right ? 0 : 1] ?? '');
     tap('#go');
@@ -117,7 +126,6 @@ window.proveFirst = async () => {
     document.getAnimations().forEach((animation) => { if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish(); });
     const wrong: string[] = [];
     const root = document.documentElement;
-    wrong.push(...underSound(where));
     if (root.scrollWidth > window.innerWidth) wrong.push(`${where}: ${root.scrollWidth} px wide in a window of ${window.innerWidth}`);
     if (root.scrollHeight > window.innerHeight) wrong.push(`${where}: ${root.scrollHeight} px tall in a window of ${window.innerHeight}`);
     const shown = all('button, h1, p, .sub, .kb, .songcard14, .strip, .tile').filter((el) => el.textContent?.trim() || el.matches('.kb, .songcard14, .strip'));
@@ -130,7 +138,7 @@ window.proveFirst = async () => {
       if (el.matches('button:not(.tile)') && under && !el.contains(under)) wrong.push(`${what} is under ${under.tagName}.${under.getAttribute('class') ?? ''}`);
     }
     // Text and drawings clear of each other, top to bottom.
-    const stack = all('.prompt, .sub, .kb, .cap2, .songcard14, .opts, .strip, .go12').filter((el) => el.getBoundingClientRect().height > 0 && el.textContent !== '' && !el.closest('[inert]'));
+    const stack = all('.name61, .hill61, .prompt, .sub, .sound61, .kb, .cap2, .songcard14, .opts, .strip, .go12').filter((el) => el.getBoundingClientRect().height > 0 && (el.textContent !== '' || el.matches('.hill61')) && !el.closest('[inert]'));
     stack.forEach((el, i) => {
       const next = stack[i + 1]?.getBoundingClientRect();
       const bottom = el.getBoundingClientRect().bottom;
@@ -147,20 +155,6 @@ window.proveFirst = async () => {
     }
     return wrong;
   };
-  /** Words under Turn sound on, which floats over the top of every screen. */
-  const underSound = (where: string): string[] => {
-    const slot = Object.assign(document.createElement('div'), { className: 'soundslot', innerHTML: '<button type="button" class="sound-on">Turn sound on</button>' });
-    app.append(slot);
-    const button = slot.firstElementChild?.getBoundingClientRect() as DOMRect;
-    const hit = all('h1, p, button').filter((el) => {
-      if (getComputedStyle(el).visibility === 'hidden' || !el.textContent?.trim()) return false;
-      const words = document.createRange();
-      words.selectNodeContents(el);
-      return [...words.getClientRects()].some((box) => box.left < button.right && box.right > button.left && box.top < button.bottom && box.bottom > button.top);
-    });
-    slot.remove();
-    return hit.map((el) => `${where}: Turn sound on covers "${el.textContent}"`);
-  };
   const check = async (name: string, run: () => Promise<readonly (string | false)[]>) => {
     try {
       const problems = (await run()).filter((line): line is string => Boolean(line));
@@ -175,10 +169,12 @@ window.proveFirst = async () => {
     const it = await open('fresh');
     const wrong: (string | false)[] = [];
     const page = it.at();
-    wrong.push(is(page.screen === 'first' && page.hash === '#/first' && page.h1 === 'Learn to hear and name chords', 'a fresh browser opened', page));
+    wrong.push(is(page.screen === 'first' && page.hash === '#/first' && page.h1 === 'Ridgesong' && find('.lead61')?.textContent === 'Learn to hear and name chords', 'a fresh browser opened', page), ...(await misfit('the opening page')));
+    begin();
+    wrong.push(is(it.woken() > 0 && it.at().hash === '#/first?page=hello' && it.at().h1 === 'Try the keyboard' && find('.cap2')?.textContent === 'Tap any key.', 'Get started led to', it.at()));
     wrong.push(is(find<HTMLButtonElement>('#go')?.disabled === true && it.events().length === 0, 'hello before a key', kinds(it.events())), ...(await misfit('hello')));
     tap('#kb [data-m="66"]');
-    wrong.push(is(it.woken() > 0 && it.sounds() === '66' && find('.cap2')?.textContent === "That was F sharp. Can't hear it? Turn the volume up.", 'a key on hello', find('.cap2')?.textContent), ...(await misfit('hello, a key tapped')));
+    wrong.push(is(it.woken() > 0 && it.sounds() === '66' && find('.cap2')?.textContent === "That was F sharp.", 'a key on hello', find('.cap2')?.textContent), ...(await misfit('hello, a key tapped')));
     tap('#go');
     // The tap that left hello must not press anything here: the first question is open and nothing is checked.
     wrong.push(is(it.at().hash === '#/first?page=questions' && find('#sheet') === null && it.at().h1 === 'Find home: the 1' && find<HTMLButtonElement>('#go')?.disabled === true, 'Continue led to', [it.at(), find('#sheet')?.textContent]));
@@ -250,9 +246,9 @@ window.proveFirst = async () => {
 
   await check('a reload opens the same page, silent, whatever page the address names', async () => {
     const wrong: (string | false)[] = [];
-    const pages = [['fresh', '#/first', 'Learn to hear and name chords'], ['first-question', '#/first?page=questions', 'Tap 2 in C'], ['first-tune', '#/first?page=tune', 'Tap the key with the dot'], ['first-card', '#/first?page=card', 'Know this tune?']] as const;
+    const pages = [['fresh', '#/first', 'Ridgesong'], ['first-question', '#/first?page=questions', 'Tap 2 in C'], ['first-tune', '#/first?page=tune', 'Tap the key with the dot'], ['first-card', '#/first?page=card', 'Know this tune?']] as const;
     for (const [state, hash, h1] of pages) {
-      for (const from of ['#/', ...pages.map(([, address]) => address), '#/first?page=nowhere']) {
+      for (const from of ['#/', ...pages.map(([, address]) => address), '#/first?page=hello', '#/first?page=nowhere']) {
         const it = await open(state, { hash: from });
         it.clock.advance(NAMES + 500);
         wrong.push(is(it.at().hash === hash && it.at().h1 === h1 && it.sounds() === '', `${state} from ${from}`, [it.at(), it.sounds()]));
@@ -302,7 +298,7 @@ window.proveFirst = async () => {
   await check('a finished visit, and one never played by someone with a lesson done, go home from every address and from Back', async () => {
     const wrong: (string | false)[] = [];
     for (const state of ['warmed-up', 'played-before', 'lesson-3-done']) {
-      for (const hash of ['#/', '#/first', '#/first?page=questions', '#/first?page=tune', '#/first?page=card']) {
+      for (const hash of ['#/', '#/first', '#/first?page=hello', '#/first?page=questions', '#/first?page=tune', '#/first?page=card']) {
         const it = await open(state, { hash });
         wrong.push(is(it.at().screen === 'home' && it.at().hash === '#/', `${state} at ${hash}`, it.at()));
         it.stop();
@@ -318,9 +314,10 @@ window.proveFirst = async () => {
     await breath();
     wrong.push(is(it.at().screen === 'home' && it.at().hash === '#/', 'the card by its address, finished', it.at()));
     it.stop();
-    // From hello to home leaves one entry behind, so Back has no page of the visit to show.
+    // From the opening page to home leaves one entry behind, so Back has no page of the visit to show.
     const straight = await open('fresh');
     const before = history.length;
+    begin();
     tap('#kb [data-m="60"]');
     tap('#go');
     [0, 1, 2, 3].forEach((question) => settle(straight, question));
@@ -341,6 +338,7 @@ window.proveFirst = async () => {
     const wrong: (string | false)[] = [];
     const run = { kind: 'warmup', id: 'other' } as const;
     const hello = await open('fresh');
+    begin();
     hello.store.record(THEORY.id, { type: 'start', run, questions: [] });
     hello.store.record(THEORY.id, { type: 'answer', run, questionId: 'v1:findHome:C', correct: true });
     tap('#kb [data-m="60"]');
@@ -349,12 +347,64 @@ window.proveFirst = async () => {
     settle(hello, 1);
     wrong.push(is(hello.events().at(-1)?.run.id === 'other', 'the run an answer went to', hello.events().at(-1)));
     hello.stop();
+    // The same, while Get started waits for sound.
+    const waiting = await open('fresh', { startsIn: null });
+    begin();
+    waiting.store.record(THEORY.id, { type: 'start', run, questions: [] });
+    waiting.clock.advance(1600);
+    wrong.push(is(waiting.at().hash === '#/first?page=questions', 'started in another tab during the wait for sound', waiting.at()));
+    waiting.stop();
     for (const state of ['fresh', 'first-question', 'first-tune', 'first-card']) {
       const it = await open(state);
       it.store.record(THEORY.id, { type: 'end', run, result: 'completed' });
       wrong.push(is(it.at().screen === 'home', `${state}, finished in another tab`, it.at()));
       it.stop();
     }
+    return wrong;
+  });
+
+  await check('Get started waits for sound and no longer than it has to: at once when it is ready, the moment it starts, and 1.5 seconds at most', async () => {
+    const wrong: (string | false)[] = [];
+    /** What the page shows `after` ms into the wait. */
+    const face = () => ({ h1: it.at().h1, pressed: find('#go')?.classList.contains('pressed61') === true, words: find('#go')?.textContent ?? '' });
+    const held = { h1: 'Ridgesong', pressed: true, words: 'Turning sound on' };
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    let it = await open('fresh', { startsIn: 100 });
+    it.clock.advance(5000);
+    wrong.push(is(it.woken() === 0 && same(face(), { h1: 'Ridgesong', pressed: false, words: 'Get started' }), 'the opening page untouched', [it.woken(), face()]));
+    find('.hill61')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    wrong.push(is(it.woken() === 0, 'a tap off the button', it.woken()));
+    begin();
+    wrong.push(is(same(face(), { h1: 'Ridgesong', pressed: true, words: 'Get started' }), 'just pressed', face()));
+    it.clock.advance(99);
+    const quick = face();
+    it.clock.advance(50);
+    wrong.push(is(quick.words === 'Get started' && it.at().h1 === 'Try the keyboard' && !screen().matches('.waking61'), 'a start of 100 ms', [quick, it.at()]));
+    it.stop();
+
+    it = await open('fresh', { startsIn: 1000 });
+    begin();
+    it.clock.advance(160);
+    wrong.push(is(same(face(), held), 'held', face()), ...(await misfit('the opening page, held')));
+    // Tapped again and again. The wait is the first tap's.
+    for (let i = 0; i < 4; i += 1) {
+      begin();
+      it.clock.advance(200);
+    }
+    wrong.push(is(same(face(), held), 'held, 960 ms in', face()));
+    it.clock.advance(80);
+    wrong.push(is(it.at().h1 === 'Try the keyboard' && find<HTMLButtonElement>('#go')?.disabled === true && !screen().matches('.waking61') && it.sounds() === '', 'a start of 1 second', it.at()));
+    it.reload();
+    wrong.push(is(it.at().hash === '#/first' && it.at().h1 === 'Ridgesong', 'reloaded on the keyboard', it.at()));
+    it.stop();
+
+    it = await open('fresh', { startsIn: null });
+    begin();
+    it.clock.advance(1490);
+    const last = face();
+    it.clock.advance(50);
+    wrong.push(is(same(last, held) && it.at().h1 === 'Try the keyboard', 'sound that never starts', [last, it.at()]));
+    it.stop();
     return wrong;
   });
 
@@ -365,7 +415,11 @@ window.proveFirst = async () => {
       (find(selector) ?? screen()).dispatchEvent(event);
       return event.defaultPrevented;
     };
-    const it = await open('fresh');
+    const it = await open('fresh', { startsIn: 400 });
+    tap('#go', 0);
+    const onHold = key('#go', true);
+    it.clock.advance(450);
+    wrong.push(is(onHold && key('#go', true) && it.at().h1 === 'Try the keyboard' && it.woken() > 0, 'Enter held on Get started', it.at()));
     find('#kb g[data-m="62"]')?.focus();
     key('#kb g[data-m="62"]', false, ' ');
     const held = [key('#kb g[data-m="62"]', true), key('#kb g[data-m="62"]', true, ' ')];
@@ -414,7 +468,7 @@ window.proveFirst = async () => {
   });
 
   await check('pictures wait for a late sound, and with the sound off everything still goes on', async () => {
-    const it = await open('first-tune', { latency: 0.25, awake: false });
+    const it = await open('first-tune', { latency: 0.25, startsIn: null });
     playThree();
     tap('#go');
     it.clock.advance(240);

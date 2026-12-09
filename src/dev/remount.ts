@@ -38,6 +38,8 @@ export interface RemountOptions<Here extends Route, Any extends Route> {
   readonly saved?: Readonly<Record<string, string>>;
   /** The device clock at the start of every run, epoch milliseconds. */
   readonly startAt?: number;
+  /** How long after its first `wake` sound can be heard, in milliseconds. Left out, 0. */
+  readonly soundIn?: number;
   /** The course the store reads events for when it compares runs. */
   readonly course?: string;
 }
@@ -265,7 +267,7 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
     const late: string[] = [];
     const note = (list: string[], line: string) => (disposed ? late : list).push(line);
     const where = (route: Route) => `${route.name}${route.params ? ` ${JSON.stringify(route.params)}` : ''}`;
-    let awake = false;
+    let wokenAt: number | null = null;
     const ctx: Ctx<Here, Any> = {
       route: options.route,
       nav: {
@@ -299,11 +301,11 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
       },
       sound: {
         wake: () => {
-          awake = true;
+          wokenAt ??= clock.elapsed();
           note(sound, 'wake');
         },
         get awake() {
-          return awake;
+          return wokenAt !== null && clock.elapsed() - wokenAt >= (options.soundIn ?? 0);
         },
         now: () => clock.elapsed() / 1000,
         hush: () => note(sound, 'hush'),

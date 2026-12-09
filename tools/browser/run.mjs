@@ -566,6 +566,18 @@ try {
   note(shipped.text === seeded.text && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Key of C', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress ${shipped.text === seeded.text ? 'as it was' : 'changed'}, ${shipped.text?.length ?? 0} characters`);
   await a.evaluate('localStorage.clear()');
 
+  // A phone that's slow to start sound. The context starts suspended, only a resume asked
+  // for inside a click counts, and it runs `startsIn` ms after that. What a person would
+  // hear is read off the way out to the speakers. This is a model of a phone, not a phone.
+  const slowPhone = (startsIn) => `{ const Real = window.AudioContext; window.__contexts = []; window.__heard = []; window.__clicks = []; let inTap = false;
+    addEventListener('click', () => { inTap = true; __clicks.push(performance.now()); setTimeout(() => { inTap = false; }, 0); }, true);
+    window.AudioContext = class extends Real {
+      constructor(options) { super(options); __contexts.push(this); super.suspend(); this.ear = super.createAnalyser(); this.ear.fftSize = 512; const wave = new Float32Array(512); let loud = false;
+        const listen = setInterval(() => { if (this.state === 'closed') return clearInterval(listen); this.ear.getFloatTimeDomainData(wave); const now = wave.some((x) => Math.abs(x) > 0.004); if (now && !loud) __heard.push(performance.now()); loud = now; }, 4); }
+      resume() { if (inTap && !this.asked) { this.asked = true; setTimeout(() => { if (this.state !== 'closed') super.resume(); }, ${startsIn}); } return new Promise(() => {}); }
+    };
+    const connect = AudioNode.prototype.connect; AudioNode.prototype.connect = function (to, ...rest) { if (to instanceof AudioDestinationNode && to.context.ear) connect.call(this, to.context.ear); return connect.call(this, to, ...rest); }; }`;
+
   // ---- the first visit, in the built app ----
   // A fresh browser plays it with a real mouse and a real keyboard, on the page's own
   // clock, and reloads partway. It leaves a finished first visit saved, which every case
@@ -596,15 +608,43 @@ try {
 
     // The sound, where the check build's door can see it: nothing before the first tap, and running after it.
     await load('check/index.html');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".hill61"))'), 'the opening page');
     const context = () => a.evaluate('return window.ridgesongSound.engine.facts().context');
     const asleep = await context();
-    await press('#kb g[data-m="64"]');
+    await press('#go');
     await until(async () => (await context()) === 'running', 'sound to start inside the first tap');
+    await press('#kb g[data-m="64"]');
     const caption = await a.evaluate('return document.querySelector(".cap2").textContent');
     await a.evaluate('localStorage.clear()');
-    note(asleep === 'none' && caption.startsWith('That was E.'), "check build: on the first visit's hello no sound exists before a tap, and the first key tapped starts it", `context ${asleep}, then running`);
+    note(asleep === 'none' && caption === 'That was E.', "check build: on the opening page no sound exists before a tap, and Get started starts it", `context ${asleep}, then running`);
+
+    // Get started, on phones that take this long to start sound. The page after it never shows before sound runs, unless sound takes longer than the page waits.
+    const started61 = [];
+    for (const startsIn of [0, 100, 800, 1000, 3000]) {
+      await a.goto('about:blank');
+      await a.evaluate('0');
+      const { identifier } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: `${slowPhone(startsIn)} try { localStorage.clear(); } catch {} window.__went = null; window.__words = []; new MutationObserver(() => { const go = document.querySelector('#go'); if (document.querySelector('.hill61') && go && __words.at(-1) !== go.textContent) __words.push(go.textContent); if (document.querySelector('#kb g') && __went === null) __went = performance.now(); }).observe(document, { subtree: true, childList: true, characterData: true });` });
+      await load('check/index.html');
+      await a.evaluate('return window.ridgesongSound.ready');
+      await press('#go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#kb g"))'), 'the keyboard');
+      const took = await a.evaluate('return Math.round(__went - __clicks[0])');
+      const state = await a.evaluate('return ridgesongSound.engine.facts().context');
+      await press('#kb g[data-m="65"]');
+      await sleep(250);
+      started61.push({ startsIn, took, state, ...(await a.evaluate('return { heard: __heard.length ? Math.round(__heard[0] - __clicks[1]) : null, words: __words, contexts: __contexts.length }')) });
+      await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    }
+    await a.evaluate('localStorage.clear()');
+    note(
+      started61.every(({ startsIn, took, state, heard, words, contexts }) => contexts === 1 && (startsIn < 1500 ? took >= startsIn && took < startsIn + 130 && state === 'running' && heard !== null && heard < 150 : took >= 1500 && took < 1600) && same(words, startsIn > 150 ? ['Get started', 'Turning sound on'] : ['Get started'])),
+      'check build: Get started goes on as soon as sound runs, the first key is then heard at once, and a phone slower than 1.5 seconds is not waited for',
+      started61.map(({ startsIn, took, heard, words }) => `sound in ${startsIn} ms: the keyboard came ${took} ms after the tap, its first key was heard after ${heard ?? 'no'} ms, and the button said ${words.join(', then ')}`),
+    );
 
     const opened = await load('production/index.html');
+    await press('#go');
+    await heading('Try the keyboard');
     // Enter on a key plays it. Enter held on Continue goes one page on, however long it's held.
     await a.evaluate('document.querySelector(\'#kb g[data-m="62"]\').focus()');
     await enter('keyDown');
@@ -618,7 +658,7 @@ try {
     await enter('keyUp');
     const held = await at();
     note(
-      opened.hash === '#/first' && opened.stamp === 'first' && opened.h1 === 'Learn to hear and name chords' && held.hash === '#/first?page=questions' && held.h1 === 'Find home: the 1' && !held.sheet && held.on === 0,
+      opened.hash === '#/first' && opened.stamp === 'first' && opened.h1 === 'Ridgesong' && held.hash === '#/first?page=questions' && held.h1 === 'Find home: the 1' && !held.sheet && held.on === 0,
       'production build: a fresh browser opens on the first visit, and Enter held on Continue goes one page on and presses nothing there',
       [JSON.stringify(opened), JSON.stringify(held)],
     );
@@ -735,7 +775,6 @@ try {
           webkit: ${webkitBar},
           first,
           under: under === bar ? 'bar' : under === app ? 'app' : under?.closest('.screen') ? 'screen' : String(under?.tagName),
-          slot: Math.round(document.querySelector('.soundslot').getBoundingClientRect().top),
           wide: document.documentElement.scrollWidth,
         };`);
     const open = async (address, ready) => {
@@ -750,10 +789,8 @@ try {
     const credits = await open('production/index.html#/credits', '.credits');
     const home = await open('production/index.html', '#start');
     const sound = await open('production/index.html#/sound', '[data-sound]');
-    const barred = (at) => at.mode === 'bar' && at.pad === '86px' && same(at.bar, ['fixed', 0, 402, 86, paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 86 && at.under === 'bar' && at.slot === 94 && at.wide === 402;
-    // Home's own header is under the strip, so there the button that turns sound on floats below the header.
-    const homeBarred = barred({ ...home, slot: 94 }) && home.slot === 150;
-    note(barred(credits) && homeBarred && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(home), JSON.stringify(sound)]);
+    const barred = (at) => at.mode === 'bar' && at.pad === '86px' && same(at.bar, ['fixed', 0, 402, 86, paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 86 && at.under === 'bar' && at.wide === 402;
+    note(barred(credits) && barred(home) && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(home), JSON.stringify(sound)]);
 
     // The lesson, with its answer sheet up. It starts below the bar like any screen, and the
     // sheet sits where it does in a browser tab, measured again below once the tab is plain.
@@ -879,7 +916,7 @@ try {
       'the lesson as a Home Screen app: the screen starts below the bar at 86 px, WebKit\'s test finds the bar, and the answer sheet sits where it does in a browser tab',
       [JSON.stringify(lessonHome), JSON.stringify(lessonTab)],
     );
-    note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tab.slot === 70 && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
+    note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
     const links = await open('production/index.html', '#start').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
     note(links.length === 1 && links[0] === 'Credits', 'home links only to Credits off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
@@ -897,7 +934,7 @@ try {
     await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
     await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
   };
-  const sound = () => a.evaluate('const s = window.ridgesongSound; return { facts: s.engine.facts(), log: s.engine.log(), control: !document.querySelector(".sound-on").hidden, buttons: [...document.querySelectorAll("[data-sound]")].map((el) => el.dataset.sound) }');
+  const sound = () => a.evaluate('const s = window.ridgesongSound; return { facts: s.engine.facts(), log: s.engine.log(), buttons: [...document.querySelectorAll("[data-sound]")].map((el) => el.dataset.sound) }');
   const openSound = async () => {
     // A change of the word after the # alone is no page load, so each case starts from a blank page.
     await a.goto('about:blank');
@@ -920,24 +957,27 @@ try {
   const clockAt = (await sound()).facts.clock;
   await sleep(300);
   const played = await sound();
-  note(played.facts.context === 'running' && played.facts.clock > clockAt + 0.2 && played.facts.rebuilt === 0 && !played.control && a.errors.length === 0, 'sound check page: every sound plays on one running context, whose clock moves, with no error and no rebuild', [`log: ${played.log.join(' | ')}`, ...a.errors]);
+  note(played.facts.context === 'running' && played.facts.clock > clockAt + 0.2 && played.facts.rebuilt === 0 && a.errors.length === 0, 'sound check page: every sound plays on one running context, whose clock moves, with no error and no rebuild', [`log: ${played.log.join(' | ')}`, ...a.errors]);
   await tap('[data-sound="stop"]');
 
   // A context that stays suspended whatever is asked of it.
   await openSound();
   await spoilFirst('this.suspend(); this.resume = () => new Promise(() => {});');
   await tap('[data-sound="right"]');
-  await sleep(150);
+  await sleep(600);
+  await tap('[data-sound="right"]');
   const waiting = await sound();
-  await sleep(450);
+  await sleep(3600);
   const stuck = await sound();
-  note(waiting.facts.rebuilt === 0 && !waiting.control && stuck.facts.rebuilt === 1 && stuck.control && stuck.facts.status === 'blocked' && stuck.log.some((line) => line.includes('rebuild: still suspended 400 ms after a resume inside a tap')), 'a context still suspended 400 ms after a tap asked it to resume is thrown away, and Turn sound on shows', `log: ${stuck.log.join(' | ')}`);
-  await tap('.sound-on');
   await tap('[data-sound="piano"]');
   await sleep(200);
   const back = await sound();
   const contexts = await a.evaluate('return window.__contexts.map((c) => c.state)');
-  note(back.facts.context === 'running' && !back.control && back.facts.piano && same(contexts, ['closed', 'running']), 'the next tap makes a new context that runs, the old one is closed, the control goes, and the piano is still loaded', `contexts: ${contexts.join(', ')}`);
+  note(
+    waiting.facts.rebuilt === 0 && stuck.facts.rebuilt === 0 && stuck.facts.status === 'blocked' && back.facts.context === 'running' && back.facts.rebuilt === 1 && back.facts.piano && same(contexts, ['closed', 'running']) && back.log.some((line) => /rebuild: still suspended 4\d\d\d ms after a tap/.test(line)),
+    'a context still suspended 4 seconds after a tap is thrown away by the next tap and by nothing sooner, and that tap already plays on a new one, with the piano still loaded',
+    `contexts: ${contexts.join(', ')}. log: ${back.log.join(' | ')}`,
+  );
 
   // A context that says running while its clock stands still.
   await openSound();
@@ -952,7 +992,7 @@ try {
   await sleep(150);
   const frozen = await sound();
   const after = await a.evaluate('return window.__contexts.map((c) => c.state)');
-  note(tooSoon.facts.rebuilt === 0 && frozen.facts.rebuilt === 1 && frozen.facts.context === 'running' && !frozen.control && same(after, ['closed', 'running']) && frozen.log.some((line) => line.includes('the audio clock stood at 1.500')), 'a running context whose clock reads the same at two taps over 600 ms apart is rebuilt at the second, and that tap already plays on the new one', `log: ${frozen.log.slice(-4).join(' | ')}`);
+  note(tooSoon.facts.rebuilt === 0 && frozen.facts.rebuilt === 1 && frozen.facts.context === 'running' && same(after, ['closed', 'running']) && frozen.log.some((line) => line.includes('the audio clock stood at 1.500')), 'a running context whose clock reads the same at two taps over 600 ms apart is rebuilt at the second, and that tap already plays on the new one', `log: ${frozen.log.slice(-4).join(' | ')}`);
 
   // The page goes to the background and comes back with its context stopped, as on a phone.
   await openSound();
@@ -967,12 +1007,12 @@ try {
   await until(() => a.evaluate('return document.visibilityState === "visible"'), 'the sound page to be shown');
   await sleep(550);
   const returned = await sound();
-  note(returned.control && returned.facts.rebuilt === 0 && returned.facts.context === 'suspended' && returned.log.some((line) => line.includes('page hidden')) && returned.log.some((line) => line.includes('resume, page back, while suspended')), 'back from the background with a stopped context: a resume is tried, nothing is rebuilt, and Turn sound on shows', `log: ${returned.log.slice(-6).join(' | ')}`);
+  note(returned.facts.status === 'blocked' && returned.facts.rebuilt === 0 && returned.facts.context === 'suspended' && returned.log.some((line) => line.includes('page hidden')) && returned.log.some((line) => line.includes('resume, page back, while suspended')), 'back from the background with a stopped context: a resume is tried and nothing is rebuilt', `log: ${returned.log.slice(-6).join(' | ')}`);
   await a.evaluate('delete window.__contexts[0].resume');
-  await tap('.sound-on');
+  await tap('[data-sound="right"]');
   await sleep(200);
   const woken = await sound();
-  note(woken.facts.context === 'running' && !woken.control && woken.facts.rebuilt === 0, 'one tap on Turn sound on brings the same context back, and the control goes');
+  note(woken.facts.context === 'running' && woken.facts.status === 'on' && woken.facts.rebuilt === 0, 'and one tap brings the same context back');
   await other.close();
 
   // The session type. Chrome has no audio session, so the page is given one that takes what it is told.
@@ -1026,12 +1066,51 @@ try {
   await sleep(150);
   const lifted = await sound();
   note(
-    cut.control && cut.facts.context === 'interrupted' && asked === 2 && held.facts.context === 'running' && !held.control && held.facts.rebuilt === 0 && held.log.some((line) => line.includes('resume, the interruption ended, while suspended')) && lifted.facts.context === 'running' && lifted.facts.rebuilt === 0 && (await a.evaluate('return window.__contexts.length')) === 1,
+    cut.facts.status === 'blocked' && cut.facts.context === 'interrupted' && asked === 2 && held.facts.context === 'running' && held.facts.rebuilt === 0 && held.log.some((line) => line.includes('resume, the interruption ended, while suspended')) && lifted.facts.context === 'running' && lifted.facts.rebuilt === 0 && (await a.evaluate('return window.__contexts.length')) === 1,
     'an interrupted context that a tap\'s resume leaves suspended is resumed again at once: it runs while the finger is still down, on the same context, with no rebuild',
     `resumes asked for: ${asked}. log: ${held.log.slice(-5).join(' | ')}`,
   );
 
-  // The production build: the same page with no dev door, and the credits.
+  // A phone that's slow to start sound, and a page with keys on it.
+  const keyAt = async () => a.evaluate('const r = document.querySelector("#kb g[data-m=\\"65\\"]").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height * 0.9 }');
+  const slowRun = async (startsIn, taps) => {
+    await a.goto('about:blank');
+    const { identifier } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: slowPhone(startsIn) });
+    await a.goto(`${site.url}/check/index.html?seed=first-tune`);
+    await until(() => a.evaluate('return Boolean(window.ridgesongSound && document.querySelector("#kb g"))'), 'the three keys');
+    await a.evaluate('return window.ridgesongSound.ready');
+    const point = await keyAt();
+    const from = Date.now();
+    for (const { at, hold } of taps) {
+      await sleep(Math.max(0, at - (Date.now() - from)));
+      await a.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+      await sleep(hold);
+      await a.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+    }
+    await sleep(taps.length === 1 ? startsIn + 250 : 250);
+    const got = await a.evaluate('return { clicks: __clicks.map((at) => Math.round(at - __clicks[0])), heard: __heard.map((at) => Math.round(at - __clicks[0])), contexts: __contexts.length, rebuilt: ridgesongSound.engine.facts().rebuilt, log: ridgesongSound.engine.log() }');
+    await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+    return got;
+  };
+  const quiet = [];
+  const spam = [];
+  for (const startsIn of [500, 700, 800, 1000, 1500, 3000]) {
+    const one = await slowRun(startsIn, [{ at: 0, hold: 80 }, { at: startsIn + 500, hold: 80 }]);
+    const next = one.heard.find((at) => at >= (one.clicks[1] ?? Infinity));
+    quiet.push({ startsIn, heard: one.heard, clicks: one.clicks, ok: one.contexts === 1 && one.rebuilt === 0 && one.heard[0] === next && next - one.clicks[1] < 150 && one.log.some((line) => / context running, \d+ ms after the tap/.test(line)) });
+    const many = await slowRun(startsIn, Array.from({ length: Math.ceil(startsIn / 300) + 1 }, (_, i) => ({ at: i * 300, hold: 80 })));
+    spam.push({ startsIn, heard: many.heard[0], ok: many.contexts === 1 && many.rebuilt === 0 && many.heard[0] < startsIn + 150 });
+  }
+  note(quiet.every(({ ok }) => ok), 'a phone that takes 500, 700, 800, 1000, 1500, or 3000 ms to start sound, tapped once: the late note is dropped, the one context is kept, and the next tap is heard at once', quiet.map(({ startsIn, clicks, heard }) => `${startsIn} ms: tapped at ${clicks.join(', ')}, heard at ${heard.join(', ') || 'no time'}`));
+  note(spam.every(({ ok }) => ok), 'the same phones, tapped every 300 ms: the taps start nothing over, and sound comes as soon as the phone allows it', spam.map(({ startsIn, heard }) => `${startsIn} ms: heard at ${heard ?? 'no time'}`));
+  const fast = await slowRun(0, [{ at: 0, hold: 80 }]);
+  const heldLong = await slowRun(0, [{ at: 0, hold: 500 }]);
+  const heldSlow = await slowRun(300, [{ at: 0, hold: 500 }]);
+  note([fast, heldLong].every((run) => run.contexts === 1 && run.heard[0] < 150) && heldSlow.contexts === 1 && heldSlow.heard[0] < 450, 'a key held for 500 ms is heard as soon as a quick tap is, on the context its finger down made', `quick ${fast.heard[0]} ms, held ${heldLong.heard[0]} ms, held on a phone that takes 300 ms ${heldSlow.heard[0]} ms`);
+
+  // The production build: the same page with no dev door, and the credits. The cases above left the first visit half played.
+  await a.goto('about:blank');
+  await a.goto(`${site.url}/check/index.html?seed=warmed-up`);
   await a.goto('about:blank');
   await a.goto(`${site.url}/production/index.html#sound`);
   await until(() => a.evaluate('return Boolean(document.querySelector("[data-sound]"))'), 'the sound check page in the production build');

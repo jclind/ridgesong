@@ -79,7 +79,7 @@ window.proveLesson = async () => {
   /** The light taps the app asked for, such as the review page's count. */
   let taps = 0;
   const haptics: Haptics = { tap: () => void (taps += 1), notify: () => {}, play: () => {}, stop: () => {} };
-  const start = () => startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens, haptics });
+  const start = () => startShell({ win: window, app, sound, store, clock, screens, haptics });
   let shell = start();
   const restart = () => {
     shell.stop();

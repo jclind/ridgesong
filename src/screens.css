@@ -1471,12 +1471,41 @@ button.thumb57c:active { transform: scale(.94); }
 :where([data-screen="first"]) .songcard14 { height: clamp(206px, var(--screen-room) - var(--around, 390px), 262px); }
 :where([data-screen="first"]) .songcard14 .mini { min-height: 0; }
 @media (max-height: 640px) {
-  :where([data-screen="first"]) { --around: 346px; }
+  :where([data-screen="first"]) { --around: 338px; }
   :where([data-screen="first"]) .prompt { margin-top: 24px; }
-  :where([data-screen="first"]) .newidea.lead31 { margin-top: 28px; }
+  :where([data-screen="first"]) .newidea.lead31 { margin-top: 20px; }
   :where([data-screen="first"]).screen h1.titled { min-height: 34px; }
   :where([data-screen="first"]) .songcard14 { margin-top: 10px; }
   :where([data-screen="first"]) .songcard14 .face { padding: 12px 20px; }
   :where([data-screen="first"]) .songcard14 .qmark { margin-top: 0; line-height: 48px; }
   :where([data-screen="first"]) .songcard14 h2 { margin-top: 4px; }
+}
+
+/* The first visit's opening page: the app's name, its ridge on the ground, and one button.
+   The ridge takes what height is left, so the page fits any phone. It comes up from behind
+   the ground as the page opens. */
+.name61 { margin: clamp(20px, 8svh, 68px) 4px 0; font-size: 56px; font-weight: 400; line-height: 1.1; letter-spacing: -0.04em; }
+.hill61 { flex: 1 1 0; min-height: 96px; max-height: 340px; margin: auto -20px 0; overflow: hidden; border-bottom: 1.5px solid var(--ink); }
+.hill61 svg { display: block; width: 100%; height: 100%; }
+.hill61 .rise { animation: rise61 .9s cubic-bezier(.2, .9, .3, 1) both; }
+@keyframes rise61 { from { transform: translateY(344px); } }
+.prompt.lead61 { margin-top: 26px; }
+.lead61, .lead61 + .sub { text-wrap: balance; }
+.sound61 { display: flex; align-items: center; justify-content: center; gap: 8px; margin: auto 0 0; padding-top: 18px; font-size: 15px; color: var(--muted); }
+.sound61 + .go12 { padding-top: 12px; }
+#go.pressed61 { transform: scale(.97); transition: transform .12s ease-out; }
+.waking61 .sound61 { visibility: hidden; }
+.waking61 #go { display: flex; align-items: center; justify-content: center; gap: 10px; cursor: default; }
+.waking61 #go .wave { animation: wave61 1s ease-out infinite both; }
+.waking61 #go .wave:nth-child(2) { animation-delay: .16s; }
+.waking61 #go .wave:nth-child(3) { animation-delay: .32s; }
+@keyframes wave61 { 0% { opacity: .2; } 25%, 60% { opacity: 1; } 100% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) {
+  .hill61 .rise, .waking61 #go .wave { animation: none; }
+  #go.pressed61 { transform: none; }
+}
+@media (max-height: 640px) {
+  .name61 { font-size: 46px; }
+  .screen .prompt.lead61 { margin-top: 16px; }
+  .sound61 { padding-top: 12px; }
 }

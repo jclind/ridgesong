@@ -2,7 +2,7 @@
  * Where a learner is in the first visit, read from the log. Pure. Every page asks this
  * before it draws, so a reload, a typed address, and a second tab all agree.
  *
- * The visit is one `warmup` run. Continue on the hello screen saves its `start`, each
+ * The visit is one `warmup` run. Continue under the keyboard to try saves its `start`, each
  * question saves its answers, and the tune saves two of its own: one for its three notes
  * and one a guess at its name. Naming it saves the run's `end`, which is also what says the
  * learner has the tune.
@@ -23,7 +23,7 @@ export type Page = 'hello' | 'questions' | 'tune' | 'card';
 export interface FirstVisit {
   /** The page the learner is on, or `null` when the visit is over. */
   readonly page: Page | null;
-  /** The visit's run, once Continue on the hello screen has started one. */
+  /** The visit's run, once Continue on the hello page has started one. */
   readonly run: Run | null;
   /** The questions' answers so far, by question, each one's misses before its right answer. */
   readonly answers: ReadonlyMap<QuestionId, readonly boolean[]>;

@@ -67,7 +67,7 @@ window.proveHome = async () => {
     history.replaceState(null, '', hash.replace('RUN', run));
     const lesson = () => () => {};
     const screens = { lesson, home: homeMount({ course: THEORY, finished }), 'lesson-end': lessonEndMount({ course: THEORY, finished }), streak: streakMount({ course: THEORY }) };
-    const shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens, haptics });
+    const shell = startShell({ win: window, app, sound, store, clock, screens, haptics });
     return { clock, store, shell, heard, woken, run, finished };
   };
   const chip = () => ({ on: find('#streak')?.classList.contains('on') ?? null, count: find('#streak')?.textContent?.trim() ?? '', said: find('#streak')?.getAttribute('aria-label') ?? '' });

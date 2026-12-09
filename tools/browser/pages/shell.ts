@@ -106,7 +106,7 @@ window.proveShell = async () => {
   const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, stats: cue, streak: cue, week: cue, barFull: cue, reveal: cue, times: CUE_TIMES } });
   const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
   history.replaceState(null, '', '#/');
-  const shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store: { record: () => ({}) } as unknown as Store, clock: pageClock(webClockPage(window)), screens });
+  const shell = startShell({ win: window, app, sound, store: { record: () => ({}) } as unknown as Store, clock: pageClock(webClockPage(window)), screens });
   const screen = app.querySelector<HTMLElement>('.screen') as HTMLElement;
   const shown = () => ({ toys: [...screen.children].map((child) => (child as HTMLElement).dataset['toy'] ?? child.tagName), stamp: screen.dataset['screen'], hash: location.hash, focus: document.activeElement === screen, polite: app.querySelector('.liveline')?.textContent ?? null });
   const atStart = shown();
@@ -226,7 +226,7 @@ window.proveShell = async () => {
     readonly state: string;
     /** Arrived from a lesson, so the page plays. */
     readonly plays?: boolean;
-    readonly screen: 'home' | 'stats' | 'streak-build' | 'streak' | 'hello' | 'questions' | 'tune' | 'card';
+    readonly screen: 'home' | 'stats' | 'streak-build' | 'streak' | 'opening' | 'hello' | 'questions' | 'tune' | 'card';
     readonly length: number;
     readonly points: readonly [number, number, number];
     readonly steps?: readonly Step[];
@@ -239,6 +239,7 @@ window.proveShell = async () => {
     { name: 'the stats page at rest', state: 'lesson-3-done', screen: 'stats', length: 800, points: [100, 300, 500], steps: [[200, click('#ldgo')]] },
     { name: 'the streak build', state: 'lesson-3-done', plays: true, screen: 'streak-build', length: 4200, points: [1200, 1600, 3000], steps: [[3900, click('#ldgo')]] },
     { name: 'the streak page, two weeks played', state: 'year', screen: 'streak', length: 2400, points: [350, 900, 1500], steps: [[300, click('[data-w="1"]')], [800, click('[data-w="3"]')]] },
+    { name: "the first visit's opening page, Get started pressed and the wait for sound", state: 'fresh', screen: 'opening', length: 2000, points: [100, 300, 700], steps: [[200, click('#go')], [900, click('#go')]] },
     { name: "the first visit's hello, a key tapped and then Continue", state: 'fresh', screen: 'hello', length: 900, points: [100, 400, 700], steps: [[200, click('#kb [data-m="64"]')], [600, click('#go')]] },
     { name: "the first visit's questions, one missed and then one right", state: 'first-question', screen: 'questions', length: 5200, points: [300, 900, 2700], steps: [[200, click('#kb [data-m="64"]')], [500, click('#go')], [1400, click('#sheet #go')], [2000, click('[data-a="3"]')], [2200, click('#go')], [4200, click('#sheet #go')]] },
     { name: "the first visit's dotted keys, a wrong key among them, then Finish", state: 'first-tune', screen: 'tune', length: 1600, points: [350, 700, 1100], steps: [[200, click('#kb [data-m="67"]')], [400, click('#kb [data-m="64"]')], [600, click('#kb [data-m="62"]')], [800, click('#kb [data-m="60"]')], [1400, click('#go')]] },
@@ -250,9 +251,9 @@ window.proveShell = async () => {
     const { saved, run } = await progress(state);
     const finished = { leave: () => {}, take: () => (plays ? { run, firstToday: true } : null) };
     const params = { run, day: 'first', ...(which === 'streak-build' ? { page: 'streak' } : {}) };
-    const first = which === 'hello' || which === 'questions' || which === 'tune' || which === 'card';
-    const route: AppRoute = first ? (which === 'hello' ? { name: 'first' } : { name: 'first', params: { page: which } }) : which === 'home' ? { name: 'home' } : which === 'streak' ? { name: 'streak' } : { name: 'lesson-end', params };
-    const mount = first ? firstMount({ course: THEORY, finished: { leave: () => {}, take: () => plays || null } }) : which === 'home' ? homeMount({ course: THEORY, finished }) : which === 'streak' ? streakMount({ course: THEORY }) : lessonEndMount({ course: THEORY, finished });
+    const first = which === 'opening' || which === 'hello' || which === 'questions' || which === 'tune' || which === 'card';
+    const route: AppRoute = first ? (which === 'opening' ? { name: 'first' } : { name: 'first', params: { page: which } }) : which === 'home' ? { name: 'home' } : which === 'streak' ? { name: 'streak' } : { name: 'lesson-end', params };
+    const mount = first ? firstMount({ course: THEORY, finished: { leave: () => {}, take: () => plays || null }, begun: { leave: () => {}, take: () => (which === 'hello' ? true : null) } }) : which === 'home' ? homeMount({ course: THEORY, finished }) : which === 'streak' ? streakMount({ course: THEORY }) : lessonEndMount({ course: THEORY, finished });
     const report = await checkRemount<AppRoute, Route>({
       mount: mount as unknown as Mount<AppRoute, Route>,
       route,
@@ -261,6 +262,7 @@ window.proveShell = async () => {
       course: THEORY.id,
       length,
       points,
+      ...(which === 'opening' ? { soundIn: 1000 } : {}),
       drive: (el, at) => steps.forEach(([ms, step]) => at(ms, () => step(el))),
     });
     note(report.ok, `remount check, ${name}`, report.problems.slice(0, 6));

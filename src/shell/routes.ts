@@ -30,7 +30,7 @@ export type LessonEndRoute = { readonly name: 'lesson-end'; readonly params?: { 
 /** The streak page, behind home's streak chip. */
 export type StreakRoute = { readonly name: 'streak' };
 /**
- * The first visit. With no `page` it is the hello screen. The page shown is worked out from
+ * The first visit. With no `page` it is the opening page. The page shown is worked out from
  * what is saved, so an address that names another page is moved on to the right one.
  */
 export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };

@@ -1,8 +1,9 @@
 /**
- * The first visit: hello, a few questions, three keys that start a tune, and the tune's
- * card. Each page is its own mount, and the log says which one the learner is on. Nothing
+ * The first visit: the opening page, a keyboard to try, a few questions, three keys that
+ * start a tune, and the tune's card. Each page is its own mount, and the log says which one the learner is on. Nothing
  * about the place is kept anywhere else, so a reload lands where it left off, and a visit
- * that is over always lands on home.
+ * that is over always lands on home. The opening page and the keyboard are one place to
+ * the log, as neither saves anything, and a reload of either opens on the first.
  */
 import type { Dispose, Mount } from '../core/controller';
 import { newId } from '../core/events';
@@ -19,6 +20,7 @@ import { HOME } from '../shell/routes';
 import type { AppRoute, FirstRoute } from '../shell/routes';
 import { cardPage } from './card';
 import { helloPage } from './hello';
+import { openingPage } from './opening';
 import { firstVisit, nameTuneId, startTuneId, warmupAsks, warmupList } from './place';
 import type { Page } from './place';
 import { tunePage } from './tune';
@@ -29,11 +31,14 @@ export interface FirstOptions {
   readonly report?: (ask: Ask, text: string) => void;
   /** Where Finish leaves word for the card, which plays only then. Left out, the first visit keeps its own. */
   readonly finished?: Handoff<true>;
+  /** Where Get started leaves word for the keyboard, which shows only then. Left out, the first visit keeps its own. */
+  readonly begun?: Handoff<true>;
 }
 
-const routeTo = (page: Page): FirstRoute => (page === 'hello' ? { name: 'first' } : { name: 'first', params: { page } });
+type Shown = Page | 'opening';
+const routeTo = (page: Shown): FirstRoute => (page === 'opening' ? { name: 'first' } : { name: 'first', params: { page } });
 
-export function firstMount({ course, report, finished = createHandoff<true>() }: FirstOptions): Mount<FirstRoute, AppRoute> {
+export function firstMount({ course, report, finished = createHandoff<true>(), begun = createHandoff<true>() }: FirstOptions): Mount<FirstRoute, AppRoute> {
   return (el, ctx): Dispose => {
     const { store } = ctx;
     const passOn: Dispose = () => {};
@@ -48,10 +53,11 @@ export function firstMount({ course, report, finished = createHandoff<true>() }:
     const go = () => {
       const { page } = visit();
       if (page === null) home();
-      else ctx.nav.go(routeTo(page), { replace: true });
+      else ctx.nav.go(routeTo(page === 'hello' ? 'opening' : page), { replace: true });
     };
-    const { page, run, answers, guessedWrong } = visit();
-    if (page === null || page !== (ctx.route.params?.page ?? 'hello')) {
+    const { page: place, run, answers, guessedWrong } = visit();
+    const page: Shown | null = place === 'hello' && begun.take() === null ? 'opening' : place;
+    if (page === null || page !== (ctx.route.params?.page ?? 'opening')) {
       go();
       return passOn;
     }
@@ -70,13 +76,21 @@ export function firstMount({ course, report, finished = createHandoff<true>() }:
     });
     const dispose: Dispose = () => {
       unsubscribe();
-      el.classList.remove('lift');
+      el.classList.remove('lift', 'waking61');
     };
     const answer = (questionId: QuestionId, correct: boolean) => {
       if (run) store.record(course.id, { type: 'answer', run, questionId, correct });
     };
 
     switch (page) {
+      case 'opening':
+        openingPage(el, ctx, () => {
+          // Another tab may have started the visit while this one sat here.
+          if (visit().page !== 'hello') return go();
+          begun.leave(true);
+          ctx.nav.go(routeTo('hello'), { replace: true });
+        });
+        break;
       case 'hello':
         helloPage(el, ctx, () => {
           // Another tab may have started the visit while this one sat here.
