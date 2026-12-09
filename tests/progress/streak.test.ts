@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent } from '../../src/core/events';
-import { POLICY, countsAsDayLesson, lessonDays, streakOn } from '../../src/progress';
+import { POLICY, countsAsDayLesson, keepsTheDay, lessonDays, streakOn } from '../../src/progress';
 import type { ProgressPolicy } from '../../src/progress';
 import { day, done, end, lessonsOn, range, runs } from '../support/log';
 
@@ -46,6 +46,19 @@ describe('the day\'s lesson', () => {
     expect(lessonDays([done.lesson(day(1)), done.lesson(day(0)), done.review(day(1))])).toEqual([day(0), day(1)]);
   });
 
+  it('only the run that gave its day a lesson is the day\'s first', () => {
+    const first = done.lesson(day(1));
+    expect(keepsTheDay([], first)).toBe(true);
+    expect(keepsTheDay(lessonsOn(0), first)).toBe(true);
+    expect(keepsTheDay([first], done.lesson(day(1)))).toBe(false);
+    expect(keepsTheDay([first], done.review(day(1)))).toBe(false);
+    // The warm-up isn't a day's lesson, so it neither counts nor takes the place of one.
+    expect(keepsTheDay([], done.warmup(day(1)))).toBe(false);
+    expect(keepsTheDay([done.warmup(day(1))], done.lesson(day(1)))).toBe(true);
+    // A clock set back lands the lesson on a day that has one.
+    expect(keepsTheDay(lessonsOn(1, 2), done.lesson(day(1)))).toBe(false);
+  });
+
   it('skips a run kind this build does not know, and a result it does not know', () => {
     const duel = { ...done.lesson(day(0)), run: { kind: 'duel', id: 'd' } } as unknown as ProgressEvent;
     const odd = { ...done.lesson(day(0)), result: 'won' } as unknown as ProgressEvent;
@@ -54,12 +67,18 @@ describe('the day\'s lesson', () => {
 });
 
 describe('the streak', () => {
+  it('lists every day a freeze covered, and after a streak ends only the current one\'s are its own', () => {
+    // Two freezes at the start cover days 1 and 2. Day 3 ends the streak, and day 4 starts another.
+    const streak = streakOn(lessonsOn(0, 4), day(4));
+    expect(streak).toMatchObject({ current: 1, frozenDays: [], coveredDays: [day(1), day(2)] });
+  });
+
   it('is one a day, for each day in a row with a lesson', () => {
-    expect(streakOn(lessonsOn(0, 1, 2), day(2))).toEqual({ current: 3, todayDone: true, freezes: 2, nextFreezeIn: null, frozenDays: [], best: 3 });
+    expect(streakOn(lessonsOn(0, 1, 2), day(2))).toEqual({ current: 3, todayDone: true, freezes: 2, nextFreezeIn: null, frozenDays: [], coveredDays: [], best: 3 });
   });
 
   it('is nothing before the first lesson', () => {
-    expect(streakOn([], day(0))).toEqual({ current: 0, todayDone: false, freezes: 2, nextFreezeIn: null, frozenDays: [], best: 0 });
+    expect(streakOn([], day(0))).toEqual({ current: 0, todayDone: false, freezes: 2, nextFreezeIn: null, frozenDays: [], coveredDays: [], best: 0 });
   });
 
   it('today is not missed until it is over', () => {
@@ -109,7 +128,7 @@ describe('freezes', () => {
 
   it('with none left, the streak ends', () => {
     // Days 3 and 4 use both freezes. Day 5 has none to use.
-    expect(streakOn(lessonsOn(0, 1, 2), day(6))).toMatchObject({ current: 0, freezes: 0, frozenDays: [], best: 3 });
+    expect(streakOn(lessonsOn(0, 1, 2), day(6))).toMatchObject({ current: 0, freezes: 0, frozenDays: [], coveredDays: [day(3), day(4)], best: 3 });
     expect(streakOn(lessonsOn(0, 1, 2, 6), day(6))).toMatchObject({ current: 1, freezes: 0, todayDone: true });
   });
 
@@ -157,7 +176,7 @@ describe('freezes', () => {
 
   it('missed days are processed in date order the next time the app opens', () => {
     // Nothing since day 2, and the app opens on day 10: day 3 and day 4 each use a freeze, and day 5 ends the streak.
-    expect(streakOn(lessonsOn(0, 1, 2), day(10))).toEqual({ current: 0, todayDone: false, freezes: 0, nextFreezeIn: 7, frozenDays: [], best: 3 });
+    expect(streakOn(lessonsOn(0, 1, 2), day(10))).toEqual({ current: 0, todayDone: false, freezes: 0, nextFreezeIn: 7, frozenDays: [], coveredDays: [day(3), day(4)], best: 3 });
 
     // Order decides this one. Two misses, seven lessons that earn a freeze back, then a third miss that the new freeze covers.
     // Counted out of order, three misses against two freezes would end the streak.

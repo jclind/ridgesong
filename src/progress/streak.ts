@@ -31,6 +31,15 @@ export function lessonDays(events: readonly ProgressEvent[], policy: ProgressPol
   return [...days].sort();
 }
 
+/**
+ * True when a run's `end` is the one that gave its day a lesson. `before` is the log as it
+ * stood when the run ended. Ask at that moment: later, two ends on one day can't be put in
+ * order, because the device's clock may have been set back between them.
+ */
+export function keepsTheDay(before: readonly ProgressEvent[], ended: ProgressEvent, policy: ProgressPolicy = POLICY): boolean {
+  return countsAsDayLesson(ended, policy) && !lessonDays(before, policy).includes(ended.day);
+}
+
 export interface Streak {
   /** The streak's number. 0 when there is none. */
   readonly current: number;
@@ -42,6 +51,8 @@ export interface Streak {
   readonly nextFreezeIn: number | null;
   /** The missed days a freeze covered in the current streak, oldest first. */
   readonly frozenDays: readonly LocalDate[];
+  /** Every missed day a freeze has ever covered, streaks that later ended included. For a calendar. */
+  readonly coveredDays: readonly LocalDate[];
   /** The longest the streak has been. */
   readonly best: number;
 }
@@ -60,6 +71,7 @@ export function streakOn(events: readonly ProgressEvent[], today: LocalDate, pol
   let freezes = Math.min(rule.atStart, rule.most);
   let earned = 0;
   let frozenDays: LocalDate[] = [];
+  const coveredDays: LocalDate[] = [];
   const first = days[0];
   for (let day = first; day !== undefined && day <= today; day = addDays(day, 1)) {
     if (withLesson.has(day)) {
@@ -76,6 +88,7 @@ export function streakOn(events: readonly ProgressEvent[], today: LocalDate, pol
       if (freezes > 0) {
         freezes -= 1;
         frozenDays.push(day);
+        coveredDays.push(day);
       } else {
         current = 0;
         frozenDays = [];
@@ -88,6 +101,7 @@ export function streakOn(events: readonly ProgressEvent[], today: LocalDate, pol
     freezes,
     nextFreezeIn: freezes < rule.most ? rule.lessonDaysToEarn - earned : null,
     frozenDays,
+    coveredDays,
     best,
   };
 }

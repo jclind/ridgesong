@@ -47,6 +47,7 @@ export const SOUNDS: readonly Group[] = [
     entries: [
       { id: 'stats', label: 'Stats tiles', play: (s) => s.cues.stats([0.3, 0.63, 0.96]) },
       { id: 'streak', label: 'Streak build', play: (s) => s.cues.streak(0.55) },
+      { id: 'week', label: 'A full week', play: (s) => s.cues.week(Array.from({ length: 7 }, () => 'played')) },
     ],
   },
   {
