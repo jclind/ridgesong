@@ -9,7 +9,7 @@ const read = (name: string) => readFileSync(join(folder, name), 'utf8');
 
 describe('the sound folder', () => {
   it('holds the files this test knows', () => {
-    expect(files.sort()).toEqual(['control.ts', 'cues.ts', 'engine.ts', 'page.ts', 'voices.ts', 'web.ts']);
+    expect(files.sort()).toEqual(['cues.ts', 'engine.ts', 'page.ts', 'voices.ts', 'web.ts']);
   });
 
   it('imports only the core and itself', () => {

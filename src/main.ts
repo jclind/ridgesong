@@ -22,7 +22,6 @@ import { pageClock, webClockPage } from './shell/clock';
 import { sheetEdgeFor, startTopEdge, webStandalone } from './shell/edge';
 import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, plainPage } from './shell/pages';
-import { mountSoundControl } from './sound/control';
 import { soundPage } from './sound/page';
 import { loadPiano, startSound } from './sound/web';
 import { openWebStore } from './store';
@@ -86,7 +85,6 @@ const shell = startShell({
   win: window,
   app,
   sound: () => engine.screen(),
-  soundControl: (slot) => mountSoundControl(slot, engine),
   store,
   clock,
   screens,
