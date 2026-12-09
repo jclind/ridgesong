@@ -3,15 +3,19 @@
  * with saved progress in memory and a clock the script moves. `run.mjs` reads the results.
  *
  * The script answers by reading the run's saved question list, as a learner who knows the
- * answers would, and taps the same controls a finger would. Four sittings, in the order the
+ * answers would, and taps the same controls a finger would. Six sittings, in the order the
  * path offers them: one all right, one with misses and a report, one closed partway and
- * picked up the next day, and one with a wrong chord in the middle of a change.
+ * picked up the next day, one with a wrong chord in the middle of a change, one reloaded on
+ * its review page with a question missed twice, and one with every question missed.
  *
- * Then the remount check on the lesson screen: a sample lesson and a real one.
+ * In every sitting it reads the bar's width at rest after each answer, and looks for the
+ * review page where it should be and nowhere else.
+ *
+ * Then the remount check on the lesson screen: sample lessons and a real one.
  */
 import '../../../src/screens.css';
 import '../../../src/app.css';
-import type { Mount, Route, Sound } from '../../../src/core/controller';
+import type { Haptics, Mount, Route, Sound } from '../../../src/core/controller';
 import type { AnswerEvent, RunStartEvent } from '../../../src/core/events';
 import { THEORY } from '../../../src/courses';
 import { SECTION_1 } from '../../../src/courses/theory';
@@ -23,6 +27,7 @@ import { questionById, reviewSchedule } from '../../../src/engine';
 import { lessonMount } from '../../../src/lesson';
 import { askFor } from '../../../src/lesson/asks';
 import type { Ask } from '../../../src/lesson/asks';
+import { barSteps } from '../../../src/lesson/bar';
 import { LOW, HIGH } from '../../../src/lesson/keys';
 import { nextLesson } from '../../../src/progress';
 import { startShell } from '../../../src/shell';
@@ -62,10 +67,14 @@ window.proveLesson = async () => {
   const reports: { id: string | null; text: string }[] = [];
   const screens = { home, lesson: lessonMount({ course: THEORY, report: (ask, text) => void reports.push({ id: ask.id, text }) }) };
   const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
-  let shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens });
+  /** The light taps the app asked for, such as the review page's count. */
+  let taps = 0;
+  const haptics: Haptics = { tap: () => void (taps += 1), notify: () => {}, play: () => {}, stop: () => {} };
+  const start = () => startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens, haptics });
+  let shell = start();
   const restart = () => {
     shell.stop();
-    shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens });
+    shell = start();
   };
 
   const screen = () => app.querySelector<HTMLElement>('.screen') as HTMLElement;
@@ -89,8 +98,20 @@ window.proveLesson = async () => {
     return out;
   };
 
-  /** Settles one question as the script was asked to: right, or wrong first and then fixed where the screen asks for that. */
-  const settle = (ask: Ask, wrongAt: number | null, reportText: string | null) => {
+  // ---- the bar ----
+  /** How full the bar is drawn, 0 to 1, or -1 where there is no bar. */
+  const full = () => Number.parseFloat(find('.foil60')?.style.width ?? '-100') / 100;
+  /** What was wrong with the bar or the review page, in the sitting being played. */
+  const wrongs: string[] = [];
+  const near = (a: number, b: number | undefined) => b !== undefined && Math.abs(a - b) < 0.0001;
+  /** Checks the bar at rest. `rights` is how many of the sitting's questions have been right. */
+  const barAt = (rights: number, when: string, total = 10) => {
+    const want = barSteps(total)[rights];
+    if (!near(full(), want)) wrongs.push(`${when}: the bar is at ${full()}, not ${want}`);
+  };
+
+  /** Settles one question as the script was asked to: right, or wrong first and then fixed where the screen asks for that. `sheetUp` runs with the last sheet up and everything at rest. */
+  const settle = (ask: Ask, wrongAt: number | null, reportText: string | null, sheetUp: () => void = () => {}) => {
     if (ask.form === 'keys') {
       ask.steps.forEach((step, index) => {
         const wrong = wrongAt === index;
@@ -112,7 +133,8 @@ window.proveLesson = async () => {
           clock.advance(400);
         }
         if (reportText !== null && last) report(reportText);
-        clock.advance(500);
+        clock.advance(1200);
+        if (last) sheetUp();
         tap('#sheet #go');
         clock.advance(50);
       });
@@ -122,7 +144,8 @@ window.proveLesson = async () => {
     tap(`.tile[data-a="${pick}"]`);
     tap('#go');
     if (reportText !== null) report(reportText);
-    clock.advance(500);
+    clock.advance(1200);
+    sheetUp();
     tap('#sheet #go');
     clock.advance(50);
   };
@@ -147,17 +170,61 @@ window.proveLesson = async () => {
     const asks = asksOf(id);
     const misses = typeof plan === 'function' ? plan(asks) : plan;
     const queue = asks.map((ask, slot) => ({ ask, slot, back: false }));
+    let rights = 0;
+    const bars = new Set<unknown>([find('.ltop')]);
+    barAt(0, 'at the start');
     for (let at = 0; at < queue.length; at++) {
+      // The review page: after the tenth question, only when one was missed, and never again.
+      const want = at === asks.length;
+      if (want !== (find('.deck60b') !== null)) wrongs.push(want ? 'no review page before the first miss came back' : `a review page before question ${at + 1}`);
       if (options.stopAfter === at) return { id, asks, misses, stopped: at };
+      if (find('.deck60b')) reviewed(queue.slice(at).map((entry) => entry.ask));
       const entry = queue[at];
       if (!entry) break;
       const shown = find('h1')?.textContent;
       if (shown !== entry.ask.text) throw new Error(`question ${at + 1} shows "${shown}", the saved list says "${entry.ask.text}"`);
       const wrongAt = entry.back ? null : (misses.get(entry.slot) ?? null);
-      settle(entry.ask, wrongAt, options.reportAt === at ? 'The keys look wrong here.' : null);
       if (wrongAt !== null) queue.push({ ...entry, back: true });
+      else rights += 1;
+      const checkAt = goBox();
+      settle(entry.ask, wrongAt, options.reportAt === at ? 'The keys look wrong here.' : null, () => {
+        barAt(rights, `answer ${at + 1}, ${wrongAt === null ? 'right' : 'missed'}`);
+        bars.add(find('.ltop'));
+        if (goBox() !== checkAt) wrongs.push(`answer ${at + 1}: Continue is at ${goBox()}, and Check was at ${checkAt}`);
+        lastGo = goBox();
+        const left = queue.length - at - 1;
+        if ((full() === 1) !== (left === 0)) wrongs.push(`answer ${at + 1}: the bar is ${full() === 1 ? 'full' : 'not full'} with ${left} to go`);
+      });
     }
+    if (bars.size !== 1) wrongs.push(`the bar was ${bars.size} elements in one lesson`);
     return { id, asks, misses, stopped: null };
+  };
+  /** Where the button at the foot of the screen is drawn, with the page scrolled all the way down. */
+  const goBox = () => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    const box = find('#sheet #go, .go12 #go')?.getBoundingClientRect();
+    return box ? [box.left, box.top, box.right, box.bottom].map((x) => Math.round(x)).join(' ') : 'nowhere';
+  };
+  let lastGo = '';
+  /** Looks the review page over once its count is done, and goes on to the first missed question. */
+  const reviewed = (missed: readonly Ask[]) => {
+    if (goBox() !== lastGo) wrongs.push(`the review page's Continue is at ${goBox()}, and the sheet's was at ${lastGo}`);
+    if (document.documentElement.scrollHeight > window.innerHeight) wrongs.push(`the review page is ${document.documentElement.scrollHeight} px tall in a window of ${window.innerHeight}`);
+    const before = full();
+    const felt = taps;
+    const heard0 = heard.length;
+    if (document.activeElement !== find('h1')) wrongs.push('the review page did not take focus to its heading');
+    clock.advance(100);
+    const said = document.querySelector('.liveline')?.textContent ?? '';
+    if (!said.startsWith('Review mistakes. ')) wrongs.push(`the review page was announced as "${said}"`);
+    clock.advance(2500);
+    const cards = [...screen().querySelectorAll('.card60b')];
+    if (cards.length !== missed.length || cards.some((card, j) => !card.textContent?.includes(missed[j]?.text ?? '-') || !card.classList.contains('in60b'))) wrongs.push(`the review page has ${cards.length} cards for ${missed.length} misses`);
+    if (taps - felt !== missed.length) wrongs.push(`the review page tapped ${taps - felt} times for ${missed.length} misses`);
+    if (heard.length !== heard0) wrongs.push('the review page played a cue');
+    if (full() !== before) wrongs.push('the review page moved the bar');
+    tap('#go');
+    clock.advance(50);
   };
   /** Taps home's link to the next lesson, and waits for the address to name the new sitting. */
   async function open(): Promise<string> {
@@ -186,12 +253,13 @@ window.proveLesson = async () => {
       answers.length === 10 && answers.every((answer) => answer.correct) ? '' : `${answers.length} answers, ${answers.filter((answer) => !answer.correct).length} wrong`,
       answers.map((answer) => answer.questionId).join() === one.asks.map((ask) => ask.id).join() ? '' : 'the answers are not the saved questions in order',
       endsOf(one.id).length === 1 ? '' : `${endsOf(one.id).length} ends`,
-      heard.slice(before).every((name) => name === 'right') && heard.length - before === one.asks.reduce((sum, ask) => sum + (ask.form === 'keys' ? ask.steps.length : 1), 0) ? '' : `the cues were ${heard.slice(before).join(' ')}`,
+      heard.slice(before, -1).every((name) => name === 'right') && heard.at(-1) === 'barFull' && heard.length - before - 1 === one.asks.reduce((sum, ask) => sum + (ask.form === 'keys' ? ask.steps.length : 1), 0) ? '' : `the cues were ${heard.slice(before).join(' ')}`,
       onHome() ? '' : `the lesson ended on ${location.hash}`,
       lifted[0] === true ? '' : 'the screen opened from home lost its lift class, so the answers jump',
       next() === 'chord-1' ? '' : `the next lesson is ${next()}`,
+      ...wrongs.splice(0),
     ].filter(Boolean);
-    note(!problems.length, 'scripted run: lesson 1, "The scale numbers", answered all right: ten answers saved in the order shown, R19 on each Check, one end, home, and lesson 2 is next', problems.length ? problems : [one.asks.map((ask) => ask.form).join(' ')]);
+    note(!problems.length, 'scripted run: lesson 1, "The scale numbers", answered all right: ten answers saved in the order shown, the right cue on each Check and the glass notes after the last, one end, home, and lesson 2 is next', problems.length ? problems : [one.asks.map((ask) => ask.form).join(' ')]);
   } catch (error) {
     note(false, 'scripted run: lesson 1 answered all right', [String(error)]);
   }
@@ -228,6 +296,7 @@ window.proveLesson = async () => {
       reports.length === 1 && reports[0]?.text === 'The keys look wrong here.' && reports[0]?.id === two.asks[2]?.id ? '' : `reports: ${JSON.stringify(reports)}`,
       endsOf(two.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
       next() === 'chord-5' ? '' : `the next lesson is ${next()}`,
+      ...wrongs.splice(0),
     ].filter(Boolean);
     note(!problems.length, 'scripted run: lesson 2, "The 1 chord", with a wrong chord played right on its marked keys and a wrong tile: both saved as misses, both back at the end and answered right, both due again on a later day, and a report sent', problems.length ? problems : [`missed ${wrongIds.join(', ')}`]);
   } catch (error) {
@@ -243,15 +312,16 @@ window.proveLesson = async () => {
     shell.stop();
     clock.shiftDays(1);
     history.replaceState(null, '', address);
-    shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens });
+    shell = start();
     clock.advance(50);
     const back = find('h1')?.textContent;
     const teach = Boolean(find('.newidea'));
+    barAt(3, 'picked back up');
+    if (find('.debris60 i') || find('.track60')?.style.top) wrongs.push('picked back up, the bar played a push');
     const starts = events().filter((event) => event.type === 'start' && event.run.id === three.id).length;
     const now = asksOf(three.id).map((ask) => ask.text);
     // Finish it from the fourth question.
-    const queue = three.asks.slice(3);
-    for (const ask of queue) settle(ask, null, null);
+    three.asks.slice(3).forEach((ask, k) => settle(ask, null, null, () => barAt(4 + k, `question ${4 + k}`)));
     const answers = answersOf(three.id);
     const problems = [
       !teach && back === shownBefore[3] ? '' : `after the reload the screen shows ${teach ? 'the teaching screen' : `"${back}"`}, not question 4, "${shownBefore[3]}"`,
@@ -260,6 +330,7 @@ window.proveLesson = async () => {
       answers.length === 10 && answers.slice(3).every((answer) => answer.day > (answers[0]?.day ?? '')) ? '' : `${answers.length} answers`,
       endsOf(three.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
       next() === 'chord-4' ? '' : `the next lesson is ${next()}`,
+      ...wrongs.splice(0),
     ].filter(Boolean);
     note(!problems.length, 'scripted run: lesson 3, "The 5 chord", closed after three answers and opened at its address the next day: it goes on at question 4 of the list saved the day before, and finishes', problems.length ? problems : [`saved list: ${startOf(three.id)?.questions.length} questions, still one`]);
   } catch (error) {
@@ -278,16 +349,95 @@ window.proveLesson = async () => {
       answers.filter((answer) => !answer.correct).map((answer) => answer.questionId).join() === (change?.id ?? '') ? '' : 'the change was not saved as the one miss',
       answers.length === 11 && answers[10]?.questionId === change?.id && answers[10]?.correct ? '' : `${answers.length} answers; the change did not come back at the end`,
       endsOf(four.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
+      ...wrongs.splice(0),
     ].filter(Boolean);
     note(!problems.length, 'scripted run: lesson 4, "The 4 chord", with the second chord of a change wrong and fixed on its keys: one miss saved for the whole change, which comes back at the end', problems.length ? problems : [`the change: ${change?.text}`]);
   } catch (error) {
     note(false, 'scripted run: lesson 4 with a change missed', [String(error)]);
   }
+
+  // ---- 5. Reloaded on the review page, and a question missed again there ----
+  try {
+    const five = await sit(new Map([[2, 0], [6, 0]]), { stopAfter: 10 });
+    const felt = taps;
+    const saved = events().length;
+    restart();
+    clock.advance(50);
+    const cards = screen().querySelectorAll('.card60b').length;
+    const whole = find('.wait60b') === null;
+    barAt(8, 'reloaded on the review page');
+    clock.advance(3000);
+    const same = events().length === saved && taps === felt;
+    tap('#go');
+    clock.advance(50);
+    const [a, b] = [five.asks[2], five.asks[6]] as [Ask, Ask];
+    const firstBack = find('h1')?.textContent;
+    // The first miss is missed again: no page, and it comes back behind the other.
+    settle(a, 0, null, () => barAt(8, 'missed again'));
+    const second = find('h1')?.textContent;
+    const pages = find('.deck60b') !== null;
+    // A reload here opens the question and no page.
+    restart();
+    clock.advance(50);
+    const reload = find('.deck60b') !== null;
+    barAt(8, 'reloaded on the second miss');
+    settle(b, null, null, () => barAt(9, 'the second miss right'));
+    const third = find('h1')?.textContent;
+    settle(a, null, null, () => barAt(10, 'the last right answer'));
+    const answers = answersOf(five.id);
+    const problems = [
+      cards === 2 && whole && same ? '' : `after the reload: ${cards} cards, ${whole ? 'laid down' : 'being counted'}, ${taps - felt} taps, ${events().length - saved} events`,
+      firstBack === a.text && second === b.text && third === a.text ? '' : `the misses came back as "${firstBack}", "${second}", "${third}"`,
+      !pages && !reload ? '' : 'a second review page',
+      answers.length === 13 && answers.filter((answer) => !answer.correct).length === 3 ? '' : `${answers.length} answers`,
+      endsOf(five.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
+      ...wrongs.splice(0),
+    ].filter(Boolean);
+    note(!problems.length, 'scripted run: lesson 5, reloaded on its review page: the page is there again with its cards laid down, no taps and nothing saved, the bar is where it was, and a question missed again comes back with no second page', problems);
+  } catch (error) {
+    note(false, 'scripted run: lesson 5 reloaded on its review page', [String(error)]);
+  }
+
+  // ---- 6. Every question missed, and Continue pressed in the middle of the count ----
+  try {
+    const six = await sit(new Map(Array.from({ length: 10 }, (_, slot) => [slot, 0])), { stopAfter: 10 });
+    const felt = taps;
+    const cards = screen().querySelectorAll('.card60b').length;
+    // Measured where the page comes to rest, not on its way in.
+    document.getAnimations().forEach((animation) => animation.finish());
+    const deck = find('.deck60b')?.getBoundingClientRect();
+    const tall = document.documentElement.scrollHeight;
+    const ends = [...screen().querySelectorAll('.card60b')].map((card) => card.getBoundingClientRect().bottom);
+    if (tall > window.innerHeight) wrongs.push(`with ten cards the review page is ${tall} px tall in a window of ${window.innerHeight}`);
+    if (!deck || ends.some((end) => end > deck.bottom + 1) || deck.left < 0 || deck.right > window.innerWidth) wrongs.push('the stack of ten runs out of its box');
+    barAt(0, 'every question missed');
+    // A second tap of the one that pressed the sheet's Continue lands on this one, and is ignored.
+    tap('#go');
+    const held = find('.deck60b') !== null;
+    clock.advance(560);
+    const during = screen().querySelectorAll('.in60b').length;
+    tap('#go');
+    const gone = find('.deck60b') === null;
+    clock.advance(3000);
+    const counted = taps - felt;
+    six.asks.forEach((ask, k) => settle(ask, null, null, () => barAt(k + 1, `miss ${k + 1} right`)));
+    const problems = [
+      cards === 10 ? '' : `${cards} cards`,
+      held ? '' : 'a double tap went through the review page',
+      during > 0 && during < 10 && counted === during && gone ? '' : `Continue came with ${during} cards down, and ${counted} taps in all`,
+      endsOf(six.id).length === 1 && onHome() && answersOf(six.id).length === 20 ? '' : 'the lesson did not end, or did not go home',
+      heard.at(-1) === 'barFull' && heard.slice(-25).filter((name) => name === 'barFull').length === 1 ? '' : 'the glass notes did not play on the last answer alone',
+      ...wrongs.splice(0),
+    ].filter(Boolean);
+    note(!problems.length, 'scripted run: lesson 6, every question missed: ten cards, Continue in the middle of the count stops it, and the bar goes from a tenth to full on the misses alone', problems);
+  } catch (error) {
+    note(false, 'scripted run: lesson 6 with every question missed', [String(error)]);
+  }
   shell.stop();
 
   // ---- the remount check on the lesson screen ----
   const sampleMount = lessonMount({ course: THEORY, samples }) as unknown as Mount<AppRoute, Route>;
-  const cases: [string, AppRoute, (el: HTMLElement, at: (ms: number, step: () => void) => void) => void][] = [
+  const cases: [string, AppRoute, (el: HTMLElement, at: (ms: number, step: () => void) => void) => void, { length: number; points: readonly [number, number, number] }?][] = [
     ['the sample lesson, Got it, a key, Check', { name: 'lesson', params: { sample: 'picked' } }, (el, at) => {
       at(200, () => el.querySelector<HTMLElement>('#go')?.click());
       at(700, () => el.querySelector('#kb g[data-m="69"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
@@ -307,9 +457,34 @@ window.proveLesson = async () => {
       at(200, () => el.querySelector<HTMLElement>('#go')?.click());
       at(800, () => el.querySelector<HTMLElement>('.tile, #kb g[data-m="60"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     }],
+    // Two questions, the first missed. Stopped in the middle of the bar's push, as the review
+    // page counts, and in the middle of the push that fills the bar.
+    ['the bar pushing, the review page counting, and the bar filling', { name: 'lesson', params: { sample: 'two' } }, (el, at) => {
+      const key = (m: number) => () => el.querySelector(`#kb g[data-m="${m}"]`)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      const go = () => el.querySelector<HTMLElement>('#sheet #go, .go12 #go')?.click();
+      at(100, key(60));
+      at(200, go);
+      at(800, go);
+      at(900, () => el.querySelector<HTMLElement>('.tile[data-a="5"]')?.click());
+      at(1000, go);
+      at(1600, go);
+      at(2200, go);
+      at(2300, key(69));
+      at(2400, go);
+    }, { length: 3600, points: [1300, 2100, 2700] }],
+    // Both missed, so the page has a second card still to land when the screen goes.
+    ['the review page, its count cut off', { name: 'lesson', params: { sample: 'two' } }, (el, at) => {
+      const go = () => el.querySelector<HTMLElement>('#sheet #go, .go12 #go')?.click();
+      at(100, () => el.querySelector('#kb g[data-m="60"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+      at(200, go);
+      at(800, go);
+      at(900, () => el.querySelector<HTMLElement>('.tile[data-a="1"]')?.click());
+      at(1000, go);
+      at(1600, go);
+    }, { length: 2900, points: [1700, 2100, 2350] }],
   ];
-  for (const [name, route, drive] of cases) {
-    const report = await checkRemount<AppRoute, Route>({ mount: sampleMount, route, length: 2400, drive, startAt: START });
+  for (const [name, route, drive, time = { length: 2400 }] of cases) {
+    const report = await checkRemount<AppRoute, Route>({ mount: sampleMount, route, ...time, drive, startAt: START });
     note(report.ok, `remount check, the lesson screen: ${name}`, report.problems.slice(0, 6));
   }
   return lines;

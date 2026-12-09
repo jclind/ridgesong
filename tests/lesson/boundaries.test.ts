@@ -14,7 +14,7 @@ const code = (name: string) =>
 
 describe('the lesson folder', () => {
   it('holds the files this test knows', () => {
-    expect(files.sort()).toEqual(['asks.ts', 'index.ts', 'keys.ts', 'run.ts', 'screen.ts']);
+    expect(files.sort()).toEqual(['asks.ts', 'bar.ts', 'index.ts', 'keys.ts', 'review.ts', 'run.ts', 'screen.ts', 'sitting.ts']);
   });
 
   it('imports core, the engine, the progress rules, and only the parts and routes of the shell: no store, no sound engine, no dev tool', () => {

@@ -4,14 +4,20 @@
  * Everything on the piano happens before Check, made by the learner or by the question.
  * Check damps the piano and plays the cue alone. The sheet has a button that plays the
  * right answer. A wrong chord is played on its marked keys before Continue, when the look
- * asks for that, and a missed question comes back at the end until it is right.
+ * asks for that, and a missed question comes back at the end until it is right. The bar
+ * along the top moves only on a right answer, and one page before the missed questions says
+ * which ones come back.
  *
  * The screen holds no lesson content. It is handed asks, and it says what happened.
  */
 import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
 import { round } from '../shell/parts';
 import type { Ask, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec } from './asks';
+import { lessonBar, stillness } from './bar';
 import { keyboard, letter, letters, mountKeyFeel } from './keys';
+import { countTimes, reviewHTML, reviewSaid } from './review';
+import { openSitting } from './sitting';
+import type { Place } from './sitting';
 
 export interface LessonSummary {
   /** First tries that were right. */
@@ -76,22 +82,6 @@ const pc = (midi: number) => ((midi % 12) + 12) % 12;
 const sameSet = (got: readonly number[], want: readonly number[]) => got.length === want.length && want.every((w) => got.some((m) => pc(m) === pc(w)));
 const ascending = (midis: readonly number[]) => [...midis].sort((a, b) => a - b);
 
-/** The dots along the top: one per question, inked when its first try was right. `again` rings a missed one that is back. */
-export function trail({ q, total, results, prev, again = -1 }: { q: number; total: number; results: readonly boolean[]; prev: number; again?: number }): string {
-  const W = 292;
-  const x0 = 6;
-  const y = 15;
-  const at = (n: number) => x0 + (n / total) * (W - x0 - 10);
-  let s = `<line x1="${x0}" x2="${at(total)}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-width="1.5"/>`;
-  s += `<rect class="fill" x="${x0}" y="${y - 2.5}" height="5" rx="2.5" style="width:${at(prev) - x0}px" data-to="${at(results.length) - x0}px" fill="var(--ink)"/>`;
-  for (let i = 0; i < total; i++) {
-    const x = at(i + 1);
-    if ((i === q && i >= results.length) || i === again) s += `<circle cx="${x}" cy="${y}" r="8" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>`;
-    else s += `<circle cx="${x}" cy="${y}" r="5.5" fill="${i >= results.length ? 'var(--paper)' : results[i] ? 'var(--ink)' : '#B9B8AF'}" stroke="var(--ink)" stroke-width="1.5"/>`;
-  }
-  return `<svg class="trail" viewBox="0 0 ${W} 30" aria-hidden="true">${s}</svg>`;
-}
-
 /** One question's state. A new chord of a change starts a new one and carries a few fields over. */
 interface State {
   picked: number[];
@@ -111,13 +101,6 @@ interface State {
   draft?: string;
 }
 
-/** A question on its way through: the ask, which dot is its own, and whether it is a miss come back. */
-interface Entry {
-  readonly ask: Ask;
-  readonly slot: number;
-  readonly back: boolean;
-}
-
 /**
  * Builds the lesson inside `el` and runs it. Every timer goes through `ctx.clock` and every
  * listener is on `el` or carries `ctx.signal`, so the host's teardown stops all of it.
@@ -126,13 +109,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   const { clock, sound, live, haptics } = ctx;
   const { look } = options;
   const doc = el.ownerDocument;
-  const total = options.asks.length;
   const closeBtn = round(doc, { label: 'Close lesson', icon: 'close', id: 'close' }).outerHTML;
 
-  const queue: Entry[] = options.asks.map((ask, slot) => ({ ask, slot, back: false }));
-  const results: boolean[] = [];
-  let at = 0;
-  let prev = 0;
+  // A run picked back up opens where it was, its answers in place and the bar already moved for them.
+  const sitting = openSitting(options.asks, { again: options.again, ...(options.resume ? { resume: options.resume } : {}) });
+  const bar = lessonBar({ doc, clock, close: closeBtn, total: sitting.total, rights: sitting.rights() });
+  const still = stillness(doc);
   let st: State = { picked: [], step: 0, missed: [] };
   let timers: Cancel[] = [];
   let strum: Cancel | null = null;
@@ -198,18 +180,17 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }
   }
 
-  const entry = (): Entry => {
-    const now = queue[at];
-    if (!now) throw new Error('The lesson has no question here');
-    return now;
-  };
+  const entry = sitting.entry;
 
-  function top(): string {
-    const now = entry();
-    const left = queue.length - at;
-    const label = now.back ? `Going back over ${left === 1 ? 'one missed question' : `${left} missed questions`}` : `${results.length} of ${total} done`;
-    return `<div class="ltop">${closeBtn}<div class="prog" role="img" aria-label="${label}">${trail({ q: now.back ? -1 : now.slot, total, results, prev, again: now.back ? now.slot : -1 })}</div></div>`;
-  }
+  // Draws the screen under the bar. The bar's row stays where it is, so a push runs on and
+  // the close button keeps its focus.
+  const paint = (html: string) => {
+    for (const child of [...el.children]) if (child !== bar.el) child.remove();
+    if (bar.el.parentNode !== el) el.replaceChildren(bar.el);
+    bar.el.insertAdjacentHTML('afterend', html);
+    const owed = sitting.owed();
+    bar.label(`${sitting.results().length} of ${sitting.total} answered${owed ? `, ${owed} to get right` : ''}`);
+  };
 
   // ---- The teaching screen. The keys stack each part the way the words say: each note
   // lights and sounds in turn, then a chord rings whole. That is the screen's one motion.
@@ -380,7 +361,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const go = `<div class="go12"><button class="pill wide${sheetUp ? ' under' : ''}${dress}" id="${sheetUp ? 'check' : 'go'}" data-h="own" ${ready && !st.checked ? '' : 'disabled'}>${inner}</button></div>`;
     // A change with a missed chord ends grey, even when its last chord is right.
     const good = st.ok === true && !(many && st.missed.length) && !st.slipped;
-    const head = good ? (PRAISE[at % PRAISE.length] ?? PRAISE[0]) : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : 'Not quite';
+    const head = good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : 'Not quite';
     const waiting = st.fixing === true && !st.fixed;
     // While a wrong chord waits to be played, the sheet's line is the instruction.
     const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);
@@ -394,11 +375,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The screen is redrawn on every pick, so keep keyboard focus on the same tile or key.
     const active = doc.activeElement;
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
-    el.innerHTML = `${top()}<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage" id="stage">${stage}</div>${go}${sheet}`;
+    paint(`<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
-    prev = results.length;
-    grow();
     if (sheetUp) lift();
     if (waiting && keys) {
       nameDots(stepOf(Q).want);
@@ -445,12 +424,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     return st.ok && !st.fixing ? ascending(st.picked) : stepOf(Q).want;
   }
 
+  // The one place a question counts as right or missed. The bar follows it: a right answer
+  // pushes, and a miss leaves it alone.
   function score(ok: boolean) {
-    const now = entry();
-    if (!now.back) results.push(ok);
-    options.onAnswer?.(now.ask, ok);
-    // A missed question comes back at the end, and again until it is right.
-    if (!ok && options.again) queue.push({ ask: now.ask, slot: now.slot, back: true });
+    options.onAnswer?.(entry().ask, ok);
+    sitting.answer(ok);
+    if (!ok) return;
+    bar.push(sitting.rights());
+    // The push that fills the bar rings, right after the cue for the answer.
+    if (sitting.rights() === sitting.total) sound.cues.barFull(0.03);
   }
 
   function grade(Q: Ask) {
@@ -760,39 +742,51 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }, 0.4);
   }
 
-  function next() {
-    at += 1;
-    if (at < queue.length) return render();
-    done();
-  }
-
-  function done() {
+  // ---- The review page. It shows once, when the questions are done and before the first
+  // missed one comes back, so a question missed again comes back with no second page. Each
+  // card lands with a light tap and no sound. `arriving` is false for a run picked back up
+  // here, which finds the cards laid down already.
+  function review(arriving: boolean) {
     quiet();
-    options.onDone({ right: results.filter(Boolean).length, total, results });
+    const missed = sitting.waiting();
+    const counting = arriving && !still();
+    paint(reviewHTML(missed, counting, esc));
+    shownAt = clock.elapsed();
+    handlers = {
+      click: (event, target) => {
+        if (target.closest('#close')) return options.onClose();
+        // Pressed during the count, Continue stops it: `render` drops every timer.
+        if (!target.closest('#go') || (arriving && clock.elapsed() - shownAt < DOUBLE_TAP)) return;
+        focusPrompt = event.detail === 0;
+        render();
+      },
+    };
+    must('h1').focus({ preventScroll: true });
+    live.say(reviewSaid(missed.length));
+    if (!counting) return;
+    const { lands, over } = countTimes(missed.length);
+    lands.forEach((ms, j) => later(() => {
+      find(`.card60b[data-card="${j}"]`)?.classList.add('in60b');
+      haptics.tap('light');
+    }, ms / 1000));
+    later(() => find('.body60b')?.classList.remove('wait60b'), over / 1000);
   }
 
-  function grow() {
-    const fills = el.querySelectorAll<SVGElement>('[data-to]');
-    if (fills.length) twoFrames(() => fills.forEach((fill) => (fill.style.width = fill.getAttribute('data-to') ?? '')));
+  function next() {
+    show(sitting.next(), true);
+  }
+
+  function show(place: Place, arriving: boolean) {
+    if (place === 'question') return render();
+    if (place === 'review') return review(arriving);
+    quiet();
+    const results = sitting.results();
+    options.onDone({ right: results.filter(Boolean).length, total: sitting.total, results });
   }
 
   function begin() {
-    if (at < queue.length) return render();
-    done();
+    show(sitting.place(), false);
   }
-
-  // A run picked back up: play its answers through the same queue, with nothing drawn.
-  // Questions are answered in queue order, so the answered ones are the queue's first stretch.
-  const left = new Map([...(options.resume ?? [])].map(([id, tries]) => [id, [...tries]]));
-  for (;;) {
-    const now = queue[at];
-    const correct = now && now.ask.id !== null ? left.get(now.ask.id)?.shift() : undefined;
-    if (!now || correct === undefined) break;
-    if (!now.back) results.push(correct);
-    if (!correct && options.again) queue.push({ ask: now.ask, slot: now.slot, back: true });
-    at += 1;
-  }
-  prev = results.length;
 
   el.classList.add('lift');
   if (options.teach && !started && !options.resume?.size) teach(options.teach);

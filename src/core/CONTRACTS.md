@@ -216,7 +216,7 @@ A screen is a module with one export, `mount(el, ctx)`. It builds the screen ins
 
 A controller may not:
 
-1. Read or change the document outside `el`. It may create elements to put inside `el`. It may listen on `window` or `document` only with `{ signal: ctx.signal }`.
+1. Read or change the document outside `el`. It may create elements to put inside `el`. It may listen on `window` or `document` only with `{ signal: ctx.signal }`. It may ask whether the device wants less motion, through `el.ownerDocument.defaultView`, as `src/lesson/bar.ts` does for motion it draws itself.
 2. Touch `location` or `history`, or build an address by hand. A route is a name and text params. The router alone decides what address a route gets, so a screen works the same under a hash address, a path address, or a native shell's own address. A link gets its `href` from `ctx.nav.href`.
 3. Call `setTimeout`, `setInterval`, `requestAnimationFrame`, `Date.now`, `new Date()`, or `performance.now`. All of time comes from `ctx.clock`, so a test can drive it by hand.
 4. Touch `localStorage`, `sessionStorage`, IndexedDB, or cookies. Progress goes through `ctx.store`.

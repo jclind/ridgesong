@@ -48,11 +48,27 @@ const ASKS: readonly Ask[] = [
   },
 ];
 
+const NOTES = [{ value: '2', name: 'D' }, { value: '3', name: 'E' }, { value: '5', name: 'G' }, { value: '6', name: 'A' }];
+const CHORDS = [{ value: '1', name: 'C' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }, { value: '6m', name: 'Am' }];
+
+/** A whole lesson of ten: the first five above, then five more written the same way. Two pairs read the same, so a miss on both has to say which was which. */
+const TEN: readonly Ask[] = [
+  ...ASKS.slice(0, 5),
+  { form: 'listen', id: null, text: 'Which chord is this?', what: 'chord', cadence: CADENCE, cadenceLabels: LABELS, target: G, answer: '5', choices: CHORDS, right: 'G, B, D pulls back toward home.', wrong: "It's 5. G, B, D pulls back toward home." },
+  { form: 'keys', id: null, text: 'Tap 5 in C', steps: [{ want: [67], label: '', right: 'Count up from C: G is 5.', wrong: "It's G. Count up from C: G is 5." }] },
+  { form: 'shown', id: null, text: 'Which chord is this?', shown: [64, 67, 72], answer: '1', choices: CHORDS, right: 'E, G, C is a C chord, reordered.', wrong: "It's 1. E, G, C is a C chord, reordered." },
+  { form: 'keys', id: null, text: 'Build the 4 chord', steps: [{ want: F, label: '4', right: 'Every other key, starting on F.', wrong: "It's F, A, C: every other key from F." }] },
+  { form: 'listen', id: null, text: 'Which number is this note?', what: 'note', cadence: CADENCE, cadenceLabels: LABELS, target: [67], answer: '5', choices: NOTES, right: 'G is four white keys above home.', wrong: "It's 5. G is four white keys above home." },
+];
+
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
   // The question screen as first drawn: a wrong chord is named and passed.
   plain: { teach: TEACH, asks: ASKS, look: PLAIN_LOOK, again: false, report: true },
   // The same six with the looks picked later: Press, Play it, and the ripple that repeats.
   picked: { teach: TEACH, asks: ASKS, look: PICKED_LOOK, again: false, report: true },
+  // A whole lesson, and one of two questions, with the misses coming back as they do for a learner.
+  ten: { asks: TEN, look: PICKED_LOOK, again: true, report: true },
+  two: { asks: ASKS.slice(0, 2), look: PICKED_LOOK, again: true, report: true },
 };
 
 export const samples = (name: string): SampleLesson | null => SAMPLES[name] ?? null;
