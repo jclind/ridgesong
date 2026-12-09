@@ -12,7 +12,7 @@ import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
 import type { Screens } from './shell';
 import { pageClock, webClockPage } from './shell/clock';
-import { startTopEdge, webStandalone } from './shell/edge';
+import { sheetEdgeFor, startTopEdge, webStandalone } from './shell/edge';
 import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, homePage, plainPage } from './shell/pages';
 import type { HomeLink } from './shell/pages';
@@ -31,6 +31,8 @@ let now: (() => number) | undefined;
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
 // From the Home Screen an iPhone blurs the top of the page, so the app keeps clear of it there.
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
+// The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
+document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
 // A deploy preview links its check pages from home. Opened from the Home Screen there is no address bar to reach them by.
 const checks: readonly HomeLink[] = /^deploy-preview-\d+--/.test(window.location.hostname)
   ? [

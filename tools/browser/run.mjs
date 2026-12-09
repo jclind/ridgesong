@@ -273,6 +273,188 @@ try {
   await a.goto(`${site.url}/lesson.html`);
   for (const line of await a.evaluate('return window.proveLesson()')) note(line.ok, `lesson: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
 
+  // ---- the answer sheet at the bottom edge ----
+  // In iPhone Safari the page ends above the floating toolbar, and iOS paints the strip
+  // around the toolbar in the color of a fixed element across the bottom of the page.
+  // WebKit's test for that element is run here as its source has it (src/shell/edge.ts and
+  // src/app.css name the functions): the point 4 px above the middle of the bottom edge,
+  // pointer-events ignored. Walking up from the element there, the first that is fixed or
+  // sticky, nine tenths of the page wide or more, and not empty is the bar. Its color is the
+  // first background on the way that is visible, over 10 px each way, and nine tenths wide,
+  // and a second, different one means no color. No desktop Chrome draws Safari's toolbar.
+  //
+  // WebKit runs the test only when a fixed element comes or goes, and keeps the answer until
+  // the next time. The page records the test at the first frame after the fixed elements
+  // change, as WebKit would, so a color that changes in place is not read again.
+  {
+    const webkitBottom = `() => {
+      const all = document.createElement('style');
+      all.textContent = '* { pointer-events: auto !important; }';
+      document.head.append(all);
+      const hit = document.elementFromPoint(innerWidth / 2, innerHeight - 4);
+      all.remove();
+      let color = null;
+      for (let el = hit; el; el = el.parentElement) {
+        const css = getComputedStyle(el);
+        const box = el.getBoundingClientRect();
+        const wide = box.width >= innerWidth * 0.9;
+        const painted = css.backgroundColor !== 'rgba(0, 0, 0, 0)';
+        if (wide && painted && box.height > 10) color = color === null || color === css.backgroundColor ? css.backgroundColor : 'several';
+        if ((css.position === 'fixed' || css.position === 'sticky') && wide && (painted || el.firstChild)) {
+          if (!window.bottomIds.has(el)) window.bottomIds.set(el, window.bottomIds.size + 1);
+          return { bar: (el.id ? '#' + el.id : '.' + el.className) + ' ' + window.bottomIds.get(el), color: color === 'several' ? null : color };
+        }
+      }
+      return { bar: null, color: null };
+    }`;
+    // Watches the fixed elements on every frame and runs WebKit's test when they change.
+    const record = `
+      window.bottomIds = new Map();
+      window.bottomReads = [];
+      window.bottomTest = ${webkitBottom};
+      let last = [];
+      const watch = () => {
+        const now = [...document.querySelectorAll('body *')].filter((el) => getComputedStyle(el).position === 'fixed' && el.getClientRects().length > 0);
+        if (now.length !== last.length || now.some((el, at) => el !== last[at])) {
+          last = now;
+          window.bottomReads.push(window.bottomTest());
+        }
+        requestAnimationFrame(watch);
+      };
+      requestAnimationFrame(watch);`;
+    const press = async (selector) => {
+      await until(() => a.evaluate('return Boolean(document.querySelector(args))', selector), selector);
+      const point = await a.evaluate('const el = document.querySelector(args); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
+      for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    };
+    const box = (selector) => `(() => { const el = document.querySelector('${selector}'); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.right), Math.round(r.bottom)]; })()`;
+    // What the bottom of the page shows now, and what WebKit last read.
+    const look = () =>
+      a.evaluate(`
+        const sheet = document.querySelector('#sheet');
+        const bg = document.querySelector('#sheet > .bg12');
+        const css = bg && getComputedStyle(bg);
+        const wideFixed = [...document.querySelectorAll('body *')].filter((el) => {
+          const r = el.getBoundingClientRect();
+          return getComputedStyle(el).position === 'fixed' && el.getClientRects().length > 0 && r.width >= innerWidth * 0.9 && r.bottom > innerHeight - 60;
+        }).length;
+        return {
+          kind: sheet ? sheet.classList[1] : 'none',
+          high: innerHeight,
+          wide: innerWidth,
+          sheet: ${box('#sheet')},
+          bg: ${box('#sheet > .bg12')},
+          button: ${box('#sheet #go')},
+          stage: ${box('#stage')},
+          color: css ? css.backgroundColor : null,
+          corners: css ? [css.borderTopLeftRadius, css.borderTopRightRadius, css.borderBottomRightRadius, css.borderBottomLeftRadius] : null,
+          rise: css ? css.animationName : null,
+          lift: document.querySelector('#stage').style.transform,
+          wideFixed,
+          now: window.bottomTest(),
+          read: window.bottomReads.at(-1) ?? null,
+          reads: window.bottomReads.length,
+        };`);
+    const sheetUp = async () => {
+      const count = await a.evaluate('return window.bottomReads.length');
+      await press('#go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#sheet"))'), 'the answer sheet');
+      // The reading WebKit's schedule takes at the sheet's first frame, while it still rises.
+      // Two frames on, the page has run the test if the fixed elements changed.
+      const first = await a.evaluate('const rising = getComputedStyle(document.querySelector("#sheet > .bg12")).transform; await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); return window.bottomReads.length > args ? { ...window.bottomReads[args], rising } : null', count);
+      await sleep(800);
+      return { first, ...(await look()) };
+    };
+    const onward = async () => {
+      await sleep(700);
+      await press('#sheet #go');
+      await until(() => a.evaluate('return !document.querySelector("#sheet")'), 'the next question');
+      await sleep(100);
+      return look();
+    };
+    // The sample lesson, from its first question to its first chord, which is answered wrong
+    // and then played right on the marked keys.
+    const run = async (sheet, bottom, extra = '') => {
+      await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom } });
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/check/index.html${sheet === 'edge' ? '?sheet=edge' : ''}#/lesson?sample=picked`);
+      await until(() => a.evaluate('return Boolean(document.querySelector(".newidea"))'), 'the sample lesson');
+      await a.evaluate(record + extra);
+      await press('#go');
+      const seen = {};
+      await until(() => a.evaluate('return Boolean(document.querySelector("#kb g[data-m=\\"69\\"]"))'), 'the first question');
+      seen.before = await look();
+      // "Tap 6 in C": A is right.
+      await press('#kb g[data-m="69"]');
+      seen.right = await sheetUp();
+      await onward();
+      for (const answer of ['5', '3', '4']) {
+        await press(`[data-a="${answer}"]`);
+        await sheetUp();
+        const after = await onward();
+        if (answer === '3') seen.next = after;
+      }
+      // "Build the 5 chord": C, E, G is wrong, and G, B, D fixes it.
+      for (const key of [60, 64, 67]) await press(`#kb g[data-m="${key}"]`);
+      seen.wrong = await sheetUp();
+      for (const key of [67, 71, 74]) await press(`#kb g[data-m="${key}"]`);
+      await sleep(800);
+      seen.fixed = await look();
+      return seen;
+    };
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+    // Netlify's deploy previews add a box like this one across the bottom. The app hides it.
+    // This one lets taps through, so the run still finishes when the box shows. WebKit's test
+    // ignores pointer-events, so it would still find it.
+    const netlify = `const box = document.createElement('div'); box.setAttribute('data-netlify-deploy-id', 'x'); box.style.cssText = 'background: transparent; bottom: 0px; margin: 0px; padding: 0px; position: fixed; z-index: 2147483647; left: 0px; width: 100%; height: 48px; pointer-events: none;'; box.append(document.createElement('iframe')); document.body.append(box);`;
+    const card = {};
+    const edge = {};
+    for (const bottom of [0, 34]) {
+      card[bottom] = await run('card', bottom, netlify);
+      edge[bottom] = await run('edge', bottom);
+    }
+    await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+    await a.send('Emulation.clearDeviceMetricsOverride');
+
+    const butter = 'rgb(243, 219, 128)';
+    const blush = 'rgb(242, 199, 190)';
+    const grey = 'rgb(220, 218, 208)';
+    const states = (seen) => [seen.before, seen.right, seen.wrong, seen.fixed, seen.next];
+    const colors = (seen) => seen.right.color === butter && seen.wrong.color === blush && seen.fixed.color === grey && seen.right.rise === 'rise12';
+    const show = (seen) => Object.entries(seen).map(([name, at]) => `${name} ${JSON.stringify(at)}`);
+
+    // The card: 8 px in from the screen's sides and bottom, all four corners round, above the
+    // safe area, and the answers clear of it. Its Continue sits where the Check button was, 20
+    // px from the sides and 22 px above the safe area, so the button doesn't move when the card
+    // comes up. Nothing fixed sits across the bottom, so WebKit's test finds no bar in any state
+    // and the strip around the toolbar stays paper.
+    const floats = (at, bottom) =>
+      at.sheet[0] === 8 && at.sheet[2] === at.wide - 8 && at.sheet[3] === at.high - bottom - 8 && same(at.bg, at.sheet) && at.corners.every((corner) => corner === '38px') && at.stage[3] <= at.sheet[1] - 12
+      && same(at.button, [20, at.high - bottom - 22 - 52, at.wide - 20, at.high - bottom - 22]);
+    const noBar = (seen) => states(seen).every((at) => at.now.bar === null && at.wideFixed === 0 && (at.read === null || at.read.bar === null));
+    note(
+      [0, 34].every((bottom) => [card[bottom].right, card[bottom].wrong, card[bottom].fixed].every((at) => floats(at, bottom)) && noBar(card[bottom]) && colors(card[bottom])),
+      'the answer sheet is a card 8 px in from the sides and the bottom with 38 px corners, above the safe area, with Continue where Check was, with the answers clear of it, and WebKit\'s bottom test finds no bar before, with the right, wrong, and fixed sheets, or after, even with a box like Netlify\'s on the page',
+      [0, 34].flatMap((bottom) => show(card[bottom]).map((line) => `card, safe area ${bottom}: ${line}`)),
+    );
+
+    // The full-bleed sheet at ?sheet=edge: its color runs to the bottom of the screen and
+    // Continue sits 22 px above the safe area. WebKit reads the sheet's color at the sheet's
+    // first frame, reads again when the color changes, and finds nothing once it is gone.
+    const toEdge = (at, bottom) => at.bg[3] === at.high && at.bg[2] - at.bg[0] === 402 && at.button[3] === at.high - bottom - 22 && at.sheet[3] === at.high - bottom;
+    const reads = (seen) =>
+      seen.right.first?.bar?.startsWith('.edge12') && seen.right.first.color === butter && seen.right.first.rising !== 'none' &&
+      seen.wrong.first?.bar?.startsWith('.edge12') && seen.wrong.first.color === blush &&
+      seen.fixed.read?.bar?.startsWith('.edge12') && seen.fixed.read.bar !== seen.wrong.first.bar && seen.fixed.read.color === grey &&
+      seen.next.read?.bar === null && seen.before.now.bar === null;
+    note(
+      [0, 34].every((bottom) => [edge[bottom].right, edge[bottom].wrong, edge[bottom].fixed].every((at) => toEdge(at, bottom)) && reads(edge[bottom]) && colors(edge[bottom])) &&
+        edge[0].right.lift === edge[34].right.lift && edge[0].wrong.lift === edge[34].wrong.lift,
+      'at ?sheet=edge the sheet\'s color runs to the bottom of the screen, Continue sits 22 px above the safe area, and WebKit\'s test, run when fixed elements come and go, reads butter, blush, and then grey from a new strip as the sheet rises and changes, and nothing once it is gone',
+      [0, 34].flatMap((bottom) => show(edge[bottom]).map((line) => `edge, safe area ${bottom}: ${line}`)),
+    );
+  }
+
   // ---- the dev hook on the built app ----
   const KEY = 'ridgesong.progress';
   await a.goto(`${site.url}/check/index.html`);
