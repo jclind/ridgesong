@@ -524,14 +524,14 @@ try {
   const KEY = 'ridgesong.progress';
   await a.goto(`${site.url}/check/index.html`);
   await a.evaluate('localStorage.clear(); sessionStorage.clear()');
-  // The page's load event comes before the entry has finished seeding. The wordmark shows once it has.
+  // The page's load event comes before the entry has finished seeding. The heading shows once it has.
   const started = () => until(() => a.evaluate('return Boolean(document.querySelector("h1"))'), 'the app to start');
   await a.goto(`${site.url}/check/index.html?seed=lesson-3-done&days=2&keep=1`);
   await started();
   const seeded = await a.evaluate(`return { text: localStorage.getItem('${KEY}'), offset: Number(sessionStorage.getItem('ridgesong.dev.clockOffset')), search: location.search, shown: document.querySelector('h1')?.textContent, states: window.ridgesongDev?.states.length, ahead: window.ridgesongDev ? window.ridgesongDev.now() - Date.now() : null }`);
   const twoDays = 2 * 86_400_000;
   note(
-    Boolean(seeded.text?.startsWith('rs1.')) && seeded.offset === twoDays && seeded.search === '?keep=1' && seeded.shown === 'Ridgesong' && seeded.states > 10 && Math.abs(seeded.ahead - twoDays) < 50,
+    Boolean(seeded.text?.startsWith('rs1.')) && seeded.offset === twoDays && seeded.search === '?keep=1' && seeded.shown === 'Key of C' && seeded.states > 10 && Math.abs(seeded.ahead - twoDays) < 50,
     'check build: ?seed= and ?days= seed saved progress and move the date before the app starts, and leave the address without them',
     `stored text: ${seeded.text?.length ?? 0} characters. Address afterward: "${seeded.search}". ${seeded.states} states listed`,
   );
@@ -544,7 +544,7 @@ try {
   await a.goto(`${site.url}/production/index.html?seed=fresh&days=2`);
   await started();
   const shipped = await a.evaluate(`return { text: localStorage.getItem('${KEY}'), offset: sessionStorage.getItem('ridgesong.dev.clockOffset'), search: location.search, hook: typeof window.ridgesongDev, shown: document.querySelector('h1')?.textContent }`);
-  note(shipped.text === seeded.text && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Ridgesong', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress ${shipped.text === seeded.text ? 'as it was' : 'changed'}, ${shipped.text?.length ?? 0} characters`);
+  note(shipped.text === seeded.text && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Key of C', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress ${shipped.text === seeded.text ? 'as it was' : 'changed'}, ${shipped.text?.length ?? 0} characters`);
   await a.evaluate('localStorage.clear()');
 
   // ---- the addresses of the built app ----
@@ -557,12 +557,12 @@ try {
       return at();
     };
     const first = await open('check/index.html');
-    note(first.hash === '#/' && first.stamp === 'home' && first.h1 === 'Ridgesong' && !first.focus && first.lines === 2, 'check build: the bare address opens home, writes #/ into the address, and the page holds the live region', JSON.stringify(first));
+    note(first.hash === '#/' && first.stamp === 'home' && first.h1 === 'Key of C' && !first.focus && first.lines === 2, 'check build: the bare address opens home, writes #/ into the address, and the page holds the live region', JSON.stringify(first));
     await a.evaluate('document.querySelector(".footlink").click()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
     const onCredits = await at();
     await a.evaluate('document.querySelector("a.back").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".wordmark"))'), 'home again');
+    await until(() => a.evaluate('return Boolean(document.querySelector("#start"))'), 'home again');
     const backHome = await at();
     await a.evaluate('history.back()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page after Back');
@@ -642,10 +642,12 @@ try {
     const paper = 'rgb(244, 244, 239)';
 
     const credits = await open('production/index.html#/credits', '.credits');
-    const home = await open('production/index.html', '.wordmark');
+    const home = await open('production/index.html', '#start');
     const sound = await open('production/index.html#/sound', '[data-sound]');
     const barred = (at) => at.mode === 'bar' && at.pad === '86px' && same(at.bar, ['fixed', 0, 402, 86, paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 86 && at.under === 'bar' && at.slot === 94 && at.wide === 402;
-    note(barred(credits) && barred(home) && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(sound)]);
+    // Home's own header is under the strip, so there the button that turns sound on floats below the header.
+    const homeBarred = barred({ ...home, slot: 94 }) && home.slot === 150;
+    note(barred(credits) && homeBarred && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(home), JSON.stringify(sound)]);
 
     // The lesson, with its answer sheet up. It starts below the bar like any screen, and the
     // sheet sits where it does in a browser tab, measured again below once the tab is plain.
@@ -692,7 +694,7 @@ try {
     const none = await top();
     await pick('40');
     await a.evaluate('document.querySelector("a.back").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".wordmark"))'), 'home after the top edge check');
+    await until(() => a.evaluate('return Boolean(document.querySelector("#start"))'), 'home after the top edge check');
     const kept = await top();
     note(
       edge.webkit === '#topbar' && behindBar.y === 300 && behindBar.under === 'bar' && cover.mode === 'cover' && cover.bar === null && cover.strip === '86px' && cover.webkit === null && behindCover.under === 'app' &&
@@ -772,7 +774,7 @@ try {
       [JSON.stringify(lessonHome), JSON.stringify(lessonTab)],
     );
     note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tab.slot === 70 && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
-    const links = await open('production/index.html', '.wordmark').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
+    const links = await open('production/index.html', '#start').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
     note(links.length === 1 && links[0] === 'Credits', 'home links only to Credits off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
     await a.send('Emulation.clearDeviceMetricsOverride');
@@ -803,7 +805,7 @@ try {
 
   const pianoIn = await openSound();
   const first = await sound();
-  const SOUNDS = ['piano', 'piano-ring', 'right', 'wrong', 'fill', 'chip', 'stats', 'streak', 'card', 'slot', 'bar-full', 'reveal'];
+  const SOUNDS = ['piano', 'piano-ring', 'right', 'wrong', 'fill', 'chip', 'stats', 'streak', 'week', 'card', 'slot', 'bar-full', 'reveal'];
   note(pianoIn === true && first.facts.piano && first.facts.context === 'none' && same(first.buttons, [...SOUNDS, 'synth', 'stop', 'rebuild']), 'sound check page: the piano loads without a tap, no audio context exists before one, and there is a button for every picked sound', `buttons: ${first.buttons.join(', ')}`);
   for (const name of [...SOUNDS, 'synth']) {
     await tap(`[data-sound="${name}"]`);
