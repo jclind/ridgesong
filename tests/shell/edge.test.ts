@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { TOP_BAND, TOP_BANDS, TOP_EDGES, startTopEdge, topEdgeFor } from '../../src/shell/edge';
+import { TOP_BAND, TOP_BANDS, TOP_EDGES, sheetEdgeFor, startTopEdge, topEdgeFor } from '../../src/shell/edge';
 import { appRoute } from '../../src/shell/routes';
 
 const root = () => {
@@ -71,5 +71,58 @@ describe('the top of the screen', () => {
   it('is a route with an optional state, like the parts page', () => {
     expect(appRoute({ name: 'edge' })).toEqual({ name: 'edge' });
     expect(appRoute({ name: 'edge', params: { top: 'frame', band: '12' } })).toEqual({ name: 'edge', params: { top: 'frame', band: '12' } });
+  });
+});
+
+/** The rule in a stylesheet whose selector is exactly `selector`, without its braces. */
+const rule = (sheet: string, selector: string) => {
+  const at = sheet.indexOf(`${selector} {`);
+  return at < 0 ? '' : sheet.slice(at, sheet.indexOf('}', at));
+};
+
+describe('the bottom of the screen, under the answer sheet', () => {
+  it('shows the card unless the address asks for the full-bleed sheet', () => {
+    expect(sheetEdgeFor('')).toBe('card');
+    expect(sheetEdgeFor('?sheet=edge')).toBe('edge');
+    expect(sheetEdgeFor('?seed=fresh&sheet=edge')).toBe('edge');
+    expect(sheetEdgeFor('?sheet=card')).toBe('card');
+    expect(sheetEdgeFor('?sheet=Edge')).toBe('card');
+    expect(sheetEdgeFor('?sheet=')).toBe('card');
+  });
+
+  it('floats the card inside the screen, never fixed, with the designs\' corner on all four corners', () => {
+    const app = readFileSync('src/app.css', 'utf8');
+    const screens = readFileSync('src/screens.css', 'utf8');
+    const card = rule(app, "html:not([data-sheet='edge']) #app .sheet12");
+    for (const line of ['left: 20px;', 'right: 20px;', 'bottom: 20px;']) expect(card).toContain(line);
+    expect(card).not.toContain('position');
+    // The designs' sheet is absolute in the screen, so the card is too.
+    expect(rule(screens, '.sheet12')).toContain('position: absolute;');
+    const top = /\.sheet12 > \.bg12 \{[^}]*border-radius: (\d+px) \1 0 0;/.exec(screens)?.[1];
+    expect(top).toBe('26px');
+    expect(rule(app, "html:not([data-sheet='edge']) #app .sheet12 > .bg12")).toContain(`border-radius: ${top};`);
+    // Only the full-bleed sheet is fixed.
+    expect([...app.matchAll(/^([^\n{]*\.sheet12[^\n{]*) \{[^}]*position: fixed;/gm)].map((match) => match[1])).toEqual(["html[data-sheet='edge'] #app .sheet12", "html[data-sheet='edge'] #app .sheet12 > .edge12"]);
+  });
+
+  it('gives the full-bleed sheet a fixed strip WebKit can read from the first frame', () => {
+    const app = readFileSync('src/app.css', 'utf8');
+    const screens = readFileSync('src/screens.css', 'utf8');
+    expect(rule(app, '#app .sheet12 > .edge12')).toContain('display: none;');
+    const strip = rule(app, "html[data-sheet='edge'] #app .sheet12 > .edge12");
+    for (const line of ['display: block;', 'position: fixed;', 'bottom: 0;', 'pointer-events: none;']) expect(strip).toContain(line);
+    // WebKit reads no color from a box 10 px tall or less.
+    expect(Number(/height: (\d+)px;/.exec(strip)?.[1])).toBeGreaterThan(10);
+    for (const kind of ['right', 'wrong', 'almost']) expect(rule(app, `html[data-sheet='edge'] #app .sheet12.${kind} > .edge12`)).toMatch(/background: /);
+    // The words fade in from nothing, and WebKit skips a box it can barely see, so the strip is left out.
+    expect(screens).toContain('.sheet12 > :not(.pill, .bg12, .edge12) { animation: words12');
+    // The screen draws the strip and swaps it for a new one when the color changes.
+    const screen = readFileSync('src/lesson/screen.ts', 'utf8');
+    expect(screen).toContain('<div class="bg12"></div><div class="edge12"></div>');
+    expect(screen).toMatch(/classList\.replace\('wrong', 'almost'\);[^]*?strip\?\.replaceWith\(strip\.cloneNode\(\)\)/);
+  });
+
+  it('hides the box Netlify puts across the bottom of a deploy preview', () => {
+    expect(rule(readFileSync('src/app.css', 'utf8'), '[data-netlify-deploy-id]')).toContain('display: none !important;');
   });
 });

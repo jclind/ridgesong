@@ -146,26 +146,84 @@ html:is([data-top='bar'], [data-top='cover'], [data-top='frame']) .soundslot {
   outline: none;
 }
 
-/* The lesson's answer sheet. The designs drew it at the bottom of the frame. On a phone its
-   color runs to the bottom edge of the screen, and its buttons keep clear of the home
-   indicator.
+/* The lesson's answer sheet, a card that floats over the bottom of the screen. Its four
+   corners have the radius of the designs' top corners, and it sits the screen's margin in
+   from the sides and the bottom: above Safari's floating toolbar in Safari, and above the
+   home indicator from the Home Screen. It is not fixed, so the strip iOS paints around
+   Safari's toolbar stays the page's paper whatever the sheet shows. src/shell/edge.ts has
+   WebKit's rule. The shadow reaches no further than the margin, so the screen's edge never
+   cuts it. */
+html:not([data-sheet='edge']) #app .sheet12 {
+  left: 20px;
+  right: 20px;
+  bottom: 20px;
+  padding: 12px 16px 16px;
+}
+
+html:not([data-sheet='edge']) #app .sheet12 > .bg12 {
+  border-radius: 26px;
+  box-shadow: 0 2px 18px rgba(42, 42, 39, 0.14);
+}
+
+/* The first try, kept to compare at `?sheet=edge`: the sheet's color runs to the bottom
+   edge of the screen, and its buttons keep clear of the home indicator.
    - The sheet is fixed to the bottom of the page and sits the home indicator's height up,
      where its buttons were drawn. Its background reaches down past it to the edge.
    - In Safari the page ends above the floating toolbar, and iOS paints the strip under the
-     toolbar itself. It uses the color of a fixed element across the bottom of the page,
-     read from the background of a real element there, so the background is `.bg12`, not a
-     `::before`. With no fixed element there, the strip is the page's paper.
-   WebKit's source at commit 78a8028: `LocalFrameView::fixedContainerEdges` finds the element
-   and `-[WKWebView _updateFixedColorExtensionViews]` paints the strip. */
-#app .sheet12 {
+     toolbar in the color of a fixed element across the bottom of the page, read from a real
+     element's background, never a `::before`.
+   - WebKit reads that color only when a fixed element comes or goes, and the sheet's
+     background is still below the screen on its first frame. So a fixed strip of the
+     sheet's color, `.edge12`, lies over the bottom 12 px from that first frame, over the
+     background so WebKit's test always lands on it. iOS ignores a color 10 px tall or less.
+     The screen swaps in a new strip when the sheet's color changes.
+   WebKit's source at commit 78a8028: `LocalFrameView::fixedContainerEdges` finds the element,
+   `LocalFrameView::addViewportConstrainedObject` asks for the test again, and
+   `-[WKWebView _updateFixedColorExtensionViews]` paints the strip. */
+html[data-sheet='edge'] #app .sheet12 {
   position: fixed;
   bottom: env(safe-area-inset-bottom);
   max-width: 430px;
   margin: 0 auto;
 }
 
-#app .sheet12 > .bg12 {
+html[data-sheet='edge'] #app .sheet12 > .bg12 {
   bottom: calc(-1 * env(safe-area-inset-bottom));
+}
+
+#app .sheet12 > .edge12 {
+  display: none;
+}
+
+html[data-sheet='edge'] #app .sheet12 > .edge12 {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: 430px;
+  height: 12px;
+  margin: 0 auto;
+  pointer-events: none;
+}
+
+html[data-sheet='edge'] #app .sheet12.right > .edge12 {
+  background: var(--butter);
+}
+
+html[data-sheet='edge'] #app .sheet12.wrong > .edge12 {
+  background: var(--blush);
+}
+
+html[data-sheet='edge'] #app .sheet12.almost > .edge12 {
+  background: #dcdad0;
+}
+
+/* Netlify puts a fixed, full-width box for its own toolbar across the bottom of every
+   deploy preview, which iOS would take for the page's bar. Production has none, so a
+   preview hides it to show the phone what production shows. */
+[data-netlify-deploy-id] {
+  display: none !important;
 }
 
 /* The live region's two lines: read aloud, never seen, and no room taken. */

@@ -78,3 +78,24 @@ export function webStandalone(win: Window): boolean {
   const viaNavigator = (win.navigator as Navigator & { standalone?: boolean }).standalone === true;
   return viaNavigator || win.matchMedia('(display-mode: standalone)').matches;
 }
+
+/**
+ * The bottom of the screen, under the lesson's answer sheet.
+ *
+ * In iPhone Safari since iOS 26 the page ends at the top of the floating toolbar, and iOS
+ * paints the strip around the toolbar itself. It uses the color of a fixed element across
+ * the bottom of the page, found by the same test as the top's bar, 4 px above the middle
+ * of the bottom edge. WebKit runs that test only when a fixed element is added or removed,
+ * or the toolbar changes size, and keeps the color until the next time. A color that
+ * changes on an element already there is never seen.
+ *
+ * `card`: the sheet floats inside the screen, inset from its sides and bottom, and is not
+ * fixed. Nothing fixed sits across the bottom, so the strip is always the page's paper.
+ * `edge`: the first try, kept to compare. The sheet is fixed to the bottom and its color
+ * runs to the edge. A fixed strip, `.edge12`, carries the color from the sheet's first
+ * frame, and the screen swaps in a new one when the color changes, so WebKit reads again.
+ */
+export type SheetEdge = 'card' | 'edge';
+
+/** The sheet the address asks for: `?sheet=edge` before the `#`, and the card otherwise. */
+export const sheetEdgeFor = (search: string): SheetEdge => (new URLSearchParams(search).get('sheet') === 'edge' ? 'edge' : 'card');

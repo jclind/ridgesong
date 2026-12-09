@@ -385,7 +385,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // While a wrong chord waits to be played, the sheet's line is the instruction.
     const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);
     const flag = !options.report ? '' : `<button class="flag${st.reported ? ' sent' : ''}" id="flag" aria-label="${st.reported ? 'Reported. Thanks' : 'Report a problem with this question'}"${st.reported ? ' aria-disabled="true"' : ''}>${FLAG}${st.reported ? '<span class="sentnote">Reported</span>' : ''}</button>`;
-    const sheet = !sheetUp ? '' : `<div class="sheet12 ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet"><div class="bg12"></div>
+    const sheet = !sheetUp ? '' : `<div class="sheet12 ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet"><div class="bg12"></div><div class="edge12"></div>
         <div class="shead">${good ? CHECK : ''}<b>${head}</b>
           ${flag}</div>
         <div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>
@@ -412,8 +412,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     wire(Q, midStep);
   }
 
-  // The answers slide up by the part of the sheet that sits above the Check button, never
-  // past the material above them. The sheet rises at the same time.
+  // The answers slide up by the part of the sheet that sits above the Check button, and 12 px
+  // more, never past the material above them. The sheet rises at the same time.
   function lift() {
     const stageEl = must('#stage');
     const sheetEl = must('#sheet');
@@ -424,7 +424,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     void doc.fonts.ready.then(() => {
       if (ctx.signal.aborted || !stageEl.isConnected) return;
       const room = stageEl.offsetTop - (above.offsetTop + above.offsetHeight) - 16;
-      const by = Math.max(0, Math.min(sheetEl.offsetHeight - goEl.offsetHeight + 12, room));
+      const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
       twoFrames(() => {
         if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;
       });
@@ -639,6 +639,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const now = many && lastStep(Q) ? 'This question comes back tomorrow.' : `${letters(want)} is the ${step.label} chord.`;
     const sheetEl = must('#sheet');
     sheetEl.classList.replace('wrong', 'almost');
+    // The full-bleed sheet's strip is swapped for a new one, since iOS reads its color only
+    // when a fixed element comes or goes. src/app.css has the rule.
+    const strip = find('#sheet > .edge12');
+    strip?.replaceWith(strip.cloneNode());
     must('#sheet .shead b').textContent = 'Got there';
     must('#sheet .why').textContent = now;
     live.say(`Got there. ${now}`);
