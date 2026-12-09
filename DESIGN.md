@@ -69,7 +69,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Opened from an iPhone's Home Screen, iOS 26 and later blur the top of the page, and the blur reaches past the safe area (WebKit bug 301994). A page has no switch for it, but WebKit hides the blur when it finds a fixed element across the top of the page and takes it for the page's own bar. So from the Home Screen a real strip of paper, `#topbar`, is fixed over the top, and the screen starts 24 px below the safe area. A painted `::before` strip does not count. In a browser tab the top is left alone. `src/shell/edge.ts` holds the rule, and the check page at `#/edge` switches between it and the other ways tried.
 - In a window wider than 430 px the screen is a 430 px column on the board.
 - Turn sound on floats at the top center of whatever screen is showing, clear of the notch, so its coming and going moves nothing. This placement is a stand-in. No design round has drawn it yet.
-- The home screen icon is a stand-in too: the ridge in butter with an ink line, on paper.
+- The app's icon is the name's own melody. The note letters in riDGEsonG, in order, are D, G, E, G, and the icon is a ridge through those four pitches at their true heights, in butter with an ink line on paper. It runs off both edges, still rising on the right.
 
 ## The stylesheet
 

@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The four notes named in riDGEsonG: D, G, E, G. The line passes through them at
+       x 56, 210, 336 and 454, at heights in true proportion: G is five half steps
+       above D, and E is two. Past the edges it's only the hill going on. -->
   <rect width="512" height="512" fill="#F4F4EF"/>
-  <g transform="translate(256 262) scale(14) translate(-13 -13.5)" fill="none" stroke="#2A2A27" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M1 19c4 0 5-13 9-13s4 7 7 7 3-5 8-5V21H1z" fill="#F3DB80" stroke="none"/>
-    <path d="M1 19c4 0 5-13 9-13s4 7 7 7 3-5 8-5" stroke-width="1.5"/>
-    <path d="M1 21h24" stroke-width="1.5"/>
-  </g>
+  <path d="M-40 394C-4 394 24 386 56 368C132 326 142 150 210 150C270 150 270 280.8 336 280.8C400 280.8 402 190 454 150C486 126 524 108 566 92V560H-40Z" fill="#F3DB80"/>
+  <path d="M-40 394C-4 394 24 386 56 368C132 326 142 150 210 150C270 150 270 280.8 336 280.8C400 280.8 402 190 454 150C486 126 524 108 566 92" fill="none" stroke="#2A2A27" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
