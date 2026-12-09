@@ -405,7 +405,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // Measured once the fonts are in, since a line set in a fallback font has another height.
     void doc.fonts.ready.then(() => {
       if (ctx.signal.aborted || !stageEl.isConnected) return;
-      const room = stageEl.offsetTop - (above.offsetTop + above.offsetHeight) - 16;
+      // A hint is gone by now, so the answers can move into the room it left.
+      const hint = stageEl.querySelector<HTMLElement>('.hint12')?.offsetHeight ?? 0;
+      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16;
       const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
       twoFrames(() => {
         if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;

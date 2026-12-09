@@ -90,12 +90,11 @@ export function warmupProblems({ questions, tune }: WarmupSpec): string[] {
   const problems: string[] = [];
   if (!questions.length) problems.push('The first visit asks no questions.');
   const ids: string[] = [];
-  questions.forEach(({ spec, hint, choices }, place) => {
+  questions.forEach(({ spec, choices }, place) => {
     const here = `The first visit's question ${place + 1}`;
     const question = built(spec);
     if (!question) return void problems.push(`${here} can't be built.`);
     ids.push(question.id);
-    if (!hint) problems.push(`${here} has no hint.`);
     if (answerMode(question) !== 'label') {
       if (choices) problems.push(`${here} has answer tiles and is answered on the keys.`);
     } else if (!choices?.includes(String(question.answer))) problems.push(`${here} has no tile with the right answer.`);

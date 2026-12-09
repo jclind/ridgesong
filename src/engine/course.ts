@@ -88,8 +88,8 @@ export interface WarmupQuestion {
   readonly spec: QuestionSpec;
   /** The prompt, when it isn't the engine's. */
   readonly text?: string;
-  /** The line over the keys, for a learner nobody has taught anything yet. */
-  readonly hint: string;
+  /** A line over the keys, for a learner nobody has taught anything yet. */
+  readonly hint?: string;
   /** The answer tiles, in order, for a question answered on tiles. */
   readonly choices?: readonly string[];
 }

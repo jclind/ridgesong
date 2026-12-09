@@ -62,6 +62,15 @@ html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) #app {
   padding-top: calc(env(safe-area-inset-top) + var(--top-band, 24px));
 }
 
+/* The height a screen has before the page has to scroll. */
+:root {
+  --screen-room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) {
+  --screen-room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--top-band, 24px));
+}
+
 #topbar {
   display: none;
 }

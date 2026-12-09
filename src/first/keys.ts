@@ -27,13 +27,21 @@ export interface FirstKeys {
   focused(): boolean;
 }
 
-/** Wires the keys in `el`'s `#kb`. `play` hears the key, after its note has sounded. */
-export function firstKeys(el: HTMLElement, ctx: FirstCtx, play: (midi: number) => void): FirstKeys {
+/**
+ * Wires the keys in `el`'s `#kb` and the page's one button, `#go`. `play` hears the key,
+ * after its note has sounded.
+ *
+ * The button is heard on `el`, as the page after it listens there too. A listener on the
+ * button itself would mount that page while the tap was still on its way up to `el`, and
+ * the new page would take it for a tap of its own.
+ */
+export function firstKeys(el: HTMLElement, ctx: FirstCtx, play: (midi: number) => void, go: () => void): FirstKeys {
   const { sound, clock, haptics, signal } = ctx;
   for (const type of ['pointerdown', 'click', 'keydown'] as const) el.addEventListener(type, () => sound.wake(), { capture: true, signal });
   mountKeyFeel(el, clock, haptics, signal);
   const keyAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<SVGElement>('#kb [data-m]') : null);
   el.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('#go')) return go();
     const key = keyAt(event.target);
     if (!key) return;
     const midi = Number(key.dataset['m']);

@@ -445,14 +445,8 @@ a.song { color: var(--ink); text-decoration: none; }
 }
 
 /* ---- round 11 ---- */
-.newidea.lead { margin-top: 64px; }
 .cap2 { margin: 14px 4px 0; min-height: 21px; font-size: 15px; line-height: 21px; color: var(--muted); }
-.ridge.first { margin-top: auto; }
-/* Kept to first: the first visit's card spaces its button 16 px down, and home's Start button sits flush in its card. */
-:where([data-screen="first"]) .card .linkpill { margin-top: 16px; }
-.textbtn.testme { width: 100%; margin-top: 6px; }
 .go.tail .textbtn { width: 100%; margin-top: 6px; }
-.sub.hint { min-height: 44px; }
 button, a, .kb g { touch-action: manipulation; }
 .kb g:focus-visible { outline: none; }
 .kb .wk:focus-visible rect { stroke: var(--ink); stroke-width: 3.5; }
@@ -1470,4 +1464,19 @@ button.thumb57c:active { transform: scale(.94); }
   .you39 .month32 { margin-top: 14px; }
   .you39 .week32 + .week32 { margin-top: 8px; }
   .you39 .key { margin-top: 10px; }
+}
+
+/* The first visit fits a short phone. Its card gives up height first, down to what its faces
+   need, and then the spacing over it goes. The ridge on the card narrows before it's cut. */
+:where([data-screen="first"]) .songcard14 { height: clamp(206px, var(--screen-room) - var(--around, 390px), 262px); }
+:where([data-screen="first"]) .songcard14 .mini { min-height: 0; }
+@media (max-height: 640px) {
+  :where([data-screen="first"]) { --around: 338px; }
+  :where([data-screen="first"]) .prompt { margin-top: 24px; }
+  :where([data-screen="first"]) .newidea.lead31 { margin-top: 20px; }
+  :where([data-screen="first"]).screen h1.titled { min-height: 34px; }
+  :where([data-screen="first"]) .songcard14 { margin-top: 10px; }
+  :where([data-screen="first"]) .songcard14 .face { padding: 12px 20px; }
+  :where([data-screen="first"]) .songcard14 .qmark { margin-top: 0; line-height: 48px; }
+  :where([data-screen="first"]) .songcard14 h2 { margin-top: 4px; }
 }

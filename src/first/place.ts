@@ -41,7 +41,7 @@ export function warmupAsks({ questions }: WarmupSpec): readonly Ask[] {
   return questions.map(({ spec, text, hint, choices }): Ask => {
     const question = createQuestion(spec);
     const ask = askFor({ question, review: false, ...(choices ? { choices } : {}) });
-    return { ...ask, hint, ...(text === undefined ? {} : { text }) };
+    return { ...ask, ...(hint === undefined ? {} : { hint }), ...(text === undefined ? {} : { text }) };
   });
 }
 

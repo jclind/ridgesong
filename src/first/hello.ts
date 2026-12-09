@@ -9,7 +9,6 @@ export function helloPage(el: HTMLElement, ctx: FirstCtx, next: () => void): voi
     <div class="stage"><div class="kbwrap" id="kb"></div><p class="cap2">Tap any key to turn the sound on.</p></div>
     <div class="go12"></div>`;
   const go = pill(el.ownerDocument, { label: 'Continue', wide: true, id: 'go', disabled: true });
-  go.addEventListener('click', next, { signal: ctx.signal });
   el.querySelector('.go12')?.append(go);
   const keys = firstKeys(el, ctx, (midi) => {
     keys.draw({ on: [midi] });
@@ -18,6 +17,6 @@ export function helloPage(el: HTMLElement, ctx: FirstCtx, next: () => void): voi
     const caption = el.querySelector('.cap2');
     if (caption) caption.textContent = said;
     ctx.live.say(said);
-  });
+  }, next);
   keys.draw({ on: [] });
 }

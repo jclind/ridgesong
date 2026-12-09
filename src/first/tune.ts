@@ -42,12 +42,11 @@ export function tunePage(el: HTMLElement, ctx: FirstCtx, tune: WarmupTune, finis
     say('h1', 'That was the start of a tune');
     ctx.live.say('That was the start of a tune. Finish to hear the rest.');
     const button = pill(el.ownerDocument, { label: 'Finish', wide: true, id: 'go' });
-    button.addEventListener('click', finish, { signal: ctx.signal });
     const foot = el.querySelector('.go12');
     foot?.classList.remove('spacer31');
     foot?.removeAttribute('aria-hidden');
     foot?.append(button);
     if (typing) button.focus({ preventScroll: true });
-  });
+  }, finish);
   draw();
 }

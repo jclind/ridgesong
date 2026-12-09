@@ -10,7 +10,7 @@ export const WARMUP: WarmupSpec = {
   questions: [
     { spec: { kind: 'findHome', key: KEY }, text: 'Find home: the 1', hint: 'In the key of C, home is C. It sits just left of the two black keys.' },
     { spec: { kind: 'findNote', key: KEY, degree: 2 }, hint: 'Count up the white keys from home. C is 1.' },
-    { spec: { kind: 'nameNote', key: KEY, degree: 3 }, choices: ['1', '2', '3', '4'], hint: 'Count up from C to the key with the dot.' },
+    { spec: { kind: 'nameNote', key: KEY, degree: 3 }, choices: ['1', '2', '3', '4'] },
     { spec: { kind: 'findNote', key: KEY, degree: 5 }, hint: 'Keep counting up from C.' },
   ],
   // "Hot Cross Buns", a traditional English street cry. Public domain.
