@@ -7,6 +7,15 @@
  * matches `PRESSABLE` in `press.ts`. A part needs no listener for that.
  */
 
+/** Whether the person asked their device for less motion. Read each time, since the setting can change. */
+export function stillness(doc: Document): () => boolean {
+  const query = doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)');
+  return () => query?.matches === true;
+}
+
+/** Text made safe to put in markup. */
+export const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+
 /** Drawings, as markup. Each is hidden from a screen reader; its control carries the name. */
 export const ICONS = {
   close: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -17,6 +26,8 @@ export const ICONS = {
   // The three places, drawn the way the app draws them: the ridge, the list, the card.
   home: '<svg width="26" height="22" viewBox="0 0 26 22" aria-hidden="true"><path d="M1 19c4 0 5-13 9-13s4 7 7 7 3-5 8-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M1 21h24" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
   course: '<svg width="24" height="22" viewBox="0 0 24 22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="4" cy="4" r="2.6"/><path d="M11 4h12"/><circle cx="4" cy="11" r="2.6"/><path d="M11 11h12"/><circle cx="4" cy="18" r="2.6"/><path d="M11 18h12"/></g></svg>',
+  // The streak: three piano keys, gray until today has its lesson.
+  streak: '<svg class="ic" width="25" height="24" viewBox="0 0 25 24" aria-hidden="true"><rect class="g" x="1" y="1" width="7.6" height="22" rx="2"/><rect class="g" x="8.6" y="1" width="7.6" height="22" rx="2"/><rect class="g" x="16.2" y="1" width="7.6" height="22" rx="2"/><rect class="d" x="5.8" y="1" width="5.6" height="13" rx="1.5"/><rect class="d" x="13.4" y="1" width="5.6" height="13" rx="1.5"/></svg>',
   songbook: '<svg width="20" height="24" viewBox="0 0 20 24" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="21" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 17c2.2 0 2.6-6.5 5-6.5s2.4 3.5 5.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
 } as const;
 

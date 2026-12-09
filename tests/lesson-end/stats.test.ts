@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import type { ProgressEvent, Run } from '../../src/core/events';
+import type { QuestionId } from '../../src/core/question-id';
+import { LONGEST, clockTime, statsOf } from '../../src/lesson-end/stats';
+import { answer as answered, day, done, end, runs } from '../support/log';
+
+const q = (name: string): QuestionId => `v1:${name}`;
+const answer = (run: Run, on: ReturnType<typeof day>, correct: boolean, name: string) => answered(run, on, correct, q(name));
+const at = (event: ProgressEvent, seconds: number): ProgressEvent => ({ ...event, at: seconds * 1000 });
+const start = (run: Run, ids: readonly string[], seconds: number): ProgressEvent => ({ id: `start-${run.id}`, day: day(0), at: seconds * 1000, type: 'start', run, questions: ids.map((id) => ({ id: q(id) })) });
+
+describe("a finished lesson's numbers", () => {
+  it('counts a question right when its first try was', () => {
+    const run = runs.lesson('chord-1');
+    const events = [start(run, ['a', 'b', 'c'], 0), at(answer(run, day(0), true, 'a'), 5), at(answer(run, day(0), false, 'b'), 10), at(answer(run, day(0), true, 'c'), 15), at(answer(run, day(0), true, 'b'), 20), at(end(run, day(0)), 21)];
+    expect(statsOf(events, run.id)).toEqual({ section: '1', lesson: 'chord-1', day: day(0), right: 2, total: 3, seconds: 21 });
+  });
+
+  it('counts a question missed twice once, and leaves out another sitting of the same lesson', () => {
+    const [run, other] = [runs.lesson('chord-1'), runs.lesson('chord-1')];
+    const events = [start(run, ['a', 'b'], 0), answer(other, day(0), false, 'b'), answer(run, day(0), false, 'a'), answer(run, day(0), true, 'b'), answer(run, day(0), false, 'a'), answer(run, day(0), true, 'a'), end(run, day(0))];
+    expect(statsOf(events, run.id)).toMatchObject({ right: 1, total: 2 });
+  });
+
+  it("doesn't time a long gap, or lose time to a clock set back", () => {
+    const run = runs.lesson('chord-1');
+    const picked = [start(run, ['a', 'b'], 0), at(answer(run, day(0), true, 'a'), 30), at(answer(run, day(1), true, 'b'), 90_000), at(end(run, day(1)), 90_000)];
+    expect(statsOf(picked, run.id)).toMatchObject({ seconds: 30 + LONGEST / 1000, day: day(1) });
+    const back = [start(run, ['a', 'b'], 100), at(answer(run, day(0), true, 'a'), 130), at(answer(run, day(0), true, 'b'), 90), at(end(run, day(0)), 95)];
+    expect(statsOf(back, run.id)?.seconds).toBe(40);
+  });
+
+  it('is nothing for a sitting that was never finished, that was not a lesson, or that is not there', () => {
+    const run = runs.lesson('chord-1');
+    expect(statsOf([start(run, ['a'], 0), answer(run, day(0), true, 'a')], run.id)).toBeNull();
+    const check = done.checkpoint(day(0), 'passed');
+    expect(statsOf([check], check.run.id)).toBeNull();
+    expect(statsOf([], '')).toBeNull();
+  });
+
+  it('writes time as a clock does', () => {
+    expect([0, 9, 60, 125, 3600].map(clockTime)).toEqual(['0:00', '0:09', '1:00', '2:05', '60:00']);
+  });
+});
