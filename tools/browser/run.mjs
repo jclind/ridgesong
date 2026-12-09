@@ -622,7 +622,6 @@ try {
     const started61 = [];
     for (const startsIn of [0, 100, 800, 1000, 3000]) {
       await a.goto('about:blank');
-      await a.evaluate('0');
       const { identifier } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: `${slowPhone(startsIn)} try { localStorage.clear(); } catch {} window.__went = null; window.__words = []; new MutationObserver(() => { const go = document.querySelector('#go'); if (document.querySelector('.hill61') && go && __words.at(-1) !== go.textContent) __words.push(go.textContent); if (document.querySelector('#kb g') && __went === null) __went = performance.now(); }).observe(document, { subtree: true, childList: true, characterData: true });` });
       await load('check/index.html');
       await a.evaluate('return window.ridgesongSound.ready');
@@ -1111,6 +1110,7 @@ try {
   // The production build: the same page with no dev door, and the credits. The cases above left the first visit half played.
   await a.goto('about:blank');
   await a.goto(`${site.url}/check/index.html?seed=warmed-up`);
+  await until(() => a.evaluate('return Boolean(document.querySelector("#start"))'), 'home');
   await a.goto('about:blank');
   await a.goto(`${site.url}/production/index.html#sound`);
   await until(() => a.evaluate('return Boolean(document.querySelector("[data-sound]"))'), 'the sound check page in the production build');
