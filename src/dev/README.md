@@ -90,3 +90,13 @@ ridgesongSound.engine.facts()          // its state, its clock, how many times i
 
 The sound check page at `#/sound` and the top edge check at `#/edge` are not part of this folder. They change no saved progress, so they ship, and a phone can open them on the hosted site. A deploy preview links both from home, because an app opened from the Home Screen has no address bar.
 
+
+## The haptics log
+
+`haptics.ts` gives the shell touch feedback that logs each pattern's name and the page clock, on `window.__haptics`, in the shape the designs' own log has. The web has no motor, so this is how the parity checks compare which pattern a screen asks for, and when.
+
+## The lesson's samples
+
+`lesson-sample.ts` is the design's own six-question lesson: the 5 chord's teaching screen, then a note to find, a chord shown, a note and a chord heard, a chord to build, and a change. It opens at `#/lesson?sample=picked`, with the looks the design picked, and at `#/lesson?sample=plain`, as the question screen was first drawn. A sample saves nothing and its report goes nowhere. The parity checks compare the lesson screen with its design on it, because parity is about the screen, not the content.
+
+`tools/browser/pages/lesson.ts` plays four real lessons of section 1 through the real shell, on saved progress in memory and the fake clock, and runs the remount check on the lesson screen.

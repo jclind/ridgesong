@@ -7,7 +7,7 @@
  * element. The host stamps the route's name on it as `data-screen`, which is how a rule
  * in the stylesheet is kept to one screen.
  */
-import type { Clock, Mount, Navigation, Route, Sound } from '../core/controller';
+import type { Clock, Haptics, Mount, Navigation, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
 import { webHaptics, webReminders } from '../core/web';
 import { createHost } from './host';
@@ -31,6 +31,8 @@ export interface ShellOptions {
   readonly store: Store;
   readonly clock: Clock;
   readonly screens: Screens;
+  /** Touch feedback. Left out, the web's, which does nothing. A build that is not production passes one that logs each name. */
+  readonly haptics?: Haptics;
 }
 
 export interface Shell {
@@ -41,7 +43,7 @@ export interface Shell {
   stop(): void;
 }
 
-export function startShell({ win, app, sound, soundControl, store, clock, screens }: ShellOptions): Shell {
+export function startShell({ win, app, sound, soundControl, store, clock, screens, haptics = webHaptics }: ShellOptions): Shell {
   const doc = win.document;
   const soundSlot = doc.createElement('div');
   soundSlot.className = 'soundslot';
@@ -70,7 +72,7 @@ export function startShell({ win, app, sound, soundControl, store, clock, screen
     clock,
     sound,
     live,
-    haptics: webHaptics,
+    haptics,
     reminders: webReminders,
     problem: (what, error) => console.error(`ridgesong: a screen threw in ${what}`, error),
   });

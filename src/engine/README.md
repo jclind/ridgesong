@@ -21,6 +21,7 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `course.ts` | The shape of course data, and when a lesson may ask a question |
 | `lesson.ts` | The lesson builder and the daily review builder |
 | `check.ts` | What is wrong with a section's data, in plain sentences |
+| `explain.ts` | The answer sheet's line for a right and a wrong answer, and the small name on an answer tile. Working text until a section's own words replace it |
 | `random.ts` | A seeded source of picks |
 
 ## Question kinds
@@ -56,7 +57,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 
 ## Lessons
 
-Course data is a list of lessons. A lesson has ten places, each with a pool of questions to draw from, the ideas it teaches, and the ideas it may review.
+Course data is a list of lessons. A lesson has ten places, each with a pool of questions to draw from, the ideas it teaches, and the ideas it may review. A lesson that brings a new idea also has `teach`, its teaching screen: a title, a line or two, and the parts to hear, each a chord or a run of notes on the lesson keyboard (MIDI 60 to 76), the new idea last.
 
 - A lesson may ask a question only when every idea in it has been taught, in that lesson or an earlier one.
 - A listening question waits longer. Each idea sets how many lessons pass after it is taught before the ear is tested on it alone.

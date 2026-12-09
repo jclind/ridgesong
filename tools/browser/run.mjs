@@ -40,7 +40,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -269,6 +269,10 @@ try {
   await a.goto(`${site.url}/shell.html`);
   for (const line of await a.evaluate('return window.proveShell()')) note(line.ok, `shell: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
 
+  // ---- the lesson ----
+  await a.goto(`${site.url}/lesson.html`);
+  for (const line of await a.evaluate('return window.proveLesson()')) note(line.ok, `lesson: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+
   // ---- the dev hook on the built app ----
   const KEY = 'ridgesong.progress';
   await a.goto(`${site.url}/check/index.html`);
@@ -396,6 +400,36 @@ try {
     const barred = (at) => at.mode === 'bar' && at.pad === '86px' && same(at.bar, ['fixed', 0, 402, 86, paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 86 && at.under === 'bar' && at.slot === 94 && at.wide === 402;
     note(barred(credits) && barred(home) && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(sound)]);
 
+    // The lesson, with its answer sheet up. It starts below the bar like any screen, and the
+    // sheet sits where it does in a browser tab, measured again below once the tab is plain.
+    const press = async (selector) => {
+      const point = await a.evaluate('const el = document.querySelector(args); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
+      if (!point) throw new Error(`nothing to press at ${selector}`);
+      for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    };
+    const lessonSheet = async () => {
+      await open('check/index.html#/lesson?sample=picked', '.newidea');
+      await press('#go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#kb g[data-m=\\"69\\"]"))'), 'the first question');
+      await press('#kb g[data-m="69"]');
+      await press('#go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#sheet"))'), 'the answer sheet');
+      await sleep(700);
+      return a.evaluate(`
+        const box = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; };
+        const screen = document.querySelector('.screen');
+        return {
+          mode: document.documentElement.dataset.top,
+          pad: getComputedStyle(document.querySelector('#app')).paddingTop,
+          prompt: box(document.querySelector('.prompt'))[0],
+          top: Math.round(screen.getBoundingClientRect().top),
+          sheet: box(document.querySelector('#sheet')),
+          button: box(document.querySelector('#sheet #go')),
+          webkit: ${webkitBar},
+        };`);
+    };
+    const lessonHome = await lessonSheet();
+
     const edge = await open('production/index.html#/edge', '[data-edge]');
     const scrolled = () => a.evaluate('window.scrollTo(0, 300); const el = document.elementFromPoint(201, 70); return { y: Math.round(window.scrollY), under: el === document.querySelector("#topbar") ? "bar" : el === document.querySelector("#app") ? "app" : el?.closest(".screen") ? "screen" : String(el?.tagName) }');
     const behindBar = await scrolled();
@@ -483,6 +517,13 @@ try {
     await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: asHomeScreen.identifier });
     const tab = await open('production/index.html#/credits', '.credits');
     const tabEdge = await open('production/index.html#/edge?top=frame&band=12', '[data-edge]');
+    const lessonTab = await lessonSheet();
+    note(
+      lessonHome.mode === 'bar' && lessonHome.pad === '86px' && lessonHome.top === 86 && lessonHome.prompt >= 86 && lessonHome.webkit === '#topbar' &&
+        lessonTab.mode === 'off' && lessonTab.top === 62 && same(lessonHome.sheet, lessonTab.sheet) && same(lessonHome.button, lessonTab.button),
+      'the lesson as a Home Screen app: the screen starts below the bar at 86 px, WebKit\'s test finds the bar, and the answer sheet sits where it does in a browser tab',
+      [JSON.stringify(lessonHome), JSON.stringify(lessonTab)],
+    );
     note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tab.slot === 70 && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
     const links = await open('production/index.html', '.wordmark').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
     note(links.length === 1 && links[0] === 'Credits', 'home links only to Credits off a deploy preview', JSON.stringify(links));

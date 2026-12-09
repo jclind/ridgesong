@@ -548,6 +548,22 @@ describe('what a merge keeps', () => {
     expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual(expect.arrayContaining(bad.map((event) => event.id)));
   });
 
+  it('reads a run start with its question list, and leaves out one whose list is not laid out as one', async () => {
+    const home = origin();
+    const start = (id: string, questions: unknown) => ({ id, day: '2026-12-07', at: 5, type: 'start', run, questions });
+    const good = [start('plain', [{ id: 'v1:spellChord:C:1' }, { id: 'v1:nameChord:C:5:see', choices: ['1', '5'] }]), start('empty', [])];
+    const bad = [start('none', undefined), start('no-id', [{ choices: ['1'] }]), start('odd-choice', [{ id: 'v1:spellChord:C:1', choices: [5] }]), start('text', 'v1:spellChord:C:1')];
+    home.texts.set(STORAGE_KEY, JSON.stringify({ version: 1, courses: { theory: { events: [...good, ...bad] } } }));
+    const { store } = await open(home.tab(), '2026-12-07T15:00:00Z');
+    expect(store.events('theory').map((event) => event.id).sort()).toEqual(['empty', 'plain']);
+    // A start made here is stamped and saved like any event, and nothing reads it as a lesson done.
+    const made = store.record('theory', { type: 'start', run, questions: [{ id: 'v1:spellChord:C:5' }] });
+    await store.settled();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual(expect.arrayContaining([made.id, ...bad.map((event) => event.id)]));
+    expect(nextLesson(store.events('theory'), { id: '1', lessons: [{ id: 'chord-1' }] })).toBe('chord-1');
+    expect(streakOn(store.events('theory'), store.today()).current).toBe(0);
+  });
+
   it('orders a log by day, then clock time, then ID', async () => {
     const home = origin();
     const make = (id: string, day: string, time: number) => ({ id, day, at: time, type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: true });

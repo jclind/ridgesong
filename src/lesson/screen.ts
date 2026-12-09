@@ -1,0 +1,796 @@
+/**
+ * The lesson screen: the teaching screen, then each question with its answer sheet.
+ *
+ * Everything on the piano happens before Check, made by the learner or by the question.
+ * Check damps the piano and plays the cue alone. The sheet has a button that plays the
+ * right answer. A wrong chord is played on its marked keys before Continue, when the look
+ * asks for that, and a missed question comes back at the end until it is right.
+ *
+ * The screen holds no lesson content. It is handed asks, and it says what happened.
+ */
+import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
+import { round } from '../shell/parts';
+import type { Ask, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec } from './asks';
+import { keyboard, letter, letters, mountKeyFeel } from './keys';
+
+export interface LessonSummary {
+  /** First tries that were right. */
+  readonly right: number;
+  readonly total: number;
+  /** One entry per question, in order: whether its first try was right. */
+  readonly results: readonly boolean[];
+}
+
+export interface LessonOptions {
+  readonly teach?: TeachSpec;
+  readonly asks: readonly Ask[];
+  readonly look: LessonLook;
+  /** True when a missed question comes back at the end until it is right. */
+  readonly again: boolean;
+  /** The answers this run already holds, by question ID, misses first, when the screen picks a run back up. */
+  readonly resume?: ReadonlyMap<string, readonly boolean[]>;
+  /** True when the run has already shown its first question, so the teaching screen is skipped. */
+  readonly started?: boolean;
+  /** The first question is on the screen for the first time. */
+  onStart?(): void;
+  /** A question was settled. `correct` is false for a miss, whatever the learner then did to fix it. */
+  onAnswer?(ask: Ask, correct: boolean): void;
+  onDone(summary: LessonSummary): void;
+  onClose(): void;
+  /** Sends a report about a question. With none, the sheet has no flag. */
+  report?(ask: Ask, text: string): void;
+}
+
+/** What the screen takes from `ctx`. */
+export interface LessonCtx {
+  readonly clock: Clock;
+  readonly sound: Sound;
+  readonly live: LiveRegion;
+  readonly haptics: Haptics;
+  readonly signal: AbortSignal;
+}
+
+// How long the piano rings in a lesson: the lengths handed to the piano for a chord and for a note.
+const RING = { chord: 1, note: 0.56 } as const;
+/** Seconds between the chords of the cadence that sets the key. */
+const STEP = 0.8;
+const TARGET_AT = STEP * 3 + 1.5;
+/** A second tap right after Check lands on Continue in the same spot. It is ignored for this long, in ms. */
+const DOUBLE_TAP = 450;
+/** Seconds a right chord of a change shows before the next one. */
+const BETWEEN = 0.9;
+const STRUM_AFTER = 380;
+const GUIDE_FIRST = 650;
+const GUIDE_AGAIN = 3200;
+// The right-answer word changes a little from question to question.
+const PRAISE = ['Nice', 'Right', "That's it", 'Yes'] as const;
+const COUNTS = ['one', 'two', 'three', 'four'] as const;
+
+const playIcon = (s = 12) => `<svg width="${s}" height="${s}" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>`;
+const CHECK = '<svg class="tick" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="var(--ink)"/><path d="M6.5 11.5l3 3 6-7" fill="none" stroke="var(--butter)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const FLAG = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5V2.5M3.5 2.5h8.2l-1.8 3.2 1.8 3.2H3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const WIN_TICK = '<svg class="tick56" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.5 4.5 8.5-10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/></svg>';
+
+const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+const pc = (midi: number) => ((midi % 12) + 12) % 12;
+const sameSet = (got: readonly number[], want: readonly number[]) => got.length === want.length && want.every((w) => got.some((m) => pc(m) === pc(w)));
+const ascending = (midis: readonly number[]) => [...midis].sort((a, b) => a - b);
+
+/** The dots along the top: one per question, inked when its first try was right. `again` rings a missed one that is back. */
+export function trail({ q, total, results, prev, again = -1 }: { q: number; total: number; results: readonly boolean[]; prev: number; again?: number }): string {
+  const W = 292;
+  const x0 = 6;
+  const y = 15;
+  const at = (n: number) => x0 + (n / total) * (W - x0 - 10);
+  let s = `<line x1="${x0}" x2="${at(total)}" y1="${y}" y2="${y}" stroke="var(--ink)" stroke-width="1.5"/>`;
+  s += `<rect class="fill" x="${x0}" y="${y - 2.5}" height="5" rx="2.5" style="width:${at(prev) - x0}px" data-to="${at(results.length) - x0}px" fill="var(--ink)"/>`;
+  for (let i = 0; i < total; i++) {
+    const x = at(i + 1);
+    if ((i === q && i >= results.length) || i === again) s += `<circle cx="${x}" cy="${y}" r="8" fill="var(--paper)" stroke="var(--ink)" stroke-width="2.5"/>`;
+    else s += `<circle cx="${x}" cy="${y}" r="5.5" fill="${i >= results.length ? 'var(--paper)' : results[i] ? 'var(--ink)' : '#B9B8AF'}" stroke="var(--ink)" stroke-width="1.5"/>`;
+  }
+  return `<svg class="trail" viewBox="0 0 ${W} 30" aria-hidden="true">${s}</svg>`;
+}
+
+/** One question's state. A new chord of a change starts a new one and carries a few fields over. */
+interface State {
+  picked: number[];
+  step: number;
+  missed: number[];
+  a?: string;
+  checked?: boolean;
+  ok?: boolean;
+  slipped?: boolean;
+  scored?: boolean;
+  fixing?: boolean;
+  fixpick?: number[];
+  fixed?: boolean;
+  guided?: boolean;
+  grow?: boolean;
+  reported?: boolean;
+  draft?: string;
+}
+
+/** A question on its way through: the ask, which dot is its own, and whether it is a miss come back. */
+interface Entry {
+  readonly ask: Ask;
+  readonly slot: number;
+  readonly back: boolean;
+}
+
+/**
+ * Builds the lesson inside `el` and runs it. Every timer goes through `ctx.clock` and every
+ * listener is on `el` or carries `ctx.signal`, so the host's teardown stops all of it.
+ */
+export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOptions): void {
+  const { clock, sound, live, haptics } = ctx;
+  const { look } = options;
+  const doc = el.ownerDocument;
+  const total = options.asks.length;
+  const closeBtn = round(doc, { label: 'Close lesson', icon: 'close', id: 'close' }).outerHTML;
+
+  const queue: Entry[] = options.asks.map((ask, slot) => ({ ask, slot, back: false }));
+  const results: boolean[] = [];
+  let at = 0;
+  let prev = 0;
+  let st: State = { picked: [], step: 0, missed: [] };
+  let timers: Cancel[] = [];
+  let strum: Cancel | null = null;
+  let guideT: Cancel | null = null;
+  let cueAt = -1;
+  let playing = false;
+  let shownAt = 0;
+  let focusPrompt = false;
+  let started = options.started === true;
+
+  const find = <T extends Element = HTMLElement>(selector: string): T | null => el.querySelector<T>(selector);
+  const must = <T extends Element = HTMLElement>(selector: string): T => {
+    const found = el.querySelector<T>(selector);
+    if (!found) throw new Error(`The lesson screen has no ${selector}`);
+    return found;
+  };
+  // Sound timing is musical, so it ignores the reduced-motion setting. Only animations honor it.
+  const later = (run: () => void, seconds: number) => void timers.push(clock.after(seconds * 1000, run));
+  const stopTimers = () => {
+    timers.forEach((cancel) => cancel());
+    timers = [];
+  };
+  const stopStrum = () => {
+    strum?.();
+    strum = null;
+  };
+  const stopGuide = () => {
+    guideT?.();
+    guideT = null;
+  };
+  const quiet = () => {
+    stopTimers();
+    stopGuide();
+    stopStrum();
+    sound.hush();
+    cueAt = -1;
+    playing = false;
+  };
+  const twoFrames = (run: () => void) => void clock.frame(() => void clock.frame(run));
+
+  // A chord rolls a little, bottom to top. A caller's own length is capped by the lesson's ring.
+  const chord = (midis: readonly number[], when = 0, length: number = RING.chord, level = 0.17) => midis.forEach((m, j) => sound.note(m, { when: when + j * 0.035, length: Math.min(length, RING.chord), level }));
+  const note = (m: number, when = 0) => sound.note(m, { when, length: RING.note, level: 0.24 });
+
+  // Safari starts sound only inside a tap, so every tap and key press on the screen wakes it.
+  for (const type of ['pointerdown', 'click', 'keydown'] as const) el.addEventListener(type, () => sound.wake(), { capture: true, signal: ctx.signal });
+  mountKeyFeel(el, clock, haptics, ctx.signal);
+
+  // The screen is drawn again on every pick, so one listener on `el` routes each tap by what is under it.
+  el.addEventListener('click', (event) => onClick(event), { signal: ctx.signal });
+  el.addEventListener('keydown', (event) => onKeydown(event), { signal: ctx.signal });
+  let handlers: { click: (event: MouseEvent, target: Element) => void } = { click: () => {} };
+  function onClick(event: MouseEvent) {
+    if (event.target instanceof Element) handlers.click(event, event.target);
+  }
+  function onKeydown(event: KeyboardEvent) {
+    const target = event.target;
+    if (!(target instanceof Element) || (event.key !== 'Enter' && event.key !== ' ')) return;
+    // A key of the piano is a group in a drawing, which takes no click from the keyboard by itself.
+    if (target.matches('.kb [data-m]')) {
+      event.preventDefault();
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+  }
+
+  const entry = (): Entry => {
+    const now = queue[at];
+    if (!now) throw new Error('The lesson has no question here');
+    return now;
+  };
+
+  function top(): string {
+    const now = entry();
+    const left = queue.length - at;
+    const label = now.back ? `Going back over ${left === 1 ? 'one missed question' : `${left} missed questions`}` : `${results.length} of ${total} done`;
+    return `<div class="ltop">${closeBtn}<div class="prog" role="img" aria-label="${label}">${trail({ q: now.back ? -1 : now.slot, total, results, prev, again: now.back ? now.slot : -1 })}</div></div>`;
+  }
+
+  // ---- The teaching screen. The keys stack each part the way the words say: each note
+  // lights and sounds in turn, then a chord rings whole. That is the screen's one motion.
+  function teach(spec: TeachSpec) {
+    const draw = (on: readonly number[]) => {
+      must('#tkb').innerHTML = keyboard({ w: 348, h: 180, on, gap: 3, r: 7, focus: true, label: on.length ? `Keyboard showing ${letters(on, ' ')}` : 'Keyboard' });
+    };
+    const stack = (midis: readonly number[], together: boolean) => {
+      draw([]);
+      midis.forEach((m, k) => later(() => {
+        draw(midis.slice(0, k + 1));
+        sound.note(m, { length: RING.chord, level: 0.2 });
+      }, k * 0.34));
+      if (together) later(() => chord(midis, 0, 1.8, 0.15), 1.15);
+    };
+    const last = spec.parts[spec.parts.length - 1];
+    const small = (notes: readonly number[], together: boolean) => (together || notes.length < 4 ? letters(notes) : `${letter(notes[0] ?? 60)} to ${letter(notes[notes.length - 1] ?? 60)}`);
+    const seg = spec.parts.map((part) => `<button data-c="${esc(part.label)}" aria-label="Hear ${esc(part.label)}, ${letters(part.notes, ' ')}"><span>${playIcon(11)}<b>${esc(part.label)}</b></span><small>${small(part.notes, part.together === true)}</small></button>`).join('');
+    el.innerHTML = `<div class="ltop">${closeBtn}</div><p class="newidea">New idea</p><h1 class="prompt first">${esc(spec.title)}</h1><p class="sub">${esc(spec.text)}</p>`
+      + `${spec.parts.length ? `<div class="seg" role="group" aria-label="${spec.parts.every((part) => part.together) ? 'Hear each chord' : 'Hear each one'}">${seg}</div>` : ''}<div class="kbwrap teachkb" id="tkb"></div>`
+      + `<div class="go tail"><button class="pill wide${last ? ' ghost' : ''}" id="go">Got it</button></div>`;
+    // The part the keys show is the ink one. Tapping another moves the ink to it.
+    const mark = (label: string) => el.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('sel', b.getAttribute('data-c') === label));
+    if (last) mark(last.label);
+    draw(last?.notes ?? []);
+    handlers = {
+      click: (_event, target) => {
+        if (target.closest('#close')) return options.onClose();
+        if (target.closest('#go')) return begin();
+        const b = target.closest('.seg [data-c]');
+        if (b) {
+          const part = spec.parts.find((item) => item.label === b.getAttribute('data-c'));
+          if (!part) return;
+          quiet();
+          mark(part.label);
+          stack(part.notes, part.together === true);
+          // Got it turns solid once the new idea has been heard.
+          if (part === last) later(() => find('#go')?.classList.remove('ghost'), part.together === true ? 1.4 : part.notes.length * 0.34 + 0.2);
+          return;
+        }
+        const key = target.closest('#tkb [data-m]');
+        if (key) note(Number(key.getAttribute('data-m')));
+      },
+    };
+  }
+
+  // ---- A hearing question: four chords set the key, then the note or chord to name.
+  // cueAt and playing live outside the page, so tapping a tile mid-cadence keeps them.
+  function cue(Q: ListenAsk): string {
+    const chip = (k: number, n: string) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}">${esc(n)}</span>`;
+    const target = Q.cadence.length;
+    return `<div class="cue" aria-hidden="true">
+      <div class="cuekey"><div>${Q.cadenceLabels.map((n, k) => chip(k, n)).join('')}</div><small>Sets the key</small></div>
+      <div class="cuewhat"><div>${chip(target, '?')}</div><small>The ${Q.what}</small></div></div>`;
+  }
+  function listen(Q: ListenAsk) {
+    quiet();
+    const set = (k: number) => {
+      cueAt = k;
+      el.querySelectorAll('.cue [data-c]').forEach((s) => s.classList.toggle('on', Number(s.getAttribute('data-c')) === k));
+    };
+    const busy = (on: boolean) => {
+      playing = on;
+      find('#again')?.classList.toggle('playing', on);
+    };
+    const lastChord = Q.cadence.length - 1;
+    busy(true);
+    Q.cadence.forEach((c, k) => later(() => {
+      set(k);
+      chord(c, 0, k === lastChord ? 1.4 : 0.85, 0.11);
+    }, k * STEP));
+    later(() => set(-1), STEP * lastChord + 1.1);
+    const targetAt = Q.cadence.length === 4 ? TARGET_AT : STEP * lastChord + 1.5;
+    later(() => {
+      set(Q.cadence.length);
+      const [only] = Q.target;
+      if (Q.what === 'note' && only !== undefined) note(only);
+      else chord(Q.target);
+    }, targetAt);
+    later(() => {
+      set(-1);
+      busy(false);
+    }, targetAt + 1.8);
+  }
+
+  function tiles(Q: ShownAsk | ListenAsk): string {
+    // On a question that shows its keys, the letter would give the answer away, so the tiles show numbers only until Check.
+    const names = Q.form !== 'shown' || st.checked;
+    return `<div class="tiles" role="group" aria-label="Answers">${Q.choices.map((choice) => {
+      const a = choice.value;
+      let cls = '';
+      if (st.checked) cls = a === Q.answer ? (st.ok ? ' right' : ' fix') : a === st.a ? ' wrong' : ' dim';
+      else if (a === st.a) cls = ' on';
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === st.a}"${st.checked ? ' tabindex="-1"' : ''}><b>${esc(a)}</b>${names ? `<small>${esc(choice.name)}</small>` : ''}</button>`;
+    }).join('')}</div>`;
+  }
+
+  const stepOf = (Q: KeysAsk) => {
+    const step = Q.steps[st.step];
+    if (!step) throw new Error('The question has no such chord');
+    return step;
+  };
+  const lastStep = (Q: KeysAsk) => st.step === Q.steps.length - 1;
+
+  // What the sheet says: one line. A wrong answer starts it with the answer.
+  function why(Q: Ask): string {
+    if (Q.form !== 'keys') return st.ok ? Q.right : Q.wrong;
+    const step = stepOf(Q);
+    if (Q.steps.length === 1) return st.ok ? step.right : step.wrong;
+    if (!st.ok) return step.wrong;
+    if (!st.missed.length) return Q.done ?? step.right;
+    const n = st.missed.length === Q.steps.length ? `all ${COUNTS[st.missed.length - 1] ?? st.missed.length}` : (COUNTS[st.missed.length - 1] ?? `${st.missed.length}`);
+    return `You ${look.fix === 'none' ? 'missed' : 'fixed'} ${n}, so this comes back tomorrow.`;
+  }
+
+  // Fixing: each marked key also carries its letter, so the sheet's letters can be matched to the keys before they are played.
+  function nameDots(want: readonly number[]) {
+    for (const m of want) {
+      const g = find<SVGGElement>(`#kb .wk[data-m="${m}"]`);
+      const d = g?.querySelector('.dot');
+      if (!g || !d) continue;
+      const t = doc.createElementNS('http://www.w3.org/2000/svg', 'text');
+      t.setAttribute('x', d.getAttribute('cx') ?? '0');
+      t.setAttribute('y', '158');
+      t.textContent = letter(m);
+      g.append(t);
+    }
+  }
+
+  function question() {
+    const { ask: Q } = entry();
+    // material: what the question shows, under the prompt. stage: what you answer with, low.
+    let material = '';
+    let stage: string;
+    const keys = Q.form === 'keys';
+    const many = keys && Q.steps.length > 1;
+    const midStep = keys && many && st.checked === true && st.ok === true && !lastStep(Q);
+    const sheetUp = st.checked === true && !midStep;
+
+    if (keys) {
+      const want = stepOf(Q).want;
+      const wrong = st.checked === true && !st.ok;
+      // On a wrong answer: the right keys you pressed stay butter, the wrong ones turn red, and a dot marks each key you didn't find.
+      const inWant = (m: number) => want.some((w) => pc(w) === pc(m));
+      // Fixing: all of the right chord is marked, to be played.
+      const on = st.fixing ? [] : wrong ? st.picked.filter(inWant) : st.picked;
+      const miss = wrong ? st.picked.filter((m) => !inWant(m)) : [];
+      const dots = st.fixing ? want : wrong ? want.filter((w) => !st.picked.some((m) => pc(m) === pc(w))) : [];
+      const chips = !many ? '' : `<div class="steps" role="img" aria-label="Chord ${st.step + 1} of ${Q.steps.length}">${Q.steps.map((step, k) => `<span class="${k < st.step ? 'done' : k === st.step ? 'now' : ''}${st.missed.includes(k) ? (look.fix === 'none' ? ' missed' : ' fixed') : ''}${k === st.step && st.checked && st.ok ? (midStep ? ' done pop' : ' done') : ''}">${esc(step.label)}</span>`).join('')}</div>`;
+      stage = `${chips}
+        <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
+    } else if (Q.form === 'shown') {
+      material = `<div class="kbwrap shown" id="kb">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
+      stage = tiles(Q);
+    } else {
+      material = `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q)}</div>`;
+      stage = tiles(Q);
+    }
+
+    const ready = keys ? st.picked.length === stepOf(Q).want.length : st.a !== undefined;
+    // The Check button answers a right chord of a change itself, and the next chord's button starts as the last one ended.
+    const won = look.win !== 'none' && st.checked === true && st.ok === true && midStep;
+    const from = look.win !== 'none' && st.grow === true;
+    st.grow = false;
+    const dress = won ? ` won56 w-${look.win}` : from ? ` from56 f-${look.win}` : '';
+    const inner = won || from ? `<span class="lbl56">Check</span><span class="wash56"></span>${WIN_TICK}` : 'Check';
+    // Check is always there. It's grey until there's something to check.
+    const go = `<div class="go12"><button class="pill wide${sheetUp ? ' under' : ''}${dress}" id="${sheetUp ? 'check' : 'go'}" data-h="own" ${ready && !st.checked ? '' : 'disabled'}>${inner}</button></div>`;
+    // A change with a missed chord ends grey, even when its last chord is right.
+    const good = st.ok === true && !(many && st.missed.length) && !st.slipped;
+    const head = good ? (PRAISE[at % PRAISE.length] ?? PRAISE[0]) : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : 'Not quite';
+    const waiting = st.fixing === true && !st.fixed;
+    // While a wrong chord waits to be played, the sheet's line is the instruction.
+    const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);
+    const flag = !options.report ? '' : `<button class="flag${st.reported ? ' sent' : ''}" id="flag" aria-label="${st.reported ? 'Reported. Thanks' : 'Report a problem with this question'}"${st.reported ? ' aria-disabled="true"' : ''}>${FLAG}${st.reported ? '<span class="sentnote">Reported</span>' : ''}</button>`;
+    const sheet = !sheetUp ? '' : `<div class="sheet12 ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet">
+        <div class="shead">${good ? CHECK : ''}<b>${head}</b>
+          ${flag}</div>
+        <div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>
+        <button class="pill wide${waiting && look.guide !== 'none' ? ' off56' : ''}" id="go"${!waiting ? '' : look.guide === 'none' ? ' disabled' : ' aria-disabled="true"'}>Continue</button></div>`;
+
+    // The screen is redrawn on every pick, so keep keyboard focus on the same tile or key.
+    const active = doc.activeElement;
+    const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
+    el.innerHTML = `${top()}<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage" id="stage">${stage}</div>${go}${sheet}`;
+    const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
+    if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
+    prev = results.length;
+    grow();
+    if (sheetUp) lift();
+    if (waiting && keys) {
+      nameDots(stepOf(Q).want);
+      armGuide(Q);
+    }
+    // The sheet is announced through the page's one live region.
+    if (sheetUp) {
+      live.say(`${head}. ${keys && !st.ok ? `You pressed ${letters(st.picked)}. ` : ''}${line}`);
+      shownAt = clock.elapsed();
+    }
+    wire(Q, midStep);
+  }
+
+  // The answers slide up by the part of the sheet that sits above the Check button, never
+  // past the material above them. The sheet rises at the same time.
+  function lift() {
+    const stageEl = must('#stage');
+    const sheetEl = must('#sheet');
+    const goEl = must('.go12');
+    const above = stageEl.previousElementSibling;
+    if (!(above instanceof HTMLElement)) return;
+    // Measured once the fonts are in, since a line set in a fallback font has another height.
+    void doc.fonts.ready.then(() => {
+      if (ctx.signal.aborted || !stageEl.isConnected) return;
+      const room = stageEl.offsetTop - (above.offsetTop + above.offsetHeight) - 16;
+      const by = Math.max(0, Math.min(sheetEl.offsetHeight - goEl.offsetHeight + 12, room));
+      twoFrames(() => {
+        if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;
+      });
+    });
+  }
+
+  // The next chord of a change. A report and its draft belong to the whole question.
+  const nextStep = (): State => ({
+    picked: [], step: st.step + 1, missed: st.missed, grow: st.checked === true && st.ok === true,
+    ...(st.reported === undefined ? {} : { reported: st.reported }), ...(st.draft === undefined ? {} : { draft: st.draft }),
+    ...(st.slipped === undefined ? {} : { slipped: st.slipped }),
+  });
+
+  // What the play button on the sheet plays: your keys when right (as you voiced them), the right answer when wrong.
+  function answer(Q: Ask): readonly number[] {
+    if (Q.form === 'shown') return Q.shown;
+    if (Q.form === 'listen') return Q.target;
+    return st.ok && !st.fixing ? ascending(st.picked) : stepOf(Q).want;
+  }
+
+  function score(ok: boolean) {
+    const now = entry();
+    if (!now.back) results.push(ok);
+    options.onAnswer?.(now.ask, ok);
+    // A missed question comes back at the end, and again until it is right.
+    if (!ok && options.again) queue.push({ ask: now.ask, slot: now.slot, back: true });
+  }
+
+  function grade(Q: Ask) {
+    st.checked = true;
+    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : st.a === Q.answer;
+    stopTimers();
+    cueAt = -1;
+    playing = false;
+    // Check damps whatever the piano is still ringing and gives the verdict alone. The cue
+    // judges what you just checked, so each right chord of a change gets one too.
+    sound.hush();
+    if (st.ok) sound.cues.right(0.03);
+    else sound.cues.wrong(0.03);
+    haptics.play(st.ok ? 'checkRight' : 'checkWrong');
+    const many = Q.form === 'keys' && Q.steps.length > 1;
+    const chordAsk = Q.form === 'keys' && stepOf(Q).want.length > 1;
+    if (!st.ok) {
+      st.slipped = true;
+      if (many && !st.missed.includes(st.step)) st.missed.push(st.step);
+    }
+    if (!st.ok && chordAsk && look.fix !== 'none') {
+      st.fixing = true;
+      st.fixpick = [];
+    }
+    // A chord that needed a fix still counts as missed.
+    const atEnd = Q.form !== 'keys' || lastStep(Q);
+    if (atEnd && !st.scored) {
+      st.scored = true;
+      score(many ? !st.missed.length && st.ok : st.ok && !st.slipped);
+    }
+    const mid = Q.form === 'keys' && many && st.ok && !lastStep(Q);
+    question();
+    // A right chord in the middle of the change moves on by itself.
+    if (mid) later(() => {
+      st = nextStep();
+      question();
+    }, BETWEEN);
+  }
+
+  // ---- The guide. A thin ring leaves each waiting key's dot and fades, and the dot swells a little with it.
+  function ripple(midis: readonly number[], times: number) {
+    for (const m of midis) {
+      const g = find<SVGGElement>(`#kb g[data-m="${m}"]`);
+      const d = g?.querySelector('.dot');
+      if (!g || !d) continue;
+      g.querySelector('.ripple56')?.remove();
+      const r = doc.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      r.setAttribute('class', 'ripple56');
+      for (const a of ['cx', 'cy', 'r']) r.setAttribute(a, d.getAttribute(a) ?? '0');
+      g.classList.remove('beat56');
+      void g.getBoundingClientRect();
+      g.style.setProperty('--n', `${times}`);
+      g.classList.add('beat56');
+      g.append(r);
+    }
+  }
+  function armGuide(Q: KeysAsk, now = false) {
+    stopGuide();
+    if (look.guide === 'none' || !st.fixing || st.fixed) return;
+    const left = () => ascending(stepOf(Q).want.filter((m) => !(st.fixpick ?? []).includes(m)));
+    const kb = must('#kb');
+    kb.classList.add('fix56');
+    const mark = () => left().forEach((m) => kb.querySelector(`g[data-m="${m}"]`)?.classList.add('target56'));
+    const idle = () => {
+      guideT = clock.after(GUIDE_AGAIN, () => {
+        if (!st.fixing || st.fixed) return;
+        ripple(left(), 1);
+        idle();
+      });
+    };
+    // First the wrong keys show alone, so the eye isn't pulled two ways. Then they give way.
+    if (!st.guided) {
+      guideT = clock.after(now ? 0 : GUIDE_FIRST, () => {
+        st.guided = true;
+        kb.querySelectorAll('.miss').forEach((g) => g.classList.remove('miss'));
+        mark();
+        ripple(left(), 2);
+        idle();
+        // The ripples that arrive by themselves are felt. The ones that repeat while the learner thinks are not.
+        if (!now) haptics.play('guide');
+      });
+      return;
+    }
+    mark();
+    if (now) ripple(left(), 1);
+    idle();
+  }
+
+  function wire(Q: Ask, midStep: boolean) {
+    const keysOpen = Q.form === 'keys' && !st.checked;
+    const fixing = Q.form === 'keys' && st.fixing === true && !st.fixed;
+    handlers = {
+      click: (event, target) => {
+        if (target.closest('.report20')) return;
+        if (target.closest('#close')) return options.onClose();
+        if (target.closest('#again') && Q.form === 'listen') return listen(Q);
+        const key = target.closest('#kb [data-m]');
+        if (key && Q.form === 'keys') {
+          const m = Number(key.getAttribute('data-m'));
+          if (keysOpen) return pick(Q, m);
+          if (fixing) return fix(Q, m);
+          // With the sheet up the keys still play, for trying the answer out. Not in the moment
+          // between two chords of a change, where a tap would sound over the cue and be lost.
+          if (!midStep) note(m);
+          return;
+        }
+        const tile = target.closest('.tile');
+        if (tile) {
+          if (st.checked) return;
+          st.a = tile.getAttribute('data-a') ?? '';
+          return question();
+        }
+        if (target.closest('#flag')) {
+          if (!st.reported) report(Q);
+          return;
+        }
+        if (target.closest('#hear')) {
+          sound.hush();
+          // With fixing on, the last sheet of a change plays every chord, in order.
+          if (Q.form === 'keys' && Q.steps.length > 1 && look.fix !== 'none' && st.ok && lastStep(Q)) return Q.steps.forEach((step, k) => chord(step.want, 0.03 + k * 0.8, 0.78));
+          const ms = answer(Q);
+          const [only] = ms;
+          if (ms.length === 1 && only !== undefined) note(only, 0.03);
+          else chord(ms, 0.03);
+          return;
+        }
+        if (target.closest('#go')) return go(Q, event, midStep);
+      },
+    };
+    if (fixing) {
+      const first = find(`#kb g[data-m="${stepOf(Q).want[0]}"]`);
+      const active = doc.activeElement;
+      if (first && !(active instanceof Element && active.id === 'hear')) first.focus({ preventScroll: true });
+    } else if (st.checked && !midStep) find('#go')?.focus({ preventScroll: true });
+  }
+
+  function pick(Q: KeysAsk, m: number) {
+    note(m);
+    const need = stepOf(Q).want.length;
+    const had = st.picked.length;
+    const before = st.picked;
+    // One key answers a find question, so a new tap moves the pick. A chord's keys toggle.
+    st.picked = need === 1 ? [m] : st.picked.includes(m) ? st.picked.filter((x) => x !== m) : had < need ? [...st.picked, m] : st.picked;
+    // A tap that changes the chord cancels its pending playback. A fourth key doesn't.
+    if (st.picked !== before) stopStrum();
+    // The key that completes a chord is followed by the chord, whole, so you hear what you built.
+    if (need > 1 && st.picked.length === need && had < need) {
+      const ms = ascending(st.picked);
+      strum = clock.after(STRUM_AFTER, () => {
+        chord(ms, 0, undefined, 0.15);
+        haptics.play('chord');
+      });
+    }
+    question();
+  }
+
+  // Fixing a wrong chord: each marked key lights as it's played. Other keys only sound.
+  function fix(Q: KeysAsk, m: number) {
+    note(m);
+    const step = stepOf(Q);
+    const want = step.want;
+    const fixpick = st.fixpick ?? (st.fixpick = []);
+    if (st.fixed || !want.includes(m) || fixpick.includes(m)) return;
+    fixpick.push(m);
+    const kb = must('#kb');
+    const focused = kb.contains(doc.activeElement);
+    kb.innerHTML = keyboard({ w: 348, h: 180, on: fixpick, gap: 3, r: 7, labels: true, dots: want.filter((w) => !fixpick.includes(w)), focus: true, label: 'Keyboard' });
+    nameDots(want);
+    armGuide(Q);
+    if (focused) kb.querySelector<SVGGElement>(`g[data-m="${m}"]`)?.focus({ preventScroll: true });
+    if (fixpick.length < want.length) return;
+    st.fixed = true;
+    stopStrum();
+    strum = clock.after(STRUM_AFTER, () => {
+      chord(ascending(want), 0, undefined, 0.15);
+      haptics.play('fixed');
+    });
+    stopGuide();
+    const goEl = must<HTMLButtonElement>('#go');
+    goEl.disabled = false;
+    goEl.removeAttribute('aria-disabled');
+    goEl.classList.remove('off56');
+    find('.steps .now')?.classList.add('done', 'pop');
+    // Played right, the sheet stops saying wrong: grey, "Got there", and what the chord is.
+    const many = Q.steps.length > 1;
+    const now = many && lastStep(Q) ? 'This question comes back tomorrow.' : `${letters(want)} is the ${step.label} chord.`;
+    const sheetEl = must('#sheet');
+    sheetEl.classList.replace('wrong', 'almost');
+    must('#sheet .shead b').textContent = 'Got there';
+    must('#sheet .why').textContent = now;
+    live.say(`Got there. ${now}`);
+  }
+
+  function go(Q: Ask, event: MouseEvent, midStep: boolean) {
+    if (midStep) return;
+    // The grey Continue of a waiting chord answers a tap by pointing at the keys.
+    if (Q.form === 'keys' && st.fixing && !st.fixed) {
+      haptics.play('nudge');
+      return armGuide(Q, true);
+    }
+    if (st.checked && clock.elapsed() - shownAt < DOUBLE_TAP) return;
+    // From the keyboard, focus goes to the next question's prompt instead of the page.
+    if (st.checked && event.detail === 0) focusPrompt = true;
+    stopStrum();
+    if (!st.checked) return grade(Q);
+    stopTimers();
+    // Moving on inside the change stops the last chord's answer, which would ring over the next.
+    if (Q.form === 'keys' && !lastStep(Q)) {
+      sound.hush();
+      st = nextStep();
+      return question();
+    }
+    next();
+  }
+
+  // Report: a box over the question. Send stays grey until something is written, and
+  // Cancel, Escape or a tap outside closes it and keeps the draft for this question.
+  function report(Q: Ask) {
+    const rest = [...el.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
+    const box = doc.createElement('div');
+    box.className = 'report20';
+    box.innerHTML = `<div class="rcard" role="dialog" aria-modal="true" aria-labelledby="rtitle" aria-describedby="rq">
+        <h2 id="rtitle">Report this question</h2>
+        <p class="rq" id="rq"></p>
+        <textarea id="rtext" rows="3" maxlength="500" placeholder="What's wrong with it?" aria-label="What's wrong with it?"></textarea>
+        <div class="rrow"><button class="pill ghost" id="rcancel">Cancel</button><button class="pill" id="rsend" disabled>Send</button></div></div>`;
+    // The box covers the prompt, so it names the question itself.
+    const named = box.querySelector('.rq');
+    if (named) named.textContent = Q.text;
+    el.append(box);
+    rest.forEach((child) => (child.inert = true));
+    const text = must<HTMLTextAreaElement>('#rtext');
+    const send = must<HTMLButtonElement>('#rsend');
+    text.value = st.draft ?? '';
+    // The box grows with what's written, up to six lines, so no line shows cut in half.
+    const sync = () => {
+      st.draft = text.value.trim() ? text.value : '';
+      send.disabled = !st.draft;
+      text.style.height = 'auto';
+      text.style.height = `${Math.min(text.scrollHeight, 6 * 22 + 24)}px`;
+    };
+    sync();
+    text.addEventListener('input', sync);
+    const close = (sent: boolean) => {
+      box.remove();
+      rest.forEach((child) => (child.inert = false));
+      const flag = find('#flag');
+      if (sent && flag) {
+        options.report?.(Q, st.draft ?? '');
+        st.reported = true;
+        flag.classList.add('sent');
+        flag.setAttribute('aria-disabled', 'true');
+        flag.setAttribute('aria-label', 'Reported. Thanks');
+        flag.innerHTML = `${FLAG}<span class="sentnote">Reported</span>`;
+        live.say('Report sent. Thanks.');
+      }
+      // Focus goes back to the flag either way. On Continue, a held Enter would press it.
+      flag?.focus({ preventScroll: true });
+    };
+    // Escape closes it wherever focus is in the box.
+    box.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      close(false);
+    });
+    // A tap outside closes it, but not a drag that began in the text and ended outside.
+    let downOn: EventTarget | null = null;
+    box.addEventListener('pointerdown', (event) => (downOn = event.target));
+    box.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('#rcancel')) return close(false);
+      if (target?.closest('#rsend')) return close(true);
+      if (event.target === box && downOn === box) close(false);
+    });
+    text.focus({ preventScroll: true });
+    // On a short window scrolled down to the sheet, bring the box into view.
+    box.firstElementChild?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function render() {
+    quiet();
+    const { ask: Q } = entry();
+    st = { picked: [], step: 0, missed: [] };
+    if (!started) {
+      started = true;
+      options.onStart?.();
+    }
+    question();
+    if (focusPrompt) {
+      focusPrompt = false;
+      const h = find('h1');
+      if (h) {
+        h.tabIndex = -1;
+        h.focus({ preventScroll: true });
+      }
+    }
+    if (Q.form === 'listen') later(() => listen(Q), 0.4);
+    // What the question shows is also heard, as the question arrives.
+    if (Q.form === 'shown') later(() => {
+      const [only] = Q.shown;
+      if (Q.shown.length === 1 && only !== undefined) note(only);
+      else chord(Q.shown);
+    }, 0.4);
+  }
+
+  function next() {
+    at += 1;
+    if (at < queue.length) return render();
+    done();
+  }
+
+  function done() {
+    quiet();
+    options.onDone({ right: results.filter(Boolean).length, total, results });
+  }
+
+  function grow() {
+    const fills = el.querySelectorAll<SVGElement>('[data-to]');
+    if (fills.length) twoFrames(() => fills.forEach((fill) => (fill.style.width = fill.getAttribute('data-to') ?? '')));
+  }
+
+  function begin() {
+    if (at < queue.length) return render();
+    done();
+  }
+
+  // A run picked back up: play its answers through the same queue, with nothing drawn.
+  // Questions are answered in queue order, so the answered ones are the queue's first stretch.
+  const left = new Map([...(options.resume ?? [])].map(([id, tries]) => [id, [...tries]]));
+  for (;;) {
+    const now = queue[at];
+    const correct = now && now.ask.id !== null ? left.get(now.ask.id)?.shift() : undefined;
+    if (!now || correct === undefined) break;
+    if (!now.back) results.push(correct);
+    if (!correct && options.again) queue.push({ ask: now.ask, slot: now.slot, back: true });
+    at += 1;
+  }
+  prev = results.length;
+
+  el.classList.add('lift');
+  if (options.teach && !started && !options.resume?.size) teach(options.teach);
+  else begin();
+}

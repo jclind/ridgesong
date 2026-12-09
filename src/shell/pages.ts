@@ -14,9 +14,9 @@ export interface HomeLink {
 }
 
 /**
- * Home until step 9 builds it: the name, and the way to the credits. `more` adds links
- * under it, which is how a deploy preview reaches the check pages from the Home Screen,
- * where no address can be typed.
+ * Home until its design is built: the name, the way into the next lesson, and the way to
+ * the credits. `more` adds links under Credits, which is how a deploy preview reaches the
+ * check pages from the Home Screen, where no address can be typed.
  */
 export const homePage =
   (more: readonly HomeLink[] = []): Mount<HomeRoute, AppRoute> =>
@@ -27,6 +27,10 @@ export const homePage =
     const title = doc.createElement('h1');
     title.className = 'wordmark';
     title.textContent = APP_NAME;
+    const lesson = doc.createElement('a');
+    lesson.className = 'pill homestart';
+    lesson.href = ctx.nav.href({ name: 'lesson' });
+    lesson.textContent = 'Start the next lesson';
     const links = doc.createElement('div');
     links.className = 'footlinks';
     for (const { label, to } of [{ label: 'Credits', to: { name: 'credits' } as AppRoute }, ...more]) {
@@ -36,7 +40,7 @@ export const homePage =
       link.textContent = label;
       links.append(link);
     }
-    page.append(title, links);
+    page.append(title, lesson, links);
     el.replaceChildren(page);
     return () => {};
   };

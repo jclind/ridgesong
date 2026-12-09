@@ -36,6 +36,21 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The mastery test is 20 questions. The second miss ends it. Each card allows one try a day.
 - No hearts, no leaderboards, and no usage counting.
 
+## The lesson
+
+- A lesson opens on a teaching screen when it brings a new idea: the idea in a line or two, a row of buttons that each stack a chord or a run of notes on the keys, and Got it, which turns solid once the new idea has been heard.
+- Each question has the piano before Check and the verdict after it. A tap plays and selects, a chord plays whole once its last key is down, and a chord the question shows plays as it arrives. Check damps the piano and plays the right or wrong cue alone. The sheet that rises has a button that plays the answer.
+- The answers slide up by the part of the sheet above the Check button, never past what the question shows.
+- A right chord between the chords of a change gets the Press look on the Check button, and the next chord's button starts where that one ended.
+- A wrong chord is played on its marked keys before Continue. The wrong keys show alone for a moment, then the keys to play take a pale fill and a ring leaves each dot, twice, and again every few seconds while nothing is played. The question still counts as missed.
+- A missed question comes back at the end of the lesson, and again until it is answered right. Each miss is due again the next day.
+- A black key's tap zone reaches past the key: 16 percent of a white key's width at the top, 6 percent at the key's foot. A key shows the press while the finger is down and flashes once after a tap.
+- The lesson asks for touch feedback by name: a key, a right or wrong Check, a chord built, a chord fixed, the guide's ripple, and a tap on a Continue that is waiting. The patterns belong to the iOS app. On the web every one does nothing.
+- Closing a lesson goes home and leaves that sitting. The next lesson from home starts a new one. A reload picks the same sitting back up, at the question it reached.
+- A sitting saves its questions when the first one shows, so a reload asks the same ones.
+- The report flag on the sheet sends a few lines about a question to Netlify Forms. It stays hidden in a production build until the site's form detection is turned on.
+- The words on the sheets are working text, written from the question. Section 1's own words replace them.
+
 ## Saved progress
 
 - No accounts in the first release. Progress is saved in the browser as an append-only log of answers, keyed by course. The streak, the freezes, and test attempts are worked out from that log.
