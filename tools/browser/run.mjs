@@ -273,6 +273,83 @@ try {
   await a.goto(`${site.url}/lesson.html`);
   for (const line of await a.evaluate('return window.proveLesson()')) note(line.ok, `lesson: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
 
+  // ---- the answer sheet at the bottom edge ----
+  // On a phone the lesson's answer sheet runs to the bottom of the screen, and its buttons
+  // keep clear of the home indicator. In Safari the page ends above the floating toolbar,
+  // and iOS paints the strip under the toolbar in the color of a fixed element across the
+  // bottom of the page. WebKit's test for that element is run here as its source has it
+  // (src/app.css names the functions): the point 4 px above the middle of the bottom edge,
+  // pointer-events ignored. Walking up from the element there, the first that is fixed or
+  // sticky, nine tenths of the page wide or more, and not empty is the bar. Its color is the
+  // first background on the way that is visible, over 10 px each way, and nine tenths wide,
+  // and a second, different one means no color. No desktop Chrome draws Safari's toolbar.
+  {
+    const webkitBottom = `(() => {
+      const all = document.createElement('style');
+      all.textContent = '* { pointer-events: auto !important; }';
+      document.head.append(all);
+      const hit = document.elementFromPoint(innerWidth / 2, innerHeight - 4);
+      all.remove();
+      let color = null;
+      for (let el = hit; el; el = el.parentElement) {
+        const css = getComputedStyle(el);
+        const box = el.getBoundingClientRect();
+        const wide = box.width >= innerWidth * 0.9;
+        const painted = css.backgroundColor !== 'rgba(0, 0, 0, 0)';
+        if (wide && painted && box.height > 10) color = color === null || color === css.backgroundColor ? css.backgroundColor : 'several';
+        if ((css.position === 'fixed' || css.position === 'sticky') && wide && (painted || el.firstChild)) return { bar: el.id ? '#' + el.id : el.className, color: color === 'several' ? null : color };
+      }
+      return { bar: null, color: null };
+    })()`;
+    const press = async (selector) => {
+      const point = await a.evaluate('const el = document.querySelector(args); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
+      if (!point) throw new Error(`nothing to press at ${selector}`);
+      for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    };
+    // The first sample question is "Tap 6 in C": A, MIDI 69, is right, and G is wrong.
+    const sheetAt = async (bottom, key) => {
+      await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, bottom } });
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/check/index.html#/lesson?sample=picked`);
+      await until(() => a.evaluate('return Boolean(document.querySelector(".newidea"))'), 'the sample lesson');
+      await press('#go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#kb g[data-m=\\"69\\"]"))'), 'the first question');
+      await press(`#kb g[data-m="${key}"]`);
+      await press('#go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#sheet"))'), 'the answer sheet');
+      await sleep(800);
+      return a.evaluate(`
+        const box = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.width)]; };
+        const bg = document.querySelector('#sheet > .bg12');
+        return {
+          kind: document.querySelector('#sheet').classList.contains('right') ? 'right' : 'wrong',
+          high: innerHeight,
+          bg: box(bg),
+          color: getComputedStyle(bg).backgroundColor,
+          sheet: box(document.querySelector('#sheet')),
+          button: box(document.querySelector('#sheet #go')),
+          lift: document.querySelector('#stage').style.transform,
+          webkit: ${webkitBottom},
+        };`);
+    };
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 402, height: 874, deviceScaleFactor: 1, mobile: true });
+    const seen = [];
+    for (const bottom of [0, 34]) for (const key of [69, 67]) seen.push({ bottom, ...(await sheetAt(bottom, key)) });
+    await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+    await a.send('Emulation.clearDeviceMetricsOverride');
+    const paper = 'rgb(244, 244, 239)';
+    const toEdge = (at) => at.bg[1] === at.high && at.bg[2] === 402 && at.color !== paper && at.color !== 'rgba(0, 0, 0, 0)';
+    const clear = (at) => at.button[1] === at.high - at.bottom - 22 && at.sheet[1] === at.high - at.bottom;
+    const found = (at) => at.webkit.bar === '#sheet' && at.webkit.color === at.color;
+    const [rightTab, wrongTab, rightHome, wrongHome] = seen;
+    note(
+      seen.every((at) => toEdge(at) && clear(at) && found(at)) && rightTab.kind === 'right' && wrongTab.kind === 'wrong' && rightTab.color !== wrongTab.color &&
+        rightTab.lift === rightHome.lift && wrongTab.lift === wrongHome.lift,
+      'the answer sheet, right and wrong, with no safe area at the bottom and with a 34 px one: its color runs to the bottom of the screen, Continue sits 22 px above the safe area, the answers rise as far either way, and WebKit\'s test finds the sheet and reads its color',
+      seen.map((at) => JSON.stringify(at)),
+    );
+  }
+
   // ---- the dev hook on the built app ----
   const KEY = 'ridgesong.progress';
   await a.goto(`${site.url}/check/index.html`);

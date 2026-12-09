@@ -66,6 +66,28 @@ body {
   outline: none;
 }
 
+/* The lesson's answer sheet. The designs drew it at the bottom of the frame. On a phone its
+   color runs to the bottom edge of the screen, and its buttons keep clear of the home
+   indicator.
+   - The sheet is fixed to the bottom of the page and sits the home indicator's height up,
+     where its buttons were drawn. Its background reaches down past it to the edge.
+   - In Safari the page ends above the floating toolbar, and iOS paints the strip under the
+     toolbar itself. It uses the color of a fixed element across the bottom of the page,
+     read from the background of a real element there, so the background is `.bg12`, not a
+     `::before`. With no fixed element there, the strip is the page's paper.
+   WebKit's source at commit 78a8028: `LocalFrameView::fixedContainerEdges` finds the element
+   and `-[WKWebView _updateFixedColorExtensionViews]` paints the strip. */
+#app .sheet12 {
+  position: fixed;
+  bottom: env(safe-area-inset-bottom);
+  max-width: 430px;
+  margin: 0 auto;
+}
+
+#app .sheet12 > .bg12 {
+  bottom: calc(-1 * env(safe-area-inset-bottom));
+}
+
 /* The live region's two lines: read aloud, never seen, and no room taken. */
 .liveline {
   position: absolute;

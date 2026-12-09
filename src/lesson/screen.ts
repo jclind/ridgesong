@@ -385,7 +385,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // While a wrong chord waits to be played, the sheet's line is the instruction.
     const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);
     const flag = !options.report ? '' : `<button class="flag${st.reported ? ' sent' : ''}" id="flag" aria-label="${st.reported ? 'Reported. Thanks' : 'Report a problem with this question'}"${st.reported ? ' aria-disabled="true"' : ''}>${FLAG}${st.reported ? '<span class="sentnote">Reported</span>' : ''}</button>`;
-    const sheet = !sheetUp ? '' : `<div class="sheet12 ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet">
+    const sheet = !sheetUp ? '' : `<div class="sheet12 ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet"><div class="bg12"></div>
         <div class="shead">${good ? CHECK : ''}<b>${head}</b>
           ${flag}</div>
         <div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>

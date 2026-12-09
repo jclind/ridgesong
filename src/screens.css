@@ -488,10 +488,10 @@ button, a, .kb g { touch-action: manipulation; }
 .stage > .tiles { margin-top: 0; padding-top: 0; }
 .go12 { padding: 18px 0 22px; }
 .sheet12 { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; isolation: isolate; padding: 12px 20px 22px; }
-.sheet12::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 26px 26px 0 0; animation: rise12 .45s cubic-bezier(.3, 1.3, .55, 1); }
-.sheet12.right::before { background: var(--butter); box-shadow: 0 -10px 30px rgba(42, 42, 39, .12), 0 40px 0 var(--butter); }
-.sheet12.wrong::before { background: #DCDAD0; box-shadow: 0 -10px 30px rgba(42, 42, 39, .14), 0 40px 0 #DCDAD0; }
-.sheet12 > :not(.pill) { animation: words12 .3s .16s ease-out both; }
+.sheet12 > .bg12 { position: absolute; inset: 0; z-index: -1; border-radius: 26px 26px 0 0; animation: rise12 .45s cubic-bezier(.3, 1.3, .55, 1); }
+.sheet12.right > .bg12 { background: var(--butter); box-shadow: 0 -10px 30px rgba(42, 42, 39, .12), 0 40px 0 var(--butter); }
+.sheet12.wrong > .bg12 { background: #DCDAD0; box-shadow: 0 -10px 30px rgba(42, 42, 39, .14), 0 40px 0 #DCDAD0; }
+.sheet12 > :not(.pill, .bg12) { animation: words12 .3s .16s ease-out both; }
 @keyframes words12 { from { opacity: 0; transform: translateY(10px); } }
 .go12 .pill.under { visibility: hidden; }
 .shead { display: flex; align-items: center; gap: 12px; min-height: 44px; }
@@ -508,7 +508,7 @@ button, a, .kb g { touch-action: manipulation; }
 @keyframes rise12 { from { transform: translateY(100%); } }
 .lift .stage { transition: transform .45s cubic-bezier(.3, 1.3, .55, 1); }
 @media (prefers-reduced-motion: reduce) {
-  .sheet12::before, .sheet12 > * { animation: none !important; }
+  .sheet12 > * { animation: none !important; }
   .lift .stage { transition: none !important; }
 }
 .prompt.hello12 { margin-top: 72px; }
@@ -644,8 +644,8 @@ button, a, .kb g { touch-action: manipulation; }
 
 /* ---- round 20 ---- */
 :root { --blush: #F2C7BE; }
-.sheet12.wrong::before { background: var(--blush); box-shadow: 0 -10px 30px rgba(42, 42, 39, .14), 0 40px 0 var(--blush); }
-.sheet12.almost::before { background: #DCDAD0; box-shadow: 0 -10px 30px rgba(42, 42, 39, .14), 0 40px 0 #DCDAD0; }
+.sheet12.wrong > .bg12 { background: var(--blush); box-shadow: 0 -10px 30px rgba(42, 42, 39, .14), 0 40px 0 var(--blush); }
+.sheet12.almost > .bg12 { background: #DCDAD0; box-shadow: 0 -10px 30px rgba(42, 42, 39, .14), 0 40px 0 #DCDAD0; }
 .tile.wrong { background: var(--blush); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .tile.wrong small { color: #45453F; }
 .kb .wk.miss rect { fill: var(--blush); }
@@ -700,7 +700,7 @@ button, a, .kb g { touch-action: manipulation; }
 .steps span.now.fixed { background: var(--blush); }
 .steps span.done.fixed { background: #F8EDC4; box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
 .sheet12 .pill:disabled, .sheet12 .pill.off56 { background: var(--card); color: var(--muted); cursor: default; }
-.sheet12::before { transition: background-color .3s, box-shadow .3s; }
+.sheet12 > .bg12 { transition: background-color .3s, box-shadow .3s; }
 .fix56 .kb rect { transition: fill .35s ease-out, stroke .35s ease-out; }
 .kb .wk.target56:not(.on) rect { fill: #F8EDC4; }
 .kb .ripple56 { fill: none; stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; pointer-events: none; opacity: 0; transform-box: fill-box; transform-origin: center; animation: ripple56 .8s ease-out var(--n, 1); }
@@ -710,7 +710,7 @@ button, a, .kb g { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .won56, .from56, .won56 *, .from56 *, .kb .ripple56, .kb .beat56 .dot { animation: none !important; }
   .fix56 .kb rect { transition: none; }
-  .sheet12::before { transition: none; }
+  .sheet12 > .bg12 { transition: none; }
 }
 
 /* ---- round 13 ---- */
