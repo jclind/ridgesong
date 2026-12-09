@@ -40,7 +40,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -276,6 +276,13 @@ try {
     await a.goto('about:blank');
     await a.goto(`${site.url}/lesson.html`);
     for (const line of await a.evaluate('return window.proveLesson()')) note(line.ok, `lesson at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+  }
+  // Home, the pages after a lesson, and the streak page, on a tall phone and three short ones.
+  for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568]]) {
+    await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/home.html`);
+    for (const line of await a.evaluate('return window.proveHome()')) note(line.ok, `home at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
   }
   await a.send('Emulation.clearDeviceMetricsOverride');
 

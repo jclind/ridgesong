@@ -247,8 +247,9 @@ export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<
         drawChip(view, true);
         after(chipAt, () => lightChip(view));
       }
-      after(lights ? chipAt + 1200 : INK + SETTLE + POUR + SWEEP + 400, () => {
+      after(lights ? chipAt + 1400 : INK + SETTLE + POUR + SWEEP + 400, () => {
         playing = false;
+        drawChip(view);
         refresh();
         ring();
       });
