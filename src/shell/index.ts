@@ -82,6 +82,8 @@ export function startShell({ win, app, sound, soundControl, store, clock, screen
     screen.dataset['screen'] = route.name;
     host.show(mount, route);
     win.scrollTo(0, 0);
+    // Opened from the Home Screen the screen may be what scrolls, not the page.
+    screen.scrollTop = 0;
     if (moved) screen.focus({ preventScroll: true });
   };
   const router = createRouter<AppRoute>({ page: webRouterPage(win), known, home: HOME, show: (route) => show(route, true) });
