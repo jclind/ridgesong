@@ -10,7 +10,11 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 
 | State | What the app should show |
 | --- | --- |
-| `fresh` | A first visit. Nothing saved. |
+| `fresh` | The first visit, from its start. Nothing saved. |
+| `first-question` | The first visit with its first question answered. The second is next. |
+| `first-tune` | The first visit's dotted keys, its questions done. |
+| `first-card` | The first visit's card, its tune still to name. |
+| `played-before` | Home. One lesson, and no first visit. |
 | `warmed-up` | Warm-up finished today. Lesson 1 next, no streak. |
 | `lesson-3-next` | Two lessons, on the two days before today. Streak 2, today open. |
 | `lesson-3-done` | Three lessons, the third today. Streak 3, today kept. |

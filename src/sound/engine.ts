@@ -65,8 +65,14 @@ export interface SoundOptions {
   readonly session?: SessionType;
 }
 
-/** A context that is still not running this long after it was asked to resume is stuck. */
-export const STUCK_AFTER = 400;
+/** A sound that would be heard later than this is dropped. The context it was waiting for is kept. */
+export const LATE_AFTER = 400;
+/**
+ * A context still not running this long after a tap is stuck, and the next tap throws it
+ * away. A start that is only slow comes well inside it: a phone that has to wake Bluetooth
+ * headphones or stop another app's audio can take a second or two.
+ */
+export const STUCK_AFTER = 4000;
 /** A running context whose audio clock reads the same at two taps more than this far apart is frozen. */
 export const FROZEN_AFTER = 600;
 /** The least time between two rebuilds for a session that says it is interrupted. */
@@ -77,7 +83,7 @@ export const MAX_LATENCY = 0.3;
 /** How long a hushed output takes to fall silent before it is unplugged. */
 const HUSH_MS = 200;
 
-/** `idle`: nothing has asked for sound yet. `on`: sound can be heard. `blocked`: sound was asked for and the browser will not play it until a tap. */
+/** `idle`: nothing has asked for sound yet. `on`: sound plays, or is being started. `blocked`: sound was asked for and has not started, and what is asked for now is dropped until a tap. */
 export type SoundStatus = 'idle' | 'on' | 'blocked';
 
 export interface SoundFacts {
@@ -110,8 +116,11 @@ export interface SoundEngine {
   bench(): Bench;
   /** Call on every finger down and key down, before the screen's own handlers. It runs the recovery rules. */
   tapped(): void;
-  /** Call inside a tap. `create` false only resumes a context that exists. */
-  wake(create: boolean): void;
+  /**
+   * Call on every click and key up, before the screen's own handlers. This is the part of
+   * a tap a phone starts sound in, so the wait for a context counts from here.
+   */
+  lifted(): void;
   /** Call when the page is shown or hidden. */
   shown(visible: boolean): void;
   /** Loads the piano. Until it resolves true, a synth plays lesson notes. */
@@ -160,14 +169,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
 
   /** Unplugs every screen's output, so nothing already queued can play. Each screen makes a new one at its next sound. */
   const dropAll = () => {
-    for (const out of outs) {
-      try {
-        out.disconnect();
-      } catch {
-        // Its context is closed. Nothing is playing through it.
-      }
-    }
-    outs.clear();
+    for (const out of [...outs]) drop(out);
   };
 
   /** Asks the session for the type and says in the log what the session answered. */
@@ -209,11 +211,13 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     c.addEventListener('statechange', () => {
       const from = was;
       was = c.state;
-      log(`context ${c.state}${c === ctx ? '' : ' (an old one)'}`);
+      const took = c === ctx && c.state === 'running' && starting ? `, ${Math.round(env.now() - starting.at)} ms after the ${starting.lifted ? 'tap' : 'finger went down'}` : '';
+      log(`context ${c.state}${took}${c === ctx ? '' : ' (an old one)'}`);
       if (c !== ctx) return;
       if (c.state === 'running') {
         // The wait for a resume is over. A stop after this is a new one, with its own wait.
-        if (pending?.c === c) pending = null;
+        pending = null;
+        starting = null;
         if (blocked) {
           blocked = false;
           tell();
@@ -224,8 +228,10 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
         // it. Asking again here saves waiting for the finger to lift or for another tap.
         if (from === 'interrupted' && c.state === 'suspended' && visible) resume(c, 'the interruption ended');
         // The browser stopped it: a phone call, another app, the page in the background.
-        // If it has not come back by itself shortly, sound needs a tap.
-        arm(c, false);
+        // If it has not come back by itself shortly, sound needs a tap, and what was queued
+        // is no use.
+        for (const out of outs) dropLate(c, out);
+        arm(c);
       }
     });
     return c;
@@ -238,6 +244,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     ctx = null;
     seen = null;
     pending = null;
+    starting = null;
     rebuilt += 1;
     dropAll();
     try {
@@ -257,39 +264,54 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     }
   };
 
-  const block = () => {
-    if (blocked) return;
-    blocked = true;
-    // Anything queued against a stopped clock would all play at once when it starts.
-    dropAll();
-    tell();
+  /** Unplugs an output. Nothing queued on it can play. */
+  const drop = (out: GainNode) => {
+    if (!outs.delete(out)) return;
+    try {
+      out.disconnect();
+    } catch {
+      // Its context is closed. Nothing is playing through it.
+    }
+  };
+  /** Drops what is queued on an output if its context still isn't running when it would be heard late. */
+  const dropLate = (c: AudioContext, out: GainNode) => {
+    env.later(() => {
+      if (c !== ctx || c.state !== 'running') drop(out);
+    }, LATE_AFTER);
   };
 
-  /** The one wait for a resume to take. `fix` is true when the resume was asked for inside a tap, where a context that still won't run is broken. */
-  let pending: { c: AudioContext; fix: boolean } | null = null;
-  const arm = (c: AudioContext, fix: boolean) => {
-    if (pending && pending.c === c && (pending.fix || !fix)) return;
-    const mine = (pending = { c, fix });
+  /** The one wait for a resume to take. It throws nothing away: it only says sound is off. */
+  let pending: object | null = null;
+  const arm = (c: AudioContext) => {
+    const mine = (pending = {});
     env.later(() => {
       if (pending !== mine) return;
       pending = null;
-      if (ctx !== c || c.state === 'running') return;
-      if (fix) rebuild(`still ${c.state} ${STUCK_AFTER} ms after a resume inside a tap`);
-      else log(`still ${c.state}: waiting for a tap`);
-      block();
-    }, STUCK_AFTER);
+      if (ctx !== c || c.state === 'running' || blocked) return;
+      blocked = true;
+      dropAll();
+      log(`still ${c.state} after ${LATE_AFTER} ms: sounds are dropped until it runs`);
+    }, LATE_AFTER);
   };
+
+  /** Whether a finger or a key is down. Nothing asked for then counts as a tap yet. */
+  let down = false;
+  /** The tap the context is being started for, from the moment the finger lifted once it has. Null once the context runs. */
+  let starting: { at: number; lifted: boolean } | null = null;
 
   /** What the last tap saw. */
   let seen: { c: AudioContext; t: number; at: number; running: boolean } | null = null;
   let lastSessionFix = -Infinity;
 
   const tapped = () => {
+    down = true;
     const c = ctx;
     if (!c) return;
     const at = env.now();
     if (c.state === 'running') {
-      if (seen && seen.c === c && seen.running && at - seen.at > FROZEN_AFTER && c.currentTime === seen.t) {
+      // A clock that has never moved may be a phone still waking its speakers, so it gets as long as a slow start does.
+      const limit = c.currentTime === 0 ? STUCK_AFTER : FROZEN_AFTER;
+      if (seen && seen.c === c && seen.running && at - seen.at > limit && c.currentTime === seen.t) {
         rebuild(`running, but the audio clock stood at ${c.currentTime.toFixed(3)} for ${Math.round(at - seen.at)} ms`);
         return;
       }
@@ -301,8 +323,8 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
         return;
       }
     } else {
-      resume(c, 'tap');
-      arm(c, true);
+      resume(c, 'finger down');
+      if (!pending) arm(c);
     }
     // A running clock still at the reading an earlier tap saw keeps that tap's time, so taps
     // closer together than the limit add up to it.
@@ -310,7 +332,14 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     seen = { c, t: c.currentTime, at, running: c.state === 'running' };
   };
 
+  /** A tap asks for sound. `create` false only starts a context that exists. */
   const wake = (create: boolean) => {
+    const at = env.now();
+    if (!down && ctx && ctx.state !== 'running' && starting?.lifted && at - starting.at >= STUCK_AFTER) {
+      rebuild(`still ${ctx.state} ${Math.round(at - starting.at)} ms after a tap`);
+      // This tap starts its successor.
+      ac();
+    }
     const c = create ? ac() : ctx;
     if (!c) return;
     // A tap is the one thing that can start sound, so what it asks for is not dropped.
@@ -318,19 +347,26 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
       blocked = false;
       tell();
     }
-    if (c.state !== 'running') {
-      resume(c, 'tap');
-      arm(c, true);
-    }
+    if (c.state === 'running') return;
+    // The first tap is the one the wait counts from. Taps after it don't start it over.
+    if (!starting || (!down && !starting.lifted)) starting = { at, lifted: !down };
+    resume(c, 'tap');
+    arm(c);
+  };
+  const lifted = () => {
+    down = false;
+    wake(false);
   };
 
   const shown = (now: boolean) => {
     visible = now;
+    // No context starts while the page is hidden, so that time says nothing about being stuck.
+    starting = null;
     const c = ctx;
     log(`page ${visible ? 'visible' : 'hidden'}${c ? `, context ${c.state}, clock ${c.currentTime.toFixed(3)}` : ''}`);
     if (!visible || !c || c.state === 'running') return;
     resume(c, 'page back');
-    arm(c, false);
+    arm(c);
   };
 
   /** The context to play a sound on, or null when the sound is to be dropped. */
@@ -340,7 +376,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     if (!c || c.state === 'closed') return null;
     if (c.state !== 'running' && !pending) {
       resume(c, 'a sound was asked for');
-      arm(c, false);
+      arm(c);
     }
     return c;
   };
@@ -350,13 +386,17 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
   const bench = (): Bench => {
     let out: GainNode | null = null;
     let trim: GainNode | null = null;
+    /** Every output this screen has made, since a sound asked for while the context starts has one of its own. */
+    const mine = new Set<GainNode>();
     const rigFor = (c: AudioContext): Rig => {
       const output = (): GainNode => {
         if (out && outs.has(out) && out.context === c) return out;
         out = c.createGain();
         out.connect(c.destination);
         outs.add(out);
+        mine.add(out);
         trim = null;
+        if (c.state !== 'running') dropLate(c, out);
         return out;
       };
       return {
@@ -378,7 +418,10 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     };
     const play = (run: (rig: Rig, now: number) => void) => {
       const c = ask();
-      if (c) run(rigFor(c), c.currentTime);
+      if (!c) return;
+      // Queued on a context that hasn't started, each sound can be dropped on its own.
+      if (c.state !== 'running') out = null;
+      run(rigFor(c), c.currentTime);
     };
     const cues: Cues = {
       right: (at) => play((rig, now) => cue.right(rig, now, at)),
@@ -401,21 +444,25 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
       },
       now: () => ctx?.currentTime ?? 0,
       hush() {
-        const old = out;
+        const old = [...mine].filter((node) => outs.delete(node));
+        mine.clear();
         out = null;
         trim = null;
-        if (!old || !outs.has(old)) return;
-        outs.delete(old);
-        try {
-          old.gain.setTargetAtTime(0, old.context.currentTime, 0.03);
-        } catch {
-          // Its context is closed.
-        }
-        env.later(() => {
+        if (old.length === 0) return;
+        for (const node of old) {
           try {
-            old.disconnect();
+            node.gain.setTargetAtTime(0, node.context.currentTime, 0.03);
           } catch {
             // Its context is closed.
+          }
+        }
+        env.later(() => {
+          for (const node of old) {
+            try {
+              node.disconnect();
+            } catch {
+              // Its context is closed.
+            }
           }
         }, HUSH_MS);
       },
@@ -430,7 +477,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     screen: () => bench().sound,
     bench,
     tapped,
-    wake,
+    lifted,
     shown,
     async load(loader) {
       try {

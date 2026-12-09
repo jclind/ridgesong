@@ -70,10 +70,14 @@ describe('the daily review lesson', () => {
 });
 
 describe('the first visit', () => {
-  it('is over once the warm-up is finished', () => {
+  it('is over once the warm-up is finished, and not before', () => {
     expect(firstVisitOver([])).toBe(false);
     expect(firstVisitOver([answer(runs.warmup(), day(0))])).toBe(false);
-    expect(firstVisitOver([done.lesson(day(0))])).toBe(false);
     expect(firstVisitOver([done.warmup(day(0))])).toBe(true);
+  });
+
+  it('is over for someone who finished a lesson before there was a first visit', () => {
+    expect(firstVisitOver([answer(runs.lesson('1.1', SECTION_1.id), day(0))])).toBe(false);
+    expect(firstVisitOver([done.lesson(day(0))])).toBe(true);
   });
 });

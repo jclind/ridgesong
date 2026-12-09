@@ -15,9 +15,12 @@ export interface SectionOutline {
   readonly lessons: readonly { readonly id: LessonId }[];
 }
 
-/** True once the first visit's warm-up has been finished. */
+/**
+ * True once the first visit is behind the learner: its warm-up was finished, or anything
+ * else was. Someone who played lessons before there was a first visit is never sent to it.
+ */
 export function firstVisitOver(events: readonly ProgressEvent[]): boolean {
-  return endsIn(events).some((event) => runOfKind(event, 'warmup') !== null);
+  return endsIn(events).length > 0;
 }
 
 /**

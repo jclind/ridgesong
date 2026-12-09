@@ -7,8 +7,8 @@
  * new section is checked the moment it joins `COURSES`. Each problem is one plain sentence.
  */
 import { LESSON_LENGTH, lessonPool, opensAt, sectionPool } from './course';
-import type { CourseSpec, SectionSpec } from './course';
-import { createQuestion } from './questions';
+import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
+import { answerMode, createQuestion } from './questions';
 import type { Question, QuestionSpec } from './questions';
 
 function built(spec: QuestionSpec): Question | null {
@@ -85,11 +85,34 @@ export function sectionProblems(section: SectionSpec): string[] {
   return problems;
 }
 
-/** What is wrong with a course's data: each section's problems, and sections that share an ID. */
+/** What is wrong with a first visit's data, one sentence each. */
+export function warmupProblems({ questions, tune }: WarmupSpec): string[] {
+  const problems: string[] = [];
+  if (!questions.length) problems.push('The first visit asks no questions.');
+  const ids: string[] = [];
+  questions.forEach(({ spec, choices }, place) => {
+    const here = `The first visit's question ${place + 1}`;
+    const question = built(spec);
+    if (!question) return void problems.push(`${here} can't be built.`);
+    ids.push(question.id);
+    if (answerMode(question) !== 'label') {
+      if (choices) problems.push(`${here} has answer tiles and is answered on the keys.`);
+    } else if (!choices?.includes(String(question.answer))) problems.push(`${here} has no tile with the right answer.`);
+  });
+  for (const id of repeats(ids)) problems.push(`The first visit asks ${id} twice.`);
+  if (tune.notes.length <= 3) problems.push('The first visit\'s tune has nothing left to hear after its first three notes.');
+  for (const [midi, beats] of tune.notes) if (midi < 60 || midi > 76 || !(beats > 0)) problems.push(`The first visit's tune has a note the keyboard can't play: ${midi} for ${beats} beats.`);
+  if (!tune.names.includes(tune.title)) problems.push('The first visit\'s tune is not among the names to pick from.');
+  for (const name of repeats(tune.names)) problems.push(`The first visit offers the name ${name} twice.`);
+  return problems;
+}
+
+/** What is wrong with a course's data: each section's problems, sections that share an ID, and the first visit's. */
 export function courseProblems(course: CourseSpec): string[] {
   const problems: string[] = [];
   if (!course.sections.length) problems.push(`Course ${course.id} has no sections.`);
   for (const id of repeats(course.sections.map((section) => section.id))) problems.push(`Course ${course.id} has two sections called ${id}.`);
   for (const section of course.sections) problems.push(...sectionProblems(section));
+  if (course.warmup) problems.push(...warmupProblems(course.warmup));
   return problems;
 }

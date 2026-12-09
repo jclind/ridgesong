@@ -7,6 +7,7 @@ import { dueQuestionIds } from '../../src/engine';
 import { mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, firstVisitOver, lessonsDone } from '../../src/progress';
 import { createStore } from '../../src/store/store';
 import { memoryBackend } from '../../src/dev/memory-backend';
+import { firstVisit } from '../../src/first/place';
 import { SEED_STATES, seed, seedNames } from '../../src/dev/seed';
 import type { Seeded } from '../../src/dev/seed';
 
@@ -27,6 +28,23 @@ describe('the seeded states', () => {
     expect(seeded.text).toBeNull();
     expect(seeded.events).toEqual([]);
     expect(firstVisitOver(seeded.events)).toBe(false);
+  });
+
+  it('first-question, first-tune, first-card: a first visit left at each place', async () => {
+    const { warmup } = THEORY;
+    if (!warmup) throw new Error('the course has no first visit');
+    for (const [name, page] of [['fresh', 'hello'], ['first-question', 'questions'], ['first-tune', 'tune'], ['first-card', 'card'], ['warmed-up', null]] as const) {
+      const seeded = await make(name);
+      expect(firstVisit(seeded.events, warmup).page, name).toBe(page);
+      expect(firstVisitOver(seeded.events), name).toBe(page === null);
+    }
+  });
+
+  it('played-before: a lesson done and no first visit, which counts as over', async () => {
+    const seeded = await make('played-before');
+    expect(seeded.events.some((event) => event.run.kind === 'warmup')).toBe(false);
+    expect(firstVisitOver(seeded.events)).toBe(true);
+    expect(next(seeded)).toBe(lessons[1]?.id);
   });
 
   it('warmed-up: the first visit is over, lesson 1 is next, and there is no streak', async () => {
@@ -123,7 +141,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-failed', 'section-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-failed', 'section-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });
@@ -194,6 +212,6 @@ describe('the seeder', () => {
   });
 
   it('names the states when asked for one it does not have', async () => {
-    await expect(make('nope')).rejects.toThrow(/fresh, warmed-up/);
+    await expect(make('nope')).rejects.toThrow(/fresh, first-question/);
   });
 });

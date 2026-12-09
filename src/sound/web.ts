@@ -94,7 +94,7 @@ export function startSound(page: Window): { engine: SoundEngine; stop: () => voi
   const doc = page.document;
   const down = () => engine.tapped();
   // iOS unlocks sound when the finger lifts, which is when a click arrives.
-  const up = () => engine.wake(false);
+  const up = () => engine.lifted();
   const seen = () => engine.shown(doc.visibilityState === 'visible');
   const back = (event: PageTransitionEvent) => {
     if (event.persisted) engine.shown(true);

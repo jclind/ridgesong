@@ -62,7 +62,8 @@ Rules:
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test resume.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
 - A run's ID comes from `newId()` when the run starts.
-- A run saves its question list in one `start` event when its first question shows: each question's ID, and for a question answered on tiles, the tiles in the order shown. A run picked back up after a reload asks that list, whatever the day, the clock, the log, or the build has done since. Only the lesson writes one so far. Each later run kind writes one from the step that builds its screen.
+- A run saves its question list in one `start` event when its first question shows: each question's ID, and for a question answered on tiles, the tiles in the order shown. A run picked back up after a reload asks that list, whatever the day, the clock, the log, or the build has done since. The lesson and the first visit write one so far. Each later run kind writes one from the step that builds its screen.
+- The first visit is the exception. Its questions and their words are fixed course data, so a visit picked back up in a newer build asks that build's questions, and an answer already saved for one of them still counts.
 - A run has at most one `start`. A screen that finds one for its run never writes another.
 - A `start` whose list holds a question this build can't rebuild, such as one from a newer build, is not used. The screen builds the list the older way, below, and saves nothing over it.
 - A run with no `start`, written by a build from before it, rebuilds its list from its ID and the log as it stood at the run's first answer, not the log as it is now, since the run's own answers change what review is due. The engine's `inputsForRun` works that out. It draws its line by stored day and clock time, so an answer from another run stamped in the same millisecond, or a clock set back during the run, can move a question. Nothing saved is lost either way.
@@ -84,7 +85,8 @@ The three kinds are enough for the rules to work out everything else:
 | A checkpoint's score | the run's `answer` events, sorted with `SkillOf` |
 | What review is due | every `answer`, by `questionId` and `day`, whatever its run |
 | The questions of a run picked back up | the run's `start` |
-| The first visit is over | an `end` for the `warmup` run |
+| The first visit is over | any `end`, from any kind of run |
+| Where the first visit stands | the `answer` events of its `warmup` runs |
 
 ```ts
 import { newId } from './events';
@@ -261,7 +263,7 @@ export const mount: Mount<Here, Any> = (el, ctx) => {
 
 ## The shell
 
-Files: `src/shell`. `main.ts` calls `startShell` once. It puts three things in the page's root: a slot for the Turn sound on button, the screen's element, and the live region's two lines.
+Files: `src/shell`. `main.ts` calls `startShell` once. It puts the screen's element and the live region's two lines in the page's root.
 
 **The router** (`router.ts`) is the one place that reads or writes an address. A route's address is `#/name`, with its params as a query in key order, and home is `#/`. Everything sits after the `#`, so the app runs from any folder with no server rule. The older `#credits` and `#sound` still open their pages, and the router rewrites them in full. An address it cannot read, or a name with no screen, shows home and puts `#/` in the address. `nav.back()` returns to the screen before. When the app was opened straight onto a screen there is none, so it shows home in the same history entry. The router keeps how deep the app is in the history entry's state to tell the two apart.
 
@@ -310,19 +312,20 @@ The rules the engine keeps:
 - **Every sound takes one way out.** A cue voice goes through the cue gain, at 0.3, then the screen's output, then the speakers. A piano note skips the cue gain. Each mounted screen has its own output, so one screen's `hush` cannot cut another's sound. A hushed output fades in 30 ms and is unplugged 200 ms later.
 - **A note is the piano.** Until its 17 samples have loaded, and if they fail to load, a small synth plays it. A note is let go the lesson way, `fade`, unless it asks for `ring`, which is for a tune played on a card.
 - **A cue is scheduled whole, at the call**, against the audio clock read once. Nothing in a cue waits on a timer, so a page that is slow to draw cannot pull a cue's parts apart.
-- **A sound asked for while sound is blocked is dropped.** Queued against a stopped clock it would play late, all at once, when sound came back.
+- **A sound that would be heard more than 400 ms late is dropped, and the context it waited for is kept.** A sound asked for while the context starts is queued. If the context still isn't running 400 ms later, that sound is unplugged, so a tap is never answered long after it. With no tap to start the context, every sound asked for after that is dropped until one comes.
 
-Sound stops on a phone for reasons a page cannot see: another app, a call, the screen locking. So the engine keeps rules for bringing it back. `tapped` runs at every finger down and key down, before the screen's own handlers:
+Sound stops on a phone for reasons a page cannot see: another app, a call, the screen locking. So the engine keeps rules for bringing it back. `tapped` runs at every finger down and key down, before the screen's own handlers, and `lifted` at every click and key up. An iPhone starts sound for a finger that lifts, not for one that goes down, so every wait counts from the lift.
 
-- **Not running: resume.** If the context is still not running 400 ms after a resume asked for inside a tap, it is closed and thrown away, and the next tap makes a new one. The piano's samples belong to no one context and are kept.
-- **An interruption that ends suspended: resume again.** On an iPhone a resume asked for while the context is interrupted ends the interruption and leaves the context suspended, and it takes a second resume to start it. The engine asks for that one itself, the moment the state changes, while the page is in front. A sound the tap asked for is queued meanwhile and plays when the context starts. It is never heard more than 400 ms late, because a context that takes longer is the stuck one of the rule above and goes with everything queued on it.
-- **Running, with a clock that has not moved.** If the audio clock reads the same at two taps more than 600 ms apart, the context is rebuilt the same way. The 600 ms counts from the first tap that saw the reading, so quick taps on a silent phone add up to it.
+- **Not running: resume.** Every tap asks, and a tap never starts over a start that's under way. A phone that has to wake Bluetooth headphones or stop another app's audio can take a second or two to start the first time.
+- **Not running 4 seconds after a tap: stuck.** The next tap throws the context away and starts a new one, inside that tap. Nothing is thrown away between taps, while a finger is down, or for time the page spent hidden. Four seconds is past the 3 second start the checks run, which is slower than a phone should ever be. The piano's samples belong to no one context and are kept.
+- **An interruption that ends suspended: resume again.** On an iPhone a resume asked for while the context is interrupted ends the interruption and leaves the context suspended, and it takes a second resume to start it. The engine asks for that one itself, the moment the state changes, while the page is in front. A sound the tap asked for is queued meanwhile and plays when the context starts.
+- **Running, with a clock that has not moved.** If the audio clock reads the same at two taps more than 600 ms apart, the context is rebuilt the same way. The 600 ms counts from the first tap that saw the reading, so quick taps on a silent phone add up to it. A clock still at 0 gets the 4 seconds instead, because it may belong to a phone still waking its speakers.
 - **An audio session that says `interrupted` under a running context** is rebuilt, at most once in five seconds. A session with no `state` at all, which is what iOS 27 has, is never read as broken.
-- **A resume asked for outside a tap** is tried when the page comes back to the front and when a screen asks for a sound with no tap. If it has not taken in 400 ms nothing is rebuilt, because a browser may rightly refuse until a tap. Sound is then blocked, what was queued is unplugged, and a button, Turn sound on, shows until a tap brings sound back.
+- **A resume asked for outside a tap** is tried when the page comes back to the front and when a screen asks for a sound with no tap. If it has not taken in 400 ms, sounds are dropped until a tap brings sound back. Nothing on the screen says so. A screen that meant to play by itself and couldn't has its own play button.
 
 One fault is past these rules: a context that says running, whose clock moves, and that is silent (WebKit bug 240646). Nothing a page can read tells it apart from sound that works. The sound check page has a button that rebuilds by hand.
 
-The engine keeps a log of the last 60 things that happened to sound: a context made, each change of its state, the session type asked for and what the session answered, each change of the session's state, the page hidden and shown with the audio clock's reading, each resume, and each rebuild with its reason, stamped to the millisecond. The sound check page, at `#sound`, shows it, with the state and the clock live and a button for every sound.
+The engine keeps a log of the last 60 things that happened to sound: a context made, each change of its state, the session type asked for and what the session answered, each change of the session's state, the page hidden and shown with the audio clock's reading, each resume, how many milliseconds after the tap the context ran, and each rebuild with its reason, stamped to the millisecond. The sound check page, at `#sound`, shows it, with the state and the clock live and a button for every sound.
 
 `ctx.haptics.play(name, timing)` asks for a pattern by name, in the same call stack as the sound it belongs to and with the same numbers, so both count from one moment. On the web it does nothing. In a build that is not production the shell is handed haptics that log each name, as `{ name, at }` on `window.__haptics`, so a check can see which pattern a screen asked for and when.
 

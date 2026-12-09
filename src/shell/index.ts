@@ -1,9 +1,9 @@
 /**
- * The shell: the one place that puts the router, the host, the live region, and the page's
- * sound control together. `main.ts` calls `startShell` once.
+ * The shell: the one place that puts the router, the host, and the live region together.
+ * `main.ts` calls `startShell` once.
  *
- * What the page holds, in order: the control that turns sound back on, the screen's
- * element, and the live region's two lines. A screen draws only inside the screen's
+ * What the page holds, in order: the screen's element, then the live region's two lines. A
+ * screen draws only inside the screen's
  * element. The host stamps the route's name on it as `data-screen`, which is how a rule
  * in the stylesheet is kept to one screen.
  */
@@ -26,8 +26,6 @@ export interface ShellOptions {
   readonly app: HTMLElement;
   /** One screen's sound. The host asks for a new one at every mount. */
   readonly sound: () => Sound;
-  /** Puts the control that turns sound back on into the slot the shell made for it, and returns how to take it out. */
-  readonly soundControl: (slot: HTMLElement) => () => void;
   readonly store: Store;
   readonly clock: Clock;
   readonly screens: Screens;
@@ -43,17 +41,14 @@ export interface Shell {
   stop(): void;
 }
 
-export function startShell({ win, app, sound, soundControl, store, clock, screens, haptics = webHaptics }: ShellOptions): Shell {
+export function startShell({ win, app, sound, store, clock, screens, haptics = webHaptics }: ShellOptions): Shell {
   const doc = win.document;
-  const soundSlot = doc.createElement('div');
-  soundSlot.className = 'soundslot';
   const screen = doc.createElement('div');
   screen.className = 'screen';
   // A route change moves focus here, so a keyboard or a screen reader starts at the new screen's top.
   screen.tabIndex = -1;
-  app.replaceChildren(soundSlot, screen);
+  app.replaceChildren(screen);
   const live = mountLive(app, clock);
-  const stopSound = soundControl(soundSlot);
 
   const known = (route: Route): AppRoute => {
     const found = appRoute(route);
@@ -96,7 +91,6 @@ export function startShell({ win, app, sound, soundControl, store, clock, screen
     stop() {
       router.stop();
       stopPress();
-      stopSound();
       host.dispose();
     },
   };

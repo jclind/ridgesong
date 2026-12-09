@@ -8,6 +8,7 @@ import type { Haptics } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { THEORY } from './courses';
+import { firstMount } from './first';
 import { homeMount } from './home';
 import type { HomeLink } from './home';
 import { lessonMount } from './lesson';
@@ -21,7 +22,6 @@ import { pageClock, webClockPage } from './shell/clock';
 import { sheetEdgeFor, startTopEdge, webStandalone } from './shell/edge';
 import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, plainPage } from './shell/pages';
-import { mountSoundControl } from './sound/control';
 import { soundPage } from './sound/page';
 import { loadPiano, startSound } from './sound/web';
 import { openWebStore } from './store';
@@ -54,6 +54,7 @@ const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, t
 const finished = createHandoff<Finished>();
 let screens: Screens = {
   home: homeMount({ course: THEORY, finished, links: checks }),
+  first: firstMount({ course: THEORY, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
@@ -84,7 +85,6 @@ const shell = startShell({
   win: window,
   app,
   sound: () => engine.screen(),
-  soundControl: (slot) => mountSoundControl(slot, engine),
   store,
   clock,
   screens,

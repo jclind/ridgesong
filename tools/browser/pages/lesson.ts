@@ -64,6 +64,8 @@ window.proveLesson = async () => {
 
   const clock = createFakeClock(START);
   const store = await createStore({ backend: memoryBackend(), now: () => clock.now(), timeZone: ZONE, locks: null });
+  // The first visit is over, or home would open on it.
+  store.record(THEORY.id, { type: 'end', run: { kind: 'warmup', id: 'warmup' }, result: 'completed' });
   const heard: string[] = [];
   const cue = (name: string) => () => void heard.push(name);
   const sound = (): Sound => ({
@@ -77,7 +79,7 @@ window.proveLesson = async () => {
   /** The light taps the app asked for, such as the review page's count. */
   let taps = 0;
   const haptics: Haptics = { tap: () => void (taps += 1), notify: () => {}, play: () => {}, stop: () => {} };
-  const start = () => startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens, haptics });
+  const start = () => startShell({ win: window, app, sound, store, clock, screens, haptics });
   let shell = start();
   const restart = () => {
     shell.stop();

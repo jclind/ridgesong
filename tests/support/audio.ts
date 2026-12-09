@@ -73,7 +73,8 @@ export class FakeNode {
   }
 }
 
-export type ResumeMode = 'works' | 'ignored' | 'rejects';
+/** `slow`: it runs `startsIn` ms after the first resume asked for while `allowed`, as on a phone that has to wake its speakers. */
+export type ResumeMode = 'works' | 'ignored' | 'rejects' | 'slow';
 
 export class FakeContext {
   state: 'suspended' | 'running' | 'closed' | 'interrupted';
@@ -81,6 +82,8 @@ export class FakeContext {
   sampleRate = 44100;
   outputLatency: number | undefined = undefined;
   resumeMode: ResumeMode = 'works';
+  /** Starts it, for a `slow` context. Does nothing while the browser would not allow it. */
+  startSlowly: () => void = () => {};
   resumes = 0;
   closed = 0;
   readonly nodes: FakeNode[] = [];
@@ -126,6 +129,7 @@ export class FakeContext {
   resume(): Promise<void> {
     this.resumes += 1;
     if (this.resumeMode === 'rejects') return Promise.reject(new DOMException('not allowed', 'NotAllowedError'));
+    if (this.resumeMode === 'slow') this.startSlowly();
     if (this.resumeMode === 'works' && this.state !== 'closed') this.become('running');
     return Promise.resolve();
   }
@@ -162,6 +166,10 @@ export interface FakeEnv extends SoundEnv {
   startAs: FakeContext['state'];
   /** How the next context answers `resume`. */
   resumeMode: ResumeMode;
+  /** How long a `slow` context takes to start. */
+  startsIn: number;
+  /** Whether the browser counts this moment as a tap. A `slow` context starts only then. */
+  allowed: boolean;
   /** False makes `makeContext` return null, as a browser with no Web Audio does. */
   hasAudio: boolean;
   theSession: (AudioSessionLike & { type?: string; state?: string; tell(): void }) | undefined;
@@ -184,12 +192,22 @@ export function fakeEnv(): FakeEnv {
     },
     startAs: 'running',
     resumeMode: 'works',
+    startsIn: 0,
+    allowed: true,
     hasAudio: true,
     theSession: undefined,
     makeContext() {
       if (!env.hasAudio) return null;
       const context = new FakeContext(env.startAs);
       context.resumeMode = env.resumeMode;
+      let asked = false;
+      context.startSlowly = () => {
+        if (asked || !env.allowed) return;
+        asked = true;
+        env.later(() => {
+          if (context.state !== 'closed') context.become('running');
+        }, env.startsIn);
+      };
       made.push(context);
       return context as unknown as AudioContext;
     },

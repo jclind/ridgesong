@@ -62,6 +62,15 @@ html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) #app {
   padding-top: calc(env(safe-area-inset-top) + var(--top-band, 24px));
 }
 
+/* The height a screen has before the page has to scroll. */
+:root {
+  --screen-room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+}
+
+html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) {
+  --screen-room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--top-band, 24px));
+}
+
 #topbar {
   display: none;
 }
@@ -129,10 +138,6 @@ html[data-top='cover'] #app::before {
   height: calc(env(safe-area-inset-top) + var(--top-band, 24px));
   transform: translateX(-50%);
   background: var(--paper);
-}
-
-html:is([data-top='bar'], [data-top='cover'], [data-top='frame']) .soundslot {
-  top: calc(env(safe-area-inset-top) + var(--top-band, 24px) + 8px);
 }
 
 /* The screen's element. The designs drew it as a 780 px frame with a floor under it. The
@@ -425,7 +430,6 @@ html[data-sheet='edge'] #app .sheet12.almost > .edge12 {
 }
 
 .play:focus-visible,
-.sound-on:focus-visible,
 .page a:focus-visible,
 .footlink:focus-visible {
   outline: 2px solid var(--ink);
@@ -522,49 +526,6 @@ html[data-sheet='edge'] #app .sheet12.almost > .edge12 {
   padding: 0;
   display: grid;
   gap: 14px;
-}
-
-/* The way to turn sound back on. It floats over the top of whatever screen is showing,
-   clear of the notch, so its coming and going moves nothing. Only the button takes taps. */
-.soundslot {
-  position: fixed;
-  z-index: 10;
-  top: calc(env(safe-area-inset-top) + 8px);
-  left: 0;
-  right: 0;
-  height: 0;
-  display: flex;
-  justify-content: center;
-  pointer-events: none;
-}
-
-/* Home has a header of its own across the top, so there the button floats below it. */
-#app:has(> .screen[data-screen='home']) .soundslot {
-  top: calc(env(safe-area-inset-top) + 64px);
-}
-
-html:is([data-top='bar'], [data-top='cover'], [data-top='frame']) #app:has(> .screen[data-screen='home']) .soundslot {
-  top: calc(env(safe-area-inset-top) + var(--top-band, 24px) + 64px);
-}
-
-.sound-on {
-  pointer-events: auto;
-  box-shadow: 0 6px 20px rgba(42, 42, 39, 0.18);
-  min-height: 40px;
-  padding: 8px 18px;
-  border: 0;
-  border-radius: 20px;
-  background: var(--ink);
-  color: var(--paper);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 500;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-
-.sound-on[hidden] {
-  display: none;
 }
 
 /* The three tools share a row where they fit on one line each, and the last drops to a row of its own where they don't. */

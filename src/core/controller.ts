@@ -107,8 +107,8 @@ export interface Cues {
 
 /**
  * Sound. The object in `ctx` belongs to one mounted screen: `hush` stops what this screen
- * queued and nothing else. A sound asked for while sound is blocked is dropped, not kept
- * for later.
+ * queued and nothing else. A sound that can't be heard within 400 ms is dropped, not
+ * kept for later.
  */
 export interface Sound {
   /** Starts or resumes audio. Call it inside a tap handler; Safari allows it nowhere else. */

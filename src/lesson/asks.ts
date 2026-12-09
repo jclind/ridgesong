@@ -30,6 +30,8 @@ interface AskBase {
   /** The question's ID, or `null` for a sample question that is never saved. */
   readonly id: QuestionId | null;
   readonly text: string;
+  /** A line over the keys until the answer is checked, for a question that can't count on a lesson before it. */
+  readonly hint?: string;
 }
 /** Answered on the keys: find a note, build a chord, or build each chord of a change. */
 export interface KeysAsk extends AskBase {

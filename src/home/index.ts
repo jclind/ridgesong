@@ -12,6 +12,7 @@ import type { Handoff } from '../core/handoff';
 import type { CourseSpec } from '../engine/course';
 import { nextUp } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
+import { firstVisitOver } from '../progress/path';
 import { streakOn } from '../progress/streak';
 import { ICONS, esc, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
@@ -69,6 +70,11 @@ function cardSays(up: NextUp, course: CourseSpec): string {
 
 export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<HomeRoute, AppRoute> {
   return (el, ctx): Dispose => {
+    // Someone who has finished nothing has a first visit to play, or to pick back up.
+    if (course.warmup && !firstVisitOver(ctx.store.events(course.id))) {
+      ctx.nav.go({ name: 'first' }, { replace: true });
+      return () => {};
+    }
     const doc = el.ownerDocument;
     const { clock, sound, haptics } = ctx;
     const still = stillness(doc);

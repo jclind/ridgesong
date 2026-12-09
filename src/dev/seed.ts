@@ -16,6 +16,7 @@ import { STORAGE_KEY } from '../core/storage';
 import type { Store } from '../core/storage';
 import { buildDailyReview, buildLesson, checkpointPartOf, inputsForRun, sectionPool } from '../engine';
 import type { BuiltLesson, CourseSpec, SectionSpec } from '../engine';
+import { nameTuneId, startTuneId, warmupList } from '../first/place';
 import { POLICY, eventsForReview, nextLesson } from '../progress';
 import { createStore } from '../store/store';
 import { memoryBackend } from './memory-backend';
@@ -35,8 +36,8 @@ export interface Learner {
   events(): readonly ProgressEvent[];
   /** Moves to the next day, or `days` days on. The script's days are calendar days in the store's zone. */
   sleep(days?: number): void;
-  /** Finishes the first visit's warm-up. */
-  warmup(): void;
+  /** Plays the first visit, every answer right. `upTo` stops short: with one question answered, with the questions done, or with the tune's card still to name. */
+  warmup(upTo?: 'question' | 'tune' | 'card'): void;
   /** Plays the next lesson on the path and finishes it. A missed question comes back at the end and is answered right. Throws when the next stop is not a lesson. */
   lesson(misses?: Misses): LessonId;
   /** Plays the next `count` lessons, one a day, sleeping a day after each. */
@@ -149,10 +150,18 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
       dayIndex += days;
       inDay = 0;
     },
-    warmup() {
+    warmup(upTo) {
+      const { warmup } = course;
+      if (!warmup) throw new Error(`course ${course.id} has no first visit`);
       const run: Run = { kind: 'warmup', id: runId() };
-      const first = sectionPool(section)[0];
-      if (first) record({ type: 'answer', run, questionId: first.id, correct: true });
+      const questions = warmupList(warmup);
+      const right = (questionId: QuestionId) => record({ type: 'answer', run, questionId, correct: true });
+      record({ type: 'start', run, questions });
+      for (const { id } of upTo === 'question' ? questions.slice(0, 1) : questions) right(id);
+      if (upTo === 'question' || upTo === 'tune') return;
+      right(startTuneId(warmup.tune));
+      if (upTo === 'card') return;
+      right(nameTuneId(warmup.tune));
       end(run, 'completed');
     },
     lesson(misses = []) {
@@ -237,6 +246,10 @@ const sectionDoneYesterday = (learner: Learner) => {
 
 export const SEED_STATES: readonly SeedState[] = [
   { name: 'fresh', about: 'A first visit. Nothing is saved.', play: () => {} },
+  { name: 'first-question', about: 'A first visit closed after its first question. The second is next.', play: (learner) => learner.warmup('question') },
+  { name: 'first-tune', about: 'A first visit closed with its questions done. The three dotted keys are next.', play: (learner) => learner.warmup('tune') },
+  { name: 'first-card', about: 'A first visit closed on the card, before its tune was named.', play: (learner) => learner.warmup('card') },
+  { name: 'played-before', about: 'One lesson done yesterday, and no first visit. From before there was one.', play: (learner) => learner.lessonADay(1) },
   { name: 'warmed-up', about: 'The warm-up is finished today. Lesson 1 is next and there is no streak yet.', play: (learner) => learner.warmup() },
   {
     name: 'lesson-3-next',

@@ -36,6 +36,24 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The mastery test is 20 questions. The second miss ends it. Each card allows one try a day.
 - No hearts, no leaderboards, and no usage counting.
 
+## The first visit
+
+- Six steps: an opening page, a keyboard to try, a few questions, three keys that start a tune, the tune's card, and home with lesson 1 next.
+- The opening page is the app's name, the icon's ridge at the width of the screen, two lines on what the app is, and Get started, with a speaker and Sound on over it. The ridge rises once as the page opens.
+- Get started is what starts the sound, because a browser starts it nowhere but inside a tap, and a phone can take a second to. The keyboard shows once sound runs, so it never looks ready before it is, or after 1.5 seconds without it. A wait past 150 ms turns the button's words to Turning sound on, with the speaker's waves moving. A shorter one shows only the press.
+- The keyboard asks for a tap on any key and says which it was. Continue stays off until then. A reload goes back to the opening page, since a page that just loaded has no sound.
+- The questions are find home, find 2, name 3, and find 5, all in C. They run on the lesson's own screen, with its bar, sheets, and sounds, and a missed one comes back. A line under the first says where home is, and it goes once Check is pressed. There is no close button, since there is no home to close to yet.
+- The dotted keys play the first three notes of Hot Cross Buns, a public-domain tune. A key with no dot sounds, and a line says which it was.
+- Finish leads to the card, which plays the whole tune while its ridge lights, then asks for its name out of three. A wrong name goes gray and the guess goes on, so the tune can't be lost.
+- The right name saves the tune on the tap, before any motion. The card turns over, a strip of the songbook fills its first slot, and Continue goes home. The strip is a picture, and it opens nothing until the songbook is built.
+- Someone who has finished nothing gets the first visit. Anyone with one finished run of any kind is past it, so a learner from before it existed never sees it.
+- The log says which step a learner is on, so a visit closed partway opens where it stopped. There the first tap starts the sound. The tune plays by itself only on the way from Finish. A reload of the card opens on the names, silent.
+- A finished visit can't be played again: each step replaces the last in the address, and each of its addresses then goes home.
+- It isn't the day's lesson and starts no streak. A missed question in it does come due for review.
+- A held Enter or Space presses a button once, never the one on the next step too.
+- The card gives up height before a short phone has to scroll.
+- Its words are working text.
+
 ## The lesson
 
 - A lesson opens on a teaching screen when it brings a new idea: the idea in a line or two, a row of buttons that each stack a chord or a run of notes on the keys, and Got it, which turns solid once the new idea has been heard.
@@ -102,14 +120,12 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A screen is as tall as the visible page, with no fixed minimum height, and keeps clear of the notch and the home indicator.
 - Opened from an iPhone's Home Screen, iOS 26 and later blur the top of the page, and the blur reaches past the safe area (WebKit bug 301994). A page has no switch for it, but WebKit hides the blur when it finds a fixed element across the top of the page and takes it for the page's own bar. So from the Home Screen a real strip of paper, `#topbar`, is fixed over the top, and the screen starts 24 px below the safe area. A painted `::before` strip does not count. In a browser tab the top is left alone. `src/shell/edge.ts` holds the rule, and the check page at `#/edge` switches between it and the other ways tried.
 - In a window wider than 430 px the screen is a 430 px column on the board.
-- Turn sound on floats at the top center of whatever screen is showing, clear of the notch, and below home's header, so its coming and going moves nothing. This placement is a stand-in. No design round has drawn it yet.
 - The app's icon is the name's own melody. The note letters in riDGEsonG, in order, are D, G, E, G, and the icon is a ridge through those four pitches at their true heights, in butter with an ink line on paper. It runs off both edges, still rising on the right.
 
 ## The stylesheet
 
 - The screens share one stylesheet, `src/screens.css`, in one order, oldest design round first. Where two rules set the same thing, the later one wins. That is what every design page that loaded both already showed.
-- Six rules were written for one screen and match on others. Each is kept to its screen, or off one, by the `data-screen` the shell stamps:
-  - The first visit's card spaces its button 16 px down. Home's Start button sits flush in its card.
+- Five rules were written for one screen and match on others. Each is kept to its screen, or off one, by the `data-screen` the shell stamps:
   - Three rules lay out and light the warm-up card's small ridge on the first visit. Every other small ridge lays itself out and lights a stop at 7 px.
   - The mastery test's last button sits 24 px up. The lesson's sits 22 px up.
   - The map's and the cards' stops ease their size and fill. Home's stops change at once.
@@ -125,7 +141,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A piano note is let go three tenths of the way through its length and then falls slowly. That is the release for lessons, for keys the learner taps, and for a stop's note on the path. A tune played on a card keeps the long ring.
 - Picking an answer makes no sound.
 - Cues sit under the piano, at 0.3 of its level.
-- A phone can stop a page's sound and not give it back. The app resumes on every tap, throws the audio context away and makes a new one when a resume does not take or the audio clock stands still, and shows a button, Turn sound on, when only a tap can help. `src/core/CONTRACTS.md` has the rules.
+- A phone can stop a page's sound and not give it back. Any tap brings it back, and nothing on a screen says sound is off. A slow start is waited for, and an audio context that's really stuck is thrown away for a new one. A sound that would be heard more than 400 ms late is dropped. `src/core/CONTRACTS.md` has the rules.
 - The mastered card's reveal has its build and its hit. The tune that follows them is not written yet.
 
 ## Code
