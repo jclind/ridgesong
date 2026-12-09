@@ -83,10 +83,42 @@ export interface SectionSpec {
   readonly ideasOf: (question: Question) => readonly IdeaId[] | null;
 }
 
+/** One question of the first visit. Its ID, answer, and sheet line are the engine's; only the words around it are its own. */
+export interface WarmupQuestion {
+  readonly spec: QuestionSpec;
+  /** The prompt, when it isn't the engine's. */
+  readonly text?: string;
+  /** The line over the keys, for a learner nobody has taught anything yet. */
+  readonly hint: string;
+  /** The answer tiles, in order, for a question answered on tiles. */
+  readonly choices?: readonly string[];
+}
+/** The tune the first visit ends on. The learner plays its first three notes, then hears it, names it, and keeps it. */
+export interface WarmupTune {
+  /** Names the tune in saved answers, so it never changes. */
+  readonly id: string;
+  readonly title: string;
+  /** The line under the title on its card. */
+  readonly words: string;
+  /** Each note as MIDI on the lesson keyboard (60 to 76), with its length in beats. */
+  readonly notes: readonly (readonly [midi: number, beats: number])[];
+  /** Seconds a beat lasts. */
+  readonly beat: number;
+  /** The names to pick from, the right one among them, in the order shown. */
+  readonly names: readonly string[];
+}
+/** The first visit: a few questions, then a tune. */
+export interface WarmupSpec {
+  readonly questions: readonly WarmupQuestion[];
+  readonly tune: WarmupTune;
+}
+
 export interface CourseSpec {
   /** The key saved progress is filed under. */
   readonly id: string;
   readonly title: string;
+  /** What a learner who has played nothing meets first. A course with none opens on home. */
+  readonly warmup?: WarmupSpec;
   readonly sections: readonly SectionSpec[];
 }
 

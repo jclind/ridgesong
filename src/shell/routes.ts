@@ -29,14 +29,19 @@ export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonl
 export type LessonEndRoute = { readonly name: 'lesson-end'; readonly params?: { readonly run?: string; readonly day?: string; readonly page?: string } };
 /** The streak page, behind home's streak chip. */
 export type StreakRoute = { readonly name: 'streak' };
-export type AppRoute = HomeRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | LessonEndRoute | StreakRoute;
+/**
+ * The first visit. With no `page` it is the hello screen. The page shown is worked out from
+ * what is saved, so an address that names another page is moved on to the right one.
+ */
+export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };
+export type AppRoute = HomeRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | LessonEndRoute | StreakRoute | FirstRoute;
 export type RouteName = AppRoute['name'];
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'credits', 'sound', 'edge', 'parts', 'lesson', 'lesson-end', 'streak'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'credits', 'sound', 'edge', 'parts', 'lesson', 'lesson-end', 'streak', 'first'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
@@ -47,5 +52,6 @@ export function appRoute(route: Route): AppRoute {
   if (route.name === 'edge') return route.params ? { name: 'edge', params: route.params } : { name: 'edge' };
   if (route.name === 'lesson') return route.params ? { name: 'lesson', params: route.params } : { name: 'lesson' };
   if (route.name === 'lesson-end') return route.params ? { name: 'lesson-end', params: route.params } : { name: 'lesson-end' };
+  if (route.name === 'first') return route.params ? { name: 'first', params: route.params } : { name: 'first' };
   return { name: route.name };
 }

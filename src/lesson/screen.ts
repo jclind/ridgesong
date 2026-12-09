@@ -42,7 +42,8 @@ export interface LessonOptions {
   /** A question was settled. `correct` is false for a miss, whatever the learner then did to fix it. */
   onAnswer?(ask: Ask, correct: boolean): void;
   onDone(summary: LessonSummary): void;
-  onClose(): void;
+  /** The learner closed the lesson. With none, there is no close button. */
+  onClose?(): void;
   /** Sends a report about a question. With none, the sheet has no flag. */
   report?(ask: Ask, text: string): void;
 }
@@ -108,7 +109,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   const { clock, sound, live, haptics } = ctx;
   const { look } = options;
   const doc = el.ownerDocument;
-  const closeBtn = round(doc, { label: 'Close lesson', icon: 'close', id: 'close' }).outerHTML;
+  const closeBtn = options.onClose ? round(doc, { label: 'Close lesson', icon: 'close', id: 'close' }).outerHTML : '';
 
   // A run picked back up opens where it was, its answers in place and the bar already moved for them.
   const sitting = openSitting(options.asks, { again: options.again, ...(options.resume ? { resume: options.resume } : {}) });
@@ -217,7 +218,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     draw(last?.notes ?? []);
     handlers = {
       click: (_event, target) => {
-        if (target.closest('#close')) return options.onClose();
+        if (target.closest('#close')) return options.onClose?.();
         if (target.closest('#go')) return begin();
         const b = target.closest('.seg [data-c]');
         if (b) {
@@ -348,6 +349,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       material = `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q)}</div>`;
       stage = tiles(Q);
     }
+
+    // The hint goes with Check, and leaves its room behind so the keys stay where they are.
+    if (Q.hint !== undefined) stage = `<p class="sub hint12">${st.checked ? '' : esc(Q.hint)}</p>${stage}`;
 
     const ready = keys ? st.picked.length === stepOf(Q).want.length : st.a !== undefined;
     // The Check button answers a right chord of a change itself, and the next chord's button starts as the last one ended.
@@ -526,7 +530,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     handlers = {
       click: (event, target) => {
         if (target.closest('.report20')) return;
-        if (target.closest('#close')) return options.onClose();
+        if (target.closest('#close')) return options.onClose?.();
         if (target.closest('#again') && Q.form === 'listen') return listen(Q);
         const key = target.closest('#kb [data-m]');
         if (key && Q.form === 'keys') {
@@ -753,7 +757,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     shownAt = clock.elapsed();
     handlers = {
       click: (event, target) => {
-        if (target.closest('#close')) return options.onClose();
+        if (target.closest('#close')) return options.onClose?.();
         // Pressed during the count, Continue stops it: `render` drops every timer.
         if (!target.closest('#go') || (arriving && clock.elapsed() - shownAt < DOUBLE_TAP)) return;
         focusPrompt = event.detail === 0;

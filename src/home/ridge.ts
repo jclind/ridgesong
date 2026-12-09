@@ -14,7 +14,8 @@ export const RIDGE = { width: 390, height: 356, base: 348, rise: 284, low: 50, x
 /** A lit stop takes a tap this far from its middle, so a fingertip can find it. */
 const REACH = 18;
 
-const tenth = (n: number) => Math.round(n * 10) / 10;
+/** A coordinate to a tenth of a pixel, which keeps the markup short. */
+export const tenth = (n: number) => Math.round(n * 10) / 10;
 
 /** The note of each stop, in order, with home near the C above middle C. */
 export function stopNotes(section: SectionSpec): readonly number[] {
@@ -34,7 +35,7 @@ export function stopPoints(notes: readonly number[]): readonly Point[] {
 }
 
 /** A smooth line through the points. */
-function smooth(points: readonly Point[]): string {
+export function smooth(points: readonly Point[]): string {
   const at = (i: number): Point => points[Math.min(points.length - 1, Math.max(0, i))] ?? [0, 0];
   let d = `M${at(0).join(' ')}`;
   for (let i = 0; i < points.length - 1; i++) {

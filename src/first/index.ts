@@ -1,0 +1,120 @@
+/**
+ * The first visit: hello, a few questions, three keys that start a tune, and the tune's
+ * card. Each page is its own mount, and the log says which one the learner is on. Nothing
+ * about the place is kept anywhere else, so a reload lands where it left off, and a visit
+ * that is over always lands on home.
+ */
+import type { Dispose, Mount } from '../core/controller';
+import { newId } from '../core/events';
+import type { Run } from '../core/events';
+import { createHandoff } from '../core/handoff';
+import type { QuestionId } from '../core/question-id';
+import type { CourseSpec } from '../engine/course';
+import { PICKED_LOOK } from '../lesson/asks';
+import type { Ask } from '../lesson/asks';
+import { lessonScreen } from '../lesson/screen';
+import { firstVisitOver } from '../progress/path';
+import { HOME } from '../shell/routes';
+import type { AppRoute, FirstRoute } from '../shell/routes';
+import { cardPage } from './card';
+import { helloPage } from './hello';
+import { firstVisit, nameTuneId, startTuneId, warmupAsks, warmupList } from './place';
+import type { Page } from './place';
+import { tunePage } from './tune';
+
+export interface FirstOptions {
+  readonly course: CourseSpec;
+  /** Sends a learner's report about a question. With none, the sheet has no flag. */
+  readonly report?: (ask: Ask, text: string) => void;
+}
+
+const routeTo = (page: Page): FirstRoute => (page === 'hello' ? { name: 'first' } : { name: 'first', params: { page } });
+
+export function firstMount({ course, report }: FirstOptions): Mount<FirstRoute, AppRoute> {
+  // Finish leaves this for the card, which plays only then.
+  const finished = createHandoff<true>();
+  return (el, ctx): Dispose => {
+    const { store } = ctx;
+    const passOn: Dispose = () => {};
+    // Every move replaces the one before, so Back never steps through a visit again.
+    const home = () => ctx.nav.go(HOME, { replace: true });
+    const { warmup } = course;
+    if (!warmup) {
+      home();
+      return passOn;
+    }
+    const visit = () => firstVisit(store.events(course.id), warmup);
+    const go = () => {
+      const { page } = visit();
+      if (page === null) home();
+      else ctx.nav.go(routeTo(page), { replace: true });
+    };
+    const { page, run, answers, guessedWrong } = visit();
+    if (page === null || page !== (ctx.route.params?.page ?? 'hello')) {
+      go();
+      return passOn;
+    }
+
+    // A key held down presses a button once, and never the one on the page after it.
+    el.addEventListener('keydown', (event) => {
+      if (!event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, { capture: true, signal: ctx.signal });
+
+    // A visit finished in another tab is over in this one too.
+    let claimed = false;
+    const unsubscribe = store.subscribe(() => {
+      if (!claimed && firstVisitOver(store.events(course.id))) home();
+    });
+    const dispose: Dispose = () => {
+      unsubscribe();
+      el.classList.remove('lift');
+    };
+    const answer = (questionId: QuestionId, correct: boolean) => {
+      if (run) store.record(course.id, { type: 'answer', run, questionId, correct });
+    };
+
+    switch (page) {
+      case 'hello':
+        helloPage(el, ctx, () => {
+          // Another tab may have started the visit while this one sat here.
+          if (visit().page === 'hello') {
+            const started: Run = { kind: 'warmup', id: newId() };
+            store.record(course.id, { type: 'start', run: started, questions: warmupList(warmup) });
+          }
+          go();
+        });
+        break;
+      case 'questions':
+        lessonScreen(el, ctx, {
+          asks: warmupAsks(warmup), look: PICKED_LOOK, again: true, resume: answers, started: true,
+          onAnswer: (ask, correct) => {
+            if (ask.id !== null) answer(ask.id, correct);
+          },
+          onDone: go,
+          ...(report ? { report } : {}),
+        });
+        break;
+      case 'tune':
+        tunePage(el, ctx, warmup.tune, () => {
+          answer(startTuneId(warmup.tune), true);
+          finished.leave(true);
+          go();
+        });
+        break;
+      case 'card':
+        cardPage(el, ctx, {
+          tune: warmup.tune, plays: finished.take() === true, guessedWrong,
+          onGuess: (right) => {
+            claimed = right;
+            answer(nameTuneId(warmup.tune), right);
+            if (right && run) store.record(course.id, { type: 'end', run, result: 'completed' });
+          },
+          onDone: home,
+        });
+        break;
+    }
+    return dispose;
+  };
+}

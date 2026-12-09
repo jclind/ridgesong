@@ -5,6 +5,7 @@ import { importsIn } from '../support/imports';
 
 /** Each screen's folder, the files this test knows, and the other screens' modules it may read. */
 const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonly string[] }>> = {
+  first: { files: ['card.ts', 'handle.ts', 'hello.ts', 'index.ts', 'keys.ts', 'place.ts', 'ridge.ts', 'tune.ts'], from: ['../home/ridge', '../lesson/asks', '../lesson/keys', '../lesson/screen', '../lesson/sitting'] },
   home: { files: ['index.ts', 'ridge.ts'], from: ['../lesson/next'] },
   'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../lesson/next', '../streak/octave', '../streak/weeks'] },
   streak: { files: ['index.ts', 'octave.ts', 'weeks.ts'], from: ['../lesson/next'] },

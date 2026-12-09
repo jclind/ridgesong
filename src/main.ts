@@ -8,6 +8,7 @@ import type { Haptics } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { THEORY } from './courses';
+import { firstMount } from './first';
 import { homeMount } from './home';
 import type { HomeLink } from './home';
 import { lessonMount } from './lesson';
@@ -54,6 +55,7 @@ const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, t
 const finished = createHandoff<Finished>();
 let screens: Screens = {
   home: homeMount({ course: THEORY, finished, links: checks }),
+  first: firstMount({ course: THEORY, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
