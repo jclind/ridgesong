@@ -8,12 +8,12 @@ const shown = (text: string, notes: number[]): Ask => ({ form: 'shown', id: null
 const heard = (text: string, notes: number[]): Ask => ({ form: 'listen', id: null, text, what: 'chord', cadence: [], cadenceLabels: [], target: notes, choices: [], answer: '', right: '', wrong: '' });
 
 describe('the cards', () => {
-  it('say what was missed, and what was shown or played only when two read the same', () => {
+  it('say what was missed, what was shown when two read the same, and never the notes of one heard', () => {
     expect(cardTexts([shown('Which chord is this?', [62, 67, 71]), keys('Tap 6 in C'), heard('Which number is this note?', [64])]).map((card) => card.more)).toEqual([null, null, null]);
     expect(cardTexts([shown('Which chord is this?', [62, 67, 71]), keys('Tap 6 in C'), heard('Which chord is this?', [65, 69, 72])])).toEqual([
       { text: 'Which chord is this?', more: 'Shown: D, G, B' },
       { text: 'Tap 6 in C', more: null },
-      { text: 'Which chord is this?', more: 'Played: F, A, C' },
+      { text: 'Which chord is this?', more: null },
     ]);
   });
 
