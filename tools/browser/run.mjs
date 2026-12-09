@@ -631,7 +631,7 @@ try {
     await heading('That was the start of a tune');
     await press('#go');
     await heading('Here is the rest');
-    await sleep(7000);
+    await sleep(4000);
     const during = await at();
     await heading('Know this tune?');
     await sleep(550);
