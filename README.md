@@ -6,7 +6,7 @@ It is for people who already play by ear or from chord charts and never learned 
 
 ## Status
 
-Early. The repo has the build pipeline, the course data, saved progress, and sound. The lessons' screens are not here yet. The site shows the name, a Credits page, and a sound check page at `#sound` that plays every sound the app makes.
+Early. The repo has the build pipeline, the course data, saved progress, and sound. The lessons' screens are not here yet. The site shows the name, a Credits page, a sound check page at `#/sound` that plays every sound the app makes, and a top edge check at `#/edge` for an iPhone that opens the app from its Home Screen.
 
 ## Run it
 

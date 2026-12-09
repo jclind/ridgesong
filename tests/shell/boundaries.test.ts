@@ -16,7 +16,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 
 describe('the shell folder', () => {
   it('holds the files this test knows', () => {
-    expect(files.sort()).toEqual(['clock.ts', 'host.ts', 'index.ts', 'live.ts', 'pages.ts', 'parts.ts', 'press.ts', 'router.ts', 'routes.ts']);
+    expect(files.sort()).toEqual(['clock.ts', 'edge-page.ts', 'edge.ts', 'host.ts', 'index.ts', 'live.ts', 'pages.ts', 'parts.ts', 'press.ts', 'router.ts', 'routes.ts']);
   });
 
   it('imports the core, the credits, the name, and itself: no store, no sound engine, no course, no dev tool', () => {

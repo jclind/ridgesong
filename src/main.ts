@@ -12,7 +12,10 @@ import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
 import type { Screens } from './shell';
 import { pageClock, webClockPage } from './shell/clock';
-import { credits, home, plainPage } from './shell/pages';
+import { startTopEdge, webStandalone } from './shell/edge';
+import { edgePage, webEdgeReadings } from './shell/edge-page';
+import { credits, homePage, plainPage } from './shell/pages';
+import type { HomeLink } from './shell/pages';
 import { mountSoundControl } from './sound/control';
 import { soundPage } from './sound/page';
 import { loadPiano, startSound } from './sound/web';
@@ -26,10 +29,25 @@ let clock = pageClock(webClockPage(window));
 let haptics: Haptics | undefined;
 let now: (() => number) | undefined;
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
+// From the Home Screen an iPhone blurs the top of the page, so the app keeps clear of it there.
+const topEdge = startTopEdge(document.documentElement, webStandalone(window));
+// A deploy preview links its check pages from home. Opened from the Home Screen there is no address bar to reach them by.
+const checks: readonly HomeLink[] = /^deploy-preview-\d+--/.test(window.location.hostname)
+  ? [
+      { label: 'Sound check', to: { name: 'sound' } },
+      { label: 'Top edge check', to: { name: 'edge' } },
+    ]
+  : [];
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
-let screens: Screens = { home, credits, sound: plainPage(() => soundPage(engine, BUILD)), lesson: lessonMount({ course: THEORY, ...(REPORTS_ON ? { report } : {}) }) };
+let screens: Screens = {
+  home: homePage(checks),
+  credits,
+  sound: plainPage(() => soundPage(engine, BUILD)),
+  edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
+  lesson: lessonMount({ course: THEORY, ...(REPORTS_ON ? { report } : {}) }),
+};
 
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
