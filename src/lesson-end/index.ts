@@ -118,6 +118,8 @@ function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
       button.addEventListener('click', () => {
         if (leaving) return;
         leaving = true;
+        // Started here, inside the tap, so the next page's sound plays even after a reload. Safari starts sound nowhere else.
+        ctx.sound.wake();
         ctx.sound.hush();
         ctx.haptics.stop();
         if (still()) return next();

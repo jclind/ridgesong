@@ -55,9 +55,10 @@ window.proveHome = async () => {
     const ends = store.events(THEORY.id).filter((event) => event.type === 'end' && event.run.kind === 'lesson');
     const run = ends.at(-1)?.run.id ?? '';
     const heard: string[] = [];
+    const woken: number[] = [];
     const cue = (name: string) => () => void heard.push(name);
     const sound = (): Sound => ({
-      wake: () => {}, awake: true, now: () => clock.elapsed() / 1000, hush: () => {}, latency: () => 0, note: cue('note'),
+      wake: () => void woken.push(clock.elapsed()), awake: true, now: () => clock.elapsed() / 1000, hush: () => {}, latency: () => 0, note: cue('note'),
       cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void heard.push(`felt ${name}`), stop: () => {} };
@@ -67,7 +68,7 @@ window.proveHome = async () => {
     const lesson = () => () => {};
     const screens = { lesson, home: homeMount({ course: THEORY, finished }), 'lesson-end': lessonEndMount({ course: THEORY, finished }), streak: streakMount({ course: THEORY }) };
     const shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens, haptics });
-    return { clock, store, shell, heard, run, finished };
+    return { clock, store, shell, heard, woken, run, finished };
   };
   const chip = () => ({ on: find('#streak')?.classList.contains('on') ?? null, count: find('#streak')?.textContent?.trim() ?? '', said: find('#streak')?.getAttribute('aria-label') ?? '' });
   const card = () => ({ small: find('.card small')?.textContent, title: find('.card h2')?.textContent, button: find('#start')?.textContent, href: find('#start')?.getAttribute('href') ?? '', ring: find('#start.idle57c') !== null });
@@ -258,6 +259,7 @@ window.proveHome = async () => {
     wrong.push(is(find('.ld.settled') !== null && find('.go12')?.inert === false && find('.stat b')?.textContent === '9/10', 'the stats', screen().textContent), ...(await misfit()));
     if (document.documentElement.scrollHeight > window.innerHeight) wrong.push(`the stats page is ${document.documentElement.scrollHeight} px tall`);
     tap('#ldgo');
+    wrong.push(is(stats.woken.length === 1, 'sound woken inside the tap on Continue', stats.woken));
     stats.clock.advance(200);
     wrong.push(is(location.hash.includes('page=streak') && stats.heard.join() === 'streak,felt streak', 'Continue on the stats', [location.hash, stats.heard]));
     stats.shell.stop();

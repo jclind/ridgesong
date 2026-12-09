@@ -69,6 +69,7 @@ html.pressdip .kb g.press { transform: translateY(1.5px); }
 
 /* ---- play ---- */
 .verdict { min-height: 48px; margin: 10px 4px 0; font-size: 16px; display: flex; align-items: center; justify-content: center; }
+.done-btns { margin-top: auto; padding-bottom: 22px; display: grid; gap: 10px; }
 .picked span.empty { background: transparent; border-style: dashed; color: transparent; }
 .picked.right span { background: var(--butter); }
 .picked.wrong span { color: var(--muted); border-color: #A9A99F; }
