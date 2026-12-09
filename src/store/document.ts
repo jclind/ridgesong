@@ -130,13 +130,16 @@ function isRun(value: unknown): boolean {
 }
 
 /**
- * True for an entry the rules can read: one of the two event types this build knows, laid
+ * True for an entry the rules can read: one of the three event types this build knows, laid
  * out as that type. Its run kind may be one this build doesn't know.
  */
 export function isReadable(event: StoredEvent): boolean {
   if (!isLocalDate(event.day) || typeof event.at !== 'number' || !Number.isFinite(event.at) || !isRun(event.run)) return false;
   if (event.type === 'answer') return typeof event.questionId === 'string' && event.questionId !== '' && typeof event.correct === 'boolean';
   if (event.type === 'end') return event.result === 'completed' || event.result === 'passed' || event.result === 'failed';
+  if (event.type === 'start') {
+    return Array.isArray(event.questions) && event.questions.every((item: unknown) => isRecord(item) && isText(item.id) && (item.choices === undefined || (Array.isArray(item.choices) && item.choices.every((choice: unknown) => typeof choice === 'string'))));
+  }
   return false;
 }
 

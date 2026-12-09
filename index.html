@@ -16,6 +16,13 @@
   </head>
   <body>
     <main id="app"></main>
+    <!-- Netlify Forms reads this copy of the report form from the built page. The app posts the same fields itself (src/report.ts). -->
+    <form name="question-report" data-netlify="true" hidden>
+      <input type="hidden" name="form-name" value="question-report" />
+      <input name="question" />
+      <textarea name="text"></textarea>
+      <input name="build" />
+    </form>
     <script type="module" src="./src/main.ts"></script>
   </body>
 </html>

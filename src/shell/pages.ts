@@ -7,7 +7,7 @@ import { creditsPage } from '../credits';
 import { APP_NAME } from '../name';
 import type { AppRoute, CreditsRoute, HomeRoute } from './routes';
 
-/** Home until step 9 builds it: the name, and the way to the credits. */
+/** Home until its design is built: the name, the way into the next lesson, and the way to the credits. */
 export const home: Mount<HomeRoute, AppRoute> = (el, ctx) => {
   const doc = el.ownerDocument;
   const page = doc.createElement('div');
@@ -19,7 +19,11 @@ export const home: Mount<HomeRoute, AppRoute> = (el, ctx) => {
   credits.className = 'footlink';
   credits.href = ctx.nav.href({ name: 'credits' });
   credits.textContent = 'Credits';
-  page.append(title, credits);
+  const lesson = doc.createElement('a');
+  lesson.className = 'pill homestart';
+  lesson.href = ctx.nav.href({ name: 'lesson' });
+  lesson.textContent = 'Start the next lesson';
+  page.append(title, lesson, credits);
   el.replaceChildren(page);
   return () => {};
 };

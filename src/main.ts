@@ -4,6 +4,11 @@ import '@fontsource/onest/latin-700.css';
 import './screens.css';
 import './app.css';
 import { BUILD } from './build';
+import type { Haptics } from './core/controller';
+import { THEORY } from './courses';
+import { lessonMount } from './lesson';
+import type { LessonMountOptions } from './lesson';
+import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
 import type { Screens } from './shell';
 import { pageClock, webClockPage } from './shell/clock';
@@ -18,20 +23,25 @@ const { engine } = startSound(window);
 const pianoReady = engine.load(() => loadPiano(window));
 
 let clock = pageClock(webClockPage(window));
+let haptics: Haptics | undefined;
 let now: (() => number) | undefined;
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
-let screens: Screens = { home, credits, sound: plainPage(() => soundPage(engine, BUILD)) };
+// A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
+const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
+const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
+let screens: Screens = { home, credits, sound: plainPage(() => soundPage(engine, BUILD)), lesson: lessonMount({ course: THEORY, ...(REPORTS_ON ? { report } : {}) }) };
 
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
 if (import.meta.env.MODE !== 'production') {
-  const [{ installDev }, { installSoundDev }, { THEORY }, parts] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./courses'), import('./dev/parts')]);
+  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics')]);
+  haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
   const dev = await installDev(window, THEORY);
   // The moved date reaches both the store's days and every screen's clock.
   clock = dev.clock(clock);
   now = dev.now;
-  screens = { ...screens, parts: parts.mount };
+  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course: THEORY, samples, report }) };
 }
 
 const app = document.querySelector<HTMLElement>('#app');
@@ -45,4 +55,5 @@ startShell({
   store: await openWebStore({ now }),
   clock,
   screens,
+  ...(haptics ? { haptics } : {}),
 });

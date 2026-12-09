@@ -1,0 +1,58 @@
+/**
+ * Sample lessons for the checks that compare the lesson screen with its design: six
+ * questions, one of each kind the design drew, in the key of C. Never saved, and not in a
+ * production build.
+ */
+import { PICKED_LOOK, PLAIN_LOOK } from '../lesson/asks';
+import type { Ask, TeachSpec } from '../lesson/asks';
+import type { SampleLesson } from '../lesson';
+
+const TEACH: TeachSpec = {
+  title: 'The 5 chord',
+  text: 'Count up to 5 from home, C to G. Stack every other note from there.',
+  parts: [{ label: '1', notes: [60, 64, 67], together: true }, { label: '5', notes: [67, 71, 74], together: true }],
+};
+// The cadence that sets the key: 1, 4, 5, 1 in C, with its roots in the octave below middle C.
+const CADENCE = [[48, 52, 55, 60], [53, 57, 60, 65], [55, 59, 62, 67], [48, 52, 55, 60]];
+const LABELS = ['1', '4', '5', '1'];
+const C = [60, 64, 67];
+const F = [65, 69, 72];
+const G = [67, 71, 74];
+
+const ASKS: readonly Ask[] = [
+  { form: 'keys', id: null, text: 'Tap 6 in C', steps: [{ want: [69], label: '', right: 'Count up from C: A is 6.', wrong: "It's A. Count up from C: A is 6." }] },
+  // Drawn as D G B, an inversion, and it sounds as drawn.
+  {
+    form: 'shown', id: null, text: 'Which chord is this?', shown: [62, 67, 71], answer: '5',
+    choices: [{ value: '1', name: 'C' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }, { value: '6m', name: 'Am' }],
+    right: 'D, G, B is a G chord, reordered.', wrong: "It's 5. D, G, B is a G chord, reordered.",
+  },
+  {
+    form: 'listen', id: null, text: 'Which number is this note?', what: 'note', cadence: CADENCE, cadenceLabels: LABELS, target: [64], answer: '3',
+    choices: [{ value: '2', name: 'D' }, { value: '3', name: 'E' }, { value: '5', name: 'G' }, { value: '6', name: 'A' }],
+    right: 'E is two white keys above home.', wrong: "It's 3. E is two white keys above home.",
+  },
+  {
+    form: 'listen', id: null, text: 'Which chord is this?', what: 'chord', cadence: CADENCE, cadenceLabels: LABELS, target: F, answer: '4',
+    choices: [{ value: '1', name: 'C' }, { value: '2m', name: 'Dm' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }],
+    right: 'F, A, C leans away from home.', wrong: "It's 4. F, A, C leans away from home.",
+  },
+  { form: 'keys', id: null, text: 'Build the 5 chord', steps: [{ want: G, label: '5', right: 'Every other key, starting on G.', wrong: "It's G, B, D: every other key from G." }] },
+  {
+    form: 'keys', id: null, text: 'Build 1, then 4, then 5', done: 'Home, away, then leaning back.',
+    steps: [
+      { want: C, label: '1', right: 'C, E, G is the 1 chord.', wrong: "It's C, E, G." },
+      { want: F, label: '4', right: 'F, A, C is the 4 chord.', wrong: "It's F, A, C." },
+      { want: G, label: '5', right: 'G, B, D is the 5 chord.', wrong: "It's G, B, D." },
+    ],
+  },
+];
+
+const SAMPLES: Readonly<Record<string, SampleLesson>> = {
+  // The question screen as first drawn: a wrong chord is named and passed.
+  plain: { teach: TEACH, asks: ASKS, look: PLAIN_LOOK, again: false, report: true },
+  // The same six with the looks picked later: Press, Play it, and the ripple that repeats.
+  picked: { teach: TEACH, asks: ASKS, look: PICKED_LOOK, again: false, report: true },
+};
+
+export const samples = (name: string): SampleLesson | null => SAMPLES[name] ?? null;

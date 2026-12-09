@@ -33,11 +33,28 @@ export const LESSON_LENGTH = 10;
 /** The most due reviews an ordinary lesson takes. The daily review lesson has no such cap. */
 export const LESSON_REVIEWS = 3;
 
+/** One thing a teaching screen lets the learner hear: a chord, or a run of notes. */
+export interface TeachPart {
+  /** The big label on its button, such as `5`. */
+  readonly label: string;
+  /** MIDI notes, low to high, on the lesson keyboard (60 to 76). They light and sound one at a time. */
+  readonly notes: readonly number[];
+  /** True when the notes then sound together, as a chord does. A scale leaves it out. */
+  readonly together?: boolean;
+}
+/** The screen that opens a lesson: the new idea in a line or two, and what to hear. The last part is the new idea. */
+export interface TeachSpec {
+  readonly title: string;
+  readonly text: string;
+  readonly parts: readonly TeachPart[];
+}
 export interface LessonSpec {
   readonly id: LessonId;
   readonly title: string;
   /** A checkpoint is the section's last lesson. Its mix is fixed and it takes no reviews. */
   readonly kind: 'lesson' | 'checkpoint';
+  /** The screen shown before the first question. A lesson that teaches nothing new has none. */
+  readonly teach?: TeachSpec;
   /** The ideas this lesson introduces. */
   readonly teaches: readonly IdeaId[];
   /** The lesson's questions in order, each drawn from its pool. */

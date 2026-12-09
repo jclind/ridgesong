@@ -48,7 +48,7 @@ The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1` 
 
 File: `events.ts`.
 
-The log holds two kinds of event. An `answer` is one question settled. An `end` is one run finished. A run is one sitting: the warm-up, a lesson, a checkpoint, a review lesson, a practice lesson, or a test try.
+The log holds three kinds of event. A `start` is the list of questions a run asks, saved once. An `answer` is one question settled. An `end` is one run finished. A run is one sitting: the warm-up, a lesson, a checkpoint, a review lesson, a practice lesson, or a test try.
 
 Every event carries three fields the store adds at the moment it happens:
 
@@ -61,15 +61,18 @@ Rules:
 - Events are facts. Nothing edits or removes one.
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test resume.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
-- A run's ID comes from `newId()` when the run starts. A run that has to resume after a reload, such as a test, rebuilds its question list from that ID, because nothing else is stored. The list is built from the run's ID and the log as it stood at the run's first answer, not the log as it is now, since the run's own answers change what review is due. The engine's `inputsForRun` works that out.
-- So the list a learner is shown has to be the one that first answer would build. A screen that built a run's list on one day and still has no answer for it when `ctx.store.today()` moves on builds the list again before it shows or records anything more. Without that, a lesson opened before midnight and first answered after it would come back from a reload with different questions.
-- `inputsForRun` draws its line by stored day and clock time. An answer from another run stamped in the same millisecond as the run's first answer, or stamped during the run after the clock was set back, can land on the wrong side. The run still builds, and a reload may then ask different questions from the ones first shown. Nothing saved is lost either way.
+- A run's ID comes from `newId()` when the run starts.
+- A run saves its question list in one `start` event when its first question shows: each question's ID, and for a question answered on tiles, the tiles in the order shown. A run picked back up after a reload asks that list, whatever the day, the clock, the log, or the build has done since. Only the lesson writes one so far. Each later run kind writes one from the step that builds its screen.
+- A run has at most one `start`. A screen that finds one for its run never writes another.
+- A `start` whose list holds a question this build can't rebuild, such as one from a newer build, is not used. The screen builds the list the older way, below, and saves nothing over it.
+- A run with no `start`, written by a build from before it, rebuilds its list from its ID and the log as it stood at the run's first answer, not the log as it is now, since the run's own answers change what review is due. The engine's `inputsForRun` works that out. It draws its line by stored day and clock time, so an answer from another run stamped in the same millisecond, or a clock set back during the run, can move a question. Nothing saved is lost either way.
+- A list is built when the screen opens and saved when its first question shows. A teaching screen left open across midnight saves the list built the day before. Review then runs a day behind for that one sitting, which is all it costs.
 - An `end` says `completed` for a run nobody can fail, and `passed` or `failed` for a checkpoint or a test. The screen works the result out and writes it, and every later rule reads it, so a change to a pass rule never rewrites a result a learner was shown.
 - Two tabs can each start a test try before either has an answer. Once as many of the day's tries are decided as the rule allows, a try still open in another tab can't go on: `testStatus` says `used`, and the screen holding the open try asks it before recording each answer.
 - A test try is one `test` run, and it belongs to the day of its first answer. Only answers given on that day count toward it. With no `end`, a try has failed at the miss that ends the test, has passed once every question is answered, and has failed when its day closes with questions left. Nothing is written for that last case.
 - A log can hold an event whose `type` this build knows and whose run `kind` it doesn't, written by a newer build. Review counts such an `answer` like any other, because a miss is a miss wherever it happened, so `Store.events` hands it over. A rule that reads by run kind, such as the streak or a test try, skips a kind it doesn't know. The `Run` type lists only the kinds this build writes, so an event from `Store.events` can carry a `run.kind` outside it. `isRunKind` says which is which.
 
-The two kinds are enough for the rules to work out everything else:
+The three kinds are enough for the rules to work out everything else:
 
 | The rule needs | It reads |
 |---|---|
@@ -80,6 +83,7 @@ The two kinds are enough for the rules to work out everything else:
 | Where to resume a test | how many `answer` events the run has on its own day |
 | A checkpoint's score | the run's `answer` events, sorted with `SkillOf` |
 | What review is due | every `answer`, by `questionId` and `day`, whatever its run |
+| The questions of a run picked back up | the run's `start` |
 | The first visit is over | an `end` for the `warmup` run |
 
 ```ts
@@ -90,10 +94,12 @@ import type { Store } from './storage';
 
 export function missThenFinish(store: Store): readonly ProgressEvent[] {
   const run: Run = { kind: 'lesson', id: newId(), section: '1', lesson: '1.2' };
-  const miss = store.record('theory', { type: 'answer', run, questionId: questionId('spellChord', 'C', '1'), correct: false });
+  const asked = questionId('spellChord', 'C', '1');
+  const start = store.record('theory', { type: 'start', run, questions: [{ id: asked }] });
+  const miss = store.record('theory', { type: 'answer', run, questionId: asked, correct: false });
   const end = store.record('theory', { type: 'end', run, result: 'completed' });
-  // The store stamped both. A screen never sets id, day, or at.
-  return [miss, end];
+  // The store stamped all three. A screen never sets id, day, or at.
+  return [start, miss, end];
 }
 ```
 
@@ -107,7 +113,7 @@ File: `storage.ts`.
 
 - The document is keyed by course and holds events. Nothing worked out from events is stored: no streak, no freeze count, no attempts. Two tabs then have nothing to disagree about except which events exist, and merging settles that.
 - Merging two documents is the union of their events by `id`. Events never change, so where both sides hold an ID either copy will do. Merging the same document twice changes nothing.
-- A merge keeps what it doesn't understand: a course this build has never heard of, and an event whose `type` it doesn't know. An older tab must not erase what a newer one wrote. The stored text carries those events through every write, and `Store.events` leaves them out, so the rules only ever see the two types they know.
+- A merge keeps what it doesn't understand: a course this build has never heard of, and an event whose `type` it doesn't know. An older tab must not erase what a newer one wrote. A build from before step 8 keeps a `start` this way, and reads the run's list the older way. The stored text carries those events through every write, and `Store.events` leaves them out, so the rules only ever see the three types they know.
 - An entry of a known type that isn't laid out as that type, such as an answer with no day or a lesson run with no lesson, is carried the same way and left out the same way. An entry with no `id` can't be merged, and it is dropped.
 - A merged log is ordered by `day`, then `at`, then `id`. Inside one day `at` can run backward after a clock change, so rules count a day's events and don't lean on their order.
 - The stored text is `rs1.` followed by the document as JSON, compressed with raw deflate and written in URL-safe base64. A backup code is that same text. Plain JSON is still read, and a browser with no `CompressionStream`, or one whose `CompressionStream` refuses raw deflate, writes it. A new layout gets a new prefix.
@@ -115,7 +121,7 @@ File: `storage.ts`.
 - The text sits under `STORAGE_KEY`. A document that won't parse moves to `UNREADABLE_KEY`, the app starts fresh, and `Store.problem()` says `unreadable` until the page is closed. If the copy under `UNREADABLE_KEY` can't be written, the unreadable text is not written over.
 - A document whose `version` is higher than `STORAGE_VERSION` belongs to a newer build. This build reads what it can of it and never rewrites it. `Store.problem()` says `newer-build`, and events recorded in that page wait in the journal, where a build that can write the document finds them. Text with a later prefix, `rs2.` and up, is a newer build's too, and so is a document with a later `version` in a layout this build can't read. Neither is damaged, so neither is moved to `UNREADABLE_KEY` or written over.
 - A failed write or a failed read sets `Store.problem()` to `write-failed`. The events stay in memory and go out with the next write that works. Nothing is written when the read failed, since that write would be blind. A compressed document in a browser that can't decompress is left alone the same way.
-- The size test, `tests/store/size.test.ts`, builds two heavy years: a lesson or review lesson every day, a second sitting on one day in three, a test try a week. That is 14,809 events, 2.52 MB as plain JSON and 0.47 MB as stored. The test fails past `STORED_LIMIT`, 1,000,000 characters, and it also fails if plain JSON would have fit, because then the compression is no longer earning its place.
+- The size test, `tests/store/size.test.ts`, builds two heavy years: a lesson or review lesson every day, a second sitting on one day in three, a test try a week. Every sitting saves its question list too. That is 15,884 events, 3.19 MB as plain JSON and 0.56 MB as stored. The test fails past `STORED_LIMIT`, 1,000,000 characters, and it also fails if plain JSON would have fit, because then the compression is no longer earning its place.
 
 ### The journal
 
@@ -316,7 +322,7 @@ One fault is past these rules: a context that says running, whose clock moves, a
 
 The engine keeps a log of the last 60 things that happened to sound: a context made, each change of its state, the session type asked for and what the session answered, each change of the session's state, the page hidden and shown with the audio clock's reading, each resume, and each rebuild with its reason, stamped to the millisecond. The sound check page, at `#sound`, shows it, with the state and the clock live and a button for every sound.
 
-`ctx.haptics.play(name, timing)` asks for a pattern by name, in the same call stack as the sound it belongs to and with the same numbers, so both count from one moment. On the web it does nothing.
+`ctx.haptics.play(name, timing)` asks for a pattern by name, in the same call stack as the sound it belongs to and with the same numbers, so both count from one moment. On the web it does nothing. In a build that is not production the shell is handed haptics that log each name, as `{ name, at }` on `window.__haptics`, so a check can see which pattern a screen asked for and when.
 
 ```ts
 import type { Mount } from './controller';
@@ -350,7 +356,8 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 - The engine imports `day.ts` and `question-id.ts`, and reads the event types from `events.ts`. It never touches storage. Course data under `src/courses` imports only the engine. `tests/engine/boundaries.test.ts` holds both.
 - The store in `src/store` imports only core. Only its web backend names `localStorage`, `window`, or the device clock.
 - The progress rules in `src/progress` import only core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, and they are handed the events and today, so they read no clock and no storage. `tests/progress/boundaries.test.ts` holds this and the line above. `src/progress/README.md` lists the rules.
-- Screens import the types in `controller.ts` and reach everything else through `ctx`.
+- Screens import the types in `controller.ts` and reach everything else through `ctx`. A screen that asks questions also reads course data through the engine, and the rules in `src/progress` that say what comes next.
+- The lesson in `src/lesson` imports core, the engine, the progress rules, and `parts.ts` and `routes.ts` from the shell. It never imports the store or the sound engine. `tests/lesson/boundaries.test.ts` holds this.
 - The shell in `src/shell` imports core, the credits, and the app's name. The entry hands it the store, the clock, and the sound, so it names none of them. `tests/shell/boundaries.test.ts` holds this, and that only `router.ts` touches an address.
 
 ## Choices made here
@@ -378,3 +385,4 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 19. **The journal is one key for each event, not one key for all of them.** Two tabs that rewrite one shared key can each erase the other's entry, and a lock can't be taken inside a tap. With a key for each event nothing is ever rewritten. The cost is that a backend has to list keys and remove one, and that a page reads a few small keys when it loads.
 20. **Addresses are hash addresses.** A path address needs the host to send every path to the app, and the rule in `CLAUDE.md` is that nothing may depend on that. The cost is an address with `#/` in it. Changing it is a change to `router.ts` alone, since no screen builds an address.
 21. **The shell ticks every button**, in place of each screen remembering to. The cost is the `data-h="own"` mark on a control with its own pattern.
+22. **A run saves its question list when it starts**, in one `start` event, in place of rebuilding it from the log. A rebuild could change after a reload, a clock change, or a new build with new lesson data, so a learner picking a lesson back up could see other questions. The cost is a few hundred characters a sitting, about a fifth more stored text over two years of heavy use.

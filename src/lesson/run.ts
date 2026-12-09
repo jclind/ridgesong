@@ -1,0 +1,68 @@
+/**
+ * One sitting of a lesson, read from the log: its questions, the answers it already holds,
+ * and whether it has ended. Pure. The screen's mount hands it the events and today.
+ */
+import type { LocalDate } from '../core/day';
+import type { LessonId, ListedQuestion, ProgressEvent, RunStartEvent } from '../core/events';
+import type { QuestionId } from '../core/question-id';
+import type { SectionSpec } from '../engine/course';
+import { buildLesson } from '../engine/lesson';
+import type { LessonItem } from '../engine/lesson';
+import { questionById } from '../engine/questions';
+import { inputsForRun } from '../engine/review';
+import { eventsForReview } from '../progress/checkpoint';
+
+export interface OpenedRun {
+  readonly items: readonly LessonItem[];
+  /** The list to save when the first question shows, or `null` when the log already holds it. */
+  readonly toSave: readonly ListedQuestion[] | null;
+  /**
+   * The run's answers so far, by question: its misses, then its right answer if it has one.
+   * Keyed by question and not by time, because a merged log orders a day by the device
+   * clock, which can run backward between two answers.
+   */
+  readonly answers: ReadonlyMap<QuestionId, readonly boolean[]>;
+  /** True once the run's first question has been shown. */
+  readonly started: boolean;
+  readonly ended: boolean;
+}
+
+const sameRun = (event: ProgressEvent, runId: string) => event.run.id === runId;
+
+/** The saved list as lesson items, or `null` when this build can't rebuild one of its questions. */
+function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
+  const items: LessonItem[] = [];
+  for (const listed of start.questions) {
+    const question = questionById(listed.id);
+    if (!question) return null;
+    items.push(listed.choices ? { question, choices: listed.choices, review: false } : { question, review: false });
+  }
+  return items.length ? items : null;
+}
+
+/**
+ * Opens a run. A run whose list was saved asks that list again, whatever the day, the
+ * clock, or the build has done since. A run with no saved list builds one from its ID and
+ * the log, and the screen saves it when the first question shows.
+ */
+export function openRun(events: readonly ProgressEvent[], section: SectionSpec, lesson: LessonId, runId: string, today: LocalDate): OpenedRun {
+  const own = events.filter((event) => sameRun(event, runId));
+  const start = own.find((event): event is RunStartEvent => event.type === 'start');
+  const answers = new Map<QuestionId, boolean[]>();
+  for (const event of own) {
+    if (event.type !== 'answer') continue;
+    const tries = answers.get(event.questionId) ?? [];
+    // A question is asked again only after a miss, so its misses come before its right answer.
+    if (event.correct) tries.push(true);
+    else tries.unshift(false);
+    answers.set(event.questionId, tries);
+  }
+  const ended = own.some((event) => event.type === 'end');
+  const saved = start ? fromSaved(start) : null;
+  if (saved) return { items: saved, toSave: null, answers, started: true, ended };
+  const inputs = inputsForRun(eventsForReview(events), runId, today);
+  const items = buildLesson(section, lesson, inputs.answers, inputs.today, runId).items;
+  const toSave = items.map((item): ListedQuestion => (item.choices ? { id: item.question.id, choices: item.choices } : { id: item.question.id }));
+  // A run that has answers and no readable list was started by an older build. It keeps going unsaved.
+  return { items, toSave: start ? null : toSave, answers, started: answers.size > 0, ended };
+}

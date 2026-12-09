@@ -213,7 +213,7 @@ function outside(inside: Element): string {
   return JSON.stringify({ html: attributes(document.documentElement), body: attributes(document.body), head: beside(document.head), bodyChildren: beside(document.body) });
 }
 
-const describeEvent = (event: ProgressEvent) => (event.type === 'answer' ? `answer ${event.run.kind} ${event.questionId} ${event.correct}` : `end ${event.run.kind} ${event.result}`);
+const describeEvent = (event: ProgressEvent) => (event.type === 'answer' ? `answer ${event.run.kind} ${event.questionId} ${event.correct}` : event.type === 'end' ? `end ${event.run.kind} ${event.result}` : `start ${event.run.kind} ${event.questions.map((item) => item.id).join(' ')}`);
 
 interface Run {
   readonly el: HTMLElement;

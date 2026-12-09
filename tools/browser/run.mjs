@@ -40,7 +40,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -268,6 +268,10 @@ try {
   // ---- the shell ----
   await a.goto(`${site.url}/shell.html`);
   for (const line of await a.evaluate('return window.proveShell()')) note(line.ok, `shell: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+
+  // ---- the lesson ----
+  await a.goto(`${site.url}/lesson.html`);
+  for (const line of await a.evaluate('return window.proveLesson()')) note(line.ok, `lesson: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
 
   // ---- the dev hook on the built app ----
   const KEY = 'ridgesong.progress';
