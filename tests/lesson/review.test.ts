@@ -1,0 +1,61 @@
+/** What the review page says and how its stack is laid out. */
+import { describe, expect, it } from 'vitest';
+import type { Ask } from '../../src/lesson/asks';
+import { cardTexts, countTimes, reviewHTML, reviewSaid, stackSpread } from '../../src/lesson/review';
+
+const keys = (text: string): Ask => ({ form: 'keys', id: null, text, steps: [] });
+const shown = (text: string, notes: number[]): Ask => ({ form: 'shown', id: null, text, shown: notes, choices: [], answer: '', right: '', wrong: '' });
+const heard = (text: string, notes: number[]): Ask => ({ form: 'listen', id: null, text, what: 'chord', cadence: [], cadenceLabels: [], target: notes, choices: [], answer: '', right: '', wrong: '' });
+
+describe('the cards', () => {
+  it('say what was missed, and what was shown or played only when two read the same', () => {
+    expect(cardTexts([shown('Which chord is this?', [62, 67, 71]), keys('Tap 6 in C'), heard('Which number is this note?', [64])]).map((card) => card.more)).toEqual([null, null, null]);
+    expect(cardTexts([shown('Which chord is this?', [62, 67, 71]), keys('Tap 6 in C'), heard('Which chord is this?', [65, 69, 72])])).toEqual([
+      { text: 'Which chord is this?', more: 'Shown: D, G, B' },
+      { text: 'Tap 6 in C', more: null },
+      { text: 'Which chord is this?', more: 'Played: F, A, C' },
+    ]);
+  });
+
+  it('are one for each miss, with only the first one\'s words drawn, and nothing that can be pressed but Continue', () => {
+    for (const n of [1, 2, 4, 10]) {
+      const html = reviewHTML(Array.from({ length: n }, (_, k) => keys(`Tap ${k + 1}`)), true, (text) => text);
+      expect(html.match(/<li /g)).toHaveLength(n);
+      expect(html.match(/under60b/g) ?? []).toHaveLength(n - 1);
+      expect(html.match(/<button|<a |role="button"|tabindex="0"/g)).toEqual(['<button']);
+    }
+  });
+
+  it('escape their words', () => {
+    expect(reviewHTML([keys('<b>')], false, (text) => text.replace('<', '&lt;'))).toContain('&lt;b>');
+  });
+
+  it('wait to land only when they are counted', () => {
+    expect(reviewHTML([keys('a')], true, (text) => text)).toContain('wait60b');
+    expect(reviewHTML([keys('a')], false, (text) => text)).not.toContain('wait60b');
+  });
+});
+
+describe('the stack', () => {
+  it('sits as the design drew it up to five cards, and closes up past that so it never outgrows the page', () => {
+    expect(stackSpread(4)).toEqual({ drop: 9, shrink: 0.06 });
+    for (let n = 1; n <= 24; n++) {
+      const { drop, shrink } = stackSpread(n);
+      expect(drop * (n - 1)).toBeLessThanOrEqual(45.001);
+      expect(shrink * (n - 1)).toBeLessThanOrEqual(0.2401);
+    }
+  });
+
+  it('is counted a card at a time, 300 ms apart, and inside 2 seconds however many there are', () => {
+    expect(countTimes(4).lands).toEqual([420, 720, 1020, 1320]);
+    expect(countTimes(1)).toEqual({ lands: [420], over: 820 });
+    for (let n = 1; n <= 24; n++) expect(countTimes(n).over).toBeLessThanOrEqual(2020);
+  });
+});
+
+describe('what a screen reader hears', () => {
+  it('names the page and how many come back', () => {
+    expect(reviewSaid(1)).toBe('Review mistakes. One missed question comes back.');
+    expect(reviewSaid(4)).toBe('Review mistakes. 4 missed questions come back.');
+  });
+});

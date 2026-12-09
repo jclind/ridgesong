@@ -270,8 +270,73 @@ try {
   for (const line of await a.evaluate('return window.proveShell()')) note(line.ok, `shell: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
 
   // ---- the lesson ----
-  await a.goto(`${site.url}/lesson.html`);
-  for (const line of await a.evaluate('return window.proveLesson()')) note(line.ok, `lesson: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+  // In two small windows: the smallest phone, and a small phone with Safari's bars showing.
+  for (const [width, height] of [[320, 568], [375, 553]]) {
+    await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/lesson.html`);
+    for (const line of await a.evaluate('return window.proveLesson()')) note(line.ok, `lesson at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+  }
+  await a.send('Emulation.clearDeviceMetricsOverride');
+
+  // The bar and the review page as drawn, on the page's own clock, with motion and without.
+  // Two questions, both missed, then both right.
+  {
+    const click = (selector) => a.evaluate('const el = document.querySelector(args); if (!el) throw new Error("no " + args); el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))', selector);
+    const answer = async (pick) => {
+      await click(pick);
+      await click('#go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#sheet"))'), 'the answer sheet');
+    };
+    const onward = async () => {
+      await sleep(550);
+      await click('#sheet #go, .go12 #go');
+    };
+    const bar = () => a.evaluate('return { width: Number.parseFloat(document.querySelector(".foil60").style.width), bits: document.querySelectorAll(".debris60 i").length, swell: document.querySelector(".track60").style.top, shine: Number(document.querySelector(".foil60").style.getPropertyValue("--s") || -1), taps: (window.__haptics || []).filter((felt) => felt.name === "tap").length }');
+    const run = async (motion) => {
+      await a.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: motion ? 'no-preference' : 'reduce' }] });
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/check/index.html#/lesson?sample=two`);
+      await until(() => a.evaluate('return Boolean(document.querySelector(".fill60"))'), 'the sample lesson');
+      const seen = { start: await bar() };
+      await answer('#kb g[data-m="60"]');
+      await sleep(300);
+      seen.missed = await bar();
+      await onward();
+      await answer('.tile[data-a="1"]');
+      await onward();
+      const before = await bar();
+      const page = await a.evaluate('const cards = [...document.querySelectorAll(".card60b")]; await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))); return { seen: cards.map((card) => Number(getComputedStyle(card).opacity)), waiting: Boolean(document.querySelector(".wait60b")), focus: document.activeElement?.textContent }');
+      await sleep(1300);
+      const after = await bar();
+      seen.page = { ...page, taps: after.taps - before.taps, width: after.width, waited: await a.evaluate('return document.querySelectorAll(".card60b").length === [...document.querySelectorAll(".card60b")].filter((card) => getComputedStyle(card).opacity === "1").length') };
+      await onward();
+      await answer('#kb g[data-m="69"]');
+      await sleep(150);
+      seen.push = await bar();
+      await onward();
+      await answer('.tile[data-a="5"]');
+      await sleep(600);
+      seen.fill = await bar();
+      await sleep(900);
+      seen.full = await bar();
+      return seen;
+    };
+    const moved = await run(true);
+    const still = await run(false);
+    await a.send('Emulation.setEmulatedMedia', { features: [] });
+    const steps = (seen) => seen.start.width === 10 && seen.missed.width === 10 && seen.page.width === 10 && seen.full.width === 100 && seen.full.bits === 0 && seen.full.swell === '' && seen.missed.bits === 0 && seen.missed.swell === '';
+    note(
+      steps(moved) && moved.push.width > 10 && moved.push.width < 75 && moved.push.bits > 0 && moved.push.swell.startsWith('-') && moved.fill.shine > 0.2 && moved.page.waiting && same(moved.page.seen, [0, 0]) && moved.page.taps === 2 && moved.page.waited && moved.page.focus === 'Review mistakes',
+      'the bar and the review page, with motion: a miss leaves the bar at a tenth, a push swells and throws bits, the last one shines and fills it, and the cards land one by one with a tap each',
+      JSON.stringify(moved),
+    );
+    note(
+      steps(still) && still.push.width === 75 && still.push.bits === 0 && still.push.swell === '' && still.fill.width === 100 && still.fill.shine === -1 && !still.page.waiting && same(still.page.seen, [1, 1]) && still.page.taps === 0,
+      'the bar and the review page, with reduced motion: the bar is at its new place at once with no swell, bits, or shine, and both cards are there at once with no taps',
+      JSON.stringify(still),
+    );
+  }
 
   // ---- the answer sheet at the bottom edge ----
   // In iPhone Safari the page ends above the floating toolbar, and iOS paints the strip

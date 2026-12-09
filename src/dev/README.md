@@ -97,6 +97,6 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 
 ## The lesson's samples
 
-`lesson-sample.ts` is the design's own six-question lesson: the 5 chord's teaching screen, then a note to find, a chord shown, a note and a chord heard, a chord to build, and a change. It opens at `#/lesson?sample=picked`, with the looks the design picked, and at `#/lesson?sample=plain`, as the question screen was first drawn. A sample saves nothing and its report goes nowhere. The parity checks compare the lesson screen with its design on it, because parity is about the screen, not the content.
+`lesson-sample.ts` is the design's own six-question lesson: the 5 chord's teaching screen, then a note to find, a chord shown, a note and a chord heard, a chord to build, and a change. It opens at `#/lesson?sample=picked`, with the looks the design picked, and at `#/lesson?sample=plain`, as the question screen was first drawn. Two more bring their misses back as a real lesson does: `sample=ten`, the ten questions the progress bar and the review page were drawn with, and `sample=two`, the shortest lesson that can reach both. A sample saves nothing and its report goes nowhere. The parity checks compare the lesson screen with its design on it, because parity is about the screen, not the content.
 
-`tools/browser/pages/lesson.ts` plays four real lessons of section 1 through the real shell, on saved progress in memory and the fake clock, and runs the remount check on the lesson screen.
+`tools/browser/pages/lesson.ts` plays six real lessons of section 1 through the real shell, on saved progress in memory and the fake clock, reading the bar after every answer, and runs the remount check on the lesson screen.
