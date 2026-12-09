@@ -2,7 +2,7 @@
  * Home, the pages after a lesson, and the streak page, in the real shell, over seeded
  * progress and a clock the script moves. `run.mjs` opens this at each phone size and reads
  * the results. `lesson.ts` plays the way from a lesson to home. This holds the cases a
- * lesson played straight through doesn't reach: nothing played, a streak lost, a freeze
+ * lesson played straight through doesn't reach: no lesson played, a streak lost, a freeze
  * used, the checkpoint, midnight, a reload, and an old address.
  */
 import '../../../src/screens.css';
@@ -107,8 +107,8 @@ window.proveHome = async () => {
   };
   const is = (ok: boolean, what: string, got: unknown): string | false => !ok && `${what}: ${JSON.stringify(got)}`;
 
-  await check('someone who has played nothing: home has lesson 1, no note lit, and a streak of 0, and the streak page has nothing missed and nothing to play', async () => {
-    const { shell, clock, heard } = await open('fresh');
+  await check('someone who has only finished the first visit: home has lesson 1, no note lit, and a streak of 0, and the streak page has nothing missed and nothing to play', async () => {
+    const { shell, clock, heard } = await open('warmed-up');
     const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().small === 'Lesson 1 of 9' && card().button === 'Start' && card().href === '#/lesson' && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 0, 'stops lit', all('.ridge [data-m]').length)];
     home.push(...(await misfit()));
     if (window.innerHeight >= 844) home.push(is(document.documentElement.scrollHeight <= window.innerHeight, 'home is taller than a tall phone', document.documentElement.scrollHeight));

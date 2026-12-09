@@ -62,7 +62,7 @@ Rules:
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test resume.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
 - A run's ID comes from `newId()` when the run starts.
-- A run saves its question list in one `start` event when its first question shows: each question's ID, and for a question answered on tiles, the tiles in the order shown. A run picked back up after a reload asks that list, whatever the day, the clock, the log, or the build has done since. Only the lesson writes one so far. Each later run kind writes one from the step that builds its screen.
+- A run saves its question list in one `start` event when its first question shows: each question's ID, and for a question answered on tiles, the tiles in the order shown. A run picked back up after a reload asks that list, whatever the day, the clock, the log, or the build has done since. The lesson and the first visit write one so far. Each later run kind writes one from the step that builds its screen.
 - A run has at most one `start`. A screen that finds one for its run never writes another.
 - A `start` whose list holds a question this build can't rebuild, such as one from a newer build, is not used. The screen builds the list the older way, below, and saves nothing over it.
 - A run with no `start`, written by a build from before it, rebuilds its list from its ID and the log as it stood at the run's first answer, not the log as it is now, since the run's own answers change what review is due. The engine's `inputsForRun` works that out. It draws its line by stored day and clock time, so an answer from another run stamped in the same millisecond, or a clock set back during the run, can move a question. Nothing saved is lost either way.
@@ -84,7 +84,8 @@ The three kinds are enough for the rules to work out everything else:
 | A checkpoint's score | the run's `answer` events, sorted with `SkillOf` |
 | What review is due | every `answer`, by `questionId` and `day`, whatever its run |
 | The questions of a run picked back up | the run's `start` |
-| The first visit is over | an `end` for the `warmup` run |
+| The first visit is over | any `end`, from any kind of run |
+| Where the first visit stands | the `answer` events of its `warmup` runs |
 
 ```ts
 import { newId } from './events';

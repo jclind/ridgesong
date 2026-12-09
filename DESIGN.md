@@ -36,6 +36,22 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The mastery test is 20 questions. The second miss ends it. Each card allows one try a day.
 - No hearts, no leaderboards, and no usage counting.
 
+## The first visit
+
+- Five steps: hello, a few questions, three keys that start a tune, the tune's card, and home with lesson 1 next.
+- Hello asks for a tap on any key, because a browser starts sound nowhere but inside a tap. Continue stays off until one is down.
+- The questions are find home, find 2, name 3, and find 5, all in C. They run on the lesson's own screen, with its bar, sheets, and sounds, and a missed one comes back. A line under the first says where home is, and it goes once Check is pressed. There is no close button, since there is no home to close to yet.
+- The dotted keys play the first three notes of Hot Cross Buns, a public-domain tune. A key with no dot sounds, and a line says which it was.
+- Finish leads to the card, which plays the whole tune while its ridge lights, then asks for its name out of three. A wrong name goes gray and the guess goes on, so the tune can't be lost.
+- The right name saves the tune on the tap, before any motion. The card turns over, a strip of the songbook fills its first slot, and Continue goes home. The strip is a picture, and it opens nothing until the songbook is built.
+- Someone who has finished nothing gets the first visit. Anyone with one finished run of any kind is past it, so a learner from before it existed never sees it.
+- The log says which step a learner is on, so a visit closed partway opens where it stopped. The tune plays by itself only on the way from Finish. A reload of the card opens on the names, silent.
+- A finished visit can't be played again: each step replaces the last in the address, and each of its addresses then goes home.
+- It isn't the day's lesson and starts no streak. A missed question in it does come due for review.
+- A held Enter or Space presses a button once, never the one on the next step too.
+- The card gives up height before a short phone has to scroll.
+- Its words are working text.
+
 ## The lesson
 
 - A lesson opens on a teaching screen when it brings a new idea: the idea in a line or two, a row of buttons that each stack a chord or a run of notes on the keys, and Got it, which turns solid once the new idea has been heard.
@@ -108,8 +124,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## The stylesheet
 
 - The screens share one stylesheet, `src/screens.css`, in one order, oldest design round first. Where two rules set the same thing, the later one wins. That is what every design page that loaded both already showed.
-- Six rules were written for one screen and match on others. Each is kept to its screen, or off one, by the `data-screen` the shell stamps:
-  - The first visit's card spaces its button 16 px down. Home's Start button sits flush in its card.
+- Five rules were written for one screen and match on others. Each is kept to its screen, or off one, by the `data-screen` the shell stamps:
   - Three rules lay out and light the warm-up card's small ridge on the first visit. Every other small ridge lays itself out and lights a stop at 7 px.
   - The mastery test's last button sits 24 px up. The lesson's sits 22 px up.
   - The map's and the cards' stops ease their size and fill. Home's stops change at once.

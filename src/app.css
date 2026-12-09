@@ -556,6 +556,11 @@ html:is([data-top='bar'], [data-top='cover'], [data-top='frame']) #app:has(> .sc
   top: calc(env(safe-area-inset-top) + var(--top-band, 24px) + 64px);
 }
 
+/* The first visit's card has a small line where the button floats. It gives way. */
+#app:has(> .soundslot > .sound-on:not([hidden])) .newidea.lead31 {
+  visibility: hidden;
+}
+
 .sound-on {
   pointer-events: auto;
   box-shadow: 0 6px 20px rgba(42, 42, 39, 0.18);

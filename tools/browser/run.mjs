@@ -12,7 +12,8 @@
  *    each break one.
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
  *    `--mode check`, and a production build ignores them.
- * 4. The shell: a route change made each way disposes the old screen with nothing left on
+ * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
+ * 5. The shell: a route change made each way disposes the old screen with nothing left on
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
  */
@@ -40,7 +41,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html'), first: path.join(here, 'pages', 'first.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -283,6 +284,13 @@ try {
     await a.goto('about:blank');
     await a.goto(`${site.url}/home.html`);
     for (const line of await a.evaluate('return window.proveHome()')) note(line.ok, `home at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+  }
+  // The first visit, at the same sizes.
+  for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568]]) {
+    await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/first.html`);
+    for (const line of await a.evaluate('return window.proveFirst()')) note(line.ok, `first visit at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
   }
   await a.send('Emulation.clearDeviceMetricsOverride');
 
@@ -553,6 +561,93 @@ try {
   const shipped = await a.evaluate(`return { text: localStorage.getItem('${KEY}'), offset: sessionStorage.getItem('ridgesong.dev.clockOffset'), search: location.search, hook: typeof window.ridgesongDev, shown: document.querySelector('h1')?.textContent }`);
   note(shipped.text === seeded.text && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Key of C', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress ${shipped.text === seeded.text ? 'as it was' : 'changed'}, ${shipped.text?.length ?? 0} characters`);
   await a.evaluate('localStorage.clear()');
+
+  // ---- the first visit, in the built app ----
+  // A fresh browser plays it with a real mouse and a real keyboard, on the page's own
+  // clock, and reloads partway. It leaves a finished first visit saved, which every case
+  // below needs: home would open on it otherwise.
+  {
+    const press = async (selector) => {
+      await until(() => a.evaluate('const el = document.querySelector(args); return Boolean(el) && !el.disabled && !el.closest("[inert]")', selector), `${selector} to press`);
+      const point = await a.evaluate('const r = document.querySelector(args).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
+      for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+    };
+    const enter = (type, autoRepeat = false) => a.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, autoRepeat, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    const at = () => a.evaluate('return { hash: location.hash, stamp: document.querySelector(".screen")?.dataset.screen, h1: document.querySelector("h1")?.textContent, sheet: Boolean(document.querySelector("#sheet")), on: document.querySelectorAll(".kb .on").length }');
+    const heading = (text) => until(() => a.evaluate('return document.querySelector("h1")?.textContent === args', text), `the heading "${text}"`);
+    const load = async (address) => {
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/${address}`);
+      await started();
+      return at();
+    };
+    const answer = async (pick) => {
+      await press(pick);
+      await press('.go12 #go');
+      await until(() => a.evaluate('return Boolean(document.querySelector("#sheet"))'), 'the answer sheet');
+      await sleep(600);
+      await press('#sheet #go');
+    };
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+
+    // The sound, where the check build's door can see it: nothing before the first tap, and running after it.
+    await load('check/index.html');
+    const context = () => a.evaluate('return window.ridgesongSound.engine.facts().context');
+    const asleep = await context();
+    await press('#kb g[data-m="64"]');
+    await until(async () => (await context()) === 'running', 'sound to start inside the first tap');
+    const caption = await a.evaluate('return document.querySelector(".cap2").textContent');
+    await a.evaluate('localStorage.clear()');
+    note(asleep === 'none' && caption.startsWith('That was E.'), "check build: on the first visit's hello no sound exists before a tap, and the first key tapped starts it", `context ${asleep}, then running`);
+
+    const opened = await load('production/index.html');
+    // Enter on a key plays it. Enter held on Continue goes one page on, however long it's held.
+    await a.evaluate('document.querySelector(\'#kb g[data-m="62"]\').focus()');
+    await enter('keyDown');
+    await enter('keyUp');
+    await a.evaluate('document.querySelector("#go").focus()');
+    await enter('keyDown');
+    for (let i = 0; i < 12; i += 1) {
+      await sleep(40);
+      await enter('keyDown', true);
+    }
+    await enter('keyUp');
+    const held = await at();
+    note(
+      opened.hash === '#/first' && opened.stamp === 'first' && opened.h1 === 'Learn to hear and name chords' && held.hash === '#/first?page=questions' && held.h1 === 'Find home: the 1' && !held.sheet && held.on === 0,
+      'production build: a fresh browser opens on the first visit, and Enter held on Continue goes one page on and presses nothing there',
+      [JSON.stringify(opened), JSON.stringify(held)],
+    );
+    await answer('#kb g[data-m="60"]');
+    await heading('Tap 2 in C');
+    await answer('#kb g[data-m="62"]');
+    await heading('E is which number?');
+    const reloaded = await load('production/index.html');
+    await answer('[data-a="3"]');
+    await heading('Tap 5 in C');
+    await answer('#kb g[data-m="67"]');
+    await heading('Tap the key with the dot');
+    for (const key of [64, 62, 60]) await press(`#kb g[data-m="${key}"]`);
+    await heading('That was the start of a tune');
+    await press('#go');
+    await heading('Here is the rest');
+    await sleep(7000);
+    const during = await at();
+    await heading('Know this tune?');
+    await sleep(550);
+    await press('[data-name="1"]');
+    // The card is turning. What was earned is saved already, so a reload here goes home.
+    await sleep(300);
+    const turning = await at();
+    const home = await load('production/index.html#/first?page=card');
+    const next = await a.evaluate('return { small: document.querySelector(".card small")?.textContent, streak: document.querySelector("#streak")?.textContent.trim() }');
+    note(
+      reloaded.hash === '#/first?page=questions' && reloaded.h1 === 'E is which number?' && during.h1 === 'Here is the rest' && turning.hash === '#/first?page=card' && home.hash === '#/' && home.stamp === 'home' && next.small === 'Lesson 1 of 9' && next.streak === '0',
+      'production build: the first visit plays through to the named tune, a reload halfway opens the next question, and a reload as the card turns opens home',
+      [JSON.stringify(reloaded), JSON.stringify(during), JSON.stringify(turning), JSON.stringify(home), JSON.stringify(next)],
+    );
+    await a.send('Emulation.clearDeviceMetricsOverride');
+  }
 
   // ---- the addresses of the built app ----
   {

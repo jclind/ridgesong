@@ -1471,9 +1471,9 @@ button.thumb57c:active { transform: scale(.94); }
 :where([data-screen="first"]) .songcard14 { height: clamp(206px, var(--screen-room) - var(--around, 390px), 262px); }
 :where([data-screen="first"]) .songcard14 .mini { min-height: 0; }
 @media (max-height: 640px) {
-  :where([data-screen="first"]) { --around: 338px; }
+  :where([data-screen="first"]) { --around: 346px; }
   :where([data-screen="first"]) .prompt { margin-top: 24px; }
-  :where([data-screen="first"]) .newidea.lead31 { margin-top: 20px; }
+  :where([data-screen="first"]) .newidea.lead31 { margin-top: 28px; }
   :where([data-screen="first"]).screen h1.titled { min-height: 34px; }
   :where([data-screen="first"]) .songcard14 { margin-top: 10px; }
   :where([data-screen="first"]) .songcard14 .face { padding: 12px 20px; }

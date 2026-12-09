@@ -215,6 +215,13 @@ function outside(inside: Element): string {
 
 const describeEvent = (event: ProgressEvent) => (event.type === 'answer' ? `answer ${event.run.kind} ${event.questionId} ${event.correct}` : event.type === 'end' ? `end ${event.run.kind} ${event.result}` : `start ${event.run.kind} ${event.questions.map((item) => item.id).join(' ')}`);
 
+/** A run's events as text. Events of one millisecond have no order between them, so those go by their text. */
+const inOrder = (events: readonly ProgressEvent[]): readonly string[] =>
+  events
+    .map((event) => ({ day: event.day, at: event.at, text: describeEvent(event) }))
+    .sort((a, b) => a.day.localeCompare(b.day) || a.at - b.at || a.text.localeCompare(b.text))
+    .map(({ text }) => text);
+
 interface Run {
   readonly el: HTMLElement;
   readonly clock: FakeClock;
@@ -367,7 +374,7 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
         el.replaceChildren();
         return found;
       },
-      trace: () => ({ html: el.innerHTML, said: [...said], went: [...went], felt: [...felt], sound: [...sound], recorded: store.events(course).map(describeEvent) }),
+      trace: () => ({ html: el.innerHTML, said: [...said], went: [...went], felt: [...felt], sound: [...sound], recorded: inOrder(store.events(course)) }),
       late: () => late,
     };
   };

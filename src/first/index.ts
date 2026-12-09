@@ -8,6 +8,7 @@ import type { Dispose, Mount } from '../core/controller';
 import { newId } from '../core/events';
 import type { Run } from '../core/events';
 import { createHandoff } from '../core/handoff';
+import type { Handoff } from '../core/handoff';
 import type { QuestionId } from '../core/question-id';
 import type { CourseSpec } from '../engine/course';
 import { PICKED_LOOK } from '../lesson/asks';
@@ -26,13 +27,13 @@ export interface FirstOptions {
   readonly course: CourseSpec;
   /** Sends a learner's report about a question. With none, the sheet has no flag. */
   readonly report?: (ask: Ask, text: string) => void;
+  /** Where Finish leaves word for the card, which plays only then. Left out, the first visit keeps its own. */
+  readonly finished?: Handoff<true>;
 }
 
 const routeTo = (page: Page): FirstRoute => (page === 'hello' ? { name: 'first' } : { name: 'first', params: { page } });
 
-export function firstMount({ course, report }: FirstOptions): Mount<FirstRoute, AppRoute> {
-  // Finish leaves this for the card, which plays only then.
-  const finished = createHandoff<true>();
+export function firstMount({ course, report, finished = createHandoff<true>() }: FirstOptions): Mount<FirstRoute, AppRoute> {
   return (el, ctx): Dispose => {
     const { store } = ctx;
     const passOn: Dispose = () => {};
