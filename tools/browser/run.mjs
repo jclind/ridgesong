@@ -423,15 +423,18 @@ try {
     const colors = (seen) => seen.right.color === butter && seen.wrong.color === blush && seen.fixed.color === grey && seen.right.rise === 'rise12';
     const show = (seen) => Object.entries(seen).map(([name, at]) => `${name} ${JSON.stringify(at)}`);
 
-    // The card: 20 px in from the screen's sides and bottom, all four corners round, above the
-    // safe area, and the answers clear of it. Nothing fixed sits across the bottom, so WebKit's
-    // test finds no bar in any state and the strip around the toolbar stays paper.
+    // The card: 8 px in from the screen's sides and bottom, all four corners round, above the
+    // safe area, and the answers clear of it. Its Continue sits where the Check button was, 20
+    // px from the sides and 22 px above the safe area, so the button doesn't move when the card
+    // comes up. Nothing fixed sits across the bottom, so WebKit's test finds no bar in any state
+    // and the strip around the toolbar stays paper.
     const floats = (at, bottom) =>
-      at.sheet[0] === 20 && at.sheet[2] === at.wide - 20 && at.sheet[3] === at.high - bottom - 20 && same(at.bg, at.sheet) && at.corners.every((corner) => corner === '26px') && at.stage[3] <= at.sheet[1] - 12;
+      at.sheet[0] === 8 && at.sheet[2] === at.wide - 8 && at.sheet[3] === at.high - bottom - 8 && same(at.bg, at.sheet) && at.corners.every((corner) => corner === '38px') && at.stage[3] <= at.sheet[1] - 12
+      && same(at.button, [20, at.high - bottom - 22 - 52, at.wide - 20, at.high - bottom - 22]);
     const noBar = (seen) => states(seen).every((at) => at.now.bar === null && at.wideFixed === 0 && (at.read === null || at.read.bar === null));
     note(
       [0, 34].every((bottom) => [card[bottom].right, card[bottom].wrong, card[bottom].fixed].every((at) => floats(at, bottom)) && noBar(card[bottom]) && colors(card[bottom])),
-      'the answer sheet is a card 20 px in from the sides and the bottom with 26 px corners, above the safe area, with the answers clear of it, and WebKit\'s bottom test finds no bar before, with the right, wrong, and fixed sheets, or after, even with a box like Netlify\'s on the page',
+      'the answer sheet is a card 8 px in from the sides and the bottom with 38 px corners, above the safe area, with Continue where Check was, with the answers clear of it, and WebKit\'s bottom test finds no bar before, with the right, wrong, and fixed sheets, or after, even with a box like Netlify\'s on the page',
       [0, 34].flatMap((bottom) => show(card[bottom]).map((line) => `card, safe area ${bottom}: ${line}`)),
     );
 
