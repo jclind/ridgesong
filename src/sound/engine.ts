@@ -389,6 +389,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
       chip: (at) => play((rig, now) => cue.chip(rig, now, at)),
       stats: (at) => play((rig, now) => cue.stats(rig, now, at)),
       streak: (at) => play((rig, now) => cue.streak(rig, now, at)),
+      week: (days, at) => play((rig, now) => cue.week(rig, now, days, at)),
       barFull: (at) => play((rig, now) => cue.barFull(rig, now, at)),
       reveal: (at) => play((rig, now) => cue.reveal(rig, now, at)),
       times: cue.CUE_TIMES,

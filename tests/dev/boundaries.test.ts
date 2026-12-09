@@ -31,7 +31,7 @@ describe('the dev folder', () => {
     expect(guard).toBeGreaterThan(-1);
     // The hook, the sound door, the shared parts' page, the lesson's samples, and the haptics log, and every mention of the folder, sit inside that check.
     const mentions = [...main.matchAll(/\.\/dev\//g)].map((match) => match.index);
-    expect(mentions).toHaveLength(5);
+    expect(mentions).toHaveLength(6);
     for (const at of mentions) {
       expect(at).toBeGreaterThan(guard);
       expect(at).toBeLessThan(end);

@@ -65,7 +65,9 @@ describe('the top of the screen', () => {
     expect(sheet).toContain("html[data-top='frame'] #app .screen {\n  overflow-y: auto;");
     expect(sheet).not.toContain("[data-top='off']");
     // The stylesheet's fallback band is the default band.
-    expect([...sheet.matchAll(/var\(--top-band, (\d+)px\)/g)].map((match) => Number(match[1]))).toEqual([TOP_BAND, TOP_BAND, TOP_BAND, TOP_BAND]);
+    const bands = [...sheet.matchAll(/var\(--top-band, (\d+)px\)/g)].map((match) => Number(match[1]));
+    expect(bands.length).toBeGreaterThan(3);
+    expect(new Set(bands)).toEqual(new Set([TOP_BAND]));
   });
 
   it('is a route with an optional state, like the parts page', () => {

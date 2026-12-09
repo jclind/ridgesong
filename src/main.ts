@@ -5,21 +5,27 @@ import './screens.css';
 import './app.css';
 import { BUILD } from './build';
 import type { Haptics } from './core/controller';
+import { createHandoff } from './core/handoff';
+import type { Store } from './core/storage';
 import { THEORY } from './courses';
+import { homeMount } from './home';
+import type { HomeLink } from './home';
 import { lessonMount } from './lesson';
 import type { LessonMountOptions } from './lesson';
+import type { Finished } from './lesson/next';
+import { lessonEndMount } from './lesson-end';
 import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
-import type { Screens } from './shell';
+import type { Screens, Shell } from './shell';
 import { pageClock, webClockPage } from './shell/clock';
 import { sheetEdgeFor, startTopEdge, webStandalone } from './shell/edge';
 import { edgePage, webEdgeReadings } from './shell/edge-page';
-import { credits, homePage, plainPage } from './shell/pages';
-import type { HomeLink } from './shell/pages';
+import { credits, plainPage } from './shell/pages';
 import { mountSoundControl } from './sound/control';
 import { soundPage } from './sound/page';
 import { loadPiano, startSound } from './sound/web';
 import { openWebStore } from './store';
+import { streakMount } from './streak';
 
 const { engine } = startSound(window);
 // The piano loads with the page and decodes without a tap, so the first note is usually already a piano.
@@ -28,6 +34,7 @@ const pianoReady = engine.load(() => loadPiano(window));
 let clock = pageClock(webClockPage(window));
 let haptics: Haptics | undefined;
 let now: (() => number) | undefined;
+let started: ((shell: Shell, store: Store) => void) | undefined;
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
 // From the Home Screen an iPhone blurs the top of the page, so the app keeps clear of it there.
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
@@ -43,37 +50,44 @@ const checks: readonly HomeLink[] = /^deploy-preview-\d+--/.test(window.location
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
+// A finished lesson hands the pages after it the sitting they are about. It is kept in memory, so a reload plays nothing again.
+const finished = createHandoff<Finished>();
 let screens: Screens = {
-  home: homePage(checks),
+  home: homeMount({ course: THEORY, finished, links: checks }),
   credits,
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
-  lesson: lessonMount({ course: THEORY, ...(REPORTS_ON ? { report } : {}) }),
+  lesson: lessonMount({ course: THEORY, finished, ...(REPORTS_ON ? { report } : {}) }),
+  'lesson-end': lessonEndMount({ course: THEORY, finished }),
+  streak: streakMount({ course: THEORY }),
 };
 
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
 if (import.meta.env.MODE !== 'production') {
-  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics')]);
+  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish')]);
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
+  started = (shell, store) => installFinish(window, store, THEORY.id, finished, shell.nav);
   const dev = await installDev(window, THEORY);
   // The moved date reaches both the store's days and every screen's clock.
   clock = dev.clock(clock);
   now = dev.now;
-  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course: THEORY, samples, report }) };
+  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course: THEORY, samples, report, finished }) };
 }
 
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('index.html has no #app element');
 
-startShell({
+const store = await openWebStore({ now });
+const shell = startShell({
   win: window,
   app,
   sound: () => engine.screen(),
   soundControl: (slot) => mountSoundControl(slot, engine),
-  store: await openWebStore({ now }),
+  store,
   clock,
   screens,
   ...(haptics ? { haptics } : {}),
 });
+started?.(shell, store);

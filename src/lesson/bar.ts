@@ -9,6 +9,7 @@
  * on while the screen under it is drawn again.
  */
 import type { Clock } from '../core/controller';
+import { stillness } from '../shell/parts';
 
 /** Seconds a push takes, and how long the bar then takes to settle. */
 const MOVE = 0.62;
@@ -28,12 +29,6 @@ export function barSteps(total: number): readonly number[] {
     steps.push(k === total ? 1 : Math.min(1, (steps[k - 1] ?? 0) + push));
   }
   return steps;
-}
-
-/** Whether the person asked their device for less motion. Read each time, since the setting can change. */
-export function stillness(doc: Document): () => boolean {
-  const query = doc.defaultView?.matchMedia('(prefers-reduced-motion: reduce)');
-  return () => query?.matches === true;
 }
 
 /** One of the bits a push throws off the bar's front end. */

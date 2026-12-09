@@ -8,6 +8,9 @@
  * picked up the next day, one with a wrong chord in the middle of a change, one reloaded on
  * its review page with a question missed twice, and one with every question missed.
  *
+ * After each one it goes on through the pages after a lesson to home, as a learner does, and
+ * checks what each shows and plays: the streak after the day's first lesson and no other.
+ *
  * In every sitting it reads the bar's width at rest after each answer, and looks for the
  * review page where it should be and nowhere else.
  *
@@ -17,6 +20,7 @@ import '../../../src/screens.css';
 import '../../../src/app.css';
 import type { Haptics, Mount, Route, Sound } from '../../../src/core/controller';
 import type { AnswerEvent, RunStartEvent } from '../../../src/core/events';
+import { createHandoff } from '../../../src/core/handoff';
 import { THEORY } from '../../../src/courses';
 import { SECTION_1 } from '../../../src/courses/theory';
 import { createFakeClock } from '../../../src/dev/clocks';
@@ -24,14 +28,16 @@ import { samples } from '../../../src/dev/lesson-sample';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { checkRemount } from '../../../src/dev/remount';
 import { questionById, reviewSchedule } from '../../../src/engine';
+import { homeMount } from '../../../src/home';
 import { lessonMount } from '../../../src/lesson';
 import { askFor } from '../../../src/lesson/asks';
 import type { Ask } from '../../../src/lesson/asks';
 import { barSteps } from '../../../src/lesson/bar';
 import { LOW, HIGH } from '../../../src/lesson/keys';
+import type { Finished } from '../../../src/lesson/next';
+import { lessonEndMount } from '../../../src/lesson-end';
 import { nextLesson } from '../../../src/progress';
 import { startShell } from '../../../src/shell';
-import { home } from '../../../src/shell/pages';
 import type { AppRoute } from '../../../src/shell/routes';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { createStore } from '../../../src/store/store';
@@ -62,10 +68,11 @@ window.proveLesson = async () => {
   const cue = (name: string) => () => void heard.push(name);
   const sound = (): Sound => ({
     wake: () => {}, awake: true, now: () => clock.elapsed() / 1000, hush: () => {}, latency: () => 0, note: () => {},
-    cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), barFull: cue('barFull'), reveal: cue('reveal'), times: CUE_TIMES },
+    cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), times: CUE_TIMES },
   });
   const reports: { id: string | null; text: string }[] = [];
-  const screens = { home, lesson: lessonMount({ course: THEORY, report: (ask, text) => void reports.push({ id: ask.id, text }) }) };
+  const finished = createHandoff<Finished>();
+  const screens = { home: homeMount({ course: THEORY, finished }), 'lesson-end': lessonEndMount({ course: THEORY, finished }), lesson: lessonMount({ course: THEORY, finished, report: (ask, text) => void reports.push({ id: ask.id, text }) }) };
   const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
   /** The light taps the app asked for, such as the review page's count. */
   let taps = 0;
@@ -228,7 +235,9 @@ window.proveLesson = async () => {
   };
   /** Taps home's link to the next lesson, and waits for the address to name the new sitting. */
   async function open(): Promise<string> {
-    tap('a.homestart');
+    // Home ignores a tap in its first moment, which would be the second half of a double tap.
+    clock.advance(500);
+    tap('#start');
     for (let tries = 0; tries < 100 && !(screen().dataset['screen'] === 'lesson' && runId()); tries++) await new Promise((done) => setTimeout(done, 10));
     clock.advance(50);
     const id = runId();
@@ -237,7 +246,60 @@ window.proveLesson = async () => {
   }
   const answersOf = (id: string) => events().filter((event): event is AnswerEvent => event.type === 'answer' && event.run.id === id);
   const endsOf = (id: string) => events().filter((event) => event.type === 'end' && event.run.id === id);
-  const onHome = () => screen().dataset['screen'] === 'home' && location.hash === '#/';
+  const at = () => screen().dataset['screen'];
+  /** Goes from a finished lesson to home as a learner does. Returns what was wrong on the way. `reload` reloads the streak page partway through. */
+  const leave = (id: string, { first, right, found, streak, reload = false }: { first: boolean; right: number; found: number; streak: number; reload?: boolean }): string[] => {
+    const wrong: string[] = [];
+    const say = (ok: boolean, text: string) => void (ok || wrong.push(text));
+    const said = () => document.querySelector('.liveline')?.textContent ?? '';
+    say(endsOf(id).length === 1, `${endsOf(id).length} ends`);
+    say(at() === 'lesson-end' && runId() === id && location.hash.includes('day=first') === first, `the lesson ended on ${location.hash}`);
+    say(heard.at(-1) === 'stats', `the stats page opened with ${heard.at(-1)}`);
+    const bar = () => find('.go12') as HTMLElement | null;
+    say(bar()?.inert === true, 'Continue could be pressed as the stats arrived');
+    clock.advance(1500);
+    say(bar()?.inert === true, 'Continue could be pressed before it could be seen');
+    clock.advance(300);
+    say(bar()?.inert === false, 'Continue never came');
+    const tiles = [...screen().querySelectorAll('.stat b')].map((b) => b.textContent);
+    say(tiles[0] === `${right}/10` && /^\d+:\d\d$/.test(tiles[1] ?? '') && tiles[2] === `${found} of 9`, `the tiles say ${tiles.join(', ')}`);
+    say(said().includes(`${right} of 10`), `the stats were announced as "${said()}"`);
+    const press = () => {
+      tap('#ldgo');
+      tap('#ldgo');
+      clock.advance(200);
+    };
+    let from = heard.length;
+    press();
+    if (first) {
+      say(at() === 'lesson-end' && location.hash.includes('page=streak'), `after the stats comes ${location.hash}`);
+      say(heard.slice(from).join() === 'streak', `the streak page opened with ${heard.slice(from).join()}`);
+      clock.advance(2000);
+      if (reload) {
+        restart();
+        clock.advance(1500);
+        say(heard.slice(from).join() === 'streak', `reloaded, the streak page played ${heard.slice(from + 1).join()}`);
+        say(find('.settled') !== null && bar()?.inert === false, 'reloaded, the streak page is not at rest');
+      } else {
+        say(bar()?.inert === true, 'Continue could be pressed in the middle of the streak');
+        clock.advance(2000);
+      }
+      say(find('.count .sr')?.textContent === `${streak} day streak` && find('.roll.on') !== null && find('.bigkeys.lit') !== null, `the streak page says "${find('.count .sr')?.textContent}"`);
+      say(reload || said().includes(`${streak} day streak`), `the streak was announced as "${said()}"`);
+      from = heard.length;
+      press();
+    }
+    say(at() === 'home' && location.hash === '#/', `Continue led to ${location.hash}`);
+    const chip = () => find('#streak') as HTMLElement | null;
+    // Home starts with the lesson's stop still open, and plays it.
+    const lit = () => screen().querySelectorAll('.ridge [data-m]').length;
+    say(lit() === found - 1 && chip()?.classList.contains('on') === !first && find('.idle57c') === null, 'home did not start as it was before the lesson');
+    clock.advance(6000);
+    say(heard.slice(from).join() === (first ? 'fill,chip' : 'fill'), `home played ${heard.slice(from).join()}`);
+    say(lit() === found && find('.ridge')?.getAttribute('aria-label') === `Section 1: ${found} of 9 lessons done`, `home shows ${lit()} stops lit`);
+    say(chip()?.classList.contains('on') === true && chip()?.textContent?.trim().endsWith(String(streak)) === true && find('#start.idle57c') !== null, `home came to rest with the chip at "${chip()?.textContent}"`);
+    return wrong;
+  };
   const next = () => nextLesson(events(), SECTION_1);
 
   history.replaceState(null, '', '#/');
@@ -248,18 +310,19 @@ window.proveLesson = async () => {
     const before = heard.length;
     const one = await sit(new Map());
     const answers = answersOf(one.id);
+    const played = heard.slice(before).filter((name) => name !== 'stats');
+    const left = leave(one.id, { first: true, right: 10, found: 1, streak: 1, reload: true });
     const problems = [
       (startOf(one.id)?.run as { lesson?: string } | undefined)?.lesson === 'scale-numbers' ? '' : 'the run was not the first lesson, scale-numbers',
       answers.length === 10 && answers.every((answer) => answer.correct) ? '' : `${answers.length} answers, ${answers.filter((answer) => !answer.correct).length} wrong`,
       answers.map((answer) => answer.questionId).join() === one.asks.map((ask) => ask.id).join() ? '' : 'the answers are not the saved questions in order',
-      endsOf(one.id).length === 1 ? '' : `${endsOf(one.id).length} ends`,
-      heard.slice(before, -1).every((name) => name === 'right') && heard.at(-1) === 'barFull' && heard.length - before - 1 === one.asks.reduce((sum, ask) => sum + (ask.form === 'keys' ? ask.steps.length : 1), 0) ? '' : `the cues were ${heard.slice(before).join(' ')}`,
-      onHome() ? '' : `the lesson ended on ${location.hash}`,
+      played.slice(0, -1).every((name) => name === 'right') && played.at(-1) === 'barFull' && played.length - 1 === one.asks.reduce((sum, ask) => sum + (ask.form === 'keys' ? ask.steps.length : 1), 0) ? '' : `the cues were ${played.join(' ')}`,
+      ...left,
       lifted[0] === true ? '' : 'the screen opened from home lost its lift class, so the answers jump',
       next() === 'chord-1' ? '' : `the next lesson is ${next()}`,
       ...wrongs.splice(0),
     ].filter(Boolean);
-    note(!problems.length, 'scripted run: lesson 1, "The scale numbers", answered all right: ten answers saved in the order shown, the right cue on each Check and the glass notes after the last, one end, home, and lesson 2 is next', problems.length ? problems : [one.asks.map((ask) => ask.form).join(' ')]);
+    note(!problems.length, 'scripted run: lesson 1, "The scale numbers", answered all right: ten answers saved in the order shown, the right cue on each Check and the glass notes after the last, one end, the stats, the day\'s streak, reloaded partway and at rest, then home, where the stop lights and the chip answers, and lesson 2 is next', problems.length ? problems : [one.asks.map((ask) => ask.form).join(' ')]);
   } catch (error) {
     note(false, 'scripted run: lesson 1 answered all right', [String(error)]);
   }
@@ -294,7 +357,7 @@ window.proveLesson = async () => {
       wrongIds.every((wrongId) => later.some((item) => item.questionId === wrongId && item.dueDay > store.today())) ? '' : 'a missed question is not due on a later day',
       fixable.length === 1 && fixable[0] === true ? '' : `the keys of the wrong chord could not be reached by Tab: ${fixable.join()}`,
       reports.length === 1 && reports[0]?.text === 'The keys look wrong here.' && reports[0]?.id === two.asks[2]?.id ? '' : `reports: ${JSON.stringify(reports)}`,
-      endsOf(two.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
+      ...leave(two.id, { first: false, right: 8, found: 2, streak: 1 }),
       next() === 'chord-5' ? '' : `the next lesson is ${next()}`,
       ...wrongs.splice(0),
     ].filter(Boolean);
@@ -328,7 +391,7 @@ window.proveLesson = async () => {
       starts === 1 ? '' : `${starts} saved lists`,
       now.join('|') === shownBefore.join('|') ? '' : 'the saved list changed',
       answers.length === 10 && answers.slice(3).every((answer) => answer.day > (answers[0]?.day ?? '')) ? '' : `${answers.length} answers`,
-      endsOf(three.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
+      ...leave(three.id, { first: true, right: 10, found: 3, streak: 2 }),
       next() === 'chord-4' ? '' : `the next lesson is ${next()}`,
       ...wrongs.splice(0),
     ].filter(Boolean);
@@ -348,7 +411,7 @@ window.proveLesson = async () => {
       changeAt >= 0 ? '' : 'the lesson had no change in it',
       answers.filter((answer) => !answer.correct).map((answer) => answer.questionId).join() === (change?.id ?? '') ? '' : 'the change was not saved as the one miss',
       answers.length === 11 && answers[10]?.questionId === change?.id && answers[10]?.correct ? '' : `${answers.length} answers; the change did not come back at the end`,
-      endsOf(four.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
+      ...leave(four.id, { first: false, right: 9, found: 4, streak: 2 }),
       ...wrongs.splice(0),
     ].filter(Boolean);
     note(!problems.length, 'scripted run: lesson 4, "The 4 chord", with the second chord of a change wrong and fixed on its keys: one miss saved for the whole change, which comes back at the end', problems.length ? problems : [`the change: ${change?.text}`]);
@@ -390,7 +453,7 @@ window.proveLesson = async () => {
       firstBack === a.text && second === b.text && third === a.text ? '' : `the misses came back as "${firstBack}", "${second}", "${third}"`,
       !pages && !reload ? '' : 'a second review page',
       answers.length === 13 && answers.filter((answer) => !answer.correct).length === 3 ? '' : `${answers.length} answers`,
-      endsOf(five.id).length === 1 && onHome() ? '' : 'the lesson did not end, or did not go home',
+      ...leave(five.id, { first: false, right: 8, found: 5, streak: 2 }),
       ...wrongs.splice(0),
     ].filter(Boolean);
     note(!problems.length, 'scripted run: lesson 5, reloaded on its review page: the page is there again with its cards laid down, no taps and nothing saved, the bar is where it was, and a question missed again comes back with no second page', problems);
@@ -421,12 +484,15 @@ window.proveLesson = async () => {
     clock.advance(3000);
     const counted = taps - felt;
     six.asks.forEach((ask, k) => settle(ask, null, null, () => barAt(k + 1, `miss ${k + 1} right`)));
+    const played = heard.filter((name) => name !== 'stats');
+    const left = leave(six.id, { first: false, right: 0, found: 6, streak: 2 });
     const problems = [
       cards === 10 ? '' : `${cards} cards`,
       held ? '' : 'a double tap went through the review page',
       during > 0 && during < 10 && counted === during && gone ? '' : `Continue came with ${during} cards down, and ${counted} taps in all`,
-      endsOf(six.id).length === 1 && onHome() && answersOf(six.id).length === 20 ? '' : 'the lesson did not end, or did not go home',
-      heard.at(-1) === 'barFull' && heard.slice(-25).filter((name) => name === 'barFull').length === 1 ? '' : 'the glass notes did not play on the last answer alone',
+      answersOf(six.id).length === 20 ? '' : `${answersOf(six.id).length} answers`,
+      ...left,
+      played.at(-1) === 'barFull' && played.slice(-25).filter((name) => name === 'barFull').length === 1 ? '' : 'the glass notes did not play on the last answer alone',
       ...wrongs.splice(0),
     ].filter(Boolean);
     note(!problems.length, 'scripted run: lesson 6, every question missed: ten cards, Continue in the middle of the count stops it, and the bar goes from a tenth to full on the misses alone', problems);

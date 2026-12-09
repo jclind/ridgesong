@@ -11,9 +11,9 @@
  * The screen holds no lesson content. It is handed asks, and it says what happened.
  */
 import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
-import { round } from '../shell/parts';
+import { esc, round, stillness } from '../shell/parts';
 import type { Ask, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec } from './asks';
-import { lessonBar, stillness } from './bar';
+import { lessonBar } from './bar';
 import { keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
 import { openSitting } from './sitting';
@@ -77,7 +77,6 @@ const CHECK = '<svg class="tick" width="22" height="22" viewBox="0 0 22 22" aria
 const FLAG = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5V2.5M3.5 2.5h8.2l-1.8 3.2 1.8 3.2H3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const WIN_TICK = '<svg class="tick56" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.5 4.5 8.5-10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/></svg>';
 
-const esc = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 const pc = (midi: number) => ((midi % 12) + 12) % 12;
 const sameSet = (got: readonly number[], want: readonly number[]) => got.length === want.length && want.every((w) => got.some((m) => pc(m) === pc(w)));
 const ascending = (midis: readonly number[]) => [...midis].sort((a, b) => a - b);

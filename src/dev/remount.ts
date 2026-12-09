@@ -311,6 +311,7 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
           chip: (at) => note(sound, `cue chip ${at ?? 0}`),
           stats: (at) => note(sound, `cue stats ${at.join(' ')}`),
           streak: (at) => note(sound, `cue streak ${at ?? 0}`),
+          week: (days, at) => note(sound, `cue week ${days.join(' ')} ${at ?? 0}`),
           barFull: (at) => note(sound, `cue barFull ${at ?? 0}`),
           reveal: (at) => note(sound, `cue reveal ${at ?? 0}`),
           times: CUE_TIMES,

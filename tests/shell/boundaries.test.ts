@@ -19,9 +19,9 @@ describe('the shell folder', () => {
     expect(files.sort()).toEqual(['clock.ts', 'edge-page.ts', 'edge.ts', 'host.ts', 'index.ts', 'live.ts', 'pages.ts', 'parts.ts', 'press.ts', 'router.ts', 'routes.ts']);
   });
 
-  it('imports the core, the credits, the name, and itself: no store, no sound engine, no course, no dev tool', () => {
+  it('imports the core, the credits, and itself: no store, no sound engine, no course, no dev tool', () => {
     for (const name of files) {
-      for (const from of importsIn(read(join(folder, name)))) expect(from.startsWith('./') || from.startsWith('../core/') || from === '../credits' || from === '../name', `${name} imports ${from}`).toBe(true);
+      for (const from of importsIn(read(join(folder, name)))) expect(from.startsWith('./') || from.startsWith('../core/') || from === '../credits', `${name} imports ${from}`).toBe(true);
     }
   });
 

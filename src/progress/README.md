@@ -28,6 +28,8 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | The streak rises one a day. A missed day uses a freeze, which keeps the number. With none left, the streak ends. | `streakOn` | `tests/progress/streak.test.ts` |
 | A freeze returns after seven days with a lesson. Missed days pause the count. Nothing banks while two are held. | `streakOn` | `tests/progress/streak.test.ts` |
 | Missed days are taken in date order. | `streakOn` | `tests/progress/streak.test.ts` |
+| The run that gave its day a lesson, which no run before it had, is the day's first. | `keepsTheDay` | `tests/progress/streak.test.ts` |
+| Every day a freeze has covered, streaks that ended included, is kept for the calendar. | `streakOn`, as `coveredDays` | `tests/progress/streak.test.ts` |
 | A checkpoint passes at 8 of 10 with 4 of 5 spelling and 2 of 3 listening. | `checkpointScore`, `checkpointVerdict` | `tests/progress/checkpoint.test.ts` |
 | What a failed checkpoint does. | `lessonsDone`, `mayTakeCheckpoint`, `missesReturn`, `countsAsDayLesson`, `eventsForReview` | `tests/progress/checkpoint.test.ts` |
 | One test try per card per local day, used at the first answer. | `testStatus` | `tests/progress/mastery.test.ts` |

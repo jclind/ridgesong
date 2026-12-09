@@ -20,14 +20,23 @@ export type EdgeRoute = { readonly name: 'edge'; readonly params?: { readonly to
  * build that is not production has.
  */
 export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly section?: string; readonly lesson?: string; readonly run?: string; readonly sample?: string } };
-export type AppRoute = HomeRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute;
+/**
+ * The pages after a lesson: the stats, then, for the lesson that gave its day a lesson, the
+ * streak. `run` is the sitting they are about. `day` is `first` when that sitting was the
+ * day's first, and `page` is `streak` on the second page, so a reload comes back to the
+ * same one.
+ */
+export type LessonEndRoute = { readonly name: 'lesson-end'; readonly params?: { readonly run?: string; readonly day?: string; readonly page?: string } };
+/** The streak page, behind home's streak chip. */
+export type StreakRoute = { readonly name: 'streak' };
+export type AppRoute = HomeRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | LessonEndRoute | StreakRoute;
 export type RouteName = AppRoute['name'];
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'credits', 'sound', 'edge', 'parts', 'lesson'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'credits', 'sound', 'edge', 'parts', 'lesson', 'lesson-end', 'streak'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
@@ -37,5 +46,6 @@ export function appRoute(route: Route): AppRoute {
   if (route.name === 'parts') return route.params ? { name: 'parts', params: route.params } : { name: 'parts' };
   if (route.name === 'edge') return route.params ? { name: 'edge', params: route.params } : { name: 'edge' };
   if (route.name === 'lesson') return route.params ? { name: 'lesson', params: route.params } : { name: 'lesson' };
+  if (route.name === 'lesson-end') return route.params ? { name: 'lesson-end', params: route.params } : { name: 'lesson-end' };
   return { name: route.name };
 }

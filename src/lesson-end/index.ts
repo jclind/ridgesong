@@ -1,0 +1,199 @@
+/**
+ * The pages after a lesson. First the stats: three tiles that land on C, G, and the C
+ * above. Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
+ * press, it jumps on the chord, the count rolls in, the week arrives, and today's key fills.
+ *
+ * A page plays only when the page before it sent the learner here. Reloaded, or come back
+ * to, it is drawn the way it ends, with no motion and no sound, and Continue goes on from
+ * there. So nothing is lost and nothing plays twice.
+ */
+import type { Ctx, Dispose, Mount } from '../core/controller';
+import { daysBetween } from '../core/day';
+import type { Handoff } from '../core/handoff';
+import type { CourseSpec } from '../engine/course';
+import type { Finished } from '../lesson/next';
+import { lessonsDone } from '../progress/path';
+import { streakOn } from '../progress/streak';
+import { esc, pill, stillness } from '../shell/parts';
+import { HOME } from '../shell/routes';
+import type { AppRoute, LessonEndRoute } from '../shell/routes';
+import { octave } from '../streak/octave';
+import { weekSaid, weekday, weeksTo } from '../streak/weeks';
+import { clockTime, statsOf } from './stats';
+import type { LessonStats } from './stats';
+
+export interface LessonEndOptions {
+  readonly course: CourseSpec;
+  readonly finished: Handoff<Finished>;
+}
+
+// All in seconds from the page's arrival.
+/** When each stats tile lands. */
+const TILES = [0.3, 0.63, 0.96] as const;
+/** A tile starts to rise this long before it lands. */
+const RISE = 0.07;
+const STATS_GO = 1.55;
+/** When the streak's build starts, and how long it lasts. The chord lands where it ends. */
+const BUILD = 0.55;
+const LASTS = 1;
+const LAND = BUILD + LASTS;
+const COUNT = LAND + 0.12;
+const WEEK = LAND + 1;
+const TODAY = LAND + 1.5;
+const STREAK_GO = LAND + 1.8;
+/** Continue is never in reach sooner than this, so a double tap can't skip a page. */
+const SOONEST = 0.45;
+/** Most of Continue's fade. It takes a tap once it can be seen. */
+const FADE = 0.2;
+/** How long a page takes to leave. */
+const LEAVE = 0.17;
+
+const ICON = '<svg class="bigkeys" viewBox="0 0 25 24" width="150" height="144" aria-hidden="true"><rect class="w" x="1" y="1" width="7.6" height="22" rx="1.6"/><rect class="w" x="8.6" y="1" width="7.6" height="22" rx="1.6"/><rect class="w" x="16.2" y="1" width="7.6" height="22" rx="1.6"/><rect class="b" x="5.8" y="1" width="5.6" height="13" rx="1.1"/><rect class="b" x="13.4" y="1" width="5.6" height="13" rx="1.1"/></svg>';
+/** A few dots that leave the top of the icon as it jumps: where each starts across, and how far it goes up and across. */
+const SPARKS = [[-62, -30, -26], [-40, -52, -12], [-16, -64, -4], [10, -66, 4], [34, -56, 12], [58, -36, 24]].map(([start, up, across]) => `<i style="--sx:${start}px;--x:${across}px;--y:${up}px"></i>`).join('');
+
+export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<LessonEndRoute, AppRoute> {
+  return (el, ctx): Dispose => {
+    const params = ctx.route.params ?? {};
+    const run = params.run ?? '';
+    const note = finished.take();
+    const events = ctx.store.events(course.id);
+    const stats = statsOf(events, run);
+    // No such lesson, or one from long enough ago that its streak may be over: home says how things stand.
+    if (!stats || daysBetween(stats.day, ctx.store.today()) > 1) {
+      ctx.nav.go(HOME, { replace: true });
+      return () => {};
+    }
+    const firstToday = params.day === 'first';
+    const go = (to: AppRoute) => () => {
+      finished.leave({ run, firstToday });
+      ctx.nav.go(to, { replace: true });
+    };
+    const page = pageIn(el, ctx, note?.run === run);
+    if (firstToday && params.page === 'streak') streakPage(page, ctx, course, stats, go(HOME));
+    else statsPage(page, ctx, course, stats, go(firstToday ? { name: 'lesson-end', params: { run, day: 'first', page: 'streak' } } : HOME));
+    return () => {};
+  };
+}
+
+type Context = Ctx<LessonEndRoute, AppRoute>;
+
+interface Page {
+  /** True when the page plays. False when it is drawn the way it ends. */
+  readonly plays: boolean;
+  /** Seconds a picture waits for its sound to reach the ear. */
+  readonly late: number;
+  /** Draws the page and returns it. `goAt` is when Continue arrives, in seconds, and `next` is where it goes. */
+  show(inside: string, className: string, goAt: number, next: () => void): HTMLElement;
+  /** Runs `run` at `seconds` from the page's arrival. */
+  at(seconds: number, run: () => void): void;
+}
+
+/** A page that flows in a piece at a time, with Continue coming last in its own fixed place. */
+function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
+  const doc = el.ownerDocument;
+  const still = stillness(doc);
+  const at = (seconds: number, run: () => void) => void ctx.clock.after(seconds * 1000, run);
+  return {
+    plays,
+    late: plays ? ctx.sound.latency() : 0,
+    at,
+    show(inside, className, goAt, next) {
+      const page = doc.createElement('div');
+      page.className = `ld ld22 ${className}${plays ? '' : ' settled'}`;
+      page.innerHTML = inside;
+      const bar = doc.createElement('div');
+      bar.className = `go12 late${plays ? '' : ' ready settled'}`;
+      bar.style.setProperty('--d', `${goAt}s`);
+      const button = pill(doc, { label: 'Continue', wide: true, id: 'ldgo' });
+      bar.append(button);
+      el.replaceChildren(page, bar);
+      if (plays) {
+        // Out of reach until it can be seen: a button nobody can see shouldn't take a tap or the Enter key.
+        bar.inert = true;
+        at(Math.max(SOONEST, goAt), () => bar.classList.add('ready'));
+        at(Math.max(SOONEST, goAt) + (still() ? 0 : FADE), () => (bar.inert = false));
+      }
+      let leaving = false;
+      button.addEventListener('click', () => {
+        if (leaving) return;
+        leaving = true;
+        // Started here, inside the tap, so the next page's sound plays even after a reload. Safari starts sound nowhere else.
+        ctx.sound.wake();
+        ctx.sound.hush();
+        ctx.haptics.stop();
+        if (still()) return next();
+        page.classList.add('out');
+        bar.classList.add('out');
+        at(LEAVE, next);
+      }, { signal: ctx.signal });
+      return page;
+    },
+  };
+}
+
+function statsPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {
+  const section = course.sections.find((item) => item.id === stats.section);
+  const title = section?.lessons.find((item) => item.id === stats.lesson)?.title ?? '';
+  const total = section?.lessons.length ?? 0;
+  const found = section ? lessonsDone(ctx.store.events(course.id), section).size : 0;
+  const tile = (value: string, label: string, lands: number, said = '') =>
+    `<div class="stat flow rise41" style="--d:${Math.max(0, lands - RISE + page.late)}s"><b${said ? ' aria-hidden="true"' : ''}>${value}</b>${said ? `<span class="sr">${said}</span>` : ''}<small>${label}</small></div>`;
+  const inside = `<h1 class="prompt first flow" style="--d:0s">Lesson done</h1><p class="ldsub flow" style="--d:.08s">${esc(title)}</p>
+    <div class="stats">${tile(`${stats.right}/${stats.total}`, 'Right', TILES[0], `${stats.right} of ${stats.total}`)}${tile(clockTime(stats.seconds), 'Time', TILES[1])}${tile(`${found} of ${total}`, 'Notes found', TILES[2])}</div>`;
+  page.show(inside, '', STATS_GO, next);
+  if (!page.plays) return;
+  ctx.live.say(`Lesson done. ${stats.right} of ${stats.total} right.`);
+  ctx.sound.cues.stats(TILES);
+  // Each tile is felt as it lands on its note.
+  ctx.haptics.play('statCards', { at: TILES });
+}
+
+function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {
+  const events = ctx.store.events(course.id);
+  // The day the lesson was finished on, which may be yesterday by now.
+  const { day } = stats;
+  const { current: count } = streakOn(events, day);
+  const week = weeksTo(events, day, 1)[0] ?? [];
+  const dot = weekday(day);
+  // The week arrives with today still to fill.
+  const arrives = week.map((mark, i) => (i === dot && page.plays ? 'today' : mark));
+  const el = page.show(
+    `<div class="bigwrap flow" style="--d:0s"><i class="ring25"></i><span class="sparks25" aria-hidden="true">${SPARKS}</span>${ICON}</div>
+    <h1 class="count col wait22"><span class="sr">${count} day streak</span><span class="roll" aria-hidden="true"><b>&nbsp;</b><b>${count}</b></span><span aria-hidden="true">day streak</span></h1>
+    <div class="wait22"><svg class="ldweek" viewBox="0 0 352 84" role="img" aria-label="${weekSaid(week, 0, dot + 1)}">${octave(arrives, { letters: true, today: dot })}</svg></div>`,
+    'keys22 staged22 spring25 r26',
+    STREAK_GO,
+    next,
+  );
+  const keys = [...el.querySelectorAll('.bigkeys .w')];
+  const add = (selector: string, ...names: string[]) => el.querySelector(selector)?.classList.add(...names);
+  const wrap = el.querySelector<HTMLElement>('.bigwrap');
+  if (!page.plays || !wrap) {
+    for (const key of keys) key.classList.add('down');
+    for (const box of el.querySelectorAll('.wait22')) box.classList.add('in');
+    add('.bigkeys', 'lit');
+    add('.roll', 'on');
+    return;
+  }
+  ctx.sound.cues.streak(BUILD);
+  // One pattern for the whole page, hit and all, asked for with the sound so both count from this moment.
+  ctx.haptics.play('streak', { B: BUILD, D: LASTS, L: LAND, today: TODAY, week: WEEK });
+  const at = (seconds: number, run: () => void) => page.at(seconds + page.late, run);
+  keys.forEach((key, i) => at(BUILD + (LASTS * i) / 3, () => {
+    key.classList.add('down');
+    wrap.dataset['step'] = String(i + 1);
+  }));
+  at(LAND, () => {
+    delete wrap.dataset['step'];
+    wrap.classList.add('launch', 'pop');
+    add('.bigkeys', 'lit');
+  });
+  at(COUNT, () => {
+    add('.count', 'in');
+    add('.roll', 'on');
+    ctx.live.say(`${count} day streak`);
+  });
+  at(WEEK, () => add('div.wait22', 'in'));
+  at(TODAY, () => el.querySelectorAll('.ldweek rect')[dot]?.classList.add('pressed'));
+}

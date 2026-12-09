@@ -7,18 +7,28 @@
  *    watcher the remount check uses.
  * 2. The remount check on the app's own screens.
  */
+import '../../../src/screens.css';
+import '../../../src/app.css';
 import type { Ctx, Mount, Route, Sound } from '../../../src/core/controller';
+import { STORAGE_KEY } from '../../../src/core/storage';
 import type { Store } from '../../../src/core/storage';
+import { THEORY } from '../../../src/courses';
 import { creditsPage } from '../../../src/credits';
 import { PART_NAMES, mount as partsMount } from '../../../src/dev/parts';
+import { memoryBackend } from '../../../src/dev/memory-backend';
 import { checkRemount, watchPage } from '../../../src/dev/remount';
+import { seed } from '../../../src/dev/seed';
+import { homeMount } from '../../../src/home';
+import { lessonEndMount } from '../../../src/lesson-end';
 import { startShell } from '../../../src/shell';
 import { pageClock, webClockPage } from '../../../src/shell/clock';
-import { credits, home, plainPage } from '../../../src/shell/pages';
+import { credits, plainPage } from '../../../src/shell/pages';
 import type { AppRoute } from '../../../src/shell/routes';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { soundPage } from '../../../src/sound/page';
 import { startSound } from '../../../src/sound/web';
+import { createStore } from '../../../src/store/store';
+import { streakMount } from '../../../src/streak';
 
 interface Line {
   readonly ok: boolean;
@@ -92,7 +102,7 @@ window.proveShell = async () => {
     }) as Mount<AppRoute, AppRoute>,
   };
   const cue = () => {};
-  const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, stats: cue, streak: cue, barFull: cue, reveal: cue, times: CUE_TIMES } });
+  const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, stats: cue, streak: cue, week: cue, barFull: cue, reveal: cue, times: CUE_TIMES } });
   const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
   history.replaceState(null, '', '#/');
   const shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store: { record: () => ({}) } as unknown as Store, clock: pageClock(webClockPage(window)), screens });
@@ -182,7 +192,6 @@ window.proveShell = async () => {
   // ---- the remount check on the app's own screens ----
   const { engine } = startSound(window);
   const real: [string, Mount<AppRoute, AppRoute>, AppRoute][] = [
-    ['home', home as Mount<AppRoute, AppRoute>, { name: 'home' }],
     ['credits', credits as Mount<AppRoute, AppRoute>, { name: 'credits' }],
     ['credits, built fresh', plainPage<AppRoute>(() => ({ el: creditsPage() })), { name: 'credits' }],
     ['sound check', plainPage<AppRoute>(() => soundPage(engine, 'check')), { name: 'sound' }],
@@ -198,6 +207,56 @@ window.proveShell = async () => {
       drive: (el, at) => at(200, () => el.querySelector<HTMLElement>('#part, button.pill')?.click()),
     });
     note(report.ok, `remount check, the app's screen "${name}" passes`, report.problems.slice(0, 6));
+  }
+
+  // ---- and on home, the pages after a lesson, and the streak page, from saved progress ----
+  const startAt = Date.UTC(2026, 11, 9, 17);
+  const progress = async (state: string) => {
+    const { text } = await seed(state, { course: THEORY, now: startAt, timeZone: 'UTC' });
+    const saved = text === null ? {} : { [STORAGE_KEY]: text };
+    const store = await createStore({ backend: memoryBackend(saved), now: () => startAt, timeZone: 'UTC', locks: null });
+    const run = store.events(THEORY.id).filter((event) => event.type === 'end').at(-1)?.run.id ?? '';
+    return { saved, run };
+  };
+  const click = (selector: string) => (el: HTMLElement) => void el.querySelector(selector)?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  type Step = [ms: number, step: (el: HTMLElement) => void];
+  interface Case {
+    readonly name: string;
+    readonly state: string;
+    /** Arrived from a lesson, so the page plays. */
+    readonly plays?: boolean;
+    readonly screen: 'home' | 'stats' | 'streak-build' | 'streak';
+    readonly length: number;
+    readonly points: readonly [number, number, number];
+    readonly steps?: readonly Step[];
+  }
+  const cases: Case[] = [
+    { name: 'home with nothing played, a tap on the chip', state: 'fresh', screen: 'home', length: 1200, points: [100, 500, 900], steps: [[800, click('#streak')]] },
+    { name: 'home at rest, a tap on a stop and on Start', state: 'lesson-3-next', screen: 'home', length: 1200, points: [100, 450, 900], steps: [[200, click('#start')], [300, click('.ridge [data-m]')], [600, (el) => el.querySelector('#start')?.dispatchEvent(new Event('pointerdown', { bubbles: true }))]] },
+    { name: 'home playing a finished lesson', state: 'lesson-3-done', plays: true, screen: 'home', length: 6000, points: [900, 1800, 3150] },
+    { name: 'the stats page playing', state: 'lesson-3-done', plays: true, screen: 'stats', length: 2400, points: [200, 1000, 1700], steps: [[1900, click('#ldgo')]] },
+    { name: 'the stats page at rest', state: 'lesson-3-done', screen: 'stats', length: 800, points: [100, 300, 500], steps: [[200, click('#ldgo')]] },
+    { name: 'the streak build', state: 'lesson-3-done', plays: true, screen: 'streak-build', length: 4200, points: [1200, 1600, 3000], steps: [[3900, click('#ldgo')]] },
+    { name: 'the streak page, two weeks played', state: 'year', screen: 'streak', length: 2400, points: [350, 900, 1500], steps: [[300, click('[data-w="1"]')], [800, click('[data-w="3"]')]] },
+    { name: 'the streak page with today to go, Back', state: 'freeze-used', screen: 'streak', length: 900, points: [100, 300, 600], steps: [[500, click('#back')]] },
+  ];
+  for (const { name, state, plays = false, screen: which, length, points, steps = [] } of cases) {
+    const { saved, run } = await progress(state);
+    const finished = { leave: () => {}, take: () => (plays ? { run, firstToday: true } : null) };
+    const params = { run, day: 'first', ...(which === 'streak-build' ? { page: 'streak' } : {}) };
+    const route: AppRoute = which === 'home' ? { name: 'home' } : which === 'streak' ? { name: 'streak' } : { name: 'lesson-end', params };
+    const mount = which === 'home' ? homeMount({ course: THEORY, finished }) : which === 'streak' ? streakMount({ course: THEORY }) : lessonEndMount({ course: THEORY, finished });
+    const report = await checkRemount<AppRoute, Route>({
+      mount: mount as unknown as Mount<AppRoute, Route>,
+      route,
+      saved,
+      startAt,
+      course: THEORY.id,
+      length,
+      points,
+      drive: (el, at) => steps.forEach(([ms, step]) => at(ms, () => step(el))),
+    });
+    note(report.ok, `remount check, ${name}`, report.problems.slice(0, 6));
   }
   return lines;
 };

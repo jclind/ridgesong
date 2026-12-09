@@ -1,0 +1,49 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { importsIn } from '../support/imports';
+
+/** Each screen's folder, the files this test knows, and the other screens' modules it may read. */
+const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonly string[] }>> = {
+  home: { files: ['index.ts', 'ridge.ts'], from: ['../lesson/next'] },
+  'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../lesson/next', '../streak/octave', '../streak/weeks'] },
+  streak: { files: ['index.ts', 'octave.ts', 'weeks.ts'], from: ['../lesson/next'] },
+};
+const BANNED = ['setTimeout', 'setInterval', 'requestAnimationFrame', 'Date.now', 'new Date', 'performance.', 'location', 'history.', 'localStorage', 'sessionStorage', 'indexedDB', 'AudioContext', 'new Audio', 'navigator', 'window', 'document.'];
+
+for (const [name, { files, from }] of Object.entries(FOLDERS)) {
+  const folder = join('src', name);
+  /** A file's code with its comments left out, so a rule can name a word the comments use. */
+  const code = (file: string) =>
+    readFileSync(join(folder, file), 'utf8')
+      .split('\n')
+      .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))
+      .join('\n');
+
+  describe(`the ${name} folder`, () => {
+    it('holds the files this test knows', () => {
+      expect(readdirSync(folder).sort()).toEqual(files);
+    });
+
+    it('imports core, the engine, the progress rules, the parts and routes of the shell, and only the named modules of another screen', () => {
+      const allowed = (path: string) => ['./', '../core/', '../engine', '../progress/'].some((start) => path.startsWith(start)) || ['../shell/parts', '../shell/routes', ...from].includes(path);
+      for (const file of files) for (const path of importsIn(readFileSync(join(folder, file), 'utf8'))) expect(allowed(path), `${file} imports ${path}`).toBe(true);
+    });
+
+    it('keeps to the controller rules: no page timer, no page clock, no address, no storage, no sound or touch of its own', () => {
+      for (const file of files) for (const word of BANNED) expect(code(file).includes(word), `${file} uses ${word}`).toBe(false);
+    });
+
+    it('sets every listener with the screen signal', () => {
+      for (const file of files) {
+        const text = code(file);
+        for (const match of text.matchAll(/addEventListener\(/g)) {
+          let depth = 1;
+          let at = (match.index ?? 0) + match[0].length;
+          for (; depth > 0 && at < text.length; at += 1) depth += text[at] === '(' ? 1 : text[at] === ')' ? -1 : 0;
+          expect(text.slice(match.index, at), file).toMatch(/signal/);
+        }
+      }
+    });
+  });
+}

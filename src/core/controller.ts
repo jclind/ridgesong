@@ -67,9 +67,13 @@ export interface CueTimes {
   readonly chip: { readonly whoosh: number; readonly land: number };
   readonly fill: { readonly whoosh: number; readonly flag: number };
   readonly streak: { readonly taps: readonly number[]; readonly land: number; readonly today: number };
+  readonly week: { readonly from: number; readonly step: number };
   readonly barFull: { readonly run: number; readonly step: number };
   readonly reveal: { readonly build: number; readonly hit: number; readonly glints: number };
 }
+
+/** What a day of the streak page's week sounds like: a note, a soft knock, or nothing. */
+export type WeekDay = 'played' | 'freeze' | 'silent';
 
 /**
  * The cues: every sound that is not a lesson note. Each takes `at`, seconds from now, and
@@ -92,6 +96,8 @@ export interface Cues {
   stats(at: readonly [number, number, number]): void;
   /** The streak page's build, chord, and bass. */
   streak(at?: number): void;
+  /** A week of the streak page played as a run up the scale, Monday on C. `days` is the week's seven days, and a day that is neither sounds nothing. */
+  week(days: readonly WeekDay[], at?: number): void;
   /** The test bar filling, after the right-answer cue. */
   barFull(at?: number): void;
   /** The mastered card's reveal: the build and the hit. */

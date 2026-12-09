@@ -143,6 +143,7 @@ describe('the cues', () => {
     cue.slot(rig, NOW);
     cue.stats(rig, NOW, [0.3, 0.63, 0.96]);
     cue.streak(rig, NOW, 0.55);
+    cue.week(rig, NOW, ['played', 'freeze', 'played', 'played', 'played', 'played', 'played']);
     cue.barFull(rig, NOW);
     cue.reveal(rig, NOW);
     expect(context.sources.length).toBeGreaterThan(300);
@@ -193,6 +194,26 @@ describe('the cues', () => {
     expect(startsAt(84)).toEqual([Number((CUE_TIMES.chip.land + 0.09).toFixed(6))]);
     const first = Math.min(...context.sources.map((node) => node.started?.at ?? 0));
     expect(Number((first - NOW).toFixed(6))).toBe(CUE_TIMES.chip.whoosh);
+  });
+
+  it('a week is a scale up, silent on a day without a lesson, with a wood tap for a freeze', () => {
+    const { startsAt, rig, context } = bench();
+    const { from, step } = CUE_TIMES.week;
+    cue.week(rig, NOW, ['played', 'silent', 'freeze', 'played', 'silent', 'silent', 'silent']);
+    const time = (index: number) => Number((from + index * step).toFixed(6));
+    expect(startsAt(72)).toEqual([time(0)]);
+    expect(startsAt(77)).toEqual([time(3)]);
+    for (const midi of [74, 76, 79, 81, 83, 84]) expect(startsAt(midi)).toEqual([]);
+    const starts = [...new Set(context.sources.map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6))))];
+    expect(starts.sort()).toContain(time(2));
+    expect(starts).not.toContain(time(1));
+  });
+
+  it('a full week ends on the C above', () => {
+    const { startsAt, rig } = bench();
+    cue.week(rig, NOW, Array.from({ length: 7 }, () => 'played' as const));
+    expect(startsAt(83)).toEqual([Number((CUE_TIMES.week.from + 6 * CUE_TIMES.week.step).toFixed(6))]);
+    expect(startsAt(84)).toEqual([Number((CUE_TIMES.week.from + 7 * CUE_TIMES.week.step).toFixed(6))]);
   });
 
   it('the slot is one low wood tap', () => {

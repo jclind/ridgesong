@@ -1,0 +1,86 @@
+/**
+ * The ridge: a section's tune drawn as a hill, one stop a lesson, each as high as its note.
+ * A stop that's done is inked, butter fills the hill as far as the flag, and the flag is on
+ * the next stop. Pure markup, in a drawing 390 wide.
+ */
+import { pitchClass, scale, scalePitch } from '../engine';
+import type { SectionSpec } from '../engine';
+import { TUNES } from '../engine/tunes';
+
+export type Point = readonly [x: number, y: number];
+
+/** The drawing's size, and where its ground and its highest stop are. */
+export const RIDGE = { width: 390, height: 356, base: 348, rise: 284, low: 50, x0: 38, x1: 352 } as const;
+/** A lit stop takes a tap this far from its middle, so a fingertip can find it. */
+const REACH = 18;
+
+const tenth = (n: number) => Math.round(n * 10) / 10;
+
+/** The note of each stop, in order, with home near the C above middle C. */
+export function stopNotes(section: SectionSpec): readonly number[] {
+  const home = scale(section.key)[0];
+  const octave = home && pitchClass(home) > 5 ? 4 : 5;
+  return TUNES[section.tune].stops.map((stop) => scalePitch(section.key, stop.position, octave).midi);
+}
+
+/** Where each stop stands. */
+export function stopPoints(notes: readonly number[]): readonly Point[] {
+  const { base, rise, low, x0, x1 } = RIDGE;
+  const lowest = Math.min(...notes);
+  const span = Math.max(...notes) - lowest || 1;
+  const step = notes.length > 1 ? (x1 - x0) / (notes.length - 1) : 0;
+  const [yLow, yHigh] = [base - low, base - rise];
+  return notes.map((note, i) => [tenth(x0 + i * step), tenth(yLow - ((note - lowest) / span) * (yLow - yHigh))]);
+}
+
+/** A smooth line through the points. */
+function smooth(points: readonly Point[]): string {
+  const at = (i: number): Point => points[Math.min(points.length - 1, Math.max(0, i))] ?? [0, 0];
+  let d = `M${at(0).join(' ')}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const [a, b, c, e] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const near: Point = [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6];
+    const far: Point = [c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6];
+    d += ` C${[...near, ...far, ...c].map(tenth).join(' ')}`;
+  }
+  return d;
+}
+
+/** How far the butter reaches when the flag is on stop `stop`, or with every stop done when it is `null`. */
+export function fillTo(points: readonly Point[], stop: number | null): number {
+  if (stop === null) return 400;
+  return stop === 0 ? 0 : (points[stop]?.[0] ?? 0);
+}
+
+export interface RidgeState {
+  readonly notes: readonly number[];
+  /** The stops that are done, counting from 0. */
+  readonly lit: ReadonlySet<number>;
+  /** The stop with the flag, or `null` for none. */
+  readonly flag: number | null;
+  /** How far the butter reaches. */
+  readonly fill: number;
+}
+
+export function ridge({ notes, lit, flag, fill }: RidgeState): string {
+  const { base } = RIDGE;
+  const points = stopPoints(notes);
+  const line = smooth([[-10, base - 20], ...points, [400, base - 20]]);
+  let out = `<defs><clipPath id="butter"><rect class="sweep" width="${fill}" height="${base}"/></clipPath></defs>`;
+  out += `<path d="${line} L400 ${base} L-10 ${base}Z" fill="var(--butter)" clip-path="url(#butter)"/>`;
+  points.forEach(([x, y], i) => {
+    out += `<line class="strand" data-i="${i}" x1="${x}" y1="${y}" x2="${x}" y2="${base}" stroke="var(--ink)" stroke-width="1.2"${lit.has(i) ? '' : ' stroke-dasharray="2 4" opacity=".55"'}/>`;
+  });
+  out += `<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`;
+  out += `<line x1="0" x2="390" y1="${base}" y2="${base}" stroke="var(--ink)" stroke-width="1.2"/>`;
+  points.forEach(([x, y], i) => {
+    const done = lit.has(i);
+    if (i === flag) {
+      out += `<g class="here"><path d="M${x} ${y} V${tenth(y - 34)}" stroke="var(--ink)" stroke-width="1.5"/><path d="M${x} ${tenth(y - 34)} q 10 -3 20 2 q -2 6 0 12 q -10 -5 -20 -2" fill="var(--butter)" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/><circle cx="${x}" cy="${y}" r="8" fill="var(--butter)" stroke="var(--ink)" stroke-width="2"/></g>`;
+    } else {
+      const reach = done ? `<circle class="reach" cx="${x}" cy="${y}" r="${REACH}" fill="transparent"/>` : '';
+      out += `<g class="stop" data-i="${i}"${done ? ` data-m="${notes[i]}"` : ''}>${reach}<circle class="dot" cx="${x}" cy="${y}" r="5.5" fill="${done ? 'var(--ink)' : 'var(--paper)'}" stroke="var(--ink)" stroke-width="1.5"/></g>`;
+    }
+  });
+  return out;
+}

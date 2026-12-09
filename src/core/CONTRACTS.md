@@ -274,6 +274,8 @@ Files: `src/shell`. `main.ts` calls `startShell` once. It puts three things in t
 
 **The screen's element** carries `data-screen`, the route's name. `src/screens.css` uses it to keep a rule to one screen. A route change scrolls the page to the top and moves focus to that element, so a keyboard or a screen reader starts at the top of the new screen. The first load leaves focus alone.
 
+**A note for the next screen** (`src/core/handoff.ts`). A screen that plays a sequence on arriving must not play it again when it is reloaded or come back to. So the screen that sends the learner there leaves a note as it goes, and the next one takes it when it mounts. The note is read once and lives in memory. With no note, a screen draws the end of its sequence and plays nothing. The entry makes one, `Finished`, and hands it to the lesson, the pages after it, and home.
+
 **The live region** (`live.ts`) is two lines, one polite and one assertive. `say` empties the line and writes the words 60 ms later, so the same words said twice are read twice. Of two lines asked for at once, the later is read. The host empties both when a screen goes.
 
 **The button tick** (`press.ts`). The shell plays the `tap` pattern through `ctx.haptics` when a finger goes down on a button, a `[role="button"]`, or a pill link, and `select` when the control picks one of several: `.tile`, a button in `.seg`, `[role="radio"]`, `[role="tab"]`. A screen does not tick its own buttons. It gets no tick on a disabled control, anything inside `[inert]`, a piano key, or a control marked `data-h="own"`, which is how a screen says it plays a pattern of its own for that press.
@@ -296,7 +298,7 @@ A screen asks for a sound by what it means and never builds one. It gets:
 | `hush()` | Stops what this screen queued. The host calls it at dispose. |
 | `latency()` | Seconds between scheduling a sound and hearing it, 0.3 at most. A picture that must land with a sound waits this long. |
 | `note(midi, options)` | One piano note. `when`, `length`, `level`, `shape`, and `from`, an audio clock time to count from. |
-| `cues` | `right`, `wrong`, `fill(note)`, `card`, `slot`, `chip`, `stats(at)`, `streak`, `barFull`, `reveal`. Each takes `at`, seconds from now. |
+| `cues` | `right`, `wrong`, `fill(note)`, `card`, `slot`, `chip`, `stats(at)`, `streak`, `week(days)`, `barFull`, `reveal`. Each takes `at`, seconds from now. |
 | `cues.times` | When the parts of the longer cues fall, so motion is timed to the sound from one set of numbers. |
 
 Picking an answer makes no sound, on purpose. There is no cue for it.
@@ -358,7 +360,8 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 - The progress rules in `src/progress` import only core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, and they are handed the events and today, so they read no clock and no storage. `tests/progress/boundaries.test.ts` holds this and the line above. `src/progress/README.md` lists the rules.
 - Screens import the types in `controller.ts` and reach everything else through `ctx`. A screen that asks questions also reads course data through the engine, and the rules in `src/progress` that say what comes next.
 - The lesson in `src/lesson` imports core, the engine, the progress rules, and `parts.ts` and `routes.ts` from the shell. It never imports the store or the sound engine. `tests/lesson/boundaries.test.ts` holds this.
-- The shell in `src/shell` imports core, the credits, and the app's name. The entry hands it the store, the clock, and the sound, so it names none of them. `tests/shell/boundaries.test.ts` holds this, and that only `router.ts` touches an address.
+- Home, the pages after a lesson, and the streak page keep to the same list, and each names the few modules it reads from another screen. `tests/screens/boundaries.test.ts` holds this.
+- The shell in `src/shell` imports core and the credits. The entry hands it the store, the clock, and the sound, so it names none of them. `tests/shell/boundaries.test.ts` holds this, and that only `router.ts` touches an address.
 
 ## Choices made here
 

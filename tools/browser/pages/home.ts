@@ -1,0 +1,294 @@
+/**
+ * Home, the pages after a lesson, and the streak page, in the real shell, over seeded
+ * progress and a clock the script moves. `run.mjs` opens this at each phone size and reads
+ * the results. `lesson.ts` plays the way from a lesson to home. This holds the cases a
+ * lesson played straight through doesn't reach: nothing played, a streak lost, a freeze
+ * used, the checkpoint, midnight, a reload, and an old address.
+ */
+import '../../../src/screens.css';
+import '../../../src/app.css';
+import type { Haptics, Sound } from '../../../src/core/controller';
+import { createHandoff } from '../../../src/core/handoff';
+import { STORAGE_KEY } from '../../../src/core/storage';
+import { THEORY } from '../../../src/courses';
+import { createFakeClock } from '../../../src/dev/clocks';
+import { memoryBackend } from '../../../src/dev/memory-backend';
+import { seed } from '../../../src/dev/seed';
+import { homeMount } from '../../../src/home';
+import type { Finished } from '../../../src/lesson/next';
+import { lessonEndMount } from '../../../src/lesson-end';
+import { startShell } from '../../../src/shell';
+import { CUE_TIMES } from '../../../src/sound/cues';
+import { createStore } from '../../../src/store/store';
+import { streakMount } from '../../../src/streak';
+
+interface Line {
+  readonly ok: boolean;
+  readonly name: string;
+  readonly detail: readonly string[];
+}
+
+declare global {
+  interface Window {
+    proveHome(): Promise<Line[]>;
+  }
+}
+
+/** Ten to midnight on a Wednesday. */
+const LATE = Date.parse('2026-12-09T23:50:00Z');
+const NOON = Date.parse('2026-12-09T12:00:00Z');
+const MINUTE = 60_000;
+
+window.proveHome = async () => {
+  const lines: Line[] = [];
+  const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
+  const screen = () => app.querySelector<HTMLElement>('.screen') as HTMLElement;
+  const find = <T extends HTMLElement>(selector: string) => screen().querySelector<T>(selector);
+  const all = (selector: string) => [...screen().querySelectorAll<HTMLElement>(selector)];
+  const tap = (selector: string) => find(selector)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+
+  /** The app over a seeded state, `at` epoch milliseconds. */
+  const open = async (state: string, { at = NOON, hash = '#/', note = false, first = true } = {}) => {
+    const { text } = await seed(state, { course: THEORY, now: at, timeZone: 'UTC' });
+    const clock = createFakeClock(at);
+    const store = await createStore({ backend: memoryBackend(text === null ? {} : { [STORAGE_KEY]: text }), now: () => clock.now(), timeZone: 'UTC', locks: null });
+    const ends = store.events(THEORY.id).filter((event) => event.type === 'end' && event.run.kind === 'lesson');
+    const run = ends.at(-1)?.run.id ?? '';
+    const heard: string[] = [];
+    const woken: number[] = [];
+    const cue = (name: string) => () => void heard.push(name);
+    const sound = (): Sound => ({
+      wake: () => void woken.push(clock.elapsed()), awake: true, now: () => clock.elapsed() / 1000, hush: () => {}, latency: () => 0, note: cue('note'),
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), times: CUE_TIMES },
+    });
+    const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void heard.push(`felt ${name}`), stop: () => {} };
+    const finished = createHandoff<Finished>();
+    if (note) finished.leave({ run, firstToday: first });
+    history.replaceState(null, '', hash.replace('RUN', run));
+    const lesson = () => () => {};
+    const screens = { lesson, home: homeMount({ course: THEORY, finished }), 'lesson-end': lessonEndMount({ course: THEORY, finished }), streak: streakMount({ course: THEORY }) };
+    const shell = startShell({ win: window, app, sound, soundControl: () => () => {}, store, clock, screens, haptics });
+    return { clock, store, shell, heard, woken, run, finished };
+  };
+  const chip = () => ({ on: find('#streak')?.classList.contains('on') ?? null, count: find('#streak')?.textContent?.trim() ?? '', said: find('#streak')?.getAttribute('aria-label') ?? '' });
+  const card = () => ({ small: find('.card small')?.textContent, title: find('.card h2')?.textContent, button: find('#start')?.textContent, href: find('#start')?.getAttribute('href') ?? '', ring: find('#start.idle57c') !== null });
+  /** What doesn't fit: the page running sideways, or part of it out of reach or under the header. */
+  const misfit = async (): Promise<string[]> => {
+    // Measured at rest, not on the way in.
+    document.getAnimations().forEach((animation) => { if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish(); });
+    const wrong: string[] = [];
+    const root = document.documentElement;
+    if (root.scrollWidth > window.innerWidth) wrong.push(`${root.scrollWidth} px wide in a window of ${window.innerWidth}`);
+    window.scrollTo(0, root.scrollHeight);
+    const header = find('.hdr60')?.getBoundingClientRect();
+    if (header && Math.round(header.top) !== 0) wrong.push(`scrolled down, the header is at ${header.top}`);
+    window.scrollTo(0, 0);
+    for (const el of all('a, button, h1, h2, small, .stat b, .ridge, .ldweek, .bigkeys, .week32 svg')) {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0) continue;
+      if (box.left < -0.5 || box.right > window.innerWidth + 0.5) wrong.push(`${el.tagName} "${el.textContent?.trim().slice(0, 20)}" runs from ${box.left} to ${box.right}`);
+      if (box.bottom + window.scrollY > root.scrollHeight + 0.5) wrong.push(`${el.tagName} "${el.textContent?.trim().slice(0, 20)}" ends below the page`);
+      el.scrollIntoView({ block: 'center' });
+      const now = el.getBoundingClientRect();
+      const under = document.elementFromPoint(now.x + now.width / 2, now.y + now.height / 2);
+      if (el.matches('a, button') && under && !el.contains(under)) wrong.push(`${el.tagName} "${el.textContent?.trim().slice(0, 20)}" is under ${under.tagName}.${under.getAttribute('class') ?? ''}`);
+    }
+    window.scrollTo(0, 0);
+    return wrong;
+  };
+  /** One case: opens it, reads problems, and closes the app again. */
+  const check = async (name: string, run: () => Promise<readonly (string | false)[]>) => {
+    try {
+      const problems = (await run()).filter((line): line is string => Boolean(line));
+      lines.push({ ok: problems.length === 0, name, detail: problems });
+    } catch (error) {
+      lines.push({ ok: false, name, detail: [String(error)] });
+    }
+  };
+  const is = (ok: boolean, what: string, got: unknown): string | false => !ok && `${what}: ${JSON.stringify(got)}`;
+
+  await check('someone who has played nothing: home has lesson 1, no note lit, and a streak of 0, and the streak page has nothing missed and nothing to play', async () => {
+    const { shell, clock, heard } = await open('fresh');
+    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().small === 'Lesson 1 of 9' && card().button === 'Start' && card().href === '#/lesson' && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 0, 'stops lit', all('.ridge [data-m]').length)];
+    home.push(...(await misfit()));
+    if (window.innerHeight >= 844) home.push(is(document.documentElement.scrollHeight <= window.innerHeight, 'home is taller than a tall phone', document.documentElement.scrollHeight));
+    clock.advance(500);
+    tap('#streak');
+    const page = [is(find('h1')?.textContent === '0 day streak', 'the streak page', find('h1')?.textContent), is(all('button.week32').length === 0, 'weeks to tap', all('button.week32').length), is(find('#start')?.textContent === 'Start lesson 1', 'its button', find('#start')?.textContent), is(all('.week32 rect[stroke-dasharray]').length === 27, 'dashed days', all('.week32 rect[stroke-dasharray]').length)];
+    page.push(...(await misfit()));
+    tap('#back');
+    await new Promise((done) => setTimeout(done, 50));
+    page.push(is(shell.current().name === 'home', 'Back went to', shell.current()), is(heard.length === 0, 'it played', heard));
+    shell.stop();
+    return [...home, ...page];
+  });
+
+  await check('a double tap does not land on Start, and a tap a moment later does', async () => {
+    const { shell, clock } = await open('lesson-3-next');
+    let went = 0;
+    const count = (event: Event) => { if (!event.defaultPrevented) went += 1; event.preventDefault(); };
+    document.addEventListener('click', count);
+    clock.advance(300);
+    tap('#start');
+    const early = went;
+    clock.advance(300);
+    tap('#start');
+    document.removeEventListener('click', count);
+    shell.stop();
+    return [is(early === 0 && went === 1, 'taps that got through', [early, went])];
+  });
+
+  await check('a lit stop sounds its note and one that is not lit does nothing', async () => {
+    const { shell, heard } = await open('lesson-3-next');
+    all('.ridge .stop').forEach((stop) => stop.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    shell.stop();
+    return [is(heard.join() === 'note,note', 'heard', heard)];
+  });
+
+  await check('home left open past midnight turns over, and so does the streak page: the keys go gray, the count stays, and after the freezes run out it is 0', async () => {
+    const { shell, clock, heard } = await open('lesson-3-done', { at: LATE });
+    const before = chip();
+    clock.advance(11 * MINUTE);
+    const after = chip();
+    shell.nav.go({ name: 'streak' });
+    const open39 = find('.open39') !== null && find('#start')?.textContent === 'Start lesson 4' && !find('h1')?.classList.contains('on');
+    clock.advance(24 * 60 * MINUTE);
+    const nextDay = find('h1')?.textContent;
+    const frozen = all('.week32 rect[fill="#B9B8AF"]').length;
+    clock.advance(3 * 24 * 60 * MINUTE);
+    const lost = find('h1')?.textContent;
+    shell.stop();
+    return [is(before.on === true && before.count === '3', 'before midnight', before), is(after.on === false && after.count === '3' && after.said.includes('today to go'), 'after midnight', after), is(open39, 'the streak page after midnight', screen().textContent), is(nextDay === '3 day streak' && frozen === 1, 'a day missed', [nextDay, frozen]), is(lost === '0 day streak', 'four days missed', lost), is(heard.length === 0, 'it played', heard)];
+  });
+
+  await check('a lesson finished elsewhere, such as in another tab, shows on home as it is saved', async () => {
+    const { shell, store } = await open('lesson-3-next');
+    const before = card().small;
+    store.record(THEORY.id, { type: 'end', run: { kind: 'lesson', id: 'elsewhere', section: 'c', lesson: 'chord-5' }, result: 'completed' });
+    const after = card().small;
+    shell.stop();
+    return [is(before === 'Lesson 3 of 9' && after === 'Lesson 4 of 9' && chip().on === null, 'the card', [before, after])];
+  });
+
+  await check('a freeze used keeps the count, and the day it covered is gray on the streak page', async () => {
+    const { shell } = await open('freeze-used');
+    const home = chip();
+    shell.nav.go({ name: 'streak' });
+    const week = all('.week32').at(-1)?.getAttribute('aria-label') ?? '';
+    const grays = all('.week32 rect[fill="#B9B8AF"]').length;
+    const wrong = await misfit();
+    shell.stop();
+    return [is(home.count === '3' && home.on === false, 'the chip', home), is(grays === 1 && week.includes('1 freeze'), 'the week', [grays, week]), ...wrong];
+  });
+
+  await check('a lost streak is 0, with the card still there to start again', async () => {
+    const { shell } = await open('streak-lost');
+    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().button === 'Start', 'the card', card())];
+    shell.stop();
+    return home;
+  });
+
+  await check('a week plays its days, a held key plays it once, and the live region says it', async () => {
+    const { shell, clock, heard } = await open('lesson-3-done');
+    shell.nav.go({ name: 'streak' });
+    tap('button.week32');
+    clock.advance(60);
+    const dark = all('button.week32 rect').filter((rect) => rect.style.fill !== '').length;
+    const repeat = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+    find('button.week32')?.dispatchEvent(repeat);
+    const said = document.querySelector('.liveline')?.textContent;
+    clock.advance(2000);
+    const left = all('button.week32 rect').filter((rect) => rect.style.fill !== '').length;
+    shell.stop();
+    return [is(heard.join() === 'week', 'heard', heard), is(dark === 1 && left === 0, 'keys dark during and after', [dark, left]), is(repeat.defaultPrevented, 'a repeat got through', repeat.key), is(said === 'This week: 3 days.', 'said', said)];
+  });
+
+  await check('at the checkpoint, the flag is on the ninth stop and the card offers lesson 8 again, so today can have its lesson', async () => {
+    const { shell } = await open('checkpoint-next');
+    const home = [is(card().small === 'Until the checkpoint is ready' && card().title === 'Move it to G' && card().button === 'Play it again' && card().href.includes('lesson=move-to-g') && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 8 && find('.ridge .here') !== null, 'the ridge', all('.ridge [data-m]').length), ...(await misfit())];
+    shell.nav.go({ name: 'streak' });
+    home.push(is(find('#start')?.textContent === 'Play lesson 8 again', "the streak page's button", find('#start')?.textContent));
+    shell.stop();
+    return home;
+  });
+
+  await check('with every stop done and today done, the ridge is full, there is no flag, and the button is the quiet one', async () => {
+    const { shell } = await open('section-done');
+    const home = [is(card().small === 'Until section 2 is ready' && !card().ring && find('#start')?.classList.contains('ghost') === true, 'the card', card()), is(all('.ridge [data-m]').length === 9 && find('.ridge .here') === null && find('.sweep')?.getAttribute('width') === '400', 'the ridge', all('.ridge [data-m]').length), is(chip().on === true, 'the chip', chip()), ...(await misfit())];
+    shell.stop();
+    return home;
+  });
+
+  await check('home plays a finished lesson once: the stop, the butter, then the chip, with no ring until they end, and opened again it plays nothing', async () => {
+    const { shell, clock, heard } = await open('lesson-3-done', { note: true });
+    const start = [all('.ridge [data-m]').length, chip().count, card().ring];
+    clock.advance(400);
+    const inked = find('.stop.pop35') !== null && find('.halo35') !== null;
+    clock.advance(2000);
+    const flagged = find('.ridge .here') !== null && all('.ridge [data-m]').length === 3 && chip().on === false;
+    clock.advance(900);
+    const lit = chip().on;
+    clock.advance(2000);
+    const end = [chip().count, card().ring];
+    const first = heard.join();
+    shell.nav.go({ name: 'streak' });
+    shell.nav.go({ name: 'home' });
+    clock.advance(6000);
+    shell.stop();
+    return [is(JSON.stringify(start) === '[2,"2",false]', 'at first', start), is(inked, 'the stop did not pop', inked), is(flagged, 'the flag had not landed alone', flagged), is(lit === true, 'the chip', lit), is(JSON.stringify(end) === '["3",true]', 'at rest', end), is(first === 'fill,felt homeRun,chip,felt chipLit' && heard.join() === first, 'heard', heard)];
+  });
+
+  await check("home after a second lesson the same day lights no chip, and after yesterday's lights none either", async () => {
+    const second = await open('lesson-3-done', { note: true, first: false });
+    second.clock.advance(6000);
+    second.shell.stop();
+    const late = await open('lesson-3-done', { at: LATE, hash: '#/lesson-end?run=RUN&day=first&page=streak', note: true });
+    late.clock.advance(9 * MINUTE + 50_000);
+    // Continue comes the day after the lesson.
+    late.clock.advance(MINUTE);
+    tap('#ldgo');
+    late.clock.advance(6000);
+    const yesterday = chip();
+    late.shell.stop();
+    return [is(second.heard.join() === 'fill,felt homeRun', 'after a second lesson', second.heard), is(!late.heard.includes('chip') && yesterday.on === false && yesterday.count === '3', 'after midnight', [late.heard, yesterday])];
+  });
+
+  await check('the stats and the streak fit, and reloaded each stands at rest with no sound and Continue ready', async () => {
+    const wrong: (string | false)[] = [];
+    const stats = await open('lesson-3-done', { hash: '#/lesson-end?run=RUN&day=first' });
+    wrong.push(is(find('.ld.settled') !== null && find('.go12')?.inert === false && find('.stat b')?.textContent === '9/10', 'the stats', screen().textContent), ...(await misfit()));
+    if (document.documentElement.scrollHeight > window.innerHeight) wrong.push(`the stats page is ${document.documentElement.scrollHeight} px tall`);
+    tap('#ldgo');
+    wrong.push(is(stats.woken.length === 1, 'sound woken inside the tap on Continue', stats.woken));
+    stats.clock.advance(200);
+    wrong.push(is(location.hash.includes('page=streak') && stats.heard.join() === 'streak,felt streak', 'Continue on the stats', [location.hash, stats.heard]));
+    stats.shell.stop();
+    const streak = await open('lesson-3-done', { hash: '#/lesson-end?run=RUN&day=first&page=streak' });
+    wrong.push(is(find('.ld.settled') !== null && find('.go12')?.inert === false && find('.roll.on') !== null && find('.bigkeys.lit') !== null && all('.wait22.in').length === 2 && find('.ldweek rect:nth-child(3)')?.getAttribute('fill') === 'var(--butter)', 'the streak', screen().innerHTML.slice(0, 300)), ...(await misfit()));
+    if (document.documentElement.scrollHeight > window.innerHeight) wrong.push(`the streak page is ${document.documentElement.scrollHeight} px tall`);
+    streak.clock.advance(8000);
+    wrong.push(is(streak.heard.length === 0, 'reloaded, it played', streak.heard));
+    streak.shell.stop();
+    return wrong;
+  });
+
+  await check("the pages after a lesson: yesterday's still opens and counts to its own day, an older one and one that is not there go home", async () => {
+    const wrong: (string | false)[] = [];
+    const last = await open('lesson-3-done', { at: LATE, hash: '#/credits' });
+    last.clock.advance(20 * MINUTE);
+    location.hash = `#/lesson-end?run=${encodeURIComponent(last.run)}&day=first&page=streak`;
+    await new Promise((done) => setTimeout(done, 50));
+    wrong.push(is(find('.count .sr')?.textContent === '3 day streak' && find('.ldweek circle')?.getAttribute('cx') === '126', "yesterday's", find('.count .sr')?.textContent));
+    last.clock.advance(24 * 60 * MINUTE);
+    last.shell.nav.go({ name: 'streak' });
+    location.hash = `#/lesson-end?run=${encodeURIComponent(last.run)}&day=first`;
+    await new Promise((done) => setTimeout(done, 50));
+    wrong.push(is(location.hash === '#/' && screen().dataset['screen'] === 'home', 'two days on', location.hash));
+    location.hash = '#/lesson-end?run=nothing';
+    await new Promise((done) => setTimeout(done, 50));
+    wrong.push(is(location.hash === '#/' && screen().dataset['screen'] === 'home', 'a run that is not there', location.hash), is(last.heard.length === 0, 'it played', last.heard));
+    last.shell.stop();
+    return wrong;
+  });
+  return lines;
+};

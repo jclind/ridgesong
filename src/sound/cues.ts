@@ -5,6 +5,7 @@
  * A cue takes `now`, the audio clock read once, so its parts cannot drift apart, and `at`,
  * seconds from then.
  */
+import type { WeekDay } from '../core/controller';
 import { FADE, block, glass, hz, marimba, noise, pad, part, rise, roll, thud, tone, whoosh } from './voices';
 import type { Rig } from './voices';
 
@@ -18,6 +19,8 @@ export const CUE_TIMES = {
   fill: { whoosh: 0.75, flag: 1.85 },
   /** A tap on each of three keys, the chord and the bass at `land`, and a last quiet tap at `today`. */
   streak: { taps: [0, 1 / 3, 2 / 3], land: 1, today: 2.5 },
+  /** The first day sounds at `from`, and one day follows another every `step`. */
+  week: { from: 0.03, step: 0.11 },
   /** The glass run starts at `run`, one note every `step`. */
   barFull: { run: 0.32, step: 0.07 },
   /** The build starts at `build` and the hit lands at `hit`. Glints follow from `glints`. */
@@ -26,6 +29,8 @@ export const CUE_TIMES = {
 
 const SCALE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83];
 const RUN_G = [55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83];
+/** The week's white keys as notes: Monday is C, Sunday is B. */
+const DAYS = [72, 74, 76, 77, 79, 81, 83];
 const F_CHORD = [41, 53, 57, 60, 65];
 /** The three harmonics over a bass note, quieter as they go up. A phone's speaker carries almost nothing under 300 Hz, so these are what say "bass" there. */
 const UPPER = [[2, 0.4], [3, 0.24], [4, 0.12]] as const;
@@ -100,6 +105,17 @@ export function streak(rig: Rig, now: number, at = 0): void {
   part(rig, hz(48), landAt, 0.16 * 1, 3.4, { type: 'triangle', attack: 0.006 });
   for (const [n, a] of UPPER) part(rig, hz(48) * n, landAt, 0.16 * 1 * a, 3.4 * 0.7, { attack: 0.006 });
   block(rig, T(L + 1.5), 0.5, 380);
+}
+
+/** A week of the streak page: a marimba note for each day played, a low wood tap for a freeze, and the octave on top of a full week. */
+export function week(rig: Rig, now: number, days: readonly WeekDay[], at = 0): void {
+  const { from, step } = CUE_TIMES.week;
+  const T = (x: number) => now + x;
+  DAYS.forEach((m, i) => {
+    if (days[i] === 'played') marimba(rig, m, T(at + from + i * step), 0.6, 0.7);
+    else if (days[i] === 'freeze') block(rig, T(at + from + i * step), 0.4, 380);
+  });
+  if (DAYS.every((_, i) => days[i] === 'played')) marimba(rig, 84, T(at + from + 7 * step), 0.7, 2);
 }
 
 /** The test bar filling: a run of glass notes up, after the right-answer cue. */

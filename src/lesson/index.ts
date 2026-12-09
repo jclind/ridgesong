@@ -4,12 +4,15 @@
  */
 import type { Dispose, Mount } from '../core/controller';
 import { newId } from '../core/events';
+import type { Handoff } from '../core/handoff';
 import type { Run } from '../core/events';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import { nextLesson } from '../progress/path';
+import { keepsTheDay } from '../progress/streak';
 import type { AppRoute, LessonRoute } from '../shell/routes';
 import { PICKED_LOOK, askFor } from './asks';
 import type { Ask, LessonLook, TeachSpec } from './asks';
+import type { Finished } from './next';
 import { openRun } from './run';
 import { lessonScreen } from './screen';
 
@@ -29,11 +32,13 @@ export interface LessonMountOptions {
   readonly samples?: (name: string) => SampleLesson | null;
   /** Sends a learner's report about a question. With none, the sheet has no flag. */
   readonly report?: (ask: Ask, text: string) => void;
+  /** Where the lesson says it was finished, for the pages after it. */
+  readonly finished?: Handoff<Finished>;
 }
 
 const HOME = { name: 'home' } as const;
 
-export function lessonMount({ course, samples, report }: LessonMountOptions): Mount<LessonRoute, AppRoute> {
+export function lessonMount({ course, samples, report, finished }: LessonMountOptions): Mount<LessonRoute, AppRoute> {
   return (el, ctx) => {
     // Only a mount that drew the lesson takes its class off. A mount that only sends the
     // learner on returns before drawing, and the host may dispose it after the next one drew.
@@ -84,8 +89,11 @@ export function lessonMount({ course, samples, report }: LessonMountOptions): Mo
         if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
       },
       onDone: () => {
-        ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
-        home();
+        const before = ctx.store.events(course.id);
+        const ended = ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
+        const firstToday = keepsTheDay(before, ended);
+        finished?.leave({ run: run.id, firstToday });
+        ctx.nav.go({ name: 'lesson-end', params: firstToday ? { run: run.id, day: 'first' } : { run: run.id } }, { replace: true });
       },
       onClose: home,
       ...(report ? { report } : {}),

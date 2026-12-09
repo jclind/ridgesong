@@ -47,6 +47,16 @@ The date offset is kept in `sessionStorage`. It lasts through reloads in one tab
 
 The host isn't built yet. When it is, it reads the date through the hook where there is one: `openWebStore({ now: window.ridgesongDev?.now })` for the store, and `ridgesongDev.clock(base)` for `ctx.clock`. Until then the offset is stored and nothing reads it.
 
+## The pages after a lesson
+
+The stats, the streak, and home after a lesson each play only when the page before sent the learner there, so an address alone shows them at rest. `finish.ts` takes the last lesson in saved progress, such as a seeded one, and goes to one of them as if that lesson had just ended:
+
+```js
+ridgesongFinish('stats')         // then Continue leads on through the streak to home
+ridgesongFinish('streak')
+ridgesongFinish('home', false)   // after a lesson that wasn't its day's first
+```
+
 ## Clocks
 
 `clocks.ts` has two.
@@ -67,7 +77,7 @@ It mounts the screen, plays `length` milliseconds on a fake clock, and disposes 
 It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
 
 `npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.
-It runs it on the app's own screens as well: home, Credits, the sound check, and the shared parts page.
+It runs it on the app's own screens as well: home, the stats, the streak, Credits, the sound check, and the shared parts page.
 
 `watchPage` in the same file is the counter of timers, frames, and listeners left on the page. The browser check uses it on the real router and host too, where the clock is the page's own.
 
