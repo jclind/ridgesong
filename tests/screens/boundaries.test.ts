@@ -5,10 +5,14 @@ import { importsIn } from '../support/imports';
 
 /** Each screen's folder, the files this test knows, and the other screens' modules it may read. */
 const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonly string[] }>> = {
-  first: { files: ['card.ts', 'handle.ts', 'hello.ts', 'index.ts', 'keys.ts', 'opening.ts', 'place.ts', 'ridge.ts', 'tune.ts'], from: ['../home/ridge', '../lesson/asks', '../lesson/keys', '../lesson/screen', '../lesson/sitting'] },
-  home: { files: ['index.ts', 'ridge.ts'], from: ['../lesson/next'] },
+  cards: { files: ['handle.ts', 'ridge.ts'], from: ['../home/ridge'] },
+  'course-page': { files: ['index.ts'], from: ['../cards/ridge', '../home/ridge', '../lesson/next', '../tabs'] },
+  first: { files: ['card.ts', 'hello.ts', 'index.ts', 'keys.ts', 'opening.ts', 'place.ts', 'tune.ts'], from: ['../cards/handle', '../cards/ridge', '../lesson/asks', '../lesson/keys', '../lesson/screen', '../lesson/sitting'] },
+  home: { files: ['index.ts', 'ridge.ts'], from: ['../lesson/next', '../tabs'] },
   'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../lesson/next', '../streak/octave', '../streak/weeks'] },
+  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/handle', '../cards/ridge', '../home/ridge', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'weeks.ts'], from: ['../lesson/next'] },
+  tabs: { files: ['index.ts'], from: [] },
 };
 const BANNED = ['setTimeout', 'setInterval', 'requestAnimationFrame', 'Date.now', 'new Date', 'performance.', 'location', 'history.', 'localStorage', 'sessionStorage', 'indexedDB', 'AudioContext', 'new Audio', 'navigator', 'window', 'document.'];
 

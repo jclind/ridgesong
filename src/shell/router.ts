@@ -70,8 +70,11 @@ export interface RouterOptions<Any extends Route> {
   /** Turns whatever an address says into a route the app has. */
   readonly known: (route: Route) => Any;
   readonly home: Any;
-  /** Called after every change of route, with the new one. Not called for the first route. */
-  readonly show: (route: Any) => void;
+  /**
+   * Called after every change of route, with the new one. Not called for the first route.
+   * `sent` is true when the app's code asked for it, and false for a link, Back, or Forward.
+   */
+  readonly show: (route: Any, sent: boolean) => void;
 }
 
 /**
@@ -94,7 +97,7 @@ export function createRouter<Any extends Route>({ page, known, home, show }: Rou
     if (`#${page.hash()}` !== address(next) || saved === null) page.replace(address(next), depth);
     if (address(next) === address(here)) return;
     here = next;
-    show(here);
+    show(here, false);
   };
   const stop = page.listen(moved);
 
@@ -108,7 +111,7 @@ export function createRouter<Any extends Route>({ page, known, home, show }: Rou
     }
     if (address(next) === address(here)) return;
     here = next;
-    show(here);
+    show(here, true);
   };
 
   return {

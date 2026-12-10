@@ -12,29 +12,19 @@ import type { Handoff } from '../core/handoff';
 import type { CourseSpec } from '../engine/course';
 import { nextUp } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
-import { firstVisitOver } from '../progress/path';
-import { streakOn } from '../progress/streak';
-import { ICONS, esc, pillLink, stillness } from '../shell/parts';
+import { esc, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
+import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
+import type { Streak } from '../tabs';
 import { RIDGE, fillTo, ridge, stopNotes, stopPoints } from './ridge';
-
-/** A link home shows under the card. */
-export interface HomeLink {
-  readonly label: string;
-  readonly to: AppRoute;
-}
 
 export interface HomeOptions {
   readonly course: CourseSpec;
   readonly finished?: Handoff<Finished>;
-  /** Links beside Credits, which is how a deploy preview reaches its check pages from the Home Screen, where no address can be typed. */
-  readonly links?: readonly HomeLink[];
 }
 
 /** A second tap right after the button that led home lands on Start in the same spot. It is ignored for this long, in ms. */
 const DOUBLE_TAP = 450;
-/** How often home looks at the date, in ms, so one left open past midnight turns over. */
-const LOOK = 30_000;
 
 // What a finished lesson plays, in ms. The stop inks at `ink` and its note sounds then. The
 // dot settles, the butter runs for `sweep`, and the flag lands with the cue's last tap.
@@ -57,8 +47,7 @@ const CURVE = '<svg class="curve" width="22" height="14" viewBox="-62 66 650 414
 interface View {
   readonly today: LocalDate;
   readonly up: NextUp;
-  readonly count: number;
-  readonly todayDone: boolean;
+  readonly streak: Streak;
 }
 
 /** What the card says over the lesson's name. */
@@ -68,13 +57,10 @@ function cardSays(up: NextUp, course: CourseSpec): string {
   return `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
 }
 
-export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<HomeRoute, AppRoute> {
+export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, AppRoute> {
   return (el, ctx): Dispose => {
     // Someone who has finished nothing has a first visit to play, or to pick back up.
-    if (course.warmup && !firstVisitOver(ctx.store.events(course.id))) {
-      ctx.nav.go({ name: 'first' }, { replace: true });
-      return () => {};
-    }
+    if (toFirstVisit(ctx, course)) return () => {};
     const doc = el.ownerDocument;
     const { clock, sound, haptics } = ctx;
     const still = stillness(doc);
@@ -84,12 +70,9 @@ export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<
     let playing = false;
 
     const read = (): View => {
-      const events = ctx.store.events(course.id);
-      const today = ctx.store.today();
-      const streak = streakOn(events, today);
-      return { today, up: nextUp(events, course), count: streak.current, todayDone: streak.todayDone };
+      return { today: ctx.store.today(), up: nextUp(ctx.store.events(course.id), course), streak: streakNow(ctx, course) };
     };
-    const keyOf = ({ today, up, count, todayDone }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson.id, up.waitingFor, count, todayDone]);
+    const keyOf = ({ today, up, streak }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson.id, up.waitingFor, streak]);
     const stopOf = (view: View, lesson: string) => view.up.section.lessons.findIndex((item) => item.id === lesson);
     const litIn = (view: View) => new Set([...view.up.done].map((id) => stopOf(view, id)));
     const find = <T extends Element>(selector: string): T | null => el.querySelector<T>(selector);
@@ -101,30 +84,19 @@ export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<
     function drawRidgeAtRest(view: View) {
       drawRidge(view, litIn(view), view.up.stop, fillTo(stopPoints(stopNotes(view.up.section)), view.up.stop));
     }
-    /** Draws the streak chip. `ahead` draws it as it was before today's lesson, for the chip to light. */
-    function drawChip(view: View, ahead = false) {
-      const chip = find<HTMLElement>('#streak');
-      if (!chip) return;
-      chip.className = `chip${view.todayDone && !ahead ? ' on' : ''}`;
-      chip.setAttribute('aria-label', `${view.count} day streak, ${view.todayDone ? 'today done' : 'today to go'}. Open streak`);
-      chip.innerHTML = `${ICONS.streak}<span class="n">${ahead ? view.count - 1 : view.count}</span>`;
-    }
-
     function paint(view: View) {
       const { up } = view;
-      const focused = doc.activeElement instanceof HTMLElement && el.contains(doc.activeElement) && doc.activeElement !== el ? doc.activeElement.id : '';
       const total = up.section.lessons.length;
-      const start = pillLink(doc, { label: up.waitingFor === null ? 'Start' : 'Play it again', wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.todayDone });
-      const credits: HomeLink = { label: 'Credits', to: { name: 'credits' } };
-      el.innerHTML = `<header class="hdr60"><div class="bar60"><h1 class="sec60">${CURVE}<span>Key of ${esc(up.section.key)}</span></h1><div class="right60"><button type="button" class="chip" id="streak"></button></div></div></header>
-        <svg class="ridge" viewBox="0 0 ${RIDGE.width} ${RIDGE.height}" role="img" aria-label="Section ${course.sections.indexOf(up.section) + 1}: ${up.done.size} of ${total} lessons done"></svg>
-        <div class="cards"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson.title)}</h2></div></div>
-        <nav class="foot60" aria-label="More">${[credits, ...links].map(({ label, to }) => `<a class="footlink" href="${esc(ctx.nav.href(to))}">${esc(label)}</a>`).join('')}</nav>`;
+      const start = pillLink(doc, { label: up.waitingFor === null ? 'Start' : 'Play it again', wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
+      const section = course.sections.indexOf(up.section) + 1;
+      el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="Section ${section}, key of ${esc(up.section.key)}. Open the course">${CURVE}<span>Key of ${esc(up.section.key)}</span></a></h1>`)}
+        <svg class="ridge" viewBox="0 0 ${RIDGE.width} ${RIDGE.height}" role="img" aria-label="Section ${section}: ${up.done.size} of ${total} lessons done"></svg>
+        <div class="cards"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson.title)}</h2></div></div>`;
       find('.card')?.append(start);
+      addTabs(el, ctx, 'home');
       drawRidgeAtRest(view);
-      drawChip(view);
+      drawStreak(el, view.streak);
       drawn = keyOf(view);
-      if (focused) find<HTMLElement>(`#${focused}`)?.focus({ preventScroll: true });
     }
     /** Start's ring, which runs while home is waiting for a tap. It isn't there while a finished lesson plays, or on the quiet button. */
     function ring() {
@@ -135,7 +107,7 @@ export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<
       if (playing) return;
       const view = read();
       if (keyOf(view) === drawn) return;
-      paint(view);
+      keepFocus(el, () => paint(view));
       ring();
     }
 
@@ -203,7 +175,7 @@ export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<
       if (!chip || !number) return;
       const late = sound.latency() * 1000;
       const at = (seconds: number, run: () => void) => after(seconds * 1000 + BEHIND + late, run);
-      number.innerHTML = `<span class="roll15"><b>${view.count - 1}</b><b>${view.count}</b></span>`;
+      number.innerHTML = `<span class="roll15"><b>${view.streak.count - 1}</b><b>${view.streak.count}</b></span>`;
       sound.cues.chip();
       haptics.play('chipLit', { at: sound.cues.times.chip.land });
       const keys = [...chip.querySelectorAll('.ic .g')];
@@ -218,7 +190,6 @@ export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<
     el.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('#start') && clock.elapsed() - shownAt < DOUBLE_TAP) return event.preventDefault();
-      if (target?.closest('#streak')) return ctx.nav.go({ name: 'streak' });
       const stop = target?.closest<SVGElement>('.ridge [data-m]');
       if (!stop) return;
       sound.wake();
@@ -244,26 +215,23 @@ export function homeMount({ course, finished, links = [] }: HomeOptions): Mount<
     const fresh = lesson !== null && view.up.done.has(lesson) && !events.some((event) => event.type === 'end' && event.run.kind === 'lesson' && event.run.lesson === lesson && event.run.id !== note?.run);
     const stop = fresh ? stopOf(view, lesson) : -1;
     // Past midnight the lesson was yesterday's, and the chip is right as it stands.
-    const lights = note?.firstToday === true && ended?.day === view.today && view.todayDone;
+    const lights = note?.firstToday === true && ended?.day === view.today && view.streak.todayDone;
     if (stop >= 0 || lights) {
       playing = true;
       const chipAt = stop >= 0 ? CHIP : INK;
       if (stop >= 0) playStop(view, stop);
       if (lights) {
-        drawChip(view, true);
+        drawStreak(el, view.streak, true);
         after(chipAt, () => lightChip(view));
       }
       after(lights ? chipAt + 1400 : INK + SETTLE + POUR + SWEEP + 400, () => {
         playing = false;
-        drawChip(view);
+        drawStreak(el, view.streak);
         refresh();
         ring();
       });
     } else ring();
 
-    const unsubscribe = ctx.store.subscribe(refresh);
-    clock.every(LOOK, refresh);
-    doc.addEventListener('visibilitychange', refresh, { signal: ctx.signal });
-    return unsubscribe;
+    return watchTab(el, ctx, refresh);
   };
 }

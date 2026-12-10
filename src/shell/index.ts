@@ -13,12 +13,16 @@ import { webHaptics, webReminders } from '../core/web';
 import { createHost } from './host';
 import { mountLive } from './live';
 import { mountPress } from './press';
+import { TABS, stillness } from './parts';
 import { createRouter, webRouterPage } from './router';
 import { HOME, appRoute } from './routes';
 import type { AppRoute, RouteName } from './routes';
 
 /** A screen for every route name. A name with no screen, such as `parts` in a production build, shows home. */
 export type Screens = { readonly [Name in RouteName]?: Mount<Extract<AppRoute, { name: Name }>, AppRoute> };
+
+/** A tap on the tab that's already open, this soon after it opened, is the second half of a double tap, in ms. */
+const DOUBLE_TAP = 450;
 
 export interface ShellOptions {
   readonly win: Window;
@@ -71,17 +75,43 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     reminders: webReminders,
     problem: (what, error) => console.error(`ridgesong: a screen threw in ${what}`, error),
   });
-  const show = (route: AppRoute, moved: boolean) => {
+  // Where each tab was scrolled to when it was last left. The browser's own guess, made before
+  // the screen is drawn, would be wrong.
+  win.history.scrollRestoration = 'manual';
+  const places = new Map<RouteName, number>();
+  const isTab = (name: RouteName) => TABS.some(({ key }) => key === name);
+  // Opened from the Home Screen the screen may be what scrolls, not the page.
+  const scrolled = () => Math.max(win.scrollY, screen.scrollTop);
+  const scrollTo = (top: number, behavior: ScrollBehavior = 'instant') => {
+    win.scrollTo({ top, behavior });
+    screen.scrollTo({ top, behavior });
+  };
+  let shown: RouteName | null = null;
+  let shownAt = 0;
+  const show = (route: AppRoute, moved: boolean, sent = false) => {
     const mount = screens[route.name] as Mount<AppRoute, AppRoute> | undefined;
     if (!mount) return;
+    if (shown && isTab(shown)) places.set(shown, scrolled());
+    shown = route.name;
+    shownAt = clock.elapsed();
     screen.dataset['screen'] = route.name;
     host.show(mount, route);
-    win.scrollTo(0, 0);
-    // Opened from the Home Screen the screen may be what scrolls, not the page.
-    screen.scrollTop = 0;
+    // The screen went straight on to another, which has had its turn here.
+    if (shown !== route.name) return;
+    // A tab keeps its place, unless the app itself led there, as a lesson leads home.
+    scrollTo(isTab(route.name) && !sent ? (places.get(route.name) ?? 0) : 0);
     if (moved) screen.focus({ preventScroll: true });
   };
-  const router = createRouter<AppRoute>({ page: webRouterPage(win), known, home: HOME, show: (route) => show(route, true) });
+  const still = stillness(doc);
+  // A tap on the tab that's already open goes to its top. The link itself leads nowhere new.
+  const again = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || !(event.target instanceof Element)) return;
+    if (!event.target.closest('.tab57[aria-current]')) return;
+    event.preventDefault();
+    if (clock.elapsed() - shownAt >= DOUBLE_TAP) scrollTo(0, still() ? 'instant' : 'smooth');
+  };
+  screen.addEventListener('click', again);
+  const router = createRouter<AppRoute>({ page: webRouterPage(win), known, home: HOME, show: (route, sent) => show(route, true, sent) });
   const stopPress = mountPress(screen, () => host.haptics());
   show(router.current(), false);
 
@@ -91,6 +121,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     stop() {
       router.stop();
       stopPress();
+      screen.removeEventListener('click', again);
       host.dispose();
     },
   };

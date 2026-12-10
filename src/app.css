@@ -151,11 +151,11 @@ html[data-top='cover'] #app::before {
   outline: none;
 }
 
-/* Home's header sticks to the top as the page scrolls. The screen clips what hangs off its
+/* The top row of home, the course, and the songbook sticks to the top as the page scrolls. The screen clips what hangs off its
    sides rather than hiding it, because a box that hides its overflow is the one a sticky
-   header would stick to. The header stops under the clock, and under the band from the Home
+   row would stick to. It stops under the clock, and under the band from the Home
    Screen. In the frame the screen is the box that scrolls, and it starts below both. */
-#app .screen[data-screen='home'] {
+#app .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook']) {
   overflow: clip;
 }
 
@@ -265,7 +265,7 @@ html[data-sheet='edge'] #app .sheet12.almost > .edge12 {
   white-space: nowrap;
 }
 
-/* Two kinds of plain page, Credits and the checks, and the quiet links home ends with. */
+/* Two kinds of plain page, Credits and the checks, and the quiet links the course ends with. */
 .footlink,
 .page a {
   color: var(--ink);
