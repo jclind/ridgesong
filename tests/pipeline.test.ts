@@ -92,14 +92,16 @@ describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');
   let production = '';
   let checking = '';
+  let preview = '';
   const outs: string[] = [];
 
   beforeAll(async () => {
-    for (const mode of ['production', 'check']) {
+    for (const mode of ['production', 'check', 'preview']) {
       const out = mkdtempSync(path.join(tmpdir(), `ridgesong-${mode}-`));
       outs.push(out);
       await build({ root, mode, logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
       if (mode === 'production') production = scripts(out);
+      else if (mode === 'preview') preview = scripts(out);
       else checking = scripts(out);
     }
   });
@@ -113,6 +115,15 @@ describe('the dev hook, which replaces saved progress', () => {
     for (const word of DEV_WORDS) expect(production.includes(word), word).toBe(false);
     // Nor is the course data it would need to seed, which the one page doesn't use yet.
     expect(production).not.toMatch(/\?seed=/);
+  });
+
+  it('leaves only its ways into the checkpoint in a deploy preview, which no other build runs', () => {
+    expect(preview).toContain('Last question, 8 right');
+    for (const word of ['ridgesongDev', 'ridgesongSound', 'ridgesongFinish', 'Shared parts']) expect(preview.includes(word), word).toBe(false);
+    for (const word of ['Before the checkpoint', 'Last question, 8 right', 'Last question, 2 misses', '?try=']) {
+      expect(production.includes(word), word).toBe(false);
+      expect(checking.includes(word), word).toBe(false);
+    }
   });
 
   it('is in a build made with --mode check', () => {

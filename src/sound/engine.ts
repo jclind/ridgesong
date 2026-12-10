@@ -435,6 +435,9 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
       week: (days, at) => play((rig, now) => cue.week(rig, now, days, at)),
       barFull: (at) => play((rig, now) => cue.barFull(rig, now, at)),
       reveal: (at) => play((rig, now) => cue.reveal(rig, now, at)),
+      climb: (steps, sign, at) => play((rig, now) => cue.climb(rig, now, steps, sign, at)),
+      lanterns: (at, still) => play((rig, now) => cue.lanterns(rig, now, at, still)),
+      question: (at) => play((rig, now) => cue.question(rig, now, at)),
       times: cue.CUE_TIMES,
     };
     const sound: Sound = {

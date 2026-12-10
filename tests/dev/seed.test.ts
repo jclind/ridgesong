@@ -4,7 +4,8 @@ import { STORAGE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { dueQuestionIds } from '../../src/engine';
-import { mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, firstVisitOver, lessonsDone } from '../../src/progress';
+import { openRun } from '../../src/lesson/run';
+import { checkpointScore, checkpointVerdict, mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, firstVisitOver, lessonsDone } from '../../src/progress';
 import { createStore } from '../../src/store/store';
 import { memoryBackend } from '../../src/dev/memory-backend';
 import { firstVisit } from '../../src/first/place';
@@ -78,6 +79,23 @@ describe('the seeded states', () => {
     expect(mayTakeCheckpoint(seeded.events, SECTION_1.id, checkpoint, seeded.today)).toBe(true);
   });
 
+  it('checkpoint-last and checkpoint-edge: nine questions in and still open, a miss from passing and a miss from failing', async () => {
+    for (const [name, right] of [['checkpoint-last', 8], ['checkpoint-edge', 7]] as const) {
+      const seeded = await make(name);
+      const start = seeded.events.find((event) => event.type === 'start' && event.run.kind === 'checkpoint');
+      const run = start?.run.id ?? '';
+      expect(next(seeded), name).toBe(checkpoint);
+      expect(start?.type === 'start' && start.questions.length, name).toBe(10);
+      const score = checkpointScore(seeded.events, run);
+      expect(score, name).toEqual({ asked: 9, right });
+      expect(checkpointVerdict(score).complete, name).toBe(false);
+      expect(checkpointVerdict({ asked: 10, right }).passed, name).toBe(right === 8);
+      expect(streak(seeded), name).toMatchObject({ current: lessons.length, todayDone: false });
+      const section = SECTION_1.lessons.find((item) => item.id === checkpoint);
+      expect(openRun(seeded.events, SECTION_1, section?.id ?? '', run, seeded.today).toSave, name).toBeNull();
+    }
+  });
+
   it('checkpoint-failed: still the next stop, open to another try, and today is kept', async () => {
     const seeded = await make('checkpoint-failed');
     expect(next(seeded)).toBe(checkpoint);
@@ -141,7 +159,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-failed', 'section-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });
@@ -206,9 +224,8 @@ describe('the seeder', () => {
     expect(lesson).toHaveLength(11);
     expect(lesson[0]).toMatchObject({ correct: false });
     expect(lesson[10]).toMatchObject({ correct: true, questionId: lesson[0]?.type === 'answer' ? lesson[0].questionId : '' });
-    const checkpoint = answersOf('checkpoint');
-    expect(checkpoint).toHaveLength(10);
-    expect(checkpoint.filter((event) => event.type === 'answer' && !event.correct).length).toBe(3);
+    // The checkpoint ended at its third miss.
+    expect(answersOf('checkpoint').map((event) => event.type === 'answer' && event.correct)).toEqual([false, false, false]);
   });
 
   it('names the states when asked for one it does not have', async () => {

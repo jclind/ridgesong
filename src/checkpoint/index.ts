@@ -1,0 +1,100 @@
+/**
+ * Where a checkpoint ends. A try that failed is the climb. One that passed is the
+ * celebration and the section's card, or the stats page when the card was won before.
+ *
+ * The log says which, and the lesson has already saved it. The page plays only with the
+ * note the lesson left, so a reload, Back, or another tab finds it at rest and silent.
+ */
+import type { Dispose, Mount } from '../core/controller';
+import { daysBetween } from '../core/day';
+import type { RunEndEvent } from '../core/events';
+import type { Handoff } from '../core/handoff';
+import { questionId } from '../core/question-id';
+import type { CourseSpec } from '../engine/course';
+import type { Finished, TryEnded } from '../lesson/next';
+import { checkpointEnds, checkpointScore } from '../progress/checkpoint';
+import { POLICY } from '../progress/policy';
+import { HOME } from '../shell/routes';
+import type { AppRoute, CheckpointEndRoute } from '../shell/routes';
+import { sectionCard } from './card';
+import { climbPage } from './climb';
+import { topicOf } from './topic';
+
+export interface CheckpointEndOptions {
+  readonly course: CourseSpec;
+  /** What the lesson left as the try ended. */
+  readonly tried: Handoff<TryEnded>;
+  /** Where the page says a try was finished, for the stats, the streak, and home. */
+  readonly finished: Handoff<Finished>;
+}
+
+export function checkpointEndMount({ course, tried, finished }: CheckpointEndOptions): Mount<CheckpointEndRoute, AppRoute> {
+  return (el, ctx): Dispose => {
+    const { run = '', streak } = ctx.route.params ?? {};
+    const left = tried.take();
+    const note = left?.run === run ? left : null;
+    const log = () => ctx.store.events(course.id);
+    const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
+    const passOn: Dispose = () => {};
+
+    const ended = log().find((event): event is RunEndEvent => event.type === 'end' && event.run.id === run);
+    const spot = ended?.run.kind === 'checkpoint' ? ended.run : null;
+    const section = course.sections.find((item) => item.id === spot?.section);
+    // No such try, or one from long enough ago that it isn't news: home says how things stand.
+    if (!ended || !spot || !section || daysBetween(ended.day, ctx.store.today()) > 1) {
+      go(HOME);
+      return passOn;
+    }
+
+    // A key held down from the page before presses nothing here.
+    el.addEventListener('keydown', (event) => {
+      if (!event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }, { capture: true, signal: ctx.signal });
+
+    const streakPage = (id: string): AppRoute => ({ name: 'lesson-end', params: { run: id, day: 'first', page: 'streak' } });
+    /** Says which run the next page is about, so it plays. A streak page still owed, by this run or a failed try before it, is played once. */
+    const leave = (id: string) => finished.leave({ run: id, firstToday: streak !== undefined });
+
+    if (ended.result !== 'passed') {
+      climbPage(el, ctx, {
+        got: Math.min(POLICY.checkpoint.right - 1, checkpointScore(log(), run).right), goal: POLICY.checkpoint.right,
+        topic: topicOf(log(), section, run), note,
+        onAgain: () => go({ name: 'lesson', params: { section: section.id, lesson: spot.lesson, ...(streak === undefined ? {} : { streak }) } }),
+        // The streak page waits until the learner leaves, so the climb isn't followed by a party.
+        onLeave: () => {
+          if (streak === undefined) return go(HOME);
+          leave(streak);
+          go(streakPage(streak));
+        },
+      });
+      return () => el.classList.remove('climb58b', 'climb58c');
+    }
+
+    const stats = () => {
+      leave(run);
+      go({ name: 'lesson-end', params: streak === undefined ? { run } : { run, day: 'first' } });
+    };
+    // The card is won once. Passed again, the checkpoint ends as a lesson does.
+    const first = checkpointEnds(log(), section.id, spot.lesson).find((event) => event.result === 'passed');
+    if (first && first.run.id !== run) {
+      stats();
+      return passOn;
+    }
+    const nameIt = questionId('nameTune', section.tune);
+    const guessed = (right: boolean) => log().some((event) => event.type === 'answer' && event.run.id === run && event.questionId === nameIt && event.correct === right);
+    sectionCard(el, ctx, {
+      section, number: course.sections.indexOf(section) + 1,
+      before: (course.warmup ? 1 : 0) + course.sections.indexOf(section),
+      plays: note !== null, named: guessed(true), missed: guessed(false),
+      onGuess: (right) => ctx.store.record(course.id, { type: 'answer', run: spot, questionId: nameIt, correct: right }),
+      onNext: stats,
+      onLeave: () => {
+        leave(run);
+        go(HOME);
+      },
+    });
+    return passOn;
+  };
+}

@@ -8,13 +8,14 @@ import type { Haptics } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { THEORY } from './courses';
+import { checkpointEndMount } from './checkpoint';
 import { courseMount } from './course-page';
 import type { PageLink } from './course-page';
 import { firstMount } from './first';
 import { homeMount } from './home';
 import { lessonMount } from './lesson';
 import type { LessonMountOptions } from './lesson';
-import type { Finished } from './lesson/next';
+import type { Finished, TryEnded } from './lesson/next';
 import { lessonEndMount } from './lesson-end';
 import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
@@ -43,17 +44,26 @@ const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
-const checks: readonly PageLink[] = /^deploy-preview-\d+--/.test(window.location.hostname)
+const onPreview = /^deploy-preview-\d+--/.test(window.location.hostname);
+const checks: PageLink[] = onPreview
   ? [
       { label: 'Sound check', to: { name: 'sound' } },
       { label: 'Top edge check', to: { name: 'edge' } },
     ]
   : [];
+// It also links ways into the checkpoint, each of which replaces the preview's saved
+// progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
+if (import.meta.env.MODE === 'preview' && onPreview) {
+  const { applyTry, tryLinks } = await import('./dev/preview');
+  await applyTry(window, THEORY);
+  checks.push(...tryLinks());
+}
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
 // A finished lesson hands the pages after it the sitting they are about. It is kept in memory, so a reload plays nothing again.
 const finished = createHandoff<Finished>();
+const tried = createHandoff<TryEnded>();
 let screens: Screens = {
   home: homeMount({ course: THEORY, finished }),
   course: courseMount({ course: THEORY, links: checks }),
@@ -62,14 +72,15 @@ let screens: Screens = {
   credits,
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
-  lesson: lessonMount({ course: THEORY, finished, ...(REPORTS_ON ? { report } : {}) }),
+  lesson: lessonMount({ course: THEORY, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
+  'checkpoint-end': checkpointEndMount({ course: THEORY, tried, finished }),
   'lesson-end': lessonEndMount({ course: THEORY, finished }),
   streak: streakMount({ course: THEORY }),
 };
 
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
-if (import.meta.env.MODE !== 'production') {
+if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
   const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish')]);
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
@@ -78,7 +89,7 @@ if (import.meta.env.MODE !== 'production') {
   // The moved date reaches both the store's days and every screen's clock.
   clock = dev.clock(clock);
   now = dev.now;
-  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course: THEORY, samples, report, finished }) };
+  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course: THEORY, samples, report, finished, tried }) };
 }
 
 const app = document.querySelector<HTMLElement>('#app');

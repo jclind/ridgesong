@@ -72,6 +72,10 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 
 A course may have a `warmup`: the first visit's questions, each with the words it shows, and its tune, with the note list, how long a beat lasts, and the names to pick from. `check.ts` checks it. Two of its saved answers, `v1:startTune:TUNE` and `v1:nameTune:TUNE`, are no kind in the table above, so no build asks them again.
 
+## A section's card
+
+A section's `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
+
 ## Adding a section or a lesson
 
 Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, or a question asked before the lesson that teaches it.

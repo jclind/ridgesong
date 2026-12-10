@@ -5,6 +5,7 @@ import { slotsOf } from '../../src/songbook/slots';
 import { day, done, end, range, runs } from '../support/log';
 
 const lesson = (index: number, on = 0) => end(runs.lesson(SECTION_1.lessons[index]?.id ?? '', SECTION_1.id), day(on));
+const checkpoint = runs.checkpoint(SECTION_1.lessons[8]?.id ?? '', SECTION_1.id);
 const turning = (slots: ReturnType<typeof slotsOf>) => slots.find((slot) => slot.kind === 'turning');
 
 describe("the songbook's slots", () => {
@@ -26,8 +27,19 @@ describe("the songbook's slots", () => {
     expect(turning(slotsOf([], THEORY))).toMatchObject({ section: 1, done: 0, total: 9 });
     expect(turning(slotsOf([...log.slice(0, 3), lesson(2, 4)], THEORY))).toMatchObject({ done: 3 });
     expect(turning(slotsOf(log, THEORY))).toMatchObject({ done: 8 });
-    const all = [...log, end(runs.checkpoint(SECTION_1.lessons[8]?.id ?? '', SECTION_1.id), day(9), 'passed')];
-    expect(turning(slotsOf(all, THEORY))).toMatchObject({ kind: 'turning', done: 9 });
+    // A failed checkpoint turns nothing over.
+    expect(turning(slotsOf([...log, end(checkpoint, day(9), 'failed')], THEORY))).toMatchObject({ done: 8 });
+  });
+
+  it("turn a section's tune face up once its checkpoint is passed, with the chords and the speed of its card", () => {
+    const all = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const slots = slotsOf(all, THEORY);
+    expect(turning(slots)).toBeUndefined();
+    expect(slots[1]).toEqual({
+      kind: 'earned', key: 'C', title: 'Amazing Grace', words: 'A-ma-zing grace, how sweet the sound', beat: 0.6, chords: SECTION_1.card.chords,
+      notes: [[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]],
+    });
+    expect(slots.filter((slot) => slot.kind === 'earned')).toHaveLength(2);
   });
 
   it("give a tune's name, words, and lengths to no slot but an earned one", () => {

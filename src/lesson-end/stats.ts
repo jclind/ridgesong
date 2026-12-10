@@ -6,6 +6,8 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, ProgressEvent, RunId, SectionId } from '../core/events';
 
 export interface LessonStats {
+  /** False for a failed checkpoint. */
+  readonly passed: boolean;
   readonly section: SectionId;
   readonly lesson: LessonId;
   /** The day the lesson was finished on. */
@@ -20,11 +22,11 @@ export interface LessonStats {
 /** The longest one question can count for, in ms. A lesson left open over lunch, or picked up the next day, isn't timed by the gap. */
 export const LONGEST = 120_000;
 
-/** The numbers for a run that finished a lesson, or `null` for one that didn't. */
+/** The numbers for a run that finished a lesson or a checkpoint, or `null` for one that didn't. */
 export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonStats | null {
   const own = events.filter((event) => event.run.id === runId);
   const ended = own.find((event) => event.type === 'end');
-  if (!ended || ended.run.kind !== 'lesson') return null;
+  if (!ended || (ended.run.kind !== 'lesson' && ended.run.kind !== 'checkpoint')) return null;
   const tried = new Set<string>();
   const missed = new Set<string>();
   const listed = new Set<string>();
@@ -37,11 +39,12 @@ export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonS
   }
   const asked = listed.size ? [...listed] : [...tried];
   const right = asked.filter((id) => tried.has(id) && !missed.has(id)).length;
-  // In clock order, so a clock set back partway can't take time off.
-  const times = own.map((event) => event.at).sort((a, b) => a - b);
+  // In clock order, so a clock set back partway can't take time off. The guess at a card's
+  // tune is saved on its checkpoint's run too, and isn't one of its questions.
+  const times = own.filter((event) => event.type !== 'answer' || asked.includes(event.questionId)).map((event) => event.at).sort((a, b) => a - b);
   let spent = 0;
   for (let i = 1; i < times.length; i++) spent += Math.min(LONGEST, (times[i] ?? 0) - (times[i - 1] ?? 0));
-  return { section: ended.run.section, lesson: ended.run.lesson, day: ended.day, right, total: asked.length, seconds: Math.round(spent / 1000) };
+  return { passed: ended.type === 'end' && ended.result !== 'failed', section: ended.run.section, lesson: ended.run.lesson, day: ended.day, right, total: asked.length, seconds: Math.round(spent / 1000) };
 }
 
 /** Seconds as a clock shows them: `2:05`. */

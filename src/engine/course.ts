@@ -63,11 +63,24 @@ export interface LessonSpec {
   readonly reviews: readonly IdeaId[];
 }
 
+/** The card a section's tune is on, which its checkpoint earns. */
+export interface SectionCard {
+  /** The line under the title. */
+  readonly words: string;
+  /** Seconds a beat of the tune lasts. */
+  readonly beat: number;
+  /** The chords under the tune, each from its beat, as MIDI notes low to high. */
+  readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+  /** The names to pick from, the tune's own title among them, in the order shown. */
+  readonly names: readonly string[];
+}
+
 export interface SectionSpec {
   readonly id: SectionId;
   readonly title: string;
   readonly key: MajorKey;
   readonly tune: TuneId;
+  readonly card: SectionCard;
   readonly ideas: readonly IdeaSpec[];
   /** The chords the section teaches, each with the idea that teaches it, in teaching order. Answer tiles are drawn from these. */
   readonly chords: readonly { readonly chord: ChordNumber; readonly idea: IdeaId }[];

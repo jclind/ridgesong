@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProgressEvent, Run } from '../../src/core/events';
 import type { QuestionId } from '../../src/core/question-id';
 import { LONGEST, clockTime, statsOf } from '../../src/lesson-end/stats';
-import { answer as answered, day, done, end, runs } from '../support/log';
+import { answer as answered, day, end, runs } from '../support/log';
 
 const q = (name: string): QuestionId => `v1:${name}`;
 const answer = (run: Run, on: ReturnType<typeof day>, correct: boolean, name: string) => answered(run, on, correct, q(name));
@@ -13,7 +13,7 @@ describe("a finished lesson's numbers", () => {
   it('counts a question right when its first try was', () => {
     const run = runs.lesson('chord-1');
     const events = [start(run, ['a', 'b', 'c'], 0), at(answer(run, day(0), true, 'a'), 5), at(answer(run, day(0), false, 'b'), 10), at(answer(run, day(0), true, 'c'), 15), at(answer(run, day(0), true, 'b'), 20), at(end(run, day(0)), 21)];
-    expect(statsOf(events, run.id)).toEqual({ section: '1', lesson: 'chord-1', day: day(0), right: 2, total: 3, seconds: 21 });
+    expect(statsOf(events, run.id)).toEqual({ passed: true, section: '1', lesson: 'chord-1', day: day(0), right: 2, total: 3, seconds: 21 });
   });
 
   it('counts a question missed twice once, and leaves out another sitting of the same lesson', () => {
@@ -28,14 +28,30 @@ describe("a finished lesson's numbers", () => {
     expect(statsOf(picked, run.id)).toMatchObject({ seconds: 30 + LONGEST / 1000, day: day(1) });
     const back = [start(run, ['a', 'b'], 100), at(answer(run, day(0), true, 'a'), 130), at(answer(run, day(0), true, 'b'), 90), at(end(run, day(0)), 95)];
     expect(statsOf(back, run.id)?.seconds).toBe(40);
+    // The saved log is in order of time, so a clock set back leaves the end ahead of the answers.
+    expect(statsOf([...back].sort((a, b) => a.at - b.at), run.id)?.seconds).toBe(40);
+  });
+
+  it("leaves out the guess at a card's tune, which is saved after the checkpoint's end", () => {
+    const run = runs.checkpoint();
+    const events = [start(run, ['a'], 0), at(answer(run, day(0), true, 'a'), 5), at(end(run, day(0)), 5), at(answer(run, day(0), false, 'nameTune:amazing-grace'), 60)];
+    expect(statsOf(events, run.id)).toMatchObject({ right: 1, total: 1, seconds: 5 });
   });
 
   it('is nothing for a sitting that was never finished, that was not a lesson, or that is not there', () => {
     const run = runs.lesson('chord-1');
     expect(statsOf([start(run, ['a'], 0), answer(run, day(0), true, 'a')], run.id)).toBeNull();
-    const check = done.checkpoint(day(0), 'passed');
-    expect(statsOf([check], check.run.id)).toBeNull();
+    const review = end(runs.practice(), day(0));
+    expect(statsOf([review], review.run.id)).toBeNull();
     expect(statsOf([], '')).toBeNull();
+  });
+
+  it('counts a checkpoint the same way, and says whether it passed', () => {
+    for (const result of ['passed', 'failed'] as const) {
+      const run = runs.checkpoint();
+      const events = [start(run, ['a', 'b'], 0), at(answer(run, day(0), true, 'a'), 5), at(answer(run, day(0), false, 'b'), 10), { ...at(end(run, day(0)), 11), result } as ProgressEvent];
+      expect(statsOf(events, run.id)).toMatchObject({ passed: result === 'passed', lesson: 'checkpoint', right: 1, total: 2 });
+    }
   });
 
   it('writes time as a clock does', () => {

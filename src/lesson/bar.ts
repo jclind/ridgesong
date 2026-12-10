@@ -4,6 +4,10 @@
  * one fills it. A push swells the bar, races its stripes, and throws bits off the front end.
  * The push that fills it runs a shine along it. A miss does nothing to it at all.
  *
+ * A checkpoint's bar has a flag at its end, which the right answers of a pass reach. Each of
+ * them is the same push, because each is the same step up the hill the bar may turn into.
+ * Right answers past the flag don't move it, and reaching it runs no shine.
+ *
  * The numbers were tuned by eye. Nothing here is drawn by CSS animation: the bar is moved a
  * frame at a time on `ctx.clock`, and it is one element for the whole lesson, so a push runs
  * on while the screen under it is drawn again.
@@ -30,6 +34,12 @@ export function barSteps(total: number): readonly number[] {
   }
   return steps;
 }
+
+/** Where a checkpoint's bar stands after each right answer, up to the flag. */
+export const goalSteps = (goal: number): readonly number[] => Array.from({ length: goal + 1 }, (_, count) => 0.1 + (0.9 * count) / goal);
+
+/** The flag at the end of a checkpoint's bar. */
+const FLAG = '<svg class="goal58c" width="20" height="20" aria-hidden="true"><g transform="translate(10 10) scale(.8)"><path d="M0 0V-34" stroke="var(--ink)" stroke-width="1.9"/><path d="M0 -34q10 -3 20 2q-2 6 0 12q-10 -5 -20 -2" fill="var(--butter)" stroke="var(--ink)" stroke-width="1.9" stroke-linejoin="round"/><circle r="7" fill="var(--butter)" stroke="var(--ink)" stroke-width="1.9"/></g></svg>';
 
 /** One of the bits a push throws off the bar's front end. */
 interface Bit {
@@ -62,19 +72,21 @@ export interface LessonBarOptions {
   readonly total: number;
   /** The right answers the sitting already holds. The bar opens there, still. */
   readonly rights: number;
+  /** A checkpoint's: how many right answers reach the flag at the end of the bar. */
+  readonly goal?: number;
 }
 
 const ease = (p: number) => 1 - (1 - p) ** 3;
 
-export function lessonBar({ doc, clock, close, total, rights }: LessonBarOptions): LessonBar {
-  const steps = barSteps(total);
+export function lessonBar({ doc, clock, close, total, rights, goal }: LessonBarOptions): LessonBar {
+  const steps = goal === undefined ? barSteps(total) : goalSteps(goal);
   const at = (count: number) => steps[count] ?? 1;
   const still = stillness(doc);
   const seconds = () => clock.elapsed() / 1000;
 
   const el = doc.createElement('div');
-  el.className = 'ltop';
-  el.innerHTML = `${close}<div class="fill60" role="img"><div class="track60"><i class="foil60"></i></div><span class="debris60" aria-hidden="true"></span></div>`;
+  el.className = goal === undefined ? 'ltop' : 'ltop toflag58c';
+  el.innerHTML = `${close}<div class="fill60" role="img"><div class="track60"><i class="foil60"></i></div><span class="debris60" aria-hidden="true"></span>${goal === undefined ? '' : FLAG}</div>`;
   const must = (selector: string): HTMLElement => {
     const found = el.querySelector<HTMLElement>(selector);
     if (!found) throw new Error(`The lesson's bar has no ${selector}`);
@@ -197,7 +209,7 @@ export function lessonBar({ doc, clock, close, total, rights }: LessonBarOptions
       bar.from = shown(t);
       bar.to = to;
       bar.since = t;
-      bar.full = count >= total;
+      bar.full = goal === undefined && count >= total;
       owed = 0;
       wake();
     },

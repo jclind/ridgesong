@@ -16,15 +16,19 @@ export interface CardRidge {
   readonly radius?: number;
   /** Room at each side of the first and last stop. */
   readonly pad?: number;
+  /** Room over the highest stop and under the lowest. Left out, a little under it and the size of a stop over it. */
+  readonly inset?: number;
+  /** How thick the line is. */
+  readonly weight?: number;
   /** `earned`, `locked`, or how many stops are done. */
   readonly state?: 'earned' | 'locked' | number;
 }
 
-export function cardRidge(notes: readonly number[], { label = '', width: w = 310, height: h = 118, radius = 4, pad = 8, state = 'earned' }: CardRidge = {}): string {
+export function cardRidge(notes: readonly number[], { label = '', width: w = 310, height: h = 118, radius = 4, pad = 8, inset, weight = 1.6, state = 'earned' }: CardRidge = {}): string {
   const low = Math.min(...notes);
   const span = Math.max(...notes) - low || 1;
   const step = notes.length > 1 ? (w - 2 * pad) / (notes.length - 1) : 0;
-  const [yLow, yHigh] = [h - 10, 8 + radius];
+  const [yLow, yHigh] = [h - (inset ?? 10), inset ?? 8 + radius];
   const points = notes.map((note, i): Point => [tenth(pad + i * step), tenth(yLow - ((note - low) / span) * (yLow - yHigh))]);
   const ends = (y = 0) => Math.min(h - 4, y + 14);
   const line = smooth([[-4, ends(points[0]?.[1])], ...points, [w + 4, ends(points.at(-1)?.[1])]]);
@@ -38,6 +42,6 @@ export function cardRidge(notes: readonly number[], { label = '', width: w = 310
     ? points.map(([x, y], i) => `<circle class="st" data-i="${i}" cx="${x}" cy="${y}" r="${radius}" fill="var(--${i < done ? 'ink' : 'paper'})" stroke="var(--ink)" stroke-width="1.2"/>`).join('')
     : '';
   return `<svg class="mini" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" ${said}>${butter}`
-    + `<path d="${line}" fill="none" stroke="${locked ? '#A9A99F' : 'var(--ink)'}" stroke-width="1.6"${locked ? ' stroke-dasharray="3 4"' : ''} stroke-linecap="round"/>`
+    + `<path d="${line}" fill="none" stroke="${locked ? '#A9A99F' : 'var(--ink)'}" stroke-width="${weight}"${locked ? ' stroke-dasharray="3 4"' : ''} stroke-linecap="round"/>`
     + `<line x1="0" x2="${w}" y1="${tenth(h - 0.6)}" y2="${tenth(h - 0.6)}" stroke="${locked ? '#C9C8BF' : 'var(--ink)'}" stroke-width="1.2"/>${stops}</svg>`;
 }

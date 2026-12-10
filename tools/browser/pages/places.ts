@@ -81,7 +81,7 @@ window.provePlaces = async () => {
       get awake() { return awake(); },
       now: () => (awake() ? 1 : 0), hush: () => void (hushes += 1), latency: () => 0,
       note: (midi, options) => void heard.push({ midi, at: clock.elapsed(), options }),
-      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), times: CUE_TIMES },
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);
@@ -110,7 +110,7 @@ window.provePlaces = async () => {
     const last = Math.max(...all('a, button, p, small, b, svg').filter((el) => !el.closest('.tabs57, .hdr60')).map((el) => el.getBoundingClientRect().bottom));
     if (bar && last > bar.top + 0.5) wrong.push(`something ends at ${last}, under the bar's top at ${bar.top}`);
     if (Math.round(find('.hdr60')?.getBoundingClientRect().top ?? -1) !== 0) wrong.push('the top row scrolled away');
-    for (const el of all('a, button')) {
+    for (const el of all('a, button').filter((control) => !control.closest('[inert]'))) {
       el.scrollIntoView({ block: 'nearest' });
       const box = el.getBoundingClientRect();
       if (box.left < -0.5 || box.right > window.innerWidth + 0.5) wrong.push(`"${el.textContent}" runs from ${box.left} to ${box.right}`);
@@ -237,13 +237,13 @@ window.provePlaces = async () => {
     return wrong;
   });
 
-  await check('the course: lesson 1 to start, then the next one to go on with, then lesson 8 again at the checkpoint', async () => {
+  await check('the course: lesson 1 to start, then the next one to go on with, then the checkpoint', async () => {
     const wrong: (string | false)[] = [];
     const cases = [
       ['warmed-up', 'Lesson 1 of 9', 'Next', 'Start', '#/lesson', 0],
       ['lesson-3-next', 'Lesson 3 of 9', 'Next', 'Continue', '#/lesson', 2],
-      ['checkpoint-next', 'Until the checkpoint is ready', null, 'Play lesson 8 again', '#/lesson?lesson=move-to-g&section=c', 8],
-      ['section-done', 'Until section 2 is ready', null, 'Play lesson 8 again', '#/lesson?lesson=move-to-g&section=c', 9],
+      ['checkpoint-next', 'Lesson 9 of 9', 'Next', 'Continue', '#/lesson', 8],
+      ['checkpoint-failed', 'Lesson 9 of 9', 'Next', 'Continue', '#/lesson', 8],
     ] as const;
     for (const [state, small, tag, label, href, inked] of cases) {
       const { shell } = await open(state, { hash: '#/course' });
@@ -254,6 +254,50 @@ window.provePlaces = async () => {
       wrong.push(is(!SECRET.test(screen().innerHTML), 'it names a tune', screen().innerHTML.match(SECRET)), ...(await misfit(state, { scrolls: true })));
       shell.stop();
     }
+    return wrong;
+  });
+
+  await check('the course with section 1 finished: one row that opens to its ridge and its tune, and section 2 next, which nothing starts', async () => {
+    const { shell, clock, heard, hushes } = await open('section-done', { hash: '#/course' });
+    const row = find('.row16.done') as HTMLElement;
+    const opener = find('[data-open]');
+    const panel = find('.panel36') as HTMLElement;
+    const wrong: (string | false)[] = [
+      is(all('.row16.done').length === 1 && row.querySelector('b')?.textContent === 'Amazing Grace' && panel.inert && panel.getBoundingClientRect().height < 1 && opener?.getAttribute('aria-expanded') === 'false', 'folded', row.textContent),
+      is(screen().textContent?.includes('Being written') === true, 'the label', screen().textContent?.slice(0, 120)),
+      is(find('.tag57b')?.textContent === 'Next' && find('#start') === null && all('.soon57').length === 10 && all('.soon57 a, .soon57 button').length === 0, 'section 2', [find('.tag57b')?.textContent, all('.soon57').length]),
+      ...(await misfit('folded', { scrolls: true })),
+    ];
+    tap('[data-open]');
+    await wait(500);
+    wrong.push(is(!panel.inert && panel.getBoundingClientRect().height > 100 && opener?.getAttribute('aria-expanded') === 'true', 'open', panel.getBoundingClientRect().height), ...(await misfit('open', { scrolls: true })));
+    const play = () => find('[data-play]')?.textContent;
+    const was = play();
+    tap('[data-play]');
+    clock.advance(10);
+    const during = [play(), lit()];
+    tap('[data-play]');
+    wrong.push(is(was === 'Play the tune' && during.join() === 'Stop,0' && heard[0]?.midi === 67 && heard.filter((note) => (note.options?.level ?? 0) > 0.2).length === 9, 'the tune', [was, during, heard.length]));
+    const before = hushes();
+    tap('[data-play]');
+    clock.advance(500);
+    tap('[data-open]');
+    wrong.push(is(hushes() > before && play() === 'Play the tune' && lit() === '' && panel.inert, 'folding it stops the tune', [play(), lit()]));
+    shell.stop();
+    return wrong;
+  });
+
+  await check("the songbook with section 1 finished: its card is face up and plays with its chords, a failed try turns nothing over", async () => {
+    const failed = await open('checkpoint-failed', { hash: '#/songbook' });
+    const wrong: (string | false)[] = [is(find('.count57c')?.textContent === '1 of 13 tunes' && !SECRET.test(screen().innerHTML), 'after a failed try', find('.count57c')?.textContent)];
+    failed.shell.stop();
+    const { shell, clock, heard } = await open('section-done', { hash: '#/songbook' });
+    wrong.push(is(find('.count57c')?.textContent === '2 of 13 tunes' && card()?.querySelector('h2')?.textContent === 'Amazing Grace' && card()?.querySelector('.qmark') === null && button() === 'Play it' && find('#slot-1')?.getAttribute('aria-pressed') === 'true', 'the card', card()?.textContent), ...(await misfit('finished', { scrolls: false })));
+    tap('#play');
+    clock.advance(10);
+    const tune = heard.filter((note) => (note.options?.level ?? 0) > 0.2);
+    wrong.push(is(tune.map((note) => note.midi).join() === '67,72,76,72,76,74,72,69,67' && Math.abs((tune[1]?.options?.when ?? 0) - 0.6) < 0.001 && heard.length > tune.length, 'the tune', heard));
+    shell.stop();
     return wrong;
   });
 

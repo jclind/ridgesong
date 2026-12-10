@@ -282,6 +282,39 @@ describe('the cues', () => {
     expect(Math.max(...starts)).toBeGreaterThan(CUE_TIMES.reveal.glints + 1);
   });
 
+  it('the climb is a C scale that stops short of the top C, then a low wood tap', () => {
+    const { context, startsAt, rig } = bench();
+    cue.climb(rig, NOW, [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2], 1.5);
+    [72, 74, 76, 77, 79, 81, 83].forEach((midi, k) => expect(startsAt(midi), String(midi)).toEqual([Number((0.6 + k / 10).toFixed(6))]));
+    expect(startsAt(84)).toEqual([]);
+    expect(context.oscillators.filter((node) => node.pitch === 300).map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)))).toEqual([1.5]);
+  });
+
+  it('lanterns light up a scale, each with its firework, into the big one, and none of it is the tune', () => {
+    const { context, startsAt, rig } = bench();
+    cue.lanterns(rig, NOW);
+    const { stops, bursts, land, shrink, end } = CUE_TIMES.lanterns;
+    expect(stops.map((t) => Number(t.toFixed(3)))).toEqual([0.75, 1.028, 1.294, 1.548, 1.79, 2.02, 2.238, 2.444, 2.638]);
+    expect([land, shrink, end].map((t) => Number(t.toFixed(3)))).toEqual([3.388, 5.488, 6.338]);
+    expect(bursts).toHaveLength(12);
+    [74, 77, 81, 83, 86].forEach((midi) => expect(startsAt(midi), String(midi)).toContain(Number((stops[[72, 74, 76, 77, 79, 81, 83, 84, 86].indexOf(midi)] ?? 0).toFixed(6))));
+    // A low thump under every burst, and the biggest of the three lands with the chord.
+    const booms = context.oscillators.filter((node) => node.pitch === 190).map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)));
+    expect(booms.sort((a, b) => a - b)).toEqual([...bursts].sort((a, b) => a - b).map((t) => Number(t.toFixed(6))));
+    expect(startsAt(67)).toContain(Number(land.toFixed(6)));
+    expect(Math.max(...context.sources.map((node) => (node.started?.at ?? 0) - NOW))).toBeLessThan(end + 0.1);
+  });
+
+  it('the lanterns for a still picture are the three big bursts alone, from the moment it shows', () => {
+    const { context, rig } = bench();
+    cue.lanterns(rig, NOW, 0, true);
+    const { bursts, land, settled } = CUE_TIMES.lanterns;
+    const booms = context.oscillators.filter((node) => node.pitch === 190).map((node) => (node.started?.at ?? 0) - NOW);
+    expect(booms).toHaveLength(3);
+    const big = bursts.slice(-3).map((time) => settled + time - land).sort((x, y) => x - y);
+    booms.sort((x, y) => x - y).forEach((time, i) => expect(time).toBeCloseTo(big[i] ?? 0, 6));
+  });
+
   it('a cue asked for later starts later by exactly that much', () => {
     const at = (delay: number) => {
       const { context, rig } = bench();

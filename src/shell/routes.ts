@@ -20,10 +20,16 @@ export type EdgeRoute = { readonly name: 'edge'; readonly params?: { readonly to
 
 /**
  * A lesson. With no params it is the learner's next lesson. `run` names the sitting, so a
- * reload picks the same one back up. `sample` asks for a fixed sample lesson, which only a
+ * reload picks the same one back up. `streak` is a run that gave today its lesson and whose
+ * streak page has not been shown, carried along while a checkpoint is tried again. `sample` asks for a fixed sample lesson, which only a
  * build that is not production has.
  */
-export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly section?: string; readonly lesson?: string; readonly run?: string; readonly sample?: string } };
+export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly section?: string; readonly lesson?: string; readonly run?: string; readonly streak?: string; readonly sample?: string } };
+/**
+ * What a checkpoint ends in: the hill it climbed, or the mountain lighting up and the
+ * section's card. `run` is the try. `streak` is a run whose streak page is still to come.
+ */
+export type CheckpointEndRoute = { readonly name: 'checkpoint-end'; readonly params?: { readonly run?: string; readonly streak?: string } };
 /**
  * The pages after a lesson: the stats, then, for the lesson that gave its day a lesson, the
  * streak. `run` is the sitting they are about. `day` is `first` when that sitting was the
@@ -38,14 +44,14 @@ export type StreakRoute = { readonly name: 'streak' };
  * what is saved, so an address that names another page is moved on to the right one.
  */
 export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };
-export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | LessonEndRoute | StreakRoute | FirstRoute;
+export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | StreakRoute | FirstRoute;
 export type RouteName = AppRoute['name'];
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'sound', 'edge', 'parts', 'lesson', 'lesson-end', 'streak', 'first'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'streak', 'first'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
@@ -55,6 +61,7 @@ export function appRoute(route: Route): AppRoute {
   if (route.name === 'parts') return route.params ? { name: 'parts', params: route.params } : { name: 'parts' };
   if (route.name === 'edge') return route.params ? { name: 'edge', params: route.params } : { name: 'edge' };
   if (route.name === 'lesson') return route.params ? { name: 'lesson', params: route.params } : { name: 'lesson' };
+  if (route.name === 'checkpoint-end') return route.params ? { name: 'checkpoint-end', params: route.params } : { name: 'checkpoint-end' };
   if (route.name === 'lesson-end') return route.params ? { name: 'lesson-end', params: route.params } : { name: 'lesson-end' };
   if (route.name === 'first') return route.params ? { name: 'first', params: route.params } : { name: 'first' };
   return { name: route.name };

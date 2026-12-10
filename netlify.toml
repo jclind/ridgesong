@@ -5,6 +5,10 @@
 [build.environment]
   NODE_VERSION = "26"
 
+# A deploy preview also holds the links that set up saved progress for trying a screen.
+[context.deploy-preview]
+  command = "npm run build:preview"
+
 # One address. Saved progress belongs to the address it was saved under, so the site's
 # netlify.app name sends every visit to the real one. Deploy previews have their own
 # names and are not touched.

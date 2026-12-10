@@ -156,6 +156,13 @@ export const SECTION_1: SectionSpec = {
   title: 'The key of C',
   key: KEY,
   tune: TUNE,
+  card: {
+    words: 'A-ma-zing grace, how sweet the sound',
+    beat: 0.6,
+    // 1, 1, 4, 1: the plain chords, with the 4 turned so it sits close to the 1.
+    chords: [{ beat: 1, notes: [48, 52, 55, 60] }, { beat: 4, notes: [48, 52, 55, 60] }, { beat: 7, notes: [48, 53, 57, 60] }, { beat: 10, notes: [48, 52, 55, 60] }],
+    names: ['Joy to the World', 'Amazing Grace', 'Twinkle, Twinkle'],
+  },
   ideas: IDEAS,
   chords: (['1', '2m', '3m', '4', '5', '6m'] as const).map((chord) => ({ chord, idea: chordIdea(chord) })),
   before: ['home'],

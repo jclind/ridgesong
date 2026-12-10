@@ -1,0 +1,90 @@
+/**
+ * A learner for the checks: real taps on the app's own page, and the right or a wrong
+ * answer to whatever question of a lesson is on the screen.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'vite';
+import { sleep, until } from './lib.mjs';
+
+/** `answers.ts`, built so this machine's Node can run it. */
+async function answers() {
+  const out = mkdtempSync(path.join(tmpdir(), 'ridgesong-answers-'));
+  process.on('exit', () => rmSync(out, { recursive: true, force: true }));
+  await build({ configFile: false, logLevel: 'silent', build: { ssr: path.join(import.meta.dirname, 'answers.ts'), outDir: out, emptyOutDir: true, rollupOptions: { output: { entryFileNames: 'answers.mjs' } } } });
+  return import(pathToFileURL(path.join(out, 'answers.mjs')).href);
+}
+
+export async function learner(tab) {
+  const { asksOf, savedEvents } = await answers();
+  const saved = () => tab.evaluate('return localStorage.getItem("ridgesong.progress")');
+  const spot = (selector) => until(() => tab.evaluate('const el = document.querySelector(args); if (!el || el.disabled || el.closest("[inert]")) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector), `${selector} to press`);
+  const mouse = async (point) => {
+    for (const type of ['mousePressed', 'mouseReleased']) await tab.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
+  };
+  const press = async (selector) => mouse(await spot(selector));
+  const has = (selector) => tab.evaluate('return Boolean(document.querySelector(args))', selector);
+  const key = (name, type, autoRepeat = false) => tab.send('Input.dispatchKeyEvent', { type, key: name, code: name === ' ' ? 'Space' : name, windowsVirtualKeyCode: name === ' ' ? 32 : 13, autoRepeat, ...(type === 'keyDown' ? { text: name === ' ' ? ' ' : '\r' } : {}) });
+
+  /** The question on the screen, or `null` off the lesson. */
+  async function now() {
+    const run = await tab.evaluate('return new URLSearchParams(location.hash.split("?")[1] ?? "").get("run")');
+    const text = await saved();
+    if (run === null) return null;
+    const heading = await tab.evaluate('return document.querySelector(".prompt")?.textContent ?? ""');
+    const asks = await asksOf(text, run);
+    const done = new Set((await savedEvents(text)).flatMap((event) => (event.type === 'answer' && event.run.id === run ? [event.questionId] : [])));
+    // The first not answered. With its sheet up it is the last that was.
+    const next = asks.find((ask) => !done.has(ask.id)) ?? asks.at(-1);
+    if (next?.text !== heading) throw new Error(`the screen asks "${heading}", and the run is at "${next?.text}"`);
+    return next;
+  }
+  const keys = async (notes) => {
+    for (const note of notes) await press(`#kb .hz[data-m="${note}"]`);
+  };
+  /** Answers the question on the screen, and stops at its sheet. Nothing is saved until the first answer, so the run has to have been started. */
+  async function answer(right) {
+    const ask = await now();
+    const wrong = (step) => [60, 62, 64, 65, 67, 69, 71].filter((note) => !step.want.some((want) => want % 12 === note % 12)).slice(0, step.want.length);
+    if (ask.form === 'keys') {
+      for (const [i, step] of ask.steps.entries()) {
+        await keys(right ? step.want : wrong(step));
+        await press('.go12 #go');
+        if (!right) break;
+        if (i < ask.steps.length - 1) await until(() => tab.evaluate('return document.querySelectorAll(".steps .done:not(.pop)").length === args && Boolean(document.querySelector(".go12 #go:disabled"))', i + 1), 'the next chord');
+      }
+    } else {
+      await press(right ? `.tile[data-a="${ask.answer}"]` : `.tile:not([data-a="${ask.answer}"])`);
+      await press('.go12 #go');
+    }
+    await until(() => has('#sheet'), 'the answer sheet');
+    return ask;
+  }
+  /** Continue, on the sheet. A missed chord is played on the marked keys first. A change it was part of goes on to its end. */
+  async function goOn(ask) {
+    await sleep(600);
+    if (await has('#sheet #go[aria-disabled="true"]')) {
+      const step = await tab.evaluate('return [...document.querySelectorAll(".steps span")].findIndex((s) => s.className.includes("now"))');
+      await keys(ask.steps[Math.max(0, step)].want);
+      await sleep(400);
+    }
+    await press('#sheet #go');
+    const change = ask.form === 'keys' ? ask.steps.length : 1;
+    if (change > 1) {
+      await sleep(300);
+      for (let left = change; left > 0 && (await has('.steps .now')) && !(await has('#sheet')); left -= 1) {
+        const at = await tab.evaluate('return [...document.querySelectorAll(".steps span")].findIndex((s) => s.className.includes("now"))');
+        await keys(ask.steps[at].want);
+        await press('.go12 #go');
+        await sleep(900);
+      }
+      if (await has('#sheet')) {
+        await sleep(600);
+        await press('#sheet #go');
+      }
+    }
+  }
+  return { press, mouse, spot, has, key, now, answer, goOn, events: async () => savedEvents(await saved()) };
+}

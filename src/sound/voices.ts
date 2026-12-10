@@ -137,6 +137,11 @@ export function thud(rig: Rig, t: number, v = 1, f = 150): void {
   part(rig, f, t, 0.3 * v, 0.16, { attack: 0.004, f1: f * 0.55, glide: 0.12 });
 }
 
+/** A bubble: one short note whose pitch glides from `f0` to `f1`. */
+export function pop(rig: Rig, t: number, v = 1, f0 = 420, f1 = 880): void {
+  part(rig, f0, t, 0.16 * v, 0.09, { f1, glide: 0.06 });
+}
+
 export function whoosh(rig: Rig, t: number, dur: number, v = 1, f0 = 500, f1 = 5000, floor = 0, peakAt = 0.8): void {
   noise(rig, t, dur, 0.09 * v, { f: f0, f1, q: 0.9, shape: 'swell', floor, peakAt });
 }

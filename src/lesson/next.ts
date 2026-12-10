@@ -15,6 +15,15 @@ export interface Finished {
   readonly firstToday: boolean;
 }
 
+/** A checkpoint that just ended on the screen, left by the lesson for the page after it. Without one, that page doesn't play. */
+export interface TryEnded {
+  readonly run: RunId;
+  /** Where the bar stood on the last question, in px from the screen's corner. */
+  readonly bar: { readonly x: number; readonly y: number; readonly width: number };
+  /** A copy of that question, for the page after to clear away. */
+  readonly question: HTMLElement;
+}
+
 export interface NextUp {
   /** The section home shows. */
   readonly section: SectionSpec;
@@ -27,11 +36,11 @@ export interface NextUp {
   /** That lesson's place in its section, counting from 1. */
   readonly number: number;
   /**
-   * `null` when the lesson is a new one. Otherwise everything that can be played is done,
-   * and the lesson is the last one, offered again so the day can still have a lesson. The
-   * value is what the learner is waiting for: the section's checkpoint, or the next section.
+   * `null` when the lesson is the next one to do, the checkpoint included. `section` when
+   * everything written is done and the learner waits for the next section. Then the lesson is
+   * the last one, offered again so the day can still have one.
    */
-  readonly waitingFor: null | 'checkpoint' | 'section';
+  readonly waitingFor: null | 'section';
   readonly route: LessonRoute;
 }
 
@@ -47,13 +56,13 @@ export function nextUp(events: readonly ProgressEvent[], course: CourseSpec): Ne
   const done = lessonsDone(events, section);
   const next = section.lessons.find((lesson) => !done.has(lesson.id)) ?? null;
   const stop = next ? section.lessons.indexOf(next) : null;
-  if (next?.kind === 'lesson') return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, route: { name: 'lesson' } };
-  // The checkpoint has no screen yet, and neither has the daily review. The last lesson done stands in for both.
+  if (next) return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, route: { name: 'lesson' } };
+  // The daily review has no screen yet. The last lesson done stands in for it.
   const last = section.lessons.filter((lesson) => lesson.kind === 'lesson' && done.has(lesson.id)).at(-1) ?? section.lessons.find((lesson) => lesson.kind === 'lesson');
   if (!last) throw new Error(`section ${section.id} has no lesson to play`);
   return {
     section, done, stop, lesson: last, number: lessonNumber(section, last.id),
-    waitingFor: next ? 'checkpoint' : 'section',
+    waitingFor: 'section',
     route: { name: 'lesson', params: { section: section.id, lesson: last.id } },
   };
 }

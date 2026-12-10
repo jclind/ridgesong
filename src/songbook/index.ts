@@ -7,6 +7,7 @@
  */
 import { SHEEN, handle } from '../cards/handle';
 import { cardRidge } from '../cards/ridge';
+import { onceHeard, playTune } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
 import type { CourseSpec } from '../engine/course';
 import { esc, stillness } from '../shell/parts';
@@ -15,15 +16,11 @@ import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchT
 import { slotsOf } from './slots';
 import type { EarnedSlot, Slot, TurningSlot } from './slots';
 
-// How a tune plays, in seconds. Each note rings a little past its length.
-const BEAT = 0.42;
+// How a tune plays, in seconds. Each note rings a little past its length, and the button
+// says Stop a little past the last beat.
 const OVER = 0.35;
 const LEAST = 0.7;
-const LEVEL = 0.22;
-/** The button says Stop this long past the last beat. */
 const TAIL = 0.4;
-/** A tune waits this long for sound to start, in ms, then goes on without it. */
-const HOLD = 1500;
 
 // How one card takes another's place. The old one is gone halfway back to its slot, and the new one grows up out of its own.
 const OUT = { duration: 360, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' } as const;
@@ -104,34 +101,18 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       sound.hush();
       ended();
     }
-    function play(slot: EarnedSlot) {
-      const late = sound.latency();
-      let at = 0;
-      slot.notes.forEach(([midi, beats], i) => {
-        sound.note(midi, { when: at, length: Math.max(LEAST, beats * BEAT + OVER), level: LEVEL, shape: 'ring' });
-        // The stop grows as its note reaches the ear.
-        later(late + at, () => {
-          unlight();
-          stage.querySelector(`.fly57c:not([inert]) .st[data-i="${i}"]`)?.classList.add('lit');
-        });
-        at += beats * BEAT;
-      });
-      // The last note is left to ring.
-      later(late + at + TAIL, ended);
-    }
     function press(slot: EarnedSlot) {
       if (playing) return quiet();
       quiet();
       playing = true;
       button(true);
-      sound.wake();
-      // A phone can take a moment to start sound. A note asked for before then may never be heard.
-      const from = clock.elapsed();
-      const look = () => {
-        if ((sound.awake && sound.now() > 0) || clock.elapsed() - from >= HOLD) play(slot);
-        else later(0.03, look);
-      };
-      look();
+      onceHeard({ sound, clock, later }, () => playTune(slot, {
+        over: OVER, least: LEAST, tail: TAIL, sound, later, end: ended,
+        stop: (i) => {
+          unlight();
+          stage.querySelector(`.fly57c:not([inert]) .st[data-i="${i}"]`)?.classList.add('lit');
+        },
+      }));
     }
 
     // ---- the card ----

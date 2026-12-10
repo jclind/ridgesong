@@ -12,7 +12,8 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "check:browser": "node tools/browser/run.mjs",
-    "build:check": "vite build --mode check --outDir dist-check"
+    "build:check": "vite build --mode check --outDir dist-check",
+    "build:preview": "vite build --mode preview"
   },
   "dependencies": {
     "@fontsource/onest": "5.3.2"

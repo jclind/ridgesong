@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { Ask } from '../../src/lesson/asks';
-import { barSteps } from '../../src/lesson/bar';
+import { barSteps, goalSteps } from '../../src/lesson/bar';
 import { openSitting } from '../../src/lesson/sitting';
 import type { Sitting } from '../../src/lesson/sitting';
 import type { QuestionId } from '../../src/core/question-id';
@@ -178,5 +178,33 @@ describe('a sitting picked back up', () => {
   it('has no place to resume in a sample, whose questions have no IDs', () => {
     const back = openSitting([{ ...ask(0), id: null }], { again: true, resume: new Map([['v1:q0', [true]]]) });
     expect(back.place()).toBe('question');
+  });
+});
+
+describe("a checkpoint's sitting", () => {
+  it('asks every question once and brings no miss back, however many there are', () => {
+    const asks = lesson(10);
+    for (const missed of [[], [0], [0, 4], [3, 9], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]]) {
+      const sitting = openSitting(asks, { again: false });
+      const { seen, places } = play(sitting, asks.map((_, k) => (missed.includes(k) ? 1 : 0)), asks);
+      expect(seen.map((one) => one.ask)).toEqual(asks);
+      expect(places).toEqual([...Array<string>(10).fill('question'), 'end']);
+      expect(sitting.rights()).toBe(10 - missed.length);
+      expect(sitting.waiting()).toEqual([]);
+    }
+  });
+
+  it('picks up at the first question not answered, a miss among the answered ones', () => {
+    const asks = lesson(10);
+    const resume = new Map(asks.slice(0, 4).map((one, k) => [one.id as string, [k !== 1]] as const));
+    const sitting = openSitting(asks, { again: false, resume });
+    expect([sitting.place(), sitting.entry().ask, sitting.rights()]).toEqual(['question', asks[4], 3]);
+  });
+
+  it("fills its bar to the flag in equal pushes, from a tenth", () => {
+    const steps = goalSteps(8);
+    expect(steps).toHaveLength(9);
+    expect([steps[0], steps.at(-1)]).toEqual([0.1, 1]);
+    for (let k = 1; k < steps.length; k++) expect((steps[k] ?? 0) - (steps[k - 1] ?? 0)).toBeCloseTo(0.1125, 10);
   });
 });

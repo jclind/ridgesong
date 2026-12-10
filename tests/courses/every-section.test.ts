@@ -50,6 +50,13 @@ describe('the data check names what is wrong', () => {
 
   it('a course with no sections, or two sections sharing an ID', () => {
     expect(courseProblems({ id: 'x', title: 'X', sections: [], planned: [] })).toEqual(['Course x has no sections.']);
+    const card = (change: Partial<typeof SECTION_1.card>) => sectionProblems({ ...SECTION_1, card: { ...SECTION_1.card, ...change } }).join('\n');
+    expect(card({ names: ['Joy to the World', 'Twinkle, Twinkle'] })).toMatch(/doesn't offer its own tune/);
+    expect(card({ names: ['Amazing Grace', 'Amazing Grace'] })).toMatch(/offers the name Amazing Grace twice/);
+    expect(card({ names: ['Amazing Grace'] })).toMatch(/nothing to guess between/);
+    expect(card({ beat: 0 })).toMatch(/at no speed/);
+    expect(card({ chords: [{ beat: 4, notes: [48] }, { beat: 1, notes: [48] }] })).toMatch(/a chord out of order/);
+    expect(card({ chords: [{ beat: 12, notes: [48] }] })).toMatch(/past the end/);
     expect(courseProblems({ id: 'x', title: 'X', sections: [SECTION_1, SECTION_1], planned: [] }).join('\n')).toMatch(/two sections called/);
   });
 });
