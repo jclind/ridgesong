@@ -203,11 +203,15 @@ window.proveHome = async () => {
     return [is(heard.join() === 'week', 'heard', heard), is(dark === 1 && left === 0, 'keys dark during and after', [dark, left]), is(repeat.defaultPrevented, 'a repeat got through', repeat.key), is(said === 'This week: 3 days.', 'said', said)];
   });
 
-  await check('at the checkpoint, the flag is on the ninth stop and the card offers lesson 8 again, so today can have its lesson', async () => {
-    const { shell } = await open('checkpoint-next');
-    const home = [is(card().small === 'Until the checkpoint is ready' && card().title === 'Move it to G' && card().button === 'Play it again' && card().href.includes('lesson=move-to-g') && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 8 && find('.ridge .here') !== null, 'the ridge', all('.ridge [data-m]').length), ...(await misfit())];
-    shell.nav.go({ name: 'streak' });
-    home.push(is(find('#start')?.textContent === 'Play lesson 8 again', "the streak page's button", find('#start')?.textContent));
+  await check('at the checkpoint, the flag is on the ninth stop and the card starts it, and after a failed try home is the same', async () => {
+    const before = await open('checkpoint-next');
+    const untried = [card(), find('.ridge')?.innerHTML];
+    before.shell.nav.go({ name: 'streak' });
+    const streak = find('#start')?.textContent;
+    before.shell.stop();
+    const { shell } = await open('checkpoint-failed');
+    const home = [is(JSON.stringify([card(), find('.ridge')?.innerHTML]) === JSON.stringify(untried), 'after a failed try', [card(), untried[0]]), is(all('.ridge [data-m]').length === 8 && find('.ridge .here') !== null, 'the ridge', all('.ridge [data-m]').length), ...(await misfit())];
+    home.push(is(card().small === 'Lesson 9 of 9' && card().title === 'Checkpoint' && card().button === 'Start', 'the card names it', card()), is(streak === 'Start lesson 9', "the streak page's button", streak), is(chip().on === true, "a failed try is the day's lesson", chip()));
     shell.stop();
     return home;
   });

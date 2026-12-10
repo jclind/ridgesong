@@ -117,6 +117,11 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
       else if (target?.closest('[data-open]')) fold(row, section.id);
     }, { signal: ctx.signal });
 
+    // A key held down presses a row once.
+    el.addEventListener('keydown', (event) => {
+      if (event.repeat && (event.key === 'Enter' || event.key === ' ') && event.target instanceof Element && event.target.closest('[data-section] button')) event.preventDefault();
+    }, { signal: ctx.signal });
+
     function refresh() {
       if (doc.hidden) quiet();
       const events = ctx.store.events(course.id);

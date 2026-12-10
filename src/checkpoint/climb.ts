@@ -40,6 +40,14 @@ export function climbHeading(got: number, goal: number): string {
   return goal - got <= 3 ? `${goal - got} more to the top` : `You climbed ${got} step${got === 1 ? '' : 's'}`;
 }
 
+/** Words on two lines as near the same length as they come, or on one when there is no space in them. */
+export function twoLines(words: string): readonly string[] {
+  const cuts = [...words].flatMap((letter, i) => (letter === ' ' ? [i] : []));
+  if (!cuts.length) return [words];
+  const cut = cuts.reduce((best, i) => (Math.abs(i - words.length / 2) < Math.abs(best - words.length / 2) ? i : best));
+  return [words.slice(0, cut), words.slice(cut + 1)];
+}
+
 /** When everything on the page happens, in seconds. */
 export function climbTimes(got: number) {
   // With nothing to walk, the whole move is shorter.
@@ -94,7 +102,8 @@ export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, o
     // The drawing runs on under the home indicator, past the bottom of the screen's own room.
     const foot = Math.max(H, svg.getBoundingClientRect().height) + 20;
     const low = H - 222;
-    const high = Math.min(284, H * 0.35);
+    // On a short phone the top stays low enough for a sign to fit between it and the heading.
+    const high = Math.min(284, Math.max(224, H * 0.35));
     // The foot, then a step for each right answer it takes.
     const stops = HEIGHTS.map((y, k): Point => [((28 + 38 * k) / 390) * W, lerp(low, high, y)]);
     const ends: [Point, Point] = [[-14, low + 16], [W + 30, high + 44]];
@@ -103,15 +112,23 @@ export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, o
     // The sign: a post on the slope just past the dot, and its board, high enough to clear the hill.
     if (topic !== null) {
       const post = along(stops, ends, got + (got > 5 ? 0.35 : 0.45));
-      const [wide, tall] = [Math.max(132, topic.length * 10.4 + 36), 64];
-      const left = clamp(post[0] - wide + 16, 16, Math.min(W - 16 - wide, got > 5 ? stop(goal)[0] - 18 - wide : W));
-      let roof = post[1] - 46;
-      for (let s = got; s <= goal; s += 0.1) {
-        const [x, y] = along(stops, ends, s);
-        if (x < left + wide + 8) roof = Math.min(roof, y - 18);
-      }
-      const top = roof - tall;
-      board.innerHTML = `<path d="M${f(post[0])} ${f(post[1])}V${f(top + 4)}" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/><rect x="${f(left)}" y="${f(top)}" width="${f(wide)}" height="${tall}" rx="12" fill="#FCFCF9" stroke="var(--ink)" stroke-width="1.5"/><text class="lead58c" x="${f(left + wide / 2)}" y="${f(top + 25)}" text-anchor="middle">Work on</text><text x="${f(left + wide / 2)}" y="${f(top + 47)}" text-anchor="middle">${esc(topic)}</text>`;
+      const placed = (words: readonly string[]) => {
+        const [wide, tall] = [Math.max(132, Math.max(...words.map((line) => line.length)) * 10.4 + 36), 42 + 22 * words.length];
+        const left = clamp(post[0] - wide + 16, 16, Math.min(W - 16 - wide, got > 5 ? stop(goal)[0] - 18 - wide : W));
+        let roof = post[1] - 46;
+        for (let s = got; s <= goal; s += 0.1) {
+          const [x, y] = along(stops, ends, s);
+          if (x < left + wide + 8) roof = Math.min(roof, y - 18);
+        }
+        return { words, wide, tall, left, top: roof - tall };
+      };
+      // A wide board over a steep part of the hill is pushed up into the heading, or reaches the flag. On two lines it's narrower, and sits lower. Near the top of a short phone its post is shorter too.
+      const under = head.offsetTop + head.offsetHeight + 8;
+      const one = placed([topic]);
+      const { words, wide, tall, left, top: wants } = one.top < under || one.left + one.wide > stop(goal)[0] - 18 ? placed(twoLines(topic)) : one;
+      const top = Math.max(wants, under);
+      const middle = f(left + wide / 2);
+      board.innerHTML = `<path d="M${f(post[0])} ${f(post[1])}V${f(top + 4)}" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/><rect x="${f(left)}" y="${f(top)}" width="${f(wide)}" height="${tall}" rx="12" fill="#FCFCF9" stroke="var(--ink)" stroke-width="1.5"/><text class="lead58c" x="${middle}" y="${f(top + 25)}" text-anchor="middle">Work on</text>${words.map((line, i) => `<text x="${middle}" y="${f(top + 47 + 22 * i)}" text-anchor="middle">${esc(line)}</text>`).join('')}`;
     }
 
     const bar = note?.bar;

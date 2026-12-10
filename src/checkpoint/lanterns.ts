@@ -105,8 +105,10 @@ export function lanterns(el: HTMLElement, times: CueTimes['lanterns'], card: HTM
   // Where it all ends up: the card's frame, and its ridge.
   const [from, to, small] = [stage.getBoundingClientRect(), card.getBoundingClientRect(), cardRidge.getBoundingClientRect()];
   const frameAt = { x: to.left - from.left, y: to.top - from.top, w: to.width, h: to.height };
-  const k1 = small.width / 310 / S;
-  const [ox, oy] = [small.left - from.left - origin[0] * k1, small.top - from.top - origin[1] * k1];
+  // A short card squeezes its drawing, which then sits in the middle of its box.
+  const squeeze = Math.min(small.width / 310, small.height / 118);
+  const k1 = squeeze / S;
+  const [ox, oy] = [small.left + (small.width - 310 * squeeze) / 2 - from.left - origin[0] * k1, small.top + (small.height - 118 * squeeze) / 2 - from.top - origin[1] * k1];
 
   /** Sets a style only when it changed, so a frame touches as little as it can. */
   const seen = new Map<Element, Record<string, string>>();

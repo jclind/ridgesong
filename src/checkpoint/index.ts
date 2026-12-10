@@ -54,8 +54,8 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
     }, { capture: true, signal: ctx.signal });
 
     const streakPage = (id: string): AppRoute => ({ name: 'lesson-end', params: { run: id, day: 'first', page: 'streak' } });
-    /** Says which run the next page is about, so it plays. */
-    const leave = (id: string) => finished.leave({ run: id, firstToday: streak === id });
+    /** Says which run the next page is about, so it plays. A streak page still owed, by this run or a failed try before it, is played once. */
+    const leave = (id: string) => finished.leave({ run: id, firstToday: streak !== undefined });
 
     if (ended.result !== 'passed') {
       climbPage(el, ctx, {
@@ -74,7 +74,7 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
 
     const stats = () => {
       leave(run);
-      go({ name: 'lesson-end', params: streak === run ? { run, day: 'first' } : { run } });
+      go({ name: 'lesson-end', params: streak === undefined ? { run } : { run, day: 'first' } });
     };
     // The card is won once. Passed again, the checkpoint ends as a lesson does.
     const first = checkpointEnds(log(), section.id, spot.lesson).find((event) => event.result === 'passed');

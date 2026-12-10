@@ -1382,12 +1382,13 @@ a.sec60 { text-decoration: none; }
   :where([data-screen="checkpoint-end"]) .mini .st { transition: none !important; }
 }
 @media (max-height: 660px) {
-  :where([data-screen="checkpoint-end"]) .songcard14 { height: clamp(176px, var(--screen-room) - 346px, 262px); margin-top: 10px; }
+  :where([data-screen="checkpoint-end"]) .songcard14 { height: clamp(176px, var(--screen-room) - 356px, 262px); margin-top: 10px; }
   :where([data-screen="checkpoint-end"]) .ltop { padding-top: 10px; }
   :where([data-screen="checkpoint-end"]) .newidea { position: absolute; left: 0; right: 0; top: 23px; margin: 0; text-align: center; pointer-events: none; }
-  :where([data-screen="checkpoint-end"]) .prompt.titled { margin-top: 8px; font-size: 24px; min-height: 0; }
+  :where([data-screen="checkpoint-end"]) .prompt.titled { margin-top: 8px; font-size: 24px; }
+  :where([data-screen="checkpoint-end"]).screen h1.titled { min-height: 34px; }
   :where([data-screen="checkpoint-end"]) .songcard14 .face { padding: 12px 20px; }
   :where([data-screen="checkpoint-end"]) .songcard14 .qmark { margin-top: 0; line-height: 48px; }
   :where([data-screen="checkpoint-end"]) .songcard14 h2 { margin-top: 4px; }
-  :where([data-screen="checkpoint-end"]) .below14 { height: 240px; }
+  :where([data-screen="checkpoint-end"]) .below14 { height: 250px; }
 }

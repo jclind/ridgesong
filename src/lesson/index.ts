@@ -149,7 +149,11 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
         onClose: () => {
           if (over()) goOn();
           else if (params.streak === undefined) home();
-          else ctx.nav.go({ name: 'lesson-end', params: { run: params.streak, day: 'first', page: 'streak' } }, { replace: true });
+          else {
+            // The streak page an earlier try still owes.
+            finished?.leave({ run: params.streak, firstToday: true });
+            ctx.nav.go({ name: 'lesson-end', params: { run: params.streak, day: 'first', page: 'streak' } }, { replace: true });
+          }
         },
       });
       return dispose;
