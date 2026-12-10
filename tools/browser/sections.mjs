@@ -262,8 +262,19 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await me.goOn(await me.answer(true));
     await until(() => me.has('.stage58c'), 'the lanterns');
     const stops = await tab.evaluate('return document.querySelectorAll(".st58c").length');
+    // How far the show's last picture of the ridge is from the card's own.
+    await tab.evaluate(`
+      const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+      const look = () => {
+        if (!document.querySelector('.line58c')) return;
+        const [show, card] = [box('.line58c'), box('.face.front .mini > path')];
+        window.__off = Math.max(...show.map((x, i) => Math.abs(x - card[i])));
+        requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);`);
     await until(async () => !(await me.has('.stage58c')), 'the card');
     await shown('#play');
+    const off = await tab.evaluate('return window.__off');
     const card = [await text('.face.front .facetop'), await text('.newidea'), await tab.evaluate('return document.querySelectorAll(".face.front .st").length')];
     await me.press('#play');
     await until(() => me.has('.opt'), 'the names');
@@ -290,6 +301,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     return [
       [down[0] === '2 of 13 tunes' && /Section 2, face down, 7 of 8 lessons done; Section 3/.test(down[1]), 'the songbook before', down],
       [stops === 8 && card.join() === 'Key of G,Section 2,8', 'the lanterns and the card', [stops, card]],
+      [off < 6, 'the lanterns land this far from the card, in px', off],
       [turned.join() === 'Come, Thou Fount,3', 'turned', turned],
       [then.join() === 'Key of G,8,Until section 3 is ready,false', 'home', then],
       [course.join() === '2,3,false', 'the course', course],

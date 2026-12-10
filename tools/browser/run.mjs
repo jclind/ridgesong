@@ -14,7 +14,8 @@
  *    `--mode check`, and a production build ignores them.
  * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
  * 5. The three tabs: home, the course, and the songbook, at five phone sizes.
- * 6. The shell: a route change made each way disposes the old screen with nothing left on
+ * 6. Two sections on the built app: home moving from one to the next, and section 2 played.
+ * 7. The shell: a route change made each way disposes the old screen with nothing left on
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
  */

@@ -46,7 +46,9 @@ export function lanterns(el: HTMLElement, times: CueTimes['lanterns'], card: HTM
   const origin: Point = [28 - 12 * S, base - TALL * S];
   const place = (x: number, y: number): Point => [x * S + origin[0], y * S + origin[1]];
   const points = [...cardRidge.querySelectorAll('.st')].map((stop) => place(Number(stop.getAttribute('cx')), Number(stop.getAttribute('cy'))));
-  const ends: [Point, Point] = [place(-4, 114), place(314, 114)];
+  // Where the card's own line starts and stops, past its first and last stop.
+  const drawn = [...(cardRidge.querySelector(':scope > path')?.getAttribute('d') ?? '').matchAll(/-?[\d.]+/g)].map(Number);
+  const ends: [Point, Point] = [place(drawn[0] ?? -4, drawn[1] ?? 114), place(drawn.at(-2) ?? 314, drawn.at(-1) ?? 114)];
   const ridgeTop = Math.min(...points.map(([, y]) => y));
   const [top, floor] = [164, ridgeTop - 24];
   const X = (x: number) => (x / 390) * W;

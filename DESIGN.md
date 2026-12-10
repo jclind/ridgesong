@@ -16,7 +16,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Each new idea opens with a short card: a sentence or two, a keyboard picture, a sound.
 - A cadence sets the key before every listening question.
 - Keys in order: C first, then G and D, then F and Bb, then the rest.
-- Twelve sections. Section 1 is the key of C, in nine lessons, and the ninth is a checkpoint.
+- Twelve sections. Section 1 is the key of C, in nine lessons, and the ninth is a checkpoint. Section 2 has a stand-in, in deploy previews and check builds only, until it's written.
+- What a finished section taught keeps coming back in the next one's lessons when it's due. Past section 1 every question names its key, since two keys can come up in one lesson.
 - The app holds several courses from the start, so a second one can be added without reshaping saved progress.
 - Flats and sharps are written Bb and F#, because the music symbols fall back to another font.
 
@@ -106,9 +107,9 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ### Passed: the lanterns and the card
 
-- Night falls behind the section's ridge, its nine stops light one at a time, each sending up a firework, and three big ones open over it. The mountain doesn't move until the page shrinks around it, at one scale, into the section's card.
+- Night falls behind the section's ridge, its stops light one at a time, each sending up a firework, and three big ones open over it. The mountain doesn't move until the page shrinks around it, at one scale, into the section's card.
 - The card is face down on a question mark. Play it plays the whole tune for the first time, then it asks Know this tune? with three names. A wrong name goes gray and the guess goes on. The right one turns the card and puts it in the songbook's strip, and the tune plays again with its chords.
-- Then come the stats, the streak page if the day owes one, and home, where stop nine inks. The card's X goes home at once.
+- Then come the stats, the streak page if the day owes one, and home, where the last stop inks and home moves on to the next section. The card's X goes home at once.
 - The songbook has the card as soon as the checkpoint is passed. A reload before the tune is named finds the card face down, and after it the card turned. The lanterns never play twice.
 - A checkpoint passed again goes to the stats, with no second card.
 - A tap, Enter, or Space skips either animation and presses nothing else. With reduced motion the climb stands finished and the lanterns are one still picture for 2.4 seconds.
@@ -119,7 +120,9 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The ridge has a stop for each lesson, with the flag on the next one. A lit stop takes a tap 18 px from its middle, and sounds its note.
 - The card has the next lesson and Start. Start's ring bounces 2 s a bounce while home waits for a tap. A tap in home's first 450 ms is ignored, because it is the second half of a double tap on the button before.
 - After a lesson, home plays it: the stop inks on its own note, the butter runs on, the flag lands, and after the day's first lesson the streak lights. The ring waits for that to end. A lesson played again inks nothing. Any other way of coming home shows home at rest.
-- The checkpoint is lesson 9, and home starts it like any other. After a try that failed, home is as it was before it. With every stop done the card offers the last lesson again until the next section is ready, so today can still have its lesson.
+- The lesson that finishes a section moves home on to the next. The card says which section is done, the last stop inks, and a second later the two ridges slide left on one ground line for 2.8 seconds: the finished one goes off as the next comes in. Halfway, the key in the header and the words on the card become the next section's. The flag lands, then Start, about seven seconds after home opened, or eight when the streak lights first.
+- Neither ridge changes shape or height as it goes, and neither bounces. A tap, Enter, or Space skips to the end and presses nothing else. With reduced motion the last stop inks, and then the next section is there. It plays once: a reload, Back, and a second tab all show the next section at rest.
+- The checkpoint is a section's last lesson, and home starts it like any other. After a try that failed, home is as it was before it. With every stop done the card offers the last lesson again until the next section is ready, so today can still have its lesson.
 - Home fits a tall phone. On a short one the page scrolls under the header. Room to spare is shared over the ridge, over the card, and under it.
 - An app left open past midnight turns over by itself: the streak's keys go gray for the new day. It looks every 30 seconds and each time the app comes back to the front.
 
@@ -135,8 +138,9 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - One page, with a top row like home's that says The course. The learner's section is an open card: its number, its key, which lesson is next, its ridge small, and Continue. Before the first lesson the button says Start.
 - The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
-- A finished section folds to one row with its tune's name. A tap opens it on the ridge and Play the tune, and a tap on the row again stops it. The next section becomes the open card, with a Next tag and, until it's written, no button.
-- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages and three ways into the checkpoint.
+- A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag and, until it's written, no button.
+- A section that's written and not reached yet is a quiet row above Being written.
+- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, three ways into the checkpoint, and three into section 2.
 
 ## The songbook
 
