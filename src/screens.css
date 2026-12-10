@@ -1425,7 +1425,7 @@ a.sec60 { text-decoration: none; }
 .foil40 .mini .st.lit { fill: #FCFCF9; stroke: var(--butter); stroke-width: 2.5px; }
 :is(.card47, .card48) .mini { min-height: 0; }
 .card47 .mini { max-height: 110px; }
-.tune47 .mini { display: block; width: 310px; max-width: 100%; height: auto; overflow: visible; }
+.tune47 .mini { display: block; width: 100%; height: auto; overflow: visible; }
 .tune47 .ask47 { pointer-events: none; }
 
 /* The songbook: a finished section's card has a second button, and its slot turns foil with it. */

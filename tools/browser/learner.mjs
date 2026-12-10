@@ -35,9 +35,10 @@ export async function learner(tab) {
     if (run === null) return null;
     const heading = await tab.evaluate('return document.querySelector(".prompt")?.textContent ?? ""');
     const asks = await asksOf(text, run);
-    const done = new Set((await savedEvents(text)).flatMap((event) => (event.type === 'answer' && event.run.id === run ? [event.questionId] : [])));
-    // The first not answered. With its sheet up it is the last that was.
-    const next = asks.find((ask) => !done.has(ask.id)) ?? asks.at(-1);
+    const tries = new Map();
+    for (const event of await savedEvents(text)) if (event.type === 'answer' && event.run.id === run) tries.set(event.questionId, event.correct);
+    // The first not answered, and after those the first missed one. With its sheet up it is the last that was.
+    const next = asks.find((ask) => !tries.has(ask.id)) ?? asks.find((ask) => tries.get(ask.id) === false && ask.text === heading) ?? asks.at(-1);
     if (next?.text !== heading) throw new Error(`the screen asks "${heading}", and the run is at "${next?.text}"`);
     return next;
   }
