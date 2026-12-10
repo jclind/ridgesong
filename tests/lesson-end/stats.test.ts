@@ -28,6 +28,14 @@ describe("a finished lesson's numbers", () => {
     expect(statsOf(picked, run.id)).toMatchObject({ seconds: 30 + LONGEST / 1000, day: day(1) });
     const back = [start(run, ['a', 'b'], 100), at(answer(run, day(0), true, 'a'), 130), at(answer(run, day(0), true, 'b'), 90), at(end(run, day(0)), 95)];
     expect(statsOf(back, run.id)?.seconds).toBe(40);
+    // The saved log is in order of time, so a clock set back leaves the end ahead of the answers.
+    expect(statsOf([...back].sort((a, b) => a.at - b.at), run.id)?.seconds).toBe(40);
+  });
+
+  it("leaves out the guess at a card's tune, which is saved after the checkpoint's end", () => {
+    const run = runs.checkpoint();
+    const events = [start(run, ['a'], 0), at(answer(run, day(0), true, 'a'), 5), at(end(run, day(0)), 5), at(answer(run, day(0), false, 'nameTune:amazing-grace'), 60)];
+    expect(statsOf(events, run.id)).toMatchObject({ right: 1, total: 1, seconds: 5 });
   });
 
   it('is nothing for a sitting that was never finished, that was not a lesson, or that is not there', () => {
