@@ -20,12 +20,11 @@ describe('what the learner plays next', () => {
     expect(nextUp([...first(3), end(runs.lesson(lessons[0], SECTION_1.id), day(1))], THEORY)).toMatchObject({ stop: 3, number: 4 });
   });
 
-  it('at the checkpoint, keeps the flag on the ninth stop and offers the last lesson again', () => {
+  it('is the checkpoint after lesson 8, and a failed try at it changes nothing at all', () => {
     const up = nextUp(first(8), THEORY);
-    expect(up).toMatchObject({ stop: 8, number: 8, lesson: { id: lessons[7] }, waitingFor: 'checkpoint', route: { name: 'lesson', params: { section: SECTION_1.id, lesson: lessons[7] } } });
-    expect(playLabel(up)).toBe('Play lesson 8 again');
-    // A failed try at it leaves things as they were.
-    expect(nextUp([...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed')], THEORY)).toMatchObject({ stop: 8, waitingFor: 'checkpoint' });
+    expect(up).toMatchObject({ stop: 8, number: 9, lesson: { id: checkpoint, title: 'Checkpoint' }, waitingFor: null, route: { name: 'lesson' } });
+    expect(playLabel(up)).toBe('Start lesson 9');
+    expect(nextUp([...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed')], THEORY)).toEqual(up);
   });
 
   it('with every stop done, has no flag and offers the last lesson again', () => {

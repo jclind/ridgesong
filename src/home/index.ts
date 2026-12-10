@@ -8,10 +8,12 @@
  */
 import type { Dispose, Mount } from '../core/controller';
 import type { LocalDate } from '../core/day';
+import type { ProgressEvent } from '../core/events';
 import type { Handoff } from '../core/handoff';
 import type { CourseSpec } from '../engine/course';
 import { nextUp } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
+import { lessonsDone } from '../progress/path';
 import { esc, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
@@ -53,7 +55,6 @@ interface View {
 /** What the card says over the lesson's name. */
 function cardSays(up: NextUp, course: CourseSpec): string {
   if (up.waitingFor === null) return `Lesson ${up.number} of ${up.section.lessons.length}`;
-  if (up.waitingFor === 'checkpoint') return 'Until the checkpoint is ready';
   return `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
 }
 
@@ -210,9 +211,10 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     // What the lesson just finished did to home, if home was reached from one.
     const events = ctx.store.events(course.id);
     const ended = note ? events.find((event) => event.type === 'end' && event.run.id === note.run) : undefined;
-    const lesson = ended?.run.kind === 'lesson' && ended.run.section === view.up.section.id ? ended.run.lesson : null;
-    // A lesson played again inks nothing: its stop was inked already.
-    const fresh = lesson !== null && view.up.done.has(lesson) && !events.some((event) => event.type === 'end' && event.run.kind === 'lesson' && event.run.lesson === lesson && event.run.id !== note?.run);
+    const lesson = (ended?.run.kind === 'lesson' || ended?.run.kind === 'checkpoint') && ended.run.section === view.up.section.id ? ended.run.lesson : null;
+    // A lesson played again inks nothing, since its stop was inked already. A failed checkpoint inks nothing either.
+    const inked = (log: readonly ProgressEvent[]) => lesson !== null && lessonsDone(log, view.up.section).has(lesson);
+    const fresh = lesson !== null && inked(events) && !inked(events.filter((event) => event !== ended));
     const stop = fresh ? stopOf(view, lesson) : -1;
     // Past midnight the lesson was yesterday's, and the chip is right as it stands.
     const lights = note?.firstToday === true && ended?.day === view.today && view.streak.todayDone;

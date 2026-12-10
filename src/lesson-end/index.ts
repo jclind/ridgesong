@@ -2,6 +2,7 @@
  * The pages after a lesson. First the stats: three tiles that land on C, G, and the C
  * above. Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
  * press, it jumps on the chord, the count rolls in, the week arrives, and today's key fills.
+ * A failed checkpoint comes here for the streak alone, on its way home.
  *
  * A page plays only when the page before it sent the learner here. Reloaded, or come back
  * to, it is drawn the way it ends, with no motion and no sound, and Continue goes on from
@@ -65,12 +66,18 @@ export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<Le
       return () => {};
     }
     const firstToday = params.day === 'first';
+    const streak = firstToday && params.page === 'streak';
+    // A failed checkpoint has no numbers to show.
+    if (!stats.passed && !streak) {
+      ctx.nav.go(HOME, { replace: true });
+      return () => {};
+    }
     const go = (to: AppRoute) => () => {
       finished.leave({ run, firstToday });
       ctx.nav.go(to, { replace: true });
     };
     const page = pageIn(el, ctx, note?.run === run);
-    if (firstToday && params.page === 'streak') streakPage(page, ctx, course, stats, go(HOME));
+    if (streak) streakPage(page, ctx, course, stats, go(HOME));
     else statsPage(page, ctx, course, stats, go(firstToday ? { name: 'lesson-end', params: { run, day: 'first', page: 'streak' } } : HOME));
     return () => {};
   };

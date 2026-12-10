@@ -32,7 +32,7 @@ const rowText = (key: string, line: string) => `<span class="rowtext"><b>Key of 
 function openRow(up: NextUp, number: number): string {
   const { section, done } = up;
   const total = section.lessons.length;
-  const line = up.waitingFor === null ? `Lesson ${up.number} of ${total}` : `Until ${up.waitingFor === 'checkpoint' ? 'the checkpoint' : `section ${number + 1}`} is ready`;
+  const line = up.waitingFor === null ? `Lesson ${up.number} of ${total}` : `Until section ${number + 1} is ready`;
   const tag = up.waitingFor === null ? '<span class="tag57b">Next</span>' : '';
   const ridge = cardRidge(stopNotes(section), { width: 330, height: 70, radius: 3.5, state: done.size, label: `Section ${number}: ${done.size} of ${total} lessons done` });
   return `<li class="row16 open"><div class="rowtop"><span class="num16">${number}</span>${rowText(section.key, line)}${tag}</div>${ridge}</li>`;
