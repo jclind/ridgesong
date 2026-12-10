@@ -71,6 +71,14 @@ export const SOUNDS: readonly Group[] = [
       { id: 'reveal', label: 'Card reveal', play: (s) => s.cues.reveal() },
     ],
   },
+  {
+    title: 'Checkpoint',
+    entries: [
+      { id: 'climb', label: 'The climb, 7 right', play: (s) => s.cues.climb([0.69, 0.79, 0.9, 1.02, 1.16, 1.34, 1.55], 1.86) },
+      { id: 'lanterns', label: 'Lanterns', play: (s) => s.cues.lanterns() },
+      { id: 'question', label: 'Face-down card', play: (s) => s.cues.question() },
+    ],
+  },
 ];
 
 /** What each session type does on an iPhone, in a line. The full account is beside `SessionType`. */

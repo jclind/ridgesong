@@ -6,8 +6,12 @@
  * seconds from then.
  */
 import type { WeekDay } from '../core/controller';
-import { FADE, block, glass, hz, marimba, noise, pad, part, rise, roll, thud, tone, whoosh } from './voices';
+import { FADE, block, glass, hz, marimba, noise, pad, part, pop, rise, roll, thud, tone, whoosh } from './voices';
 import type { Rig } from './voices';
+
+/** When each of the nine lanterns lights: about every quarter second, a little quicker as they go. */
+const STOPS: readonly number[] = Array.from({ length: 9 }).reduce<number[]>((at, _, i) => [...at, i === 0 ? 0.75 : (at[i - 1] ?? 0) + 0.29 - 0.012 * i], []);
+const BIG = (STOPS[8] ?? 0) + 0.75;
 
 /** When the parts of each cue fall, in seconds from the cue's start. A screen times its motion to these. */
 export const CUE_TIMES = {
@@ -25,6 +29,8 @@ export const CUE_TIMES = {
   barFull: { run: 0.32, step: 0.07 },
   /** The build starts at `build` and the hit lands at `hit`. Glints follow from `glints`. */
   reveal: { build: 0.3, hit: 2.8, glints: 2.95 },
+  /** A lantern lights at each of `stops`. A firework bursts at each of `bursts`, the biggest at `land`. The page closes in from `shrink` to `end`. */
+  lanterns: { stops: STOPS, bursts: [...STOPS.map((t) => t + 0.34), BIG, BIG + 0.14, BIG + 0.26], land: BIG, shrink: BIG + 2.1, end: BIG + 2.95 },
 } as const;
 
 const SCALE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83];
@@ -163,4 +169,54 @@ function hit(rig: Rig, T: Clock, at: number, v: number): void {
 
 function sparkle(rig: Rig, T: Clock, at: number, dur = 1.5, v = 1): void {
   [96, 91, 100, 93, 88, 98, 91, 96, 103, 100].forEach((m, k) => glass(rig, m, T(at + (dur * k) / 10 + (k % 3) * 0.02), (0.3 - k * 0.018) * v, 0.6));
+}
+
+/** The climb: a plain C scale, one note a step and a little louder each, that only a pass would finish. Then the sign goes in with a low wood tap. */
+export function climb(rig: Rig, now: number, steps: readonly number[], sign: number, at = 0): void {
+  steps.forEach((t, k) => marimba(rig, DAYS[k] ?? 84, now + at + t, 0.5 + 0.03 * k, 1));
+  block(rig, now + at + sign, 0.8, 300);
+}
+
+/** A firework: the whistle up, the crack, the crackle after it, and a ring of glass. `v` is how big. */
+function firework(rig: Rig, t: number, rising: number, v: number, note: number): void {
+  whoosh(rig, t - rising, rising + 0.04, 0.55 * v, 600, 3400);
+  pop(rig, t, 0.5 * v, 190, 80);
+  thud(rig, t, 0.5 * v, 95);
+  noise(rig, t, 0.3, 0.11 * v, { type: 'highpass', f: 2400, q: 0.6 });
+  noise(rig, t + 0.22, 0.75, 0.032 * v, { type: 'highpass', f: 5200, q: 0.8, attack: 0.2 });
+  glass(rig, note, t, 0.5 * v, 1);
+}
+
+/**
+ * The checkpoint passed. Nine lanterns up a C scale, each sending up a small firework. A
+ * chord swells out of the last ones into three big fireworks and the hit. Then a falling
+ * whoosh as the page closes in, and a wood tap as it lands. The section's tune is not in it.
+ */
+export function lanterns(rig: Rig, now: number, at = 0): void {
+  const { stops, bursts, land, shrink, end } = CUE_TIMES.lanterns;
+  const T = (x: number) => now + at + x;
+  const small = [84, 86, 88, 89, 91, 93, 95, 96, 98];
+  const big = [[0.45, 1, 100], [0.5, 0.5, 91], [0.5, 0.5, 88]] as const;
+  bursts.forEach((t, i) => {
+    const [rising, v, note] = big[i - small.length] ?? [0.34, 0.28, small[i] ?? 84];
+    firework(rig, T(t), rising, v, note);
+  });
+  [72, 74, 76, 77, 79, 81, 83, 84, 86].forEach((m, i) => marimba(rig, m, T(stops[i] ?? 0), 0.42, 1.4));
+  const swell = stops[5] ?? 0;
+  for (const m of [72, 79, 84]) part(rig, hz(m), T(swell), 0.07, 0.03, { attack: land - swell - 0.03 });
+  const t = T(land);
+  for (const m of [67, 72, 76, 79, 84]) marimba(rig, m, t, 0.5, 6);
+  const bass = 0.16 * 1.25;
+  part(rig, hz(48), t, bass, 3.4, { type: 'triangle', attack: 0.006 });
+  for (const [n, a] of UPPER) part(rig, hz(48) * n, t, bass * a, 2.4, { attack: 0.006 });
+  thud(rig, t, 1.4, 120);
+  glass(rig, 96, t, 0.5, 1.2);
+  whoosh(rig, T(shrink), 0.8, 0.4, 2200, 500);
+  block(rig, T(end), 0.6, 380);
+}
+
+/** A face-down card asking what it is: F, then B, which want to go somewhere and don't. */
+export function question(rig: Rig, now: number, at = 0): void {
+  marimba(rig, 65, now + at, 0.5, 1.2);
+  marimba(rig, 71, now + at + 0.16, 0.6, 2.4);
 }
