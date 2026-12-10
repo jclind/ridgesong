@@ -44,12 +44,12 @@ describe('when things happen on the climb', () => {
     }
   });
 
-  it('is over sooner the less there is to walk: about two seconds with nothing right, and five at the most', () => {
+  it('is over sooner the less there is to walk: about two seconds with nothing right, and four and a half at the most', () => {
     const ends = range(0, 7).map((got) => climbTimes(got).end);
     ends.forEach((time, i) => expect(time).toBeGreaterThan(ends[i - 1] ?? 0));
     expect(ends[0]).toBeLessThan(2.5);
-    expect(ends.at(-1)).toBeGreaterThan(4.5);
-    expect(ends.at(-1)).toBeLessThan(5.2);
+    expect(ends.at(-1)).toBeGreaterThan(4);
+    expect(ends.at(-1)).toBeLessThan(4.5);
   });
 });
 

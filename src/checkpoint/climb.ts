@@ -58,16 +58,16 @@ export function climbTimes(got: number) {
   const land = hold + (got ? 1 : 0.85);
   // Quick steps at the foot, and slower the nearer the top. `at` is the start, then each step reached.
   const at = [land + (got ? 0.35 : 0)];
-  for (let k = 0; k < got; k++) at.push((at[k] ?? 0) + 0.2 + 0.25 * (k / 6) ** 2);
+  for (let k = 0; k < got; k++) at.push((at[k] ?? 0) + 0.14 + 0.2 * (k / 6) ** 2);
   const steps = at.slice(1);
   // The rest outlasts the longest step, so a dot that has stopped is seen to have stopped.
-  const result = (at[got] ?? 0) + (got ? 0.5 : 0.4);
+  const result = (at[got] ?? 0) + 0.4;
   const sign = result + (got ? 0.2 : 0.15);
-  const go = sign + (got ? 0.6 : 0.4);
+  const go = sign + (got ? 0.5 : 0.4);
   return { hold, land, at, steps, notes: steps.map((t) => t - 0.03), result, sign, go, end: go + 0.25 };
 }
 /** How long the dot takes over a step, in seconds. The rest of a slow step it waits. */
-const HOP = 0.24;
+const HOP = 0.2;
 
 export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, onAgain, onLeave }: ClimbOptions): void {
   const { clock, sound, haptics, live, signal } = ctx;
