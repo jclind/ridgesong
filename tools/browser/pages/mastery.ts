@@ -292,6 +292,21 @@ window.proveMastery = async () => {
     return wrong;
   });
 
+  await check('a try closed on its second miss, before its result was saved, has it saved as it is opened again', async () => {
+    const wrong: (string | false)[] = [];
+    for (const name of ['test', 'test-end'] as const) {
+      const it = await open('test-edge');
+      const run = it.run();
+      const question = asked(it);
+      if (question) it.store.record(THEORY.id, { type: 'answer', run: { kind: 'test', id: run, section: section.id }, questionId: question.id, correct: false });
+      it.go(name === 'test' ? { name, params: { section: section.id, run } } : { name, params: { run } });
+      const ends = it.events().flatMap((event) => (event.type === 'end' && event.run.id === run ? [event.result] : []));
+      wrong.push(is(ends.join() === 'failed' && at().startsWith('test-end ') && find('h1')?.textContent === '9 right', name, [ends, at()]));
+      it.shell.stop();
+    }
+    return wrong;
+  });
+
   await check('a wrong last answer with no misses passes on 19, and the bar fills without its sound', async () => {
     const it = await open('test-last');
     const run = it.test();

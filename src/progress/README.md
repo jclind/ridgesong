@@ -36,6 +36,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | A try still open in a second tab can't go on once the day's tries are decided. | `testStatus` | `tests/progress/mastery.test.ts` |
 | An answer may be saved only to the try that has the day, at the question it has reached. | `mayAnswer` | `tests/progress/mastery.test.ts` |
 | What a try answered, and what the last failed one missed, for the miss screen and the practice lesson. | `tryAnswers`, `lastMissed` | `tests/progress/mastery.test.ts` |
+| A question answered in two tabs at once counts once, by its first answer. | `testTries`, `tryAnswers` | `tests/progress/mastery.test.ts` |
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |

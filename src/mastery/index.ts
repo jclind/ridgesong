@@ -20,7 +20,7 @@ import type { Finished } from '../lesson/next';
 import { openList } from '../lesson/run';
 import type { OpenedRun } from '../lesson/run';
 import { lessonScreen } from '../lesson/screen';
-import { lastMissed, mastered, mayAnswer, testStatus, testTry, tryAnswers } from '../progress/mastery';
+import { lastMissed, mastered, mayAnswer, testStatus, testTries, testTry, tryAnswers } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
 import { POLICY } from '../progress/policy';
 import { keepsTheDay } from '../progress/streak';
@@ -60,6 +60,14 @@ function finishedSection(events: readonly ProgressEvent[], course: CourseSpec, i
   return section && lessonsDone(events, section).size === section.lessons.length ? section : null;
 }
 
+/** Saves the result of a try today that its answers decided and that was closed before that was saved. */
+function settle({ store }: Pick<Ctx, 'store'>, course: CourseSpec, section: SectionSpec): void {
+  for (const one of testTries(store.events(course.id), section.id, store.today())) {
+    if (one.day !== store.today() || one.recorded || one.verdict === 'open') continue;
+    store.record(course.id, { type: 'end', run: { kind: 'test', id: one.runId, section: section.id }, result: one.verdict });
+  }
+}
+
 /** A key held down from the page before presses nothing, and neither does the second half of a double tap. */
 function guardArrival(el: HTMLElement, { clock, signal }: Pick<Ctx, 'clock' | 'signal'>): void {
   const opened = clock.elapsed();
@@ -85,6 +93,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
     const { section: id, run: runId } = ctx.route.params ?? {};
     const section = finishedSection(log(), course, id);
+    if (section) settle(ctx, course, section);
     const to = !section ? HOME : whereNow(section, runId);
     if (!section || to) {
       if (to) go(to);
@@ -122,11 +131,6 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       const now = testTry(log(), section.id, run.id, today());
       return !now || now.verdict === 'open' ? null : now.verdict;
     };
-    // A test closed on the answer that decided it, before that was saved, is settled here.
-    const settle = () => {
-      const now = testTry(log(), section.id, run.id, today());
-      if (now && now.verdict !== 'open' && !now.recorded && now.day === today()) ctx.store.record(course.id, { type: 'end', run, result: now.verdict });
-    };
     /** Whether this screen may save its next answer. When it may not, it goes where the learner now belongs. */
     const mayGoOn = () => {
       if (over() === null && mayAnswer(log(), section.id, run.id, today(), answered)) return true;
@@ -155,7 +159,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
         if (ended || ask.id === null || !mayGoOn()) return;
         ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
         answered += 1;
-        settle();
+        settle(ctx, course, section);
         ended = over() !== null;
       },
       onDone: leave,
@@ -175,6 +179,7 @@ export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndR
     const plays = tested.take()?.run === run;
     const spot = log().find((event) => event.run.id === run && event.run.kind === 'test')?.run;
     const section = finishedSection(log(), course, spot?.kind === 'test' ? spot.section : undefined);
+    if (section) settle(ctx, course, section);
     const one = section ? testTry(log(), section.id, run, today()) : null;
     if (!section || !one) {
       go(section ? card(section) : HOME);

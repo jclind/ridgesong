@@ -29,6 +29,12 @@ export interface TestTry {
   readonly recorded: boolean;
 }
 
+/** The answers that count, in order. A question counts once, by its first answer: two tabs can each save one before either hears of the other's. */
+function counted(answers: readonly AnswerEvent[]): readonly AnswerEvent[] {
+  const seen = new Set<QuestionId>();
+  return [...answers].sort(byTime).filter(({ questionId }) => !seen.has(questionId) && Boolean(seen.add(questionId)));
+}
+
 /**
  * Every try at a section's test, in the order they started.
  *
@@ -53,7 +59,7 @@ export function testTries(events: readonly ProgressEvent[], section: SectionId, 
   const tries: (TestTry & { readonly startedAt: number })[] = [];
   for (const [runId, all] of byRun) {
     const first = all.reduce((early, answer) => (answer.day < early.day || (answer.day === early.day && byTime(answer, early) < 0) ? answer : early));
-    const own = all.filter((answer) => answer.day === first.day);
+    const own = counted(all.filter((answer) => answer.day === first.day));
     const misses = own.filter((answer) => !answer.correct).length;
     const result = results.get(runId);
     const verdict: TryVerdict = result ?? (misses >= rule.missesToFail ? 'failed' : own.length >= rule.questions ? 'passed' : first.day < today ? 'failed' : 'open');
@@ -122,7 +128,7 @@ export interface TryAnswer {
 
 /** The answers that count toward a try: the ones given on its own day, in order. */
 export function tryAnswers(events: readonly ProgressEvent[], one: Pick<TestTry, 'runId' | 'day'>): readonly TryAnswer[] {
-  return answersIn(events).filter((answer) => answer.run.id === one.runId && answer.day === one.day).sort(byTime).map(({ questionId, correct }) => ({ questionId, correct }));
+  return counted(answersIn(events).filter((answer) => answer.run.id === one.runId && answer.day === one.day)).map(({ questionId, correct }) => ({ questionId, correct }));
 }
 
 /** The questions missed in a section's latest try, for its practice lesson. Empty with no try, and once the card is mastered. */

@@ -156,6 +156,14 @@ describe('the test\'s own rules', () => {
     expect(testStatus(events, '1', day(0)).state).toBe('used');
   });
 
+  it('a question answered in two tabs at once counts once, by its first answer', () => {
+    const { run, events } = tried(4, day(0), [3, 4]);
+    const twice = [...tried(3, day(0), [3], run).events, answer(run, day(0), false, 'v1:spellChord:C:3'), answer(run, day(0), true, 'v1:spellChord:C:4')];
+    expect(testTry(twice, '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 4, misses: 1 });
+    expect(tryAnswers(twice, { runId: run.id, day: day(0) }).map(({ correct }) => correct)).toEqual([true, true, false, true]);
+    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'failed', answered: 4 });
+  });
+
   it('one miss does not end it', () => {
     const { run, events } = tried(19, day(0), [3]);
     expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 19 });
