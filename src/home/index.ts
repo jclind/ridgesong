@@ -4,21 +4,25 @@
  * Arriving from a lesson, home plays what the lesson did. Its stop inks and sounds its own
  * note, the butter runs on to the next stop, and the streak chip lights if the lesson was
  * the day's first. Only that one note plays: the tune stays hidden until its section ends.
+ * The lesson that finishes a section moves home on to the next: the last stop inks, and
+ * after a pause the two ridges slide by on one ground line. A tap skips to the end of it.
  * A reload, or coming home any other way, draws the same home with nothing playing.
  */
-import type { Dispose, Mount } from '../core/controller';
+import type { Cancel, Dispose, Mount } from '../core/controller';
 import type { LocalDate } from '../core/day';
 import type { ProgressEvent } from '../core/events';
 import type { Handoff } from '../core/handoff';
-import type { CourseSpec } from '../engine/course';
-import { nextUp } from '../lesson/next';
+import type { CourseSpec, SectionSpec } from '../engine/course';
+import { movedOnFrom, nextUp } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
 import { esc, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import type { Streak } from '../tabs';
+import { MOVE_WIDTH, moveAt, moveDrawing } from './move';
 import { RIDGE, fillTo, ridge, stopNotes, stopPoints } from './ridge';
+import type { RidgeState } from './ridge';
 
 export interface HomeOptions {
   readonly course: CourseSpec;
@@ -43,6 +47,17 @@ const ROLLS = 0.53;
 /** The chip's picture runs this far behind its cue's clock, in ms. */
 const BEHIND = 30;
 
+// The move to the next section, in ms. It starts once the last stop's butter is in, or the
+// chip has lit, and has been looked at for a moment.
+const PAUSE = { stop: 1000, chip: 1400 } as const;
+const MOVE = 2800;
+/** The flag lands this long after the ridge stops, and Start comes this long after that. */
+const FLAG = 250;
+const START = 350;
+const FADE = 500;
+/** A tap this soon doesn't skip: it is the rest of the one that led home. */
+const GUARD = 450;
+
 /** The app icon's line, through the notes D, G, E and G. */
 const CURVE = '<svg class="curve" width="22" height="14" viewBox="-62 66 650 414" aria-hidden="true"><path d="M-40 394C-4 394 24 386 56 368C132 326 142 150 210 150C270 150 270 280.8 336 280.8C400 280.8 402 190 454 150C486 126 524 108 566 92" fill="none" stroke="currentColor" stroke-width="47" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
@@ -65,7 +80,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     const doc = el.ownerDocument;
     const { clock, sound, haptics } = ctx;
     const still = stillness(doc);
-    const shownAt = clock.elapsed();
+    let shownAt = clock.elapsed();
     const note = finished?.take() ?? null;
     let drawn = '';
     let playing = false;
@@ -82,22 +97,46 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       const svg = find<SVGElement>('.ridge');
       if (svg) svg.innerHTML = ridge({ notes: stopNotes(view.up.section), lit, flag, fill });
     }
-    function drawRidgeAtRest(view: View) {
-      drawRidge(view, litIn(view), view.up.stop, fillTo(stopPoints(stopNotes(view.up.section)), view.up.stop));
+    function atRest(view: View): RidgeState {
+      const notes = stopNotes(view.up.section);
+      return { notes, lit: litIn(view), flag: view.up.stop, fill: fillTo(stopPoints(notes), view.up.stop) };
     }
-    function paint(view: View) {
+    function drawRidgeAtRest(view: View) {
+      const { lit, flag, fill } = atRest(view);
+      drawRidge(view, lit, flag, fill);
+    }
+    const numberOf = (section: SectionSpec) => course.sections.indexOf(section) + 1;
+    const chipName = (section: SectionSpec) => `Section ${numberOf(section)}, key of ${section.key}. Open the course`;
+    const ridgeSvg = ({ up }: View) => `<svg class="ridge" viewBox="0 0 ${RIDGE.width} ${RIDGE.height}" role="img" aria-label="Section ${numberOf(up.section)}: ${up.done.size} of ${up.section.lessons.length} lessons done"></svg>`;
+    /** Draws home. With `closing`, the section on it is finished, and the card keeps that section's name over what it will say next. */
+    function paint(view: View, closing: SectionSpec | null = null) {
       const { up } = view;
-      const total = up.section.lessons.length;
       const start = pillLink(doc, { label: up.waitingFor === null ? 'Start' : 'Play it again', wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
-      const section = course.sections.indexOf(up.section) + 1;
-      el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="Section ${section}, key of ${esc(up.section.key)}. Open the course">${CURVE}<span>Key of ${esc(up.section.key)}</span></a></h1>`)}
-        <svg class="ridge" viewBox="0 0 ${RIDGE.width} ${RIDGE.height}" role="img" aria-label="Section ${section}: ${up.done.size} of ${total} lessons done"></svg>
+      const top = closing ?? up.section;
+      el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="${esc(chipName(top))}">${CURVE}<span>Key of ${esc(top.key)}</span></a></h1>`)}
+        ${ridgeSvg(closing ? finishedView(view, closing) : view)}
         <div class="cards"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson.title)}</h2></div></div>`;
-      find('.card')?.append(start);
+      const card = find<HTMLElement>('.card');
+      card?.append(start);
+      if (card && closing) {
+        card.classList.add('closing');
+        card.insertAdjacentHTML('beforeend', `<div class="closed"><small>Section ${numberOf(closing)} done</small><b>${esc(closing.title)}</b></div>`);
+        hideNext(card, true);
+      }
       addTabs(el, ctx, 'home');
-      drawRidgeAtRest(view);
+      drawRidgeAtRest(closing ? finishedView(view, closing) : view);
       drawStreak(el, view.streak);
       drawn = keyOf(view);
+    }
+    /** The home of a section that has just been finished, on the same day. */
+    function finishedView(view: View, section: SectionSpec): View {
+      const lesson = section.lessons.at(-1);
+      if (!lesson) throw new Error(`section ${section.id} has no lesson`);
+      return { ...view, up: { section, done: new Set(section.lessons.map(({ id }) => id)), stop: null, lesson, number: section.lessons.length, waitingFor: null, route: { name: 'lesson' } } };
+    }
+    /** What a card says next can't be reached until it shows. */
+    function hideNext(card: HTMLElement, hidden: boolean) {
+      for (const part of card.querySelectorAll<HTMLElement>(':scope > :not(.closed)')) part.inert = hidden;
     }
     /** Start's ring, which runs while home is waiting for a tap. It isn't there while a finished lesson plays, or on the quiet button. */
     function ring() {
@@ -112,7 +151,9 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       ring();
     }
 
-    const after = (ms: number, run: () => void) => void clock.after(ms, run);
+    /** What is still to come of whatever home is playing. */
+    let coming: Cancel[] = [];
+    const after = (ms: number, run: () => void) => void coming.push(clock.after(ms, run));
 
     /** The stop inks and pops with its note, the butter runs on, and the flag lands. */
     function playStop(view: View, stop: number) {
@@ -188,6 +229,78 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       at(ROLLS, () => number.querySelector('.roll15')?.classList.add('on'));
     }
 
+    /** Home moves on to the next section. `view` is that section's home. */
+    function moveOn(view: View, from: SectionSpec) {
+      const old = find('.ridge');
+      if (!old || still()) return settle();
+      const was = atRest(finishedView(view, from));
+      const next = atRest(view);
+      const pan = doc.createElement('div');
+      pan.className = 'ridge pan';
+      // No flag yet, and no stop to tap.
+      pan.innerHTML = moveDrawing(was, { ...next, flag: null });
+      const drawing = pan.firstElementChild as SVGElement;
+      drawing.style.width = `${MOVE_WIDTH}%`;
+      drawing.style.transform = moveAt(0);
+      old.replaceWith(pan);
+      let began = -1;
+      const step = (now: number) => {
+        if (began < 0) began = now;
+        const k = Math.min(1, (now - began) / MOVE);
+        drawing.style.transform = moveAt(k);
+        if (k < 1 && pan.isConnected) clock.frame(step);
+      };
+      clock.frame(step);
+      // Halfway, the words on the chip and the card become the next section's.
+      after(MOVE / 2 - 250, () => {
+        find('#course')?.classList.add('turning');
+        find('.card')?.classList.add('gone');
+      });
+      after(MOVE / 2, () => {
+        find('.card')?.classList.add('named');
+        const chip = find('#course');
+        const words = chip?.querySelector('span');
+        if (!chip || !words) return;
+        words.textContent = `Key of ${view.up.section.key}`;
+        chip.setAttribute('aria-label', chipName(view.up.section));
+        chip.classList.remove('turning');
+      });
+      after(MOVE + 60, () => {
+        pan.outerHTML = ridgeSvg(view);
+        drawRidge(view, next.lit, null, next.fill);
+      });
+      after(MOVE + FLAG, () => {
+        drawRidgeAtRest(view);
+        find('.here')?.classList.add('lands');
+        haptics.tap('light');
+      });
+      after(MOVE + FLAG + START, () => {
+        const card = find<HTMLElement>('.card');
+        if (!card) return;
+        hideNext(card, false);
+        card.classList.remove('closing');
+        card.classList.add('opening');
+        shownAt = clock.elapsed();
+        saySection(view);
+      });
+      after(MOVE + FLAG + START + FADE, settle);
+    }
+    const saySection = ({ up }: View) => ctx.live.say(`Section ${numberOf(up.section)}, key of ${up.section.key}`);
+    /** Puts home at rest, wherever it has got to. */
+    function settle() {
+      coming.forEach((cancel) => cancel());
+      coming = [];
+      playing = false;
+      const closed = find('.card.closing') !== null;
+      const view = read();
+      keepFocus(el, () => paint(view));
+      if (closed) {
+        shownAt = clock.elapsed();
+        saySection(view);
+      }
+      ring();
+    }
+
     el.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('#start') && clock.elapsed() - shownAt < DOUBLE_TAP) return event.preventDefault();
@@ -205,11 +318,14 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       if (event.key === 'Enter') pressed(event);
     }, { signal: ctx.signal });
 
-    const view = read();
-    paint(view);
+    const next = read();
 
     // What the lesson just finished did to home, if home was reached from one.
     const events = ctx.store.events(course.id);
+    const closing = note ? movedOnFrom(events, course, note.run) : null;
+    // The home the lesson left: the section it finished, or the one the learner is in.
+    const view = closing ? finishedView(next, closing) : next;
+    paint(next, closing);
     const ended = note ? events.find((event) => event.type === 'end' && event.run.id === note.run) : undefined;
     const lesson = (ended?.run.kind === 'lesson' || ended?.run.kind === 'checkpoint') && ended.run.section === view.up.section.id ? ended.run.lesson : null;
     // A lesson played again inks nothing, since its stop was inked already. A failed checkpoint inks nothing either.
@@ -226,13 +342,42 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         drawStreak(el, view.streak, true);
         after(chipAt, () => lightChip(view));
       }
-      after(lights ? chipAt + 1400 : INK + SETTLE + POUR + SWEEP + 400, () => {
-        playing = false;
-        drawStreak(el, view.streak);
-        refresh();
-        ring();
-      });
+      if (closing) {
+        after(lights ? chipAt + PAUSE.chip : INK + SETTLE + POUR + SWEEP + PAUSE.stop, () => moveOn(next, closing));
+        skips();
+      } else {
+        after(lights ? chipAt + 1400 : INK + SETTLE + POUR + SWEEP + 400, () => {
+          playing = false;
+          drawStreak(el, view.streak);
+          refresh();
+          ring();
+        });
+      }
     } else ring();
+
+    /** A tap, Enter, or Space goes straight to the next section, and presses nothing else. A button or a link still does what it says. */
+    function skips() {
+      let swallow = false;
+      const free = (event: Event) => !(event.target instanceof Element && event.target.closest('a, button'));
+      const skip = (event: Event) => {
+        if (!playing || !free(event) || clock.elapsed() - shownAt < GUARD) return false;
+        sound.hush();
+        haptics.stop();
+        settle();
+        return true;
+      };
+      el.addEventListener('pointerdown', (event) => (swallow = skip(event)), { capture: true, signal: ctx.signal });
+      el.addEventListener('click', (event) => {
+        if (!swallow) return;
+        swallow = false;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, { capture: true, signal: ctx.signal });
+      el.addEventListener('keydown', (event) => {
+        if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+        if (skip(event)) event.preventDefault();
+      }, { capture: true, signal: ctx.signal });
+    }
 
     return watchTab(el, ctx, refresh);
   };

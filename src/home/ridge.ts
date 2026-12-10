@@ -5,12 +5,14 @@
  */
 import { pitchClass, scale, scalePitch } from '../engine';
 import type { SectionSpec } from '../engine';
-import { TUNES } from '../engine/tunes';
 
 export type Point = readonly [x: number, y: number];
 
 /** The drawing's size, and where its ground and its highest stop are. */
 export const RIDGE = { width: 390, height: 356, base: 348, rise: 284, low: 50, x0: 38, x1: 352 } as const;
+/** Where the ridge's line starts and ends, past the drawing's two sides. */
+export const LEFT: Point = [-10, RIDGE.base - 20];
+export const RIGHT: Point = [400, RIDGE.base - 20];
 /** A lit stop takes a tap this far from its middle, so a fingertip can find it. */
 const REACH = 18;
 
@@ -21,7 +23,7 @@ export const tenth = (n: number) => Math.round(n * 10) / 10;
 export function stopNotes(section: SectionSpec): readonly number[] {
   const home = scale(section.key)[0];
   const octave = home && pitchClass(home) > 5 ? 4 : 5;
-  return TUNES[section.tune].stops.map((stop) => scalePitch(section.key, stop.position, octave).midi);
+  return section.tune.stops.map((stop) => scalePitch(section.key, stop.position, octave).midi);
 }
 
 /** Where each stop stands. */
@@ -61,14 +63,16 @@ export interface RidgeState {
   readonly flag: number | null;
   /** How far the butter reaches. */
   readonly fill: number;
+  /** The name of the butter's edge in the drawing, for a drawing that holds two ridges. */
+  readonly edge?: string;
 }
 
-export function ridge({ notes, lit, flag, fill }: RidgeState): string {
+export function ridge({ notes, lit, flag, fill, edge = 'butter' }: RidgeState): string {
   const { base } = RIDGE;
   const points = stopPoints(notes);
-  const line = smooth([[-10, base - 20], ...points, [400, base - 20]]);
-  let out = `<defs><clipPath id="butter"><rect class="sweep" width="${fill}" height="${base}"/></clipPath></defs>`;
-  out += `<path d="${line} L400 ${base} L-10 ${base}Z" fill="var(--butter)" clip-path="url(#butter)"/>`;
+  const line = smooth([LEFT, ...points, RIGHT]);
+  let out = `<defs><clipPath id="${edge}"><rect class="sweep" width="${fill}" height="${base}"/></clipPath></defs>`;
+  out += `<path d="${line} L400 ${base} L-10 ${base}Z" fill="var(--butter)" clip-path="url(#${edge})"/>`;
   points.forEach(([x, y], i) => {
     out += `<line class="strand" data-i="${i}" x1="${x}" y1="${y}" x2="${x}" y2="${base}" stroke="var(--ink)" stroke-width="1.2"${lit.has(i) ? '' : ' stroke-dasharray="2 4" opacity=".55"'}/>`;
   });

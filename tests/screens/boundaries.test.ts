@@ -9,9 +9,9 @@ const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonl
   checkpoint: { files: ['card.ts', 'climb.ts', 'draw.ts', 'index.ts', 'lanterns.ts', 'sparks.ts', 'topic.ts'], from: ['../cards/guess', '../cards/section', '../home/ridge', '../lesson/next'] },
   'course-page': { files: ['index.ts'], from: ['../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },
   first: { files: ['card.ts', 'hello.ts', 'index.ts', 'keys.ts', 'opening.ts', 'place.ts', 'tune.ts'], from: ['../cards/guess', '../lesson/asks', '../lesson/keys', '../lesson/screen', '../lesson/sitting'] },
-  home: { files: ['index.ts', 'ridge.ts'], from: ['../lesson/next', '../tabs'] },
+  home: { files: ['index.ts', 'move.ts', 'ridge.ts'], from: ['../lesson/next', '../tabs'] },
   'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../lesson/next', '../streak/octave', '../streak/weeks'] },
-  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/handle', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../tabs'] },
+  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/handle', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'weeks.ts'], from: ['../lesson/next'] },
   tabs: { files: ['index.ts'], from: [] },
 };
