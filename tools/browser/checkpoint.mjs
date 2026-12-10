@@ -168,7 +168,8 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     await until(async () => (await hash()).includes('page=streak'), 'the streak page');
     await sleep(4500);
     await me.press('#ldgo');
-    await sleep(4000);
+    // Home moves on to section 2, whose ridge has no stop done yet.
+    await shown('#start');
     const home = [await hash(), await tab.evaluate('return document.querySelectorAll(".ridge [data-m]").length'), await text('.card small')];
     await me.press('#tab-course');
     await sleep(400);
@@ -181,8 +182,8 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
       [under, 'the card under the lanterns takes taps', under],
       [turned.join() === "That's the one,Keep your streak going", 'turned', turned],
       [stats.startsWith('8 of 108/10') || stats.includes('8/10'), 'the stats', stats],
-      [home.join() === '#/,9,Until section 2 is ready', 'home', home],
-      [course.join() === 'Amazing Grace,false' && songbook.join() === '2 of 13 tunes,Amazing Grace', 'the course and the songbook', [course, songbook]],
+      [home.join() === '#/,0,Lesson 1 of 8', 'home', home],
+      [course.join() === 'Amazing Grace,true' && songbook.join() === '2 of 13 tunes,Amazing Grace', 'the course and the songbook', [course, songbook]],
     ];
   });
 

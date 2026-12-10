@@ -24,6 +24,7 @@ import path from 'node:path';
 import { build } from 'vite';
 import { proveCheckpoint } from './checkpoint.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
+import { proveSections } from './sections.mjs';
 
 const here = import.meta.dirname;
 const results = [];
@@ -314,6 +315,8 @@ try {
   }
   await a.send('Emulation.clearDeviceMetricsOverride');
   await proveCheckpoint({ chrome, tab: a, base: `${site.url}/check/index.html`, note });
+  // From one section to the next, and a course with two of them.
+  await proveSections({ chrome, tab: a, base: `${site.url}/check/index.html`, production: `${site.url}/production/index.html`, note });
 
   // The bar and the review page as drawn, on the page's own clock, with motion and without.
   // Two questions, both missed, then both right.
