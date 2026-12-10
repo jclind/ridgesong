@@ -63,7 +63,7 @@ const checks: PageLink[] = onPreview
 const finished = createHandoff<Finished>();
 const tried = createHandoff<TryEnded>();
 const tested = createHandoff<TestEnded>();
-// It also links ways into the checkpoint and section 2, each of which replaces the preview's saved
+// It also links ways into the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
   const { applyTry, tryLinks } = await import('./dev/preview');
