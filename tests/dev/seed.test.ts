@@ -5,6 +5,7 @@ import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
 import { buildTest, dueQuestionIds } from '../../src/engine';
+import { nextUp } from '../../src/lesson/next';
 import { openRun } from '../../src/lesson/run';
 import { POLICY, checkpointScore, checkpointVerdict, mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, firstVisitOver, lessonsDone } from '../../src/progress';
 import { createStore } from '../../src/store/store';
@@ -70,6 +71,16 @@ describe('the seeded states', () => {
     expect(next(seeded)).toBe(lessons[3]?.id);
     expect(streak(seeded)).toMatchObject({ current: 3, todayDone: true });
     expect(seeded.events[seeded.events.length - 1]?.day).toBe(TODAY);
+  });
+
+  it('lesson-3-open: the third lesson is four questions in, and picks up at the fifth', async () => {
+    const seeded = await make('lesson-3-open');
+    expect(streak(seeded)).toMatchObject({ current: 2, todayDone: false });
+    const up = nextUp(seeded.events, THEORY);
+    expect(up).toMatchObject({ partway: true, lesson: { id: lessons[2]?.id } });
+    const opened = openRun(seeded.events, SECTION_1, lessons[2]?.id ?? '', up.route.params?.run ?? '', seeded.today);
+    expect(opened).toMatchObject({ toSave: null, started: true, ended: false });
+    expect([opened.items.length, opened.answers.size]).toEqual([10, 4]);
   });
 
   it('checkpoint-next: every lesson is done and the checkpoint is next', async () => {
@@ -196,7 +207,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'section-2-last', 'section-2-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'section-2-last', 'section-2-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

@@ -8,6 +8,7 @@ import '../../../src/screens.css';
 import '../../../src/app.css';
 import type { Haptics, NoteOptions, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
+import { questionId } from '../../../src/core/question-id';
 import { STORAGE_KEY } from '../../../src/core/storage';
 import { THEORY } from '../../../src/courses';
 import { courseMount } from '../../../src/course-page';
@@ -242,8 +243,8 @@ window.provePlaces = async () => {
     const cases = [
       ['warmed-up', 'Lesson 1 of 9', 'Next', 'Start', '#/lesson', 0],
       ['lesson-3-next', 'Lesson 3 of 9', 'Next', 'Continue', '#/lesson', 2],
-      ['checkpoint-next', 'Lesson 9 of 9', 'Next', 'Continue', '#/lesson', 8],
-      ['checkpoint-failed', 'Lesson 9 of 9', 'Next', 'Continue', '#/lesson', 8],
+      ['checkpoint-next', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
+      ['checkpoint-failed', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
     ] as const;
     for (const [state, small, tag, label, href, inked] of cases) {
       const { shell } = await open(state, { hash: '#/course' });
@@ -252,6 +253,52 @@ window.provePlaces = async () => {
       wrong.push(is(JSON.stringify(got) === JSON.stringify([small, tag, label, href, inked]), state, got));
       wrong.push(is(find('h1')?.textContent === 'The course' && all('.soon57').length === 11 && all('.soon57 a, .soon57 button').length === 0, 'the sections still to come', all('.soon57').length));
       wrong.push(is(!SECRET.test(screen().innerHTML), 'it names a tune', screen().innerHTML.match(SECRET)), ...(await misfit(state, { scrolls: true })));
+      shell.stop();
+    }
+    return wrong;
+  });
+
+  await check("the button says where the learner is, in the same words and to the same place on home and the course, and home changes nothing else after a failed try", async () => {
+    const wrong: (string | false)[] = [];
+    const cases = [
+      ['warmed-up', 'Start'],
+      ['lesson-3-next', 'Continue'],
+      ['lesson-3-open', 'Resume'],
+      ['lesson-3-done', 'Keep going'],
+      ['checkpoint-next', 'Take the checkpoint'],
+      ['checkpoint-last', 'Resume'],
+      ['checkpoint-failed', 'Take the checkpoint'],
+    ] as const;
+    for (const [state, words] of cases) {
+      const { shell, store } = await open(state);
+      const button = () => [find('#start')?.textContent, find('#start')?.getAttribute('href')].join(' ');
+      const home = button();
+      shell.nav.go({ name: 'course' });
+      const course = button();
+      const run = store.events(THEORY.id).filter((event) => event.type === 'start').at(-1)?.run.id ?? '';
+      const lands = words === 'Resume' ? `run=${encodeURIComponent(run)}` : '#/lesson';
+      wrong.push(is(home === course && home.startsWith(`${words} `) && home.includes(lands), state, [home, course]));
+      shell.stop();
+    }
+    const { shell } = await open('section-done');
+    const home = find('#start')?.textContent;
+    shell.nav.go({ name: 'course' });
+    wrong.push(is(home === 'Play it again' && find('#start') === null, 'with nothing left', [home, find('#start')?.textContent]));
+    shell.stop();
+    return wrong;
+  });
+
+  await check('a lesson left in another tab turns the button to Resume on home and the course, and a finished one turns it on', async () => {
+    const wrong: (string | false)[] = [];
+    for (const hash of ['#/', '#/course']) {
+      const { shell, store } = await open('lesson-3-next', { hash });
+      const run = { kind: 'lesson', id: 'elsewhere', section: 'c', lesson: 'chord-5' } as const;
+      const says = [find('#start')?.textContent];
+      store.record(THEORY.id, { type: 'answer', run, questionId: questionId('spellChord', 'C', '5'), correct: true });
+      says.push(find('#start')?.textContent);
+      store.record(THEORY.id, { type: 'end', run, result: 'completed' });
+      says.push(find('#start')?.textContent);
+      wrong.push(is(says.join() === 'Continue,Resume,Keep going', hash, says));
       shell.stop();
     }
     return wrong;
@@ -327,6 +374,23 @@ window.provePlaces = async () => {
       for (const el of card()?.querySelectorAll('*') ?? []) el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       clock.advance(20_000);
       wrong.push(is(heard.length === 0 && other.length === 0, `${state}, heard`, [heard, other]), is(!SECRET.test(screen().innerHTML) && find('[data-m]') === null, `${state}, gave away`, screen().innerHTML.match(SECRET)));
+      shell.stop();
+    }
+    return wrong;
+  });
+
+  await check('an empty slot is a dashed box with nothing written in it, which a screen reader hears by its section', async () => {
+    const wrong: (string | false)[] = [];
+    for (const [state, empty] of [['lesson-3-next', 11], ['section-done', 11]] as const) {
+      const { shell } = await open(state, { hash: '#/songbook' });
+      const slots = all('.thumb57c.empty57c');
+      const said = slots.map((slot) => slot.getAttribute('aria-label') ?? '');
+      const size = find('#slot-0')?.getBoundingClientRect();
+      wrong.push(is(slots.length === empty && slots.every((slot) => slot.textContent === '' && slot.children.length === 0 && getComputedStyle(slot).borderTopStyle === 'dashed'), `${state}, written in them`, slots.map((slot) => slot.outerHTML)));
+      wrong.push(is(said.every((line, i) => new RegExp(`^Section ${i + 13 - empty}, key of .+, not earned$`).test(line)), `${state}, said`, said));
+      wrong.push(is(slots.every((slot) => { const box = slot.getBoundingClientRect(); return Math.abs(box.width - (size?.width ?? 0)) < 0.1 && box.height === size?.height; }), `${state}, the size of the rest`, size));
+      slots.at(-1)?.click();
+      wrong.push(is(card()?.querySelector('h2')?.textContent === 'Section 12', `${state}, a tap opens`, card()?.textContent));
       shell.stop();
     }
     return wrong;

@@ -11,7 +11,7 @@ import { onceHeard, playTune } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
 import type { CourseSpec, LessonSpec, SectionSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
-import { nextUp } from '../lesson/next';
+import { nextUp, startWords } from '../lesson/next';
 import type { NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
 import { esc, pillLink } from '../shell/parts';
@@ -128,7 +128,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
       const events = ctx.store.events(course.id);
       const up = nextUp(events, course);
       const streak = streakNow(ctx, course);
-      const key = JSON.stringify([up.section.id, up.done.size, up.lesson.id, up.waitingFor, streak]);
+      const key = JSON.stringify([up.section.id, up.done.size, up.lesson.id, up.waitingFor, up.partway, streak]);
       if (key === drawn) return;
       drawn = key;
       quiet();
@@ -143,7 +143,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
         el.innerHTML = `${topRow('<h1 class="title60">The course</h1>')}
           <ol class="list list16 list29 list36">${rows.join('')}${planned.length ? `<li class="label57">Being written</li>${planned.join('')}` : ''}</ol>
           <nav class="foot60" aria-label="More">${small.map((link) => `<a class="footlink" ${'to' in link ? `id="to-${link.to.name}" href="${esc(ctx.nav.href(link.to))}"` : `href="${esc(link.href)}"`}>${esc(link.label)}</a>`).join('')}</nav>`;
-        if (!waiting) el.querySelector('.row16.open')?.append(pillLink(doc, { label: up.done.size > 0 ? 'Continue' : 'Start', wide: true, id: 'start', href: ctx.nav.href(up.route) }));
+        if (!waiting) el.querySelector('.row16.open')?.append(pillLink(doc, { label: startWords(up, streak.todayDone), wide: true, id: 'start', href: ctx.nav.href(up.route) }));
         drawStreak(el, streak);
         addTabs(el, ctx, 'course');
       });

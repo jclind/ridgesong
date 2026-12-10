@@ -42,6 +42,8 @@ const COUNT = LAND + 0.12;
 const WEEK = LAND + 1;
 const TODAY = LAND + 1.5;
 const STREAK_GO = LAND + 1.8;
+/** The icon starts to float once Continue has faded in, which is the last thing to move. */
+const FLOAT = STREAK_GO + 0.3;
 /** Continue is never in reach sooner than this, so a double tap can't skip a page. */
 const SOONEST = 0.45;
 /** Most of Continue's fade. It takes a tap once it can be seen. */
@@ -206,4 +208,10 @@ function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonS
   });
   at(WEEK, () => add('div.wait22', 'in'));
   at(TODAY, () => el.querySelectorAll('.ldweek rect')[dot]?.classList.add('pressed'));
+  at(FLOAT, () => wrap.classList.add('floats'));
+  // Hidden, it holds where it is.
+  const doc = el.ownerDocument;
+  const hold = () => wrap.classList.toggle('held', doc.hidden);
+  doc.addEventListener('visibilitychange', hold, { signal: ctx.signal });
+  hold();
 }

@@ -74,7 +74,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A stack of up to six sits 9 px a card. A taller one closes up to stay within 45 px, and the count stays within 2 seconds.
 - A black key's tap zone reaches past the key: 16 percent of a white key's width at the top, 6 percent at the key's foot. A key shows the press while the finger is down and flashes once after a tap.
 - The lesson asks for touch feedback by name: a key, a right or wrong Check, a chord built, a chord fixed, the guide's ripple, a card landing on the review page, and a tap on a Continue that is waiting. The patterns belong to the iOS app. On the web every one does nothing.
-- Closing a lesson goes home and leaves that sitting. The next lesson from home starts a new one. A reload picks the same sitting back up, at the question it reached.
+- Closing a lesson goes home. If a question was answered, home's button says Resume and picks the same sitting back up at the question it reached, on that day or a later one. A reload does too.
 - A sitting saves its questions when the first one shows, so a reload asks the same ones.
 - The report flag on the sheet sends a few lines about a question to Netlify Forms. It stays hidden in a production build until the site's form detection is turned on.
 - The words on the sheets are working text, written from the question. Section 1's own words replace them.
@@ -86,12 +86,13 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - After the day's first lesson, and no other, the streak page follows. The icon's three keys press as the sound climbs, it jumps on the chord, the count rolls in, the week arrives, and today's key fills. Whether a lesson was the day's first is settled as it ends and kept in the address.
 - The streak counts to the day the lesson was finished on, so a lesson finished just before midnight shows its own day. The page's address, opened two days later or more, goes home.
 - A page plays only when the page before it sent the learner there. Reloaded, or come back to, it stands as it ended, with no sound and no motion, and Continue goes on from there. So nothing plays twice, and a reload loses nothing.
+- Once the streak page has all come in, its icon floats: 6 px up and back, 3.2 seconds a cycle, easing both ways from where it landed, until the page goes. Nothing else moves with it. It holds while the page is hidden, and with reduced motion it stands still.
 - Continue takes no tap until it can be seen, so a double tap never skips a page.
 
 ## The checkpoint
 
 - It opens on question 1. The bar has a flag at its end, on the eighth right answer, and fills on right answers alone. It says nothing about misses. The third miss's sheet says Not quite, third miss, and has nothing to fix first.
-- The result is saved as the answer that decides it is checked. A tab closed on that answer, or anywhere after it, loses nothing. A try closed sooner resumes or starts over as a lesson does.
+- The result is saved as the answer that decides it is checked. A tab closed on that answer, or anywhere after it, loses nothing. A try closed sooner resumes as a lesson does.
 - The page after it plays only when the last question sent the learner there. Reloaded, it stands as it ended, silent.
 
 ### Not passed: the climb
@@ -152,9 +153,20 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## Home
 
-- The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens the course.
+- The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens the course. Home, the course, and the songbook have the same row: 12 px over its chips, counted from the bottom of the phone's status bar, and 12 px under them, to the line. It is the same in a browser tab and from the Home Screen.
 - The ridge has a stop for each lesson, with the flag on the next one. Butter fills it from the left edge to the flag, before a section's first lesson too. A lit stop takes a tap 18 px from its middle, and sounds its note.
-- The card has the next lesson and Start. Start's ring bounces 2 s a bounce while home waits for a tap. A tap in home's first 450 ms is ignored, because it is the second half of a double tap on the button before.
+- The card has the next lesson and its button. The words are in `startWords` in `src/lesson/next.ts`, and the course's button says the same ones. The first that fits is used:
+
+| Where the learner is | The button |
+|---|---|
+| Nothing left to do | Play it again, and no button on the course |
+| The lesson or the checkpoint was left partway | Resume |
+| The checkpoint is next, before any try or after one that failed | Take the checkpoint |
+| A section's first lesson is next | Start |
+| Today has its lesson | Keep going |
+| Any other lesson | Continue |
+
+- The button's ring bounces 2 s a bounce while home waits for a tap. A tap in home's first 450 ms is ignored, because it is the second half of a double tap on the button before.
 - After a lesson, home plays it: the stop inks on its own note, the butter runs on, the flag lands, and after the day's first lesson the streak lights. The ring waits for that to end. A lesson played again inks nothing. Any other way of coming home shows home at rest.
 - The lesson that finishes a section moves home on to the next. The card says which section is done, the last stop inks, and a second and a half later home slides from the one ridge to the other, which takes 3.4 seconds. Both ridges are one drawing, on one ground line with low ground between them.
 - The butter makes the same trip in one go. It runs from the last stop down the finished ridge's far side, along the low ground, and up to the next ridge's first stop, with its front edge always on the screen. It sets off a quarter second before the ridges slide, and gets there just after they come to rest.
@@ -174,11 +186,11 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## The course
 
-- One page, with a top row like home's that says The course. The learner's section is an open card: its number, its key, which lesson is next, its ridge small, and Continue. Before the first lesson the button says Start.
+- One page, with a top row like home's that says The course. The learner's section is an open card: its number, its key, which lesson is next, its ridge small, and the button home has, in the same words.
 - The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
 - A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag and, until it's written, no button.
 - A section that's written and not reached yet is a quiet row above Being written.
-- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, and eleven ways in: three to the checkpoint, three to section 2, and five to the mastery test.
+- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, and sixteen ways in: four to home's button, one to the streak page, three to the checkpoint, three to section 2, and five to the mastery test.
 
 ## The songbook
 
@@ -188,7 +200,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A tune that's earned has its name, its words, its ridge, and Play it. The first visit's plays at 0.42 seconds a beat and section 1's at 0.6 with its chords under it, both with the long ring, and each stop lights with its note. The button says Stop until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.
 - The tune waits up to 1.5 seconds for a phone's sound to start, so its first notes aren't lost.
 - The tune being earned is face down: a question mark, its ridge inked as far as its section's lessons are done, and a line that says how to turn it over. Its slot fills with butter from the bottom by the same count. It has no button and no name, and its stops sound nothing.
-- An empty slot opens on an outline: the section, its key, what it teaches, and the dashed shape of its tune.
+- An empty slot is a plain dashed box, with nothing written in it. A screen reader hears which section earns it. It opens on an outline: the section, its key, what it teaches, and the dashed shape of its tune.
 - The tapped card grows up out of its slot in 420 ms as the old one shrinks back into its own in 360. A second tap partway takes the old card from where it is. With reduced motion the card changes at once.
 - The card gives up height before a short phone has to scroll, and the strip's slots become squares, seven to a row.
 
@@ -212,7 +224,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - One motion idea per screen. Animations honor reduced motion. Sound timing does not change with it.
 - Nothing on a screen selects on a long press, except text boxes.
 - A screen is as tall as the visible page, with no fixed minimum height, and keeps clear of the notch and the home indicator.
-- Opened from an iPhone's Home Screen, iOS 26 and later blur the top of the page, and the blur reaches past the safe area (WebKit bug 301994). A page has no switch for it, but WebKit hides the blur when it finds a fixed element across the top of the page and takes it for the page's own bar. So from the Home Screen a real strip of paper, `#topbar`, is fixed over the top, and the screen starts 24 px below the safe area. A painted `::before` strip does not count. In a browser tab the top is left alone. `src/shell/edge.ts` holds the rule, and the check page at `#/edge` switches between it and the other ways tried.
+- Opened from an iPhone's Home Screen, iOS 26 and later blur the top of the page, and the blur reaches past the safe area (WebKit bug 301994). A page has no switch for it, but WebKit hides the blur when it finds a fixed element across the top of the page and takes it for the page's own bar. So from the Home Screen a real strip of paper, `#topbar`, is fixed over the top, and the screen starts 24 px below the safe area. Home, the course, and the songbook start at the safe area, because their top row has 12 px of plain paper over its chips, and the strip covers exactly that. A painted `::before` strip does not count. In a browser tab the top is left alone. `src/shell/edge.ts` holds the rule, and the check page at `#/edge` switches between it and the other ways tried.
 - In a window wider than 430 px the screen is a 430 px column on the board.
 - The app's icon is the name's own melody. The note letters in riDGEsonG, in order, are D, G, E, G, and the icon is a ridge through those four pitches at their true heights, in butter with an ink line on paper. It runs off both edges, still rising on the right.
 

@@ -18,6 +18,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `warmed-up` | Warm-up finished today. Lesson 1 next, no streak. |
 | `lesson-3-next` | Two lessons, on the two days before today. Streak 2, today open. |
 | `lesson-3-done` | Three lessons, the third today. Streak 3, today kept. |
+| `lesson-3-open` | The third lesson left today after four questions. Home's button says Resume. |
 | `checkpoint-next` | Every lesson done, the last one yesterday. |
 | `checkpoint-last` | On the checkpoint's tenth question, eight right. |
 | `checkpoint-edge` | On the checkpoint's tenth question, seven right and two missed. |
@@ -112,9 +113,9 @@ ridgesongSound.engine.facts()          // its state, its clock, how many times i
 
 The sound check page at `#/sound` and the top edge check at `#/edge` are not part of this folder. They change no saved progress, so they ship, and a phone can open them on the hosted site. A deploy preview links both from the end of the course, because an app opened from the Home Screen has no address bar.
 
-## The ways into the checkpoint, section 2, and the mastery test
+## The ways in on a deploy preview
 
-`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links eleven states: `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, `section-2-last`, `test-ready`, `test-last`, `test-edge`, `mastered`, and `test-failed`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. The ones for `test-ready` and `mastered` open the songbook on that card, and the one for `test-failed` opens the practice lesson. Each is an address, `?try=` and the state's name, that works in a fresh browser. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
+`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links sixteen ways in: `warmed-up`, `lesson-3-next`, `lesson-3-open`, and `lesson-3-done`, which open home with a different word on its button, `streak-page`, which plays the streak page after `lesson-3-done`'s last lesson, and the states `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, `section-2-last`, `test-ready`, `test-last`, `test-edge`, `mastered`, and `test-failed`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. The ones for `test-ready` and `mastered` open the songbook on that card, and the one for `test-failed` opens the practice lesson. Each is an address, `?try=` and its name, that works in a fresh browser. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
 
 ## The haptics log
 

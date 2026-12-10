@@ -65,7 +65,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
 
     function refresh() {
       const view = read();
-      const key = JSON.stringify([view.today, view.count, view.todayDone, view.weeks, view.up.lesson.id, view.up.waitingFor]);
+      const key = JSON.stringify([view.today, view.count, view.todayDone, view.weeks, view.up.lesson.id, view.up.waitingFor, view.up.partway]);
       if (key === drawn) return;
       const focused = doc.activeElement instanceof HTMLElement && el.contains(doc.activeElement) ? doc.activeElement.dataset['w'] : undefined;
       quiet();

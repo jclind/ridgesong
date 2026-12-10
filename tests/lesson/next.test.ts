@@ -3,8 +3,8 @@ import type { ProgressEvent } from '../../src/core/events';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
-import { movedOnFrom, nextUp, playLabel } from '../../src/lesson/next';
-import { day, end, runs } from '../support/log';
+import { movedOnFrom, nextUp, playLabel, startWords } from '../../src/lesson/next';
+import { answer, day, end, runs } from '../support/log';
 
 const lessons = SECTION_1.lessons.filter((lesson) => lesson.kind === 'lesson').map((lesson) => lesson.id);
 const first = (count: number): ProgressEvent[] => lessons.slice(0, count).map((id) => end(runs.lesson(id, SECTION_1.id), day(0)));
@@ -32,6 +32,53 @@ describe('what the learner plays next', () => {
     const up = nextUp([...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'passed')], THEORY);
     expect(up).toMatchObject({ stop: null, number: 8, waitingFor: 'section' });
     expect(up.done.size).toBe(9);
+  });
+});
+
+describe("a lesson left partway, and what home's and the course's button says", () => {
+  const two = withStandIn(THEORY);
+  const says = (events: readonly ProgressEvent[], course = two) => [false, true].map((todayDone) => startWords(nextUp(events, course), todayDone));
+  const passed = [...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(9), 'passed')];
+  const failed = end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed');
+
+  it("a section's first lesson says Start, whichever section, and even when today has its lesson", () => {
+    expect(says([])).toEqual(['Start', 'Start']);
+    expect(nextUp(passed, two)).toMatchObject({ section: { id: STAND_IN.id }, number: 1 });
+    expect(says(passed)).toEqual(['Start', 'Start']);
+  });
+
+  it('a later one says Continue, and Keep going once today has its lesson', () => {
+    expect(says(first(1))).toEqual(['Continue', 'Keep going']);
+    expect(says([...passed, end(runs.lesson(STAND_IN.lessons[0]?.id, STAND_IN.id), day(10))])).toEqual(['Continue', 'Keep going']);
+  });
+
+  it('the checkpoint is named, the same before a try and after one that failed', () => {
+    expect(says(first(8))).toEqual(['Take the checkpoint', 'Take the checkpoint']);
+    expect(says([...first(8), failed])).toEqual(says(first(8)));
+  });
+
+  it('with nothing left it offers the last lesson again', () => {
+    expect(says(passed, THEORY)).toEqual(['Play it again', 'Play it again']);
+  });
+
+  it('a lesson or a checkpoint left partway says Resume, and goes back to that sitting', () => {
+    for (const [log, run] of [[first(2), runs.lesson(lessons[2], SECTION_1.id)], [[], runs.lesson(lessons[0], SECTION_1.id)], [first(8), runs.checkpoint(checkpoint, SECTION_1.id)]] as const) {
+      const left = [...log, answer(run, day(1), false)];
+      expect(says(left)).toEqual(['Resume', 'Resume']);
+      expect(nextUp(left, two)).toMatchObject({ partway: true, route: { name: 'lesson', params: { run: run.id, section: SECTION_1.id } } });
+      expect(playLabel(nextUp(left, two))).toBe(`Resume lesson ${log.length + 1}`);
+    }
+  });
+
+  it('one that was finished or failed, or left behind by a later try, is not resumed', () => {
+    const run = runs.lesson(lessons[2], SECTION_1.id);
+    expect(says([...first(2), answer(run, day(1)), end(run, day(1))])).toEqual(['Continue', 'Keep going']);
+    const [abandoned, lost] = [runs.checkpoint(checkpoint, SECTION_1.id), runs.checkpoint(checkpoint, SECTION_1.id)];
+    const log = [...first(8), answer(abandoned, day(1)), answer(lost, day(2), false), end(lost, day(2), 'failed')];
+    expect(says(log)).toEqual(['Take the checkpoint', 'Take the checkpoint']);
+    expect(nextUp(log, two)).toMatchObject({ partway: false, route: { name: 'lesson' } });
+    // A finished lesson, or one from another section, being played again is not the next lesson.
+    expect(says([...first(2), answer(runs.lesson(lessons[0], SECTION_1.id), day(1)), answer(runs.practice(SECTION_1.id), day(1))])).toEqual(['Continue', 'Keep going']);
   });
 });
 

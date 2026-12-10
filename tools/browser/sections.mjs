@@ -229,7 +229,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     ];
   });
 
-  await check('a lesson in section 2 names its key, and Continue goes on with it', async () => {
+  await check(`a lesson in section 2 names its key, and the course's button goes on with it`, async () => {
     await open('section-2-partway', '#/course');
     const button = [await text('#start'), await text('.row16.open .rowtext')];
     await me.press('#start');
@@ -243,7 +243,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       prompts.push(await text('.prompt'));
       await me.goOn(await me.answer(true));
     }
-    return [[button.join() === 'Continue,Key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => / (in|from|to) [CG]\b/.test(line)), 'the questions', prompts]];
+    return [[button.join() === 'Keep going,Key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => / (in|from|to) [CG]\b/.test(line)), 'the questions', prompts]];
   });
 
   await check('from section 1\'s last question to section 2\'s first lesson, every page in order', async () => {

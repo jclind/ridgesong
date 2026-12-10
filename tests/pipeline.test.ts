@@ -123,7 +123,7 @@ describe('the dev hook, which replaces saved progress', () => {
   it('leaves only its ways in for a tester in a deploy preview, which no other build runs', () => {
     expect(preview).toContain('Last question, 8 right');
     for (const word of ['ridgesongDev', 'ridgesongSound', 'ridgesongFinish', 'Shared parts']) expect(preview.includes(word), word).toBe(false);
-    for (const word of ['Before the checkpoint', 'Last question, 8 right', 'Last question, 2 misses', 'Moving to section 2', 'Section 2, last question', 'Mastery test ready', 'Test, question 20', 'Test, 1 miss used', 'Mastered card', 'Practice lesson', '?try=']) {
+    for (const word of ['Home, Start', 'Home, Resume', 'Streak page', 'Before the checkpoint', 'Last question, 8 right', 'Last question, 2 misses', 'Moving to section 2', 'Section 2, last question', 'Mastery test ready', 'Test, question 20', 'Test, 1 miss used', 'Mastered card', 'Practice lesson', '?try=']) {
       expect(production.includes(word), word).toBe(false);
       expect(checking.includes(word), word).toBe(false);
     }

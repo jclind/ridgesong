@@ -31,7 +31,7 @@ export interface NextUp {
   readonly done: ReadonlySet<LessonId>;
   /** The first stop of the section that isn't done, counting from 0, or `null` when all are. */
   readonly stop: number | null;
-  /** The lesson a tap on Start plays. */
+  /** The lesson a tap on home's button plays. */
   readonly lesson: LessonSpec;
   /** That lesson's place in its section, counting from 1. */
   readonly number: number;
@@ -41,6 +41,8 @@ export interface NextUp {
    * the last one, offered again so the day can still have one.
    */
   readonly waitingFor: null | 'section';
+  /** True when the lesson was left partway. The button then picks that sitting back up. */
+  readonly partway: boolean;
   readonly route: LessonRoute;
 }
 
@@ -67,21 +69,46 @@ export function movedOnFrom(events: readonly ProgressEvent[], course: CourseSpec
   return nextLesson(events, section) === null && nextLesson(before, section) !== null ? section : null;
 }
 
+/** The sitting of a lesson that was left partway: its latest one, if that has an answer and no end. A try that failed has ended. */
+function leftPartway(events: readonly ProgressEvent[], section: SectionSpec, lesson: LessonSpec): RunId | null {
+  const own = events.filter(({ run }) => (run.kind === 'lesson' || run.kind === 'checkpoint') && run.section === section.id && run.lesson === lesson.id);
+  const last = own.filter((event) => event.type === 'answer').at(-1)?.run.id;
+  return last === undefined || own.some((event) => event.type === 'end' && event.run.id === last) ? null : last;
+}
+
 export function nextUp(events: readonly ProgressEvent[], course: CourseSpec): NextUp {
   const section = sectionNow(events, course);
   const done = lessonsDone(events, section);
   const next = section.lessons.find((lesson) => !done.has(lesson.id)) ?? null;
   const stop = next ? section.lessons.indexOf(next) : null;
-  if (next) return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, route: { name: 'lesson' } };
+  if (next) {
+    const run = leftPartway(events, section, next);
+    const route: LessonRoute = run === null ? { name: 'lesson' } : { name: 'lesson', params: { section: section.id, lesson: next.id, run } };
+    return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, partway: run !== null, route };
+  }
   // The daily review has no screen yet. The last lesson done stands in for it.
   const last = section.lessons.filter((lesson) => lesson.kind === 'lesson' && done.has(lesson.id)).at(-1) ?? section.lessons.find((lesson) => lesson.kind === 'lesson');
   if (!last) throw new Error(`section ${section.id} has no lesson to play`);
   return {
     section, done, stop, lesson: last, number: lessonNumber(section, last.id),
     waitingFor: 'section',
+    partway: false,
     route: { name: 'lesson', params: { section: section.id, lesson: last.id } },
   };
 }
 
-/** What a button that plays it says. */
-export const playLabel = (up: NextUp): string => (up.waitingFor === null ? `Start lesson ${up.number}` : `Play lesson ${up.number} again`);
+/**
+ * What the button that plays it says on home and on the course, where the lesson is named
+ * beside it. `todayDone` is whether today has its lesson. Nothing here may depend on how a
+ * checkpoint went.
+ */
+export function startWords(up: NextUp, todayDone: boolean): string {
+  if (up.waitingFor !== null) return 'Play it again';
+  if (up.partway) return 'Resume';
+  if (up.lesson.kind === 'checkpoint') return 'Take the checkpoint';
+  if (up.number === 1) return 'Start';
+  return todayDone ? 'Keep going' : 'Continue';
+}
+
+/** What it says on the streak page, where nothing else names the lesson. */
+export const playLabel = (up: NextUp): string => (up.waitingFor !== null ? `Play lesson ${up.number} again` : `${up.partway ? 'Resume' : 'Start'} lesson ${up.number}`);
