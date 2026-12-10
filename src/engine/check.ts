@@ -97,8 +97,8 @@ export function sectionProblems(section: SectionSpec): string[] {
   const { mastered } = section.card;
   if (mastered) {
     if (!mastered.length) problems.push(`${where}'s mastered card has no notes.`);
-    const wrong = mastered.findIndex(({ midi, start, length, level, stop }, i) =>
-      !isMidi(midi) || !(start >= (mastered[i - 1]?.start ?? 0)) || !(length > 0) || !(level > 0 && level <= 1) || (stop !== undefined && !tune.stops[stop]));
+    const wrong = mastered.findIndex(({ midi, start, length, level, release, stop }, i) =>
+      !isMidi(midi) || !(start >= (mastered[i - 1]?.start ?? 0)) || !(length > 0) || (release !== undefined && !(release > 0)) || !(level > 0 && level <= 1) || (stop !== undefined && !tune.stops[stop]));
     if (wrong >= 0) problems.push(`${where}'s mastered card has a note that can't be played, or is out of order, at ${wrong}.`);
   }
 

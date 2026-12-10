@@ -48,6 +48,8 @@ describe('an arrangement', () => {
     const { notes, lit, ended } = play({ ...TUNE, chords: [{ beat: 0, notes: [48] }], arranged }, 0.2);
     expect(notes).toEqual(arranged.map(({ midi, start, length, level }) => ({ midi, options: { when: start, length, level, shape: 'ring', from: 5 } })));
     expect(lit).toEqual([[0, 330], [1, 1610]]);
+    // A note with a fade of its own is held for all of its length.
+    expect(play({ ...TUNE, arranged: [{ midi: 60, start: 0, length: 1, level: 0.2, release: 0.5 }] }, 0).notes[0]?.options.shape).toEqual({ release: 0.5, at: 1 });
     // Over once the last note has rung, however early it began.
     expect(ended).toBe(Math.round((0.2 + 1.41 + 2.2 + STYLE.tail) * 1000));
   });

@@ -124,6 +124,7 @@ describe("a mastered card's arrangement", () => {
     ['a note before the one ahead of it', [{ ...note, start: 1 }, note], /out of order, at 1/],
     ['a note with no length', [{ ...note, length: 0 }], /at 0/],
     ['a note too loud', [{ ...note, level: 2 }], /at 0/],
+    ['a note with no fade', [{ ...note, release: 0 }], /at 0/],
     ['a stop the tune lacks', [{ ...note, stop: 40 }], /at 0/],
   ] as [string, readonly ArrangedNote[], RegExp][])('is refused with %s', (_name, mastered, problem) => {
     expect(problems(mastered)).toMatch(problem);

@@ -46,8 +46,8 @@ export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sou
   const late = sound.latency();
   if (arranged) {
     const from = sound.now();
-    for (const { midi, start, length, level, stop: lights } of arranged) {
-      sound.note(midi, { when: start, length, level, shape: 'ring', from });
+    for (const { midi, start, length, level, release, stop: lights } of arranged) {
+      sound.note(midi, { when: start, length, level, shape: release === undefined ? 'ring' : { release, at: 1 }, from });
       if (lights !== undefined) later(late + start, () => stop(lights));
     }
     later(late + Math.max(0, ...arranged.map(({ start, length }) => start + length)) + tail, end);

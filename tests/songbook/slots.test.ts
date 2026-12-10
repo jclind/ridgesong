@@ -91,7 +91,7 @@ describe("the songbook's slots", () => {
     expect(slotsOf(pass, course)[1]).not.toHaveProperty('arranged');
     expect(slotsOf(won, course)[1]).not.toHaveProperty('arranged');
     expect(slotsOf(passed, course)[1]).toMatchObject({ arranged });
-    expect(slotsOf(passed, THEORY)[1]).not.toHaveProperty('arranged');
+    expect(slotsOf(passed, THEORY)[1]).toMatchObject({ arranged: SECTION_1.card.mastered });
   });
 
   it("give a tune's name, words, and lengths to no slot but an earned one", () => {
