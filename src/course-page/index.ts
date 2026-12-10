@@ -19,10 +19,7 @@ import type { AppRoute, CourseRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 
 /** A small link at the end of the page. */
-export interface PageLink {
-  readonly label: string;
-  readonly to: AppRoute;
-}
+export type PageLink = { readonly label: string } & ({ readonly to: AppRoute } | { /** An address, for a link that loads the app again. */ readonly href: string });
 
 export interface CourseOptions {
   readonly course: CourseSpec;
@@ -138,7 +135,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
         const small: readonly PageLink[] = [{ label: 'Credits', to: { name: 'credits' } }, ...links];
         el.innerHTML = `${topRow('<h1 class="title60">The course</h1>')}
           <ol class="list list16 list29 list36">${rows.join('')}${planned.length ? `<li class="label57">Being written</li>${planned.join('')}` : ''}</ol>
-          <nav class="foot60" aria-label="More">${small.map(({ label, to }) => `<a class="footlink" id="to-${to.name}" href="${esc(ctx.nav.href(to))}">${esc(label)}</a>`).join('')}</nav>`;
+          <nav class="foot60" aria-label="More">${small.map((link) => `<a class="footlink" ${'to' in link ? `id="to-${link.to.name}" href="${esc(ctx.nav.href(link.to))}"` : `href="${esc(link.href)}"`}>${esc(link.label)}</a>`).join('')}</nav>`;
         if (!waiting) el.querySelector('.row16.open')?.append(pillLink(doc, { label: up.done.size > 0 ? 'Continue' : 'Start', wide: true, id: 'start', href: ctx.nav.href(up.route) }));
         drawStreak(el, streak);
         addTabs(el, ctx, 'course');

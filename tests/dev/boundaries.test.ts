@@ -26,11 +26,18 @@ describe('the dev folder', () => {
     const main = readFileSync(join('src', 'main.ts'), 'utf8');
     // No static import of it: a static import would put it in every build.
     expect(main).not.toMatch(/^import[^(\n]*['"]\.\/dev\//m);
-    const guard = main.indexOf("if (import.meta.env.MODE !== 'production') {");
+    const guard = main.indexOf("if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {");
     const end = main.indexOf('\n}', guard);
     expect(guard).toBeGreaterThan(-1);
+    // The ways into the checkpoint are the one part a deploy preview holds, and it runs them only on a preview's address.
+    const preview = main.indexOf("if (import.meta.env.MODE === 'preview' && onPreview) {");
+    const previewEnd = main.indexOf('\n}', preview);
+    expect(main).toContain("const onPreview = /^deploy-preview-\\d+--/.test(window.location.hostname);");
+    const way = main.indexOf("import('./dev/preview')");
+    expect(way).toBeGreaterThan(preview);
+    expect(way).toBeLessThan(previewEnd);
     // The hook, the sound door, the shared parts' page, the lesson's samples, and the haptics log, and every mention of the folder, sit inside that check.
-    const mentions = [...main.matchAll(/\.\/dev\//g)].map((match) => match.index);
+    const mentions = [...main.matchAll(/\.\/dev\/(?!preview')/g)].map((match) => match.index);
     expect(mentions).toHaveLength(6);
     for (const at of mentions) {
       expect(at).toBeGreaterThan(guard);

@@ -44,12 +44,20 @@ const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
-const checks: readonly PageLink[] = /^deploy-preview-\d+--/.test(window.location.hostname)
+const onPreview = /^deploy-preview-\d+--/.test(window.location.hostname);
+const checks: PageLink[] = onPreview
   ? [
       { label: 'Sound check', to: { name: 'sound' } },
       { label: 'Top edge check', to: { name: 'edge' } },
     ]
   : [];
+// It also links ways into the checkpoint, each of which replaces the preview's saved
+// progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
+if (import.meta.env.MODE === 'preview' && onPreview) {
+  const { applyTry, tryLinks } = await import('./dev/preview');
+  await applyTry(window, THEORY);
+  checks.push(...tryLinks());
+}
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
@@ -72,7 +80,7 @@ let screens: Screens = {
 
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
-if (import.meta.env.MODE !== 'production') {
+if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
   const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish')]);
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);

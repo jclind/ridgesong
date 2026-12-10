@@ -18,6 +18,7 @@
  * never reaches another tab or another visit.
  */
 import type { Clock } from '../core/controller';
+import type { ProgressEvent } from '../core/events';
 import { JOURNAL_PREFIX, STORAGE_KEY, UNREADABLE_KEY } from '../core/storage';
 import type { CourseSpec } from '../engine';
 import { shiftClock } from './clocks';
@@ -30,8 +31,8 @@ const DAY_MS = 86_400_000;
 
 export interface DevTools {
   readonly states: readonly { readonly name: string; readonly about: string }[];
-  /** Replaces saved progress with a named state that ends now, by the shifted date. Reload after it. */
-  seed(name: string): Promise<void>;
+  /** Replaces saved progress with a named state that ends now, by the shifted date, and returns its log. Reload after it. */
+  seed(name: string): Promise<readonly ProgressEvent[]>;
   /** Removes saved progress. Reload after it. */
   clear(): void;
   /** The app's clock: the device clock plus the offset. The host hands this to the store. */
@@ -82,6 +83,7 @@ export function createDevTools(page: DevPage, course: CourseSpec): DevTools {
       emptyJournal();
       if (seeded.text === null) page.localStorage.removeItem(STORAGE_KEY);
       else page.localStorage.setItem(STORAGE_KEY, seeded.text);
+      return seeded.events;
     },
     clear() {
       page.localStorage.removeItem(STORAGE_KEY);
