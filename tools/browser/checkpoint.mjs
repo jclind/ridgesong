@@ -9,6 +9,7 @@ import { learner } from './learner.mjs';
 /** `base` is the address of a build that holds the dev hook. */
 export async function proveCheckpoint({ chrome, tab, base, note }) {
   const me = await learner(tab);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const hash = (at = tab) => at.evaluate('return location.hash');
   const text = (selector, at = tab) => at.evaluate('return document.querySelector(args)?.textContent ?? null', selector);
   const shown = (selector, at = tab) => until(() => at.evaluate('const el = document.querySelector(args); return Boolean(el && !el.closest("[inert]") && getComputedStyle(el).opacity !== "0")', selector), selector);
@@ -102,6 +103,36 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     ];
   });
 
+  await check('a lesson and a try left partway: home says Resume, and it goes back to the question it was on', async () => {
+    const found = [];
+    for (const [state, answered] of [['lesson-3-open', 4], ['checkpoint-last', 9]]) {
+      await open(state);
+      const words = await text('#start');
+      const { run } = (await me.events()).filter((event) => event.type === 'start').at(-1);
+      await me.press('#start');
+      await until(() => me.has('.foil60'), 'the question');
+      await sleep(400);
+      const back = (await hash()).includes(`run=${encodeURIComponent(run.id)}`);
+      const ask = await me.now();
+      const tried = (await me.events()).filter((event) => event.type === 'answer' && event.run.id === run.id);
+      found.push([words, back, tried.length === answered && !tried.some((event) => event.questionId === ask.id)].join());
+      if (state !== 'lesson-3-open') continue;
+      // One more answer, and the X: home still says Resume, and the answer counts.
+      await me.answer(true);
+      await sleep(700);
+      await me.goOn(ask);
+      await sleep(600);
+      await me.press('.ltop .round');
+      await until(() => me.has('#start'), 'home');
+      await sleep(600);
+      const again = await text('#start');
+      await me.press('#start');
+      await until(() => me.has('.foil60'), 'the question again');
+      found.push([again, (await hash()).includes(`run=${encodeURIComponent(run.id)}`), (await me.events()).filter((event) => event.type === 'answer' && event.run.id === run.id).length].join());
+    }
+    return [[same(found, ['Resume,true,true', 'Resume,true,5', 'Resume,true,true']), 'resumed', found]];
+  });
+
   await check('seven right and three missed: the bar fills on right answers alone, and one more was needed', async () => {
     await open('checkpoint-next');
     await me.press('#start');
@@ -130,7 +161,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
       [widths.join() === '21,21,33,44,55,55,66,78,89,89', 'the bar', widths],
       [heading === '1 more to the top' && dots === 7, 'the climb', [heading, dots]],
       [page.includes('page=streak'), 'the streak page on the way home', page],
-      [home.join() === '#/,8,Checkpoint,Start', 'home', home],
+      [home.join() === '#/,8,Checkpoint,Take the checkpoint', 'home', home],
     ];
   });
 

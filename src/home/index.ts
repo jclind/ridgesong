@@ -14,7 +14,7 @@ import type { LocalDate } from '../core/day';
 import type { ProgressEvent } from '../core/events';
 import type { Handoff } from '../core/handoff';
 import type { CourseSpec, SectionSpec } from '../engine/course';
-import { movedOnFrom, nextUp } from '../lesson/next';
+import { movedOnFrom, nextUp, startWords } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
 import { esc, pillLink, stillness } from '../shell/parts';
@@ -92,7 +92,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     const read = (): View => {
       return { today: ctx.store.today(), up: nextUp(ctx.store.events(course.id), course), streak: streakNow(ctx, course) };
     };
-    const keyOf = ({ today, up, streak }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson.id, up.waitingFor, streak]);
+    const keyOf = ({ today, up, streak }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson.id, up.waitingFor, up.partway, streak]);
     const stopOf = (view: View, lesson: string) => view.up.section.lessons.findIndex((item) => item.id === lesson);
     const litIn = (view: View) => new Set([...view.up.done].map((id) => stopOf(view, id)));
     const find = <T extends Element>(selector: string): T | null => el.querySelector<T>(selector);
@@ -115,7 +115,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     /** Draws home. With `closing`, the section on it is finished, and the card keeps that section's name over what it will say next. */
     function paint(view: View, closing: SectionSpec | null = null) {
       const { up } = view;
-      const start = pillLink(doc, { label: up.waitingFor === null ? 'Start' : 'Play it again', wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
+      const start = pillLink(doc, { label: startWords(up, view.streak.todayDone), wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
       const top = closing ?? up.section;
       el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="${esc(chipName(top))}">${CURVE}<span>Key of ${esc(top.key)}</span></a></h1>`)}
         ${ridgeSvg(closing ? finishedView(view, closing) : view)}
@@ -136,7 +136,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     function finishedView(view: View, section: SectionSpec): View {
       const lesson = section.lessons.at(-1);
       if (!lesson) throw new Error(`section ${section.id} has no lesson`);
-      return { ...view, up: { section, done: new Set(section.lessons.map(({ id }) => id)), stop: null, lesson, number: section.lessons.length, waitingFor: null, route: { name: 'lesson' } } };
+      return { ...view, up: { section, done: new Set(section.lessons.map(({ id }) => id)), stop: null, lesson, number: section.lessons.length, waitingFor: null, partway: false, route: { name: 'lesson' } } };
     }
     /** What a card says next can't be reached until it shows. */
     function hideNext(card: HTMLElement, hidden: boolean) {

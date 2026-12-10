@@ -57,7 +57,7 @@ function thumb(slot: Slot, at: number): string {
   const foil = slot.kind === 'earned' && slot.test?.mastery.state === 'mastered';
   if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(slot.notes.map(([midi]) => midi), { width: 50, height: 30, radius: 0, pad: 4 }));
   if (slot.kind === 'turning') return button(' down57c fill57c', `Section ${slot.section}, face down, ${done(slot)}`, '<b aria-hidden="true">?</b>', ` style="--p:${(slot.done / slot.total).toFixed(3)}"`);
-  return button(' empty57c', `Section ${slot.section}, key of ${slot.key}, not earned`, String(at));
+  return button(' empty57c', `Section ${slot.section}, key of ${slot.key}, not earned`, '');
 }
 
 /** What the live region says when a slot opens. */

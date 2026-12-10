@@ -13,7 +13,8 @@
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
  *    `--mode check`, and a production build ignores them.
  * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
- * 5. The three tabs: home, the course, and the songbook, at five phone sizes.
+ * 5. The three tabs: home, the course, and the songbook, at five phone sizes, the space over
+ *    and under their top row, and the streak's icon.
  * 6. The checkpoint and the mastery test: their pages at each phone size, with the clock
  *    moved by hand, and each played through on the built app with real taps.
  * 7. Two sections on the built app: home moving from one to the next, and section 2 played.
@@ -777,6 +778,73 @@ try {
     note(install.display === 'standalone' && install.icons.length === 4 && install.icons.every(Boolean) && install.page.startsWith(install.scope) && install.start === install.scope, 'production build: the manifest loads from the page, its start address and scope are the folder the app is served from, and every icon it names is there', JSON.stringify(install));
   }
 
+  // ---- the top row of home, the course, and the songbook ----
+  // The space over the row's chips, from the bottom of the phone's status bar, is the space
+  // under them, to the line. With every inset an iPhone has, in a browser tab and opened
+  // from the Home Screen, at the top of the page and scrolled.
+  for (const [width, height] of [[390, 844], [320, 568]]) {
+    await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    for (const fromHome of [false, true]) {
+      const script = fromHome ? await a.send('Page.addScriptToEvaluateOnNewDocument', { source: 'Object.defineProperty(Navigator.prototype, "standalone", { get: () => true, configurable: true });' }) : null;
+      const rows = [];
+      for (const inset of [0, 47, 54, 59]) {
+        await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: inset } });
+        for (const place of ['#/', '#/course', '#/songbook']) {
+          await a.goto('about:blank');
+          await a.goto(`${site.url}/check/index.html?seed=lesson-3-done${place}`);
+          await until(() => a.evaluate('return Boolean(document.querySelector(".hdr60"))'), `a top row at ${place}`);
+          rows.push(await a.evaluate(`
+            const row = document.querySelector('.hdr60');
+            const line = getComputedStyle(row, '::after');
+            const spaces = () => {
+              const foot = row.getBoundingClientRect().bottom - Number.parseFloat(line.bottom) - Number.parseFloat(line.height);
+              return [...row.querySelectorAll('.chip, .sec60')].map((chip) => { const box = chip.getBoundingClientRect(); return [box.top - args.inset, foot - box.bottom].join('+'); });
+            };
+            const topbar = document.querySelector('#topbar').getBoundingClientRect();
+            const atTop = spaces();
+            window.scrollTo(0, 300);
+            await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+            return { at: args.place + ' ' + args.inset, spaces: [...new Set([...atTop, ...spaces()])].join(' '), line: line.height, bar: topbar.height, over: topbar.bottom - args.inset };`, { inset, place }));
+        }
+      }
+      if (script) await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier });
+      note(rows.every((row) => row.spaces === '12+12' && row.line === '1px' && (fromHome ? row.over === 12 : row.bar === 0)), `the top row at ${width} by ${height}, ${fromHome ? 'from the Home Screen' : 'in a browser tab'}: 12 px over the chips and 12 px under, on home, the course, and the songbook, with a safe area of 0, 47, 54, and 59 px`, rows.filter((row) => row.spaces !== '12+12').map((row) => JSON.stringify(row)));
+    }
+  }
+  await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
+
+  // ---- the streak's icon, in the app ----
+  // The page's own clock: it lands, stands still, and then floats. Asked for less motion, it stands still.
+  {
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    const float = async (reduce) => {
+      await a.send('Emulation.setEmulatedMedia', { features: reduce ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [] });
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/check/index.html?seed=lesson-3-done#/credits`);
+      await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'Credits');
+      await a.evaluate('window.ridgesongFinish("streak")');
+      await until(() => a.evaluate('return Boolean(document.querySelector(".bigwrap.floats"))'), 'the icon to float');
+      return a.evaluate(`
+        const at = (selector) => document.querySelector(selector).getBoundingClientRect().y;
+        const seen = [];
+        const began = performance.now();
+        while (performance.now() - began < 3400) {
+          await new Promise((done) => requestAnimationFrame(done));
+          seen.push({ now: performance.now(), icon: at('.bigkeys'), rest: ['.bigwrap', '.count', '.ldweek', '#ldgo'].map(at).join() });
+        }
+        const icon = seen.map((one) => one.icon);
+        // How fast it goes, so a frame this machine was late for is not taken for a jump.
+        const fastest = Math.max(...seen.slice(1).map((one, i) => Math.abs(one.icon - icon[i]) / Math.max(16, one.now - seen[i].now)));
+        return { from: icon[0], low: Math.max(...icon), high: Math.min(...icon), perSecond: fastest * 1000, rest: new Set(seen.map((one) => one.rest)).size };`);
+    };
+    const moving = await float(false);
+    const still = await float(true);
+    await a.send('Emulation.setEmulatedMedia', { features: [] });
+    note(moving.low - moving.high > 5 && moving.low - moving.high < 6.5 && moving.low - moving.from < 0.5 && moving.perSecond < 12 && moving.rest === 1, "the streak's icon floats about 6 px up from where it landed, with no jump, and nothing else on the page moves", JSON.stringify(moving));
+    note(still.low === still.high && still.rest === 1, "asked for less motion, the streak's icon stands still", JSON.stringify(still));
+  }
+  await a.send('Emulation.clearDeviceMetricsOverride');
+
   // ---- the top of the screen, opened from the Home Screen ----
   // An iPhone blurs the top of a Home Screen web app, past the safe area. No desktop Chrome
   // shows the blur. These cases prove where things sit, with a safe area of 62 px, and run
@@ -833,8 +901,8 @@ try {
     const credits = await open('production/index.html#/credits', '.credits');
     const home = await open('production/index.html', '#start');
     const sound = await open('production/index.html#/sound', '[data-sound]');
-    const barred = (at) => at.mode === 'bar' && at.pad === '86px' && same(at.bar, ['fixed', 0, 402, 86, paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 86 && at.under === 'bar' && at.wide === 402;
-    note(barred(credits) && barred(home) && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(home), JSON.stringify(sound)]);
+    const barred = (at, band) => at.mode === 'bar' && at.pad === `${62 + band}px` && same(at.bar, ['fixed', 0, 402, 62 + Math.max(band, 12), paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 62 + Math.max(band, 12) && at.under === 'bar' && at.wide === 402;
+    note(barred(credits, 24) && barred(home, 0) && barred(sound, 24), 'production build, as a Home Screen app with a 62 px safe area: on Credits and the sound check a real strip of paper is fixed over the top 86 px, and on home over the top 74, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(home), JSON.stringify(sound)]);
 
     // The tab bar, over the home indicator. WebKit tints the strip around Safari's toolbar from
     // the fixed element 4 px above the middle of the page's bottom edge.
@@ -894,8 +962,8 @@ try {
     await pick('0');
     const none = await top();
     await pick('40');
-    await a.evaluate('document.querySelector("a.back").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector("#start"))'), 'home after the top edge check');
+    await a.evaluate('location.hash = "#/credits"');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'Credits after the top edge check');
     const kept = await top();
     note(
       edge.webkit === '#topbar' && behindBar.y === 300 && behindBar.under === 'bar' && cover.mode === 'cover' && cover.bar === null && cover.strip === '86px' && cover.webkit === null && behindCover.under === 'app' &&

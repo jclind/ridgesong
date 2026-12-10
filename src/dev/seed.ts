@@ -42,6 +42,8 @@ export interface Learner {
   warmup(upTo?: 'question' | 'tune' | 'card'): void;
   /** Plays the next lesson on the path and finishes it. A missed question comes back at the end and is answered right. Throws when the next stop is not a lesson. */
   lesson(misses?: Misses): LessonId;
+  /** Starts the next lesson, answers its first `answered` questions right, and leaves it there. */
+  lessonOpen(answered: number): void;
   /** Plays the next `count` lessons, one a day, sleeping a day after each. */
   lessonADay(count: number, misses?: Misses): void;
   /** Takes the checkpoint. A pass answers every question right. A fail misses until the try ends. */
@@ -187,6 +189,11 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
       end(run, 'completed');
       return id;
     },
+    lessonOpen(answered) {
+      const id = nextOf('lesson');
+      const run: Run = { kind: 'lesson', id: runId(), section: current().id, lesson: id };
+      answerList(run, built(run, id).items, 0, answered);
+    },
     lessonADay(count, misses = []) {
       for (let done = 0; done < count; done++) {
         learner.lesson(misses);
@@ -276,6 +283,15 @@ export const SEED_STATES: readonly SeedState[] = [
       learner.warmup();
       learner.lessonADay(2, 1);
       learner.lesson(1);
+    },
+  },
+  {
+    name: 'lesson-3-open',
+    about: 'Two lessons done, and the third left today after four questions. The streak is 2, and today has no lesson yet.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(2, 1);
+      learner.lessonOpen(4);
     },
   },
   { name: 'checkpoint-next', about: 'Every lesson done, the last one yesterday. The checkpoint is next.', play: toCheckpoint },

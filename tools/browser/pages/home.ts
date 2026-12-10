@@ -189,7 +189,7 @@ window.proveHome = async () => {
 
   await check('a lost streak is 0, with the card still there to start again', async () => {
     const { shell } = await open('streak-lost');
-    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().button === 'Start', 'the card', card())];
+    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().button === 'Continue', 'the card', card())];
     shell.stop();
     return home;
   });
@@ -217,7 +217,7 @@ window.proveHome = async () => {
     before.shell.stop();
     const { shell } = await open('checkpoint-failed');
     const home = [is(JSON.stringify([card(), find('.ridge')?.innerHTML]) === JSON.stringify(untried), 'after a failed try', [card(), untried[0]]), is(all('.ridge [data-m]').length === 8 && find('.ridge .here') !== null, 'the ridge', all('.ridge [data-m]').length), ...(await misfit())];
-    home.push(is(card().small === 'Lesson 9 of 9' && card().title === 'Checkpoint' && card().button === 'Start', 'the card names it', card()), is(streak === 'Start lesson 9', "the streak page's button", streak), is(chip().on === true, "a failed try is the day's lesson", chip()));
+    home.push(is(card().small === 'Lesson 9 of 9' && card().title === 'Checkpoint' && card().button === 'Take the checkpoint', 'the card names it', card()), is(streak === 'Start lesson 9', "the streak page's button", streak), is(chip().on === true, "a failed try is the day's lesson", chip()));
     shell.stop();
     return home;
   });
@@ -279,6 +279,55 @@ window.proveHome = async () => {
     streak.clock.advance(8000);
     wrong.push(is(streak.heard.length === 0, 'reloaded, it played', streak.heard));
     streak.shell.stop();
+    return wrong;
+  });
+
+  await check("the streak's icon floats once its page has come in: up 6 px and back from where it rests, the icon alone, and it holds while the page is hidden", async () => {
+    const wrong: (string | false)[] = [];
+    const address = '#/lesson-end?run=RUN&day=first&page=streak';
+    const { shell, clock } = await open('lesson-3-done', { hash: address, note: true });
+    const floats = () => document.getAnimations().filter((animation) => animation instanceof CSSAnimation && animation.animationName === 'float') as CSSAnimation[];
+    clock.advance(3600);
+    wrong.push(is(floats().length === 0 && find('.go12')?.inert === false, 'before it has all come in', floats().length));
+    // Whatever was still on its way in is in.
+    document.getAnimations().forEach((animation) => { if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish(); });
+    const boxes = () => all('.bigwrap, .ring25, .sparks25 i, .count, .ldweek, #ldgo').map((el) => { const box = el.getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map((n) => n.toFixed(2)).join(); }).join(' ');
+    const y = () => find('.bigkeys')?.getBoundingClientRect().y ?? 0;
+    const rest = y();
+    clock.advance(100);
+    const [float] = floats();
+    const timing = float?.effect?.getComputedTiming();
+    wrong.push(is(floats().length === 1 && (float?.effect as KeyframeEffect).target === find('.bigkeys') && timing?.iterations === Infinity && Number(timing.duration) >= 2800 && Number(timing.duration) <= 3500, 'the float', [floats().length, timing]));
+    const others = document.getAnimations().filter((animation) => animation !== float && animation.playState === 'running');
+    wrong.push(is(others.length === 0, 'others moving', others.map((animation) => (animation as CSSAnimation).animationName)));
+    // Sixteen steps through one cycle: from rest, up, and back, with no step bigger than the easing makes it, slow at both ends.
+    const still = boxes();
+    const path: number[] = [];
+    for (let i = 0; float && i <= 16; i += 1) {
+      float.currentTime = (Number(timing?.duration) * i) / 16;
+      path.push(y() - rest);
+      wrong.push(is(boxes() === still, `at step ${i} something else had moved`, boxes()));
+    }
+    const steps = path.slice(1).map((at, i) => at - (path[i] ?? 0));
+    const near = (a: number | undefined, b: number) => Math.abs((a ?? NaN) - b) < 0.1;
+    wrong.push(is(near(path[0], 0) && near(path[8], -6) && near(path[16], 0) && near(path[4], -3) && near(path[12], -3) && path.every((at) => at < 0.1) && steps.every((step) => Math.abs(step) < 1.4) && [0, 7, 8, 15].every((i) => Math.abs(steps[i] ?? 9) < 0.4), 'its way up and back', path.map((at) => at.toFixed(2))));
+    const hide = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Reflect.deleteProperty(document, 'hidden');
+    };
+    hide(true);
+    const held = float?.playState;
+    hide(false);
+    wrong.push(is(held === 'paused' && float?.playState === 'running', 'hidden, then back', [held, float?.playState]));
+    tap('#ldgo');
+    clock.advance(400);
+    wrong.push(is(screen().dataset['screen'] === 'home' && floats().length === 0, 'after Continue', floats().length));
+    shell.stop();
+    const again = await open('lesson-3-done', { hash: address });
+    again.clock.advance(8000);
+    wrong.push(is(find('.ld.settled') !== null && document.getAnimations().length === 0, 'reloaded', document.getAnimations().length));
+    again.shell.stop();
     return wrong;
   });
 

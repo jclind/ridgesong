@@ -71,6 +71,14 @@ html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) {
   --screen-room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--top-band, 24px));
 }
 
+/* Home, the course, and the songbook start at the safe area, with no band: the space over
+   their top row is that row's own, 12 px of plain paper, so it can match the space under
+   it. A 12 px bar still lies over it for iOS to find, below. `!important` is what beats the
+   band src/shell/edge.ts writes on the root element. */
+html:has(#app > .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'])) {
+  --top-band: 0px !important;
+}
+
 #topbar {
   display: none;
 }

@@ -11,9 +11,15 @@ import { createDevTools } from './hook';
 /**
  * Each link: its words, and the saved progress it sets up. One that `arrives` opens home as
  * the last lesson leaves it, playing what it did. One that `opens` a place opens that one
- * for the section the saved progress last finished.
+ * for the section the saved progress last finished, or the streak after its last lesson. A
+ * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' }[] = [
+  { label: 'Home, Start', state: 'warmed-up' },
+  { label: 'Home, Continue', state: 'lesson-3-next' },
+  { label: 'Home, Resume', state: 'lesson-3-open' },
+  { label: 'Home, Keep going', state: 'lesson-3-done' },
+  { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
   { label: 'Before the checkpoint', state: 'checkpoint-next' },
   { label: 'Last question, 8 right', state: 'checkpoint-last' },
   { label: 'Last question, 2 misses', state: 'checkpoint-edge' },
@@ -31,17 +37,17 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
 const WORD = 'try';
 
 /** The links, for the row at the end of the course. Each is an address that loads the app again. */
-export const tryLinks = (): readonly { label: string; href: string }[] => TRIES.map(({ label, state }) => ({ label, href: `./?${WORD}=${state}` }));
+export const tryLinks = (): readonly { label: string; href: string }[] => TRIES.map(({ label, state, word = state }) => ({ label, href: `./?${WORD}=${word}` }));
 
 /**
  * Sets up what the address asks for, if it asks, and points the address at it. Await it
- * before the store opens. Returns the lesson home is to open on, when the link asks for that.
+ * before the store opens. Returns the lesson just finished, when the link opens on a page that plays what it did.
  */
 export async function applyTry(win: Window, course: CourseSpec): Promise<Finished | null> {
   const params = new URLSearchParams(win.location.search);
   const asked = params.get(WORD);
   if (asked === null) return null;
-  const wanted = TRIES.find(({ state }) => state === asked);
+  const wanted = TRIES.find(({ state, word = state }) => word === asked);
   params.delete(WORD);
   const rest = params.toString();
   let hash = '';
@@ -57,7 +63,8 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     const left = run && !events.some((event) => event.type === 'end' && event.run.id === run.id);
     if (left && run.kind === 'checkpoint') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
     if (left && run.kind === 'test') hash = to('test', { run: run.id, section: run.section });
-    if (wanted.opens && ended && 'section' in ended.run) hash = to(wanted.opens, { section: ended.run.section });
+    if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
+    else if (wanted.opens && ended && 'section' in ended.run) hash = to(wanted.opens, { section: ended.run.section });
   }
   win.history.replaceState(null, '', `${win.location.pathname}${rest ? `?${rest}` : ''}${hash}`);
   return note;

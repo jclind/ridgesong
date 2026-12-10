@@ -683,6 +683,10 @@ button, a, .kb g { touch-action: manipulation; }
 @media (prefers-reduced-motion: reduce) {
   .r26 .bigwrap.pop .sparks25 i { animation: none !important; }
 }
+/* Once everything on the streak's page has come in, the icon floats, and nothing else does. With less motion asked for, the rule above keeps it still. */
+.spring25 .bigwrap.floats .bigkeys { animation: float 3.2s cubic-bezier(.37, 0, .63, 1) infinite; }
+.spring25 .bigwrap.floats.held .bigkeys { animation-play-state: paused; }
+@keyframes float { 50% { transform: translateY(-6px); } }
 
 
 /* ---- round 15 ---- */
@@ -1137,7 +1141,7 @@ a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 .tabs57 { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: grid; grid-template-columns: repeat(3, 1fr); max-width: 430px; margin: 0 auto; padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #E2E2DC; background: var(--paper); }
 /* Room for the bar at the end of the page. What the keyboard moves to stops short of it, and of the top row. */
 .screen:has(> .tabs57) { padding-bottom: 69px; }
-html:has(.tabs57), .screen:has(> .tabs57) { scroll-padding: 68px 0 81px; }
+html:has(.tabs57), .screen:has(> .tabs57) { scroll-padding: 81px 0; }
 .tab57 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 54px; border-radius: 14px; color: var(--muted); text-decoration: none; font-size: 13px; line-height: 16px; }
 .tab57 svg { height: 22px; width: auto; }
 .tab57.on { color: var(--ink); font-weight: 500; }
@@ -1173,7 +1177,7 @@ html:has(.tabs57), .screen:has(> .tabs57) { scroll-padding: 68px 0 81px; }
 .thumb57c.down57c { background: #FCFCF9; }
 .thumb57c.fill57c { background: linear-gradient(to top, var(--butter) calc(var(--p, 0) * 100%), #FCFCF9 0); }
 .thumb57c.on57c { outline: 2px solid var(--ink); outline-offset: 2px; }
-.thumb57c.empty57c { background: transparent; box-shadow: none; border: 1.5px dashed #B9B8AF; color: var(--muted); font-weight: 400; }
+.thumb57c.empty57c { background: transparent; box-shadow: none; border: 1.5px dashed #B9B8AF; }
 button.thumb57c { cursor: pointer; transition: transform .08s ease-out; }
 button.thumb57c:active { transform: scale(.94); }
 .f-m { grid-template-columns: repeat(5, minmax(0, 62px)); gap: 8px 6px; }
@@ -1233,10 +1237,10 @@ button.thumb57c:active { transform: scale(.94); }
   .wait60b, .wait60b .card60b { animation: none !important; opacity: 1 !important; translate: none !important; }
 }
 
-/* The top row of home, the course, and the songbook: it stays at the top as the page scrolls under it, with a thin line along its foot. */
-.hdr60 { position: sticky; top: 0; z-index: 5; flex: none; margin: 0 -20px; padding: 0 20px; background: var(--paper); }
+/* The top row of home, the course, and the songbook: it stays at the top as the page scrolls under it, with a thin line along its foot. Its 44 px chips have 12 px over them, from the safe area, and 12 px under them, to the line. */
+.hdr60 { position: sticky; top: 0; z-index: 5; flex: none; margin: 0 -20px; padding: 0 20px 1px; background: var(--paper); }
 .hdr60::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: #E2E2DC; }
-.bar60 { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 56px; }
+.bar60 { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 68px; }
 .right60 { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .hdr60 .chip { margin-top: 0; }
 .sec60 { display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 16px 0 14px; border-radius: 22px; background: var(--card); color: var(--ink); font-size: 16px; font-weight: 500; white-space: nowrap; }
@@ -1255,7 +1259,7 @@ a.sec60 { text-decoration: none; }
 
 /* The songbook fits its phone: the card gives up height, down to what its faces need. */
 .prompt.first.count57c { flex: none; margin-top: 18px; }
-.stage57c { height: clamp(176px, var(--screen-room) - 394px, 262px); }
+.stage57c { height: clamp(176px, var(--screen-room) - 407px, 262px); }
 :where([data-screen="songbook"]) .songcard14 .mini { min-height: 0; }
 @media (max-height: 580px) {
   .prompt.first.count57c { margin-top: 10px; font-size: 24px; }
@@ -1431,7 +1435,7 @@ a.sec60 { text-decoration: none; }
 /* The songbook: a finished section's card has a second button, and its slot turns foil with it. */
 .ctl57c.two62 { display: grid; align-content: start; gap: 10px; min-height: 114px; }
 .ctl57c.two62 a.pill { width: auto; }
-.stage57c.two62 { height: clamp(176px, var(--screen-room) - 456px, 262px); }
+.stage57c.two62 { height: clamp(176px, var(--screen-room) - 469px, 262px); }
 .next62 { display: inline-flex; align-items: center; gap: 5px; }
 .next62 svg { flex: none; width: 14px; height: 14px; }
 .thumb57c.foil62 { background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0) 0 6px, rgba(255, 255, 255, .42) 6px 12px) var(--butter); }
@@ -1443,7 +1447,7 @@ a.sec60 { text-decoration: none; }
   .ctl57c.two62 .playpill:not(:only-child) { width: 52px; padding: 0; }
   .ctl57c.two62 .playpill:not(:only-child) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ctl57c.two62 a.pill { padding: 0 12px; }
-  .stage57c.two62 { height: clamp(176px, var(--screen-room) - 362px, 262px); }
+  .stage57c.two62 { height: clamp(176px, var(--screen-room) - 375px, 262px); }
 }
 
 /* The test's own pages fit a short phone. */

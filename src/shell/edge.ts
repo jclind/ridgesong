@@ -28,7 +28,11 @@ export type TopEdge = 'bar' | 'frame' | 'cover' | 'off';
 
 export const TOP_EDGES: readonly TopEdge[] = ['bar', 'frame', 'cover', 'off'];
 
-/** How far below the safe area the screen starts, in px. One report on the bug measured the blur 20 px past it. */
+/**
+ * How far below the safe area the screen starts, in px. One report on the bug measured the
+ * blur 20 px past it. Home, the course, and the songbook ignore it and start at the safe
+ * area: `src/app.css` says why.
+ */
 export const TOP_BAND = 24;
 
 /** The bands the check page offers, in px. With a bar in place the blur may be gone, and 0 tests that. */
