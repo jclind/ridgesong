@@ -3,7 +3,7 @@ import type { Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { buildDailyReview, buildLesson, checkpointPartOf, dueQuestionIds, inputsForRun } from '../../src/engine';
+import { buildDailyReview, buildLesson, dueQuestionIds, inputsForRun } from '../../src/engine';
 import type { BuiltLesson } from '../../src/engine';
 import { checkpointScore, checkpointVerdict, eventsForReview, firstVisitOver, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn } from '../../src/progress';
 import { createStore } from '../../src/store/store';
@@ -11,7 +11,6 @@ import { fakeLocks, origin } from '../support/origin';
 
 const COURSE = THEORY.id;
 const HOUR = 3_600_000;
-const partOf = checkpointPartOf(SECTION_1.key);
 
 /**
  * One learner, through the real store and the real engine, from the first visit to a week
@@ -64,14 +63,13 @@ describe('section 1 from the first visit to the daily review', () => {
       expect(dueQuestionIds(store.events(COURSE).filter((event) => event.type === 'answer'), store.today())).toContain(asked[0]);
     }
 
-    // The checkpoint, failed first: three spelling questions missed.
+    // The checkpoint, failed first: three questions missed.
     const checkpoint = SECTION_1.lessons[SECTION_1.lessons.length - 1];
     if (!checkpoint) throw new Error('no checkpoint');
     expect(nextLesson(store.events(COURSE), SECTION_1)).toBe(checkpoint.id);
     const first: Run = { kind: 'checkpoint', id: runId(), section: SECTION_1.id, lesson: checkpoint.id };
-    const spelling = built(first).items.map((item, index) => (partOf(item.question.id) === 'spelling' ? index : -1)).filter((index) => index >= 0);
-    answerAll(first, spelling.slice(0, 3));
-    const failed = checkpointVerdict(checkpointScore(store.events(COURSE), first.id, partOf));
+    answerAll(first, [0, 4, 9]);
+    const failed = checkpointVerdict(checkpointScore(store.events(COURSE), first.id));
     expect(failed).toEqual({ complete: true, passed: false });
     store.record(COURSE, { type: 'end', run: first, result: 'failed' });
     expect(nextLesson(store.events(COURSE), SECTION_1)).toBe(checkpoint.id);
@@ -79,10 +77,10 @@ describe('section 1 from the first visit to the daily review', () => {
     expect(streak()).toMatchObject({ current: 9, todayDone: true });
     expect(mayTakeCheckpoint(store.events(COURSE), SECTION_1.id, checkpoint.id, store.today())).toBe(true);
 
-    // Taken again right away, and passed.
+    // Taken again right away, and passed with two missed.
     const second: Run = { kind: 'checkpoint', id: runId(), section: SECTION_1.id, lesson: checkpoint.id };
-    answerAll(second);
-    expect(checkpointVerdict(checkpointScore(store.events(COURSE), second.id, partOf))).toEqual({ complete: true, passed: true });
+    answerAll(second, [0, 1]);
+    expect(checkpointVerdict(checkpointScore(store.events(COURSE), second.id))).toEqual({ complete: true, passed: true });
     store.record(COURSE, { type: 'end', run: second, result: 'passed' });
     expect(nextLesson(store.events(COURSE), SECTION_1)).toBeNull();
     expect(reviewOffered(store.events(COURSE), THEORY.sections)).toBe(true);

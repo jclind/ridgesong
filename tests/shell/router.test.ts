@@ -54,8 +54,17 @@ function fakePage(start = '') {
 const start = (hash = '', known: (route: Route) => AppRoute = appRoute) => {
   const fake = fakePage(hash);
   const shown: AppRoute[] = [];
-  const router = createRouter<AppRoute>({ page: fake.page, known, home: HOME, show: (route) => shown.push(route) });
-  return { ...fake, shown, router };
+  const sent: boolean[] = [];
+  const router = createRouter<AppRoute>({
+    page: fake.page,
+    known,
+    home: HOME,
+    show(route, byCode) {
+      shown.push(route);
+      sent.push(byCode);
+    },
+  });
+  return { ...fake, shown, sent, router };
 };
 
 describe('an address', () => {
@@ -83,6 +92,17 @@ describe('an address', () => {
 });
 
 describe('the router', () => {
+  it('says whether the app asked for a screen, or a link, Back, or Forward did', () => {
+    const { router, visit, forward, sent, shown } = start();
+    router.nav.go({ name: 'lesson' });
+    router.nav.back();
+    forward();
+    visit('#/course');
+    router.nav.go({ name: 'home' }, { replace: true });
+    expect(shown.map(({ name }) => name)).toEqual(['lesson', 'home', 'lesson', 'course', 'home']);
+    expect(sent).toEqual([true, false, false, false, true]);
+  });
+
   it('shows the route the address names when it starts, without calling show, and writes the address in full', () => {
     const { router, shown, entries } = start('#sound');
     expect(router.current()).toEqual({ name: 'sound' });

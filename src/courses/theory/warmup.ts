@@ -17,6 +17,7 @@ export const WARMUP: WarmupSpec = {
   tune: {
     id: 'hot-cross-buns',
     title: 'Hot Cross Buns',
+    key: KEY,
     words: 'Hot cross buns, hot cross buns',
     notes: [
       [64, 1], [62, 1], [60, 2], [64, 1], [62, 1], [60, 2],

@@ -43,7 +43,7 @@ export function isQuestionId(id: unknown): id is QuestionId {
 }
 
 /**
- * Sorts a question into a skill, such as spelling or listening. The engine owns the skill
+ * Sorts a question into a skill, such as building a chord. The engine owns the skill
  * names and supplies this function. Rules that need a skill take it as an argument, so
  * they never import the engine. `null` means the ID is unknown to this build.
  */

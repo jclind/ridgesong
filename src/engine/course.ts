@@ -98,6 +98,8 @@ export interface WarmupTune {
   /** Names the tune in saved answers, so it never changes. */
   readonly id: string;
   readonly title: string;
+  /** The key it is in. */
+  readonly key: MajorKey;
   /** The line under the title on its card. */
   readonly words: string;
   /** Each note as MIDI on the lesson keyboard (60 to 76), with its length in beats. */
@@ -113,6 +115,17 @@ export interface WarmupSpec {
   readonly tune: WarmupTune;
 }
 
+/** A section nobody has written yet. The course lists it, and the songbook keeps its slot. */
+export interface PlannedSection {
+  readonly id: SectionId;
+  /** Its key in words, such as "A minor". */
+  readonly key: string;
+  /** What it will teach, in a few words. */
+  readonly teaches: string;
+  /** Its tune as a ridge, MIDI notes with no lengths. */
+  readonly shape: readonly number[];
+}
+
 export interface CourseSpec {
   /** The key saved progress is filed under. */
   readonly id: string;
@@ -120,6 +133,8 @@ export interface CourseSpec {
   /** What a learner who has played nothing meets first. A course with none opens on home. */
   readonly warmup?: WarmupSpec;
   readonly sections: readonly SectionSpec[];
+  /** The sections that come after those, in order. */
+  readonly planned: readonly PlannedSection[];
 }
 
 /** A lesson's place in its section, counting from 1. The first visit is 0. Throws on an unknown lesson. */

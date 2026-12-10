@@ -6,12 +6,12 @@
  * It plays by itself only when the learner came from Finish. Reloaded, it opens on the
  * question, silent, with a button to hear the tune.
  */
+import { SHEEN, SPARKS, handle, level } from '../cards/handle';
+import { cardRidge } from '../cards/ridge';
 import type { Cancel } from '../core/controller';
 import type { WarmupTune } from '../engine/course';
 import { esc, stillness } from '../shell/parts';
-import { SHEEN, SPARKS, handle, level } from './handle';
 import type { FirstCtx } from './keys';
-import { cardRidge } from './ridge';
 
 // The right name, in seconds from the tap. The card shakes, flips at `flip`, and lands with
 // the cue's chord. Then the songbook's strip arrives, its first slot fills, and the buttons come.
@@ -55,8 +55,8 @@ export function cardPage(el: HTMLElement, ctx: FirstCtx, { tune, plays, guessedW
   const top = '<div class="facetop"><span>Warm-up</span></div>';
   el.innerHTML = `<p class="newidea lead31">You played three notes</p><h1 class="prompt first titled" tabindex="-1">Here is the rest</h1>
     <div class="songcard14 v27 v34 shake34"><i class="ring27" aria-hidden="true"></i><span class="sparks27" aria-hidden="true">${SPARKS}</span><div class="act34"><div class="tilt34"><div class="flip">
-      <div class="face front">${SHEEN}${top}<div class="qmark" aria-hidden="true">?</div>${cardRidge(notes, 'The tune as a ridge')}</div>
-      <div class="face back" aria-hidden="true">${SHEEN}${top}<h2>${title}</h2><p>${esc(tune.words)}</p>${cardRidge(notes, `${tune.title} as a ridge`)}</div>
+      <div class="face front">${SHEEN}${top}<div class="qmark" aria-hidden="true">?</div>${cardRidge(notes, { label: 'The tune as a ridge' })}</div>
+      <div class="face back" aria-hidden="true">${SHEEN}${top}<h2>${title}</h2><p>${esc(tune.words)}</p>${cardRidge(notes, { label: `${tune.title} as a ridge` })}</div>
     </div></div></div></div><div class="under33"></div><div class="below14"></div>`;
   const must = (selector: string): HTMLElement => {
     const found = el.querySelector<HTMLElement>(selector);

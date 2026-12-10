@@ -43,7 +43,7 @@ describe('the settings', () => {
     expect(POLICY.dayLesson).toEqual({ lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: false });
     expect(POLICY.failedCheckpoint).toEqual({ inksStop: false, retry: 'at-once', missesReturnAtEnd: false, countsAsDayLesson: true, missesGoToReview: true });
     expect(POLICY.freezes).toEqual({ atStart: 2, most: 2, lessonDaysToEarn: 7 });
-    expect(POLICY.checkpoint).toEqual({ questions: 10, right: 8, parts: { spelling: 4, listening: 2 } });
+    expect(POLICY.checkpoint).toEqual({ questions: 10, right: 8 });
     expect(POLICY.test).toEqual({ questions: 20, missesToFail: 2, triesPerDay: 1 });
   });
 

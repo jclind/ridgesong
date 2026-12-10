@@ -49,7 +49,7 @@ describe('the data check names what is wrong', () => {
   });
 
   it('a course with no sections, or two sections sharing an ID', () => {
-    expect(courseProblems({ id: 'x', title: 'X', sections: [] })).toEqual(['Course x has no sections.']);
-    expect(courseProblems({ id: 'x', title: 'X', sections: [SECTION_1, SECTION_1] }).join('\n')).toMatch(/two sections called/);
+    expect(courseProblems({ id: 'x', title: 'X', sections: [], planned: [] })).toEqual(['Course x has no sections.']);
+    expect(courseProblems({ id: 'x', title: 'X', sections: [SECTION_1, SECTION_1], planned: [] }).join('\n')).toMatch(/two sections called/);
   });
 });

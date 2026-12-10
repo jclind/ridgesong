@@ -5,6 +5,10 @@
 import type { Route } from '../core/controller';
 
 export type HomeRoute = { readonly name: 'home' };
+/** The course: every section, on one page. */
+export type CourseRoute = { readonly name: 'course' };
+/** The songbook: a card for every tune. */
+export type SongbookRoute = { readonly name: 'songbook' };
 export type CreditsRoute = { readonly name: 'credits' };
 /** The sound check page. Linked from nowhere; reached by its address. */
 export type SoundRoute = { readonly name: 'sound' };
@@ -34,14 +38,14 @@ export type StreakRoute = { readonly name: 'streak' };
  * what is saved, so an address that names another page is moved on to the right one.
  */
 export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };
-export type AppRoute = HomeRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | LessonEndRoute | StreakRoute | FirstRoute;
+export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | LessonEndRoute | StreakRoute | FirstRoute;
 export type RouteName = AppRoute['name'];
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'credits', 'sound', 'edge', 'parts', 'lesson', 'lesson-end', 'streak', 'first'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'sound', 'edge', 'parts', 'lesson', 'lesson-end', 'streak', 'first'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 

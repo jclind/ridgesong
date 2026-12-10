@@ -8,9 +8,10 @@ import type { Haptics } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { THEORY } from './courses';
+import { courseMount } from './course-page';
+import type { PageLink } from './course-page';
 import { firstMount } from './first';
 import { homeMount } from './home';
-import type { HomeLink } from './home';
 import { lessonMount } from './lesson';
 import type { LessonMountOptions } from './lesson';
 import type { Finished } from './lesson/next';
@@ -23,6 +24,7 @@ import { sheetEdgeFor, startTopEdge, webStandalone } from './shell/edge';
 import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, plainPage } from './shell/pages';
 import { soundPage } from './sound/page';
+import { songbookMount } from './songbook';
 import { loadPiano, startSound } from './sound/web';
 import { openWebStore } from './store';
 import { streakMount } from './streak';
@@ -40,8 +42,8 @@ let started: ((shell: Shell, store: Store) => void) | undefined;
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
-// A deploy preview links its check pages from home. Opened from the Home Screen there is no address bar to reach them by.
-const checks: readonly HomeLink[] = /^deploy-preview-\d+--/.test(window.location.hostname)
+// A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
+const checks: readonly PageLink[] = /^deploy-preview-\d+--/.test(window.location.hostname)
   ? [
       { label: 'Sound check', to: { name: 'sound' } },
       { label: 'Top edge check', to: { name: 'edge' } },
@@ -53,7 +55,9 @@ const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, t
 // A finished lesson hands the pages after it the sitting they are about. It is kept in memory, so a reload plays nothing again.
 const finished = createHandoff<Finished>();
 let screens: Screens = {
-  home: homeMount({ course: THEORY, finished, links: checks }),
+  home: homeMount({ course: THEORY, finished }),
+  course: courseMount({ course: THEORY, links: checks }),
+  songbook: songbookMount({ course: THEORY }),
   first: firstMount({ course: THEORY, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   sound: plainPage(() => soundPage(engine, BUILD)),

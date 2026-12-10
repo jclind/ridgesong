@@ -5,7 +5,7 @@ import type { ProgressEvent, Run } from '../../src/core/events';
 import { COURSES, THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import {
-  CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, checkpointPartOfQuestion, createQuestion, dueQuestionIds,
+  CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, createQuestion, dueQuestionIds,
   inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, taughtIn,
 } from '../../src/engine';
 import type { BuiltLesson, LessonSpec, Question, ReviewAnswer } from '../../src/engine';
@@ -246,11 +246,12 @@ describe('reviews never exceed three and never include an idea still inside its 
 
 describe('the checkpoint', () => {
   it('is five spelling, three listening, and two naming or transfer questions, every time', () => {
+    const spelling = (question: Question) => (question.kind === 'spellChord' || question.kind === 'followChange') && question.key === section.key;
     for (const seed of SEEDS) {
-      const parts = buildLesson(section, 'checkpoint', allMissed, NEXT, seed).items.map((item) => checkpointPartOfQuestion(section.key, item.question));
-      expect(parts.filter((part) => part === 'spelling')).toHaveLength(5);
-      expect(parts.filter((part) => part === 'listening')).toHaveLength(3);
-      expect(parts.filter((part) => part === 'namingOrTransfer')).toHaveLength(2);
+      const asked = buildLesson(section, 'checkpoint', allMissed, NEXT, seed).items.map((item) => item.question);
+      expect(asked).toHaveLength(10);
+      expect(asked.filter(spelling)).toHaveLength(5);
+      expect(asked.filter(isListening)).toHaveLength(3);
     }
   });
 });

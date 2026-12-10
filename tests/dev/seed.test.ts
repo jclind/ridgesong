@@ -208,7 +208,7 @@ describe('the seeder', () => {
     expect(lesson[10]).toMatchObject({ correct: true, questionId: lesson[0]?.type === 'answer' ? lesson[0].questionId : '' });
     const checkpoint = answersOf('checkpoint');
     expect(checkpoint).toHaveLength(10);
-    expect(checkpoint.filter((event) => event.type === 'answer' && !event.correct).length).toBeGreaterThan(0);
+    expect(checkpoint.filter((event) => event.type === 'answer' && !event.correct).length).toBe(3);
   });
 
   it('names the states when asked for one it does not have', async () => {

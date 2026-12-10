@@ -81,7 +81,7 @@ It mounts the screen, plays `length` milliseconds on a fake clock, and disposes 
 It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
 
 `npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.
-It runs it on the app's own screens as well: home, the stats, the streak, Credits, the sound check, and the shared parts page.
+It runs it on the app's own screens as well: home, the course, the songbook, the stats, the streak, Credits, the sound check, and the shared parts page.
 
 `watchPage` in the same file is the counter of timers, frames, and listeners left on the page. The browser check uses it on the real router and host too, where the clock is the page's own.
 
@@ -102,7 +102,7 @@ ridgesongSound.engine.log()            // what happened to the audio context
 ridgesongSound.engine.facts()          // its state, its clock, how many times it was rebuilt
 ```
 
-The sound check page at `#/sound` and the top edge check at `#/edge` are not part of this folder. They change no saved progress, so they ship, and a phone can open them on the hosted site. A deploy preview links both from home, because an app opened from the Home Screen has no address bar.
+The sound check page at `#/sound` and the top edge check at `#/edge` are not part of this folder. They change no saved progress, so they ship, and a phone can open them on the hosted site. A deploy preview links both from the end of the course, because an app opened from the Home Screen has no address bar.
 
 
 ## The haptics log

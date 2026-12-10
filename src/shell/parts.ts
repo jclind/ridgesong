@@ -113,6 +113,7 @@ export function tabbar(doc: Document, here: TabKey, href: (tab: TabKey) => strin
   for (const { key, label } of TABS) {
     const tab = doc.createElement('a');
     tab.className = `tab57${key === here ? ' on' : ''}`;
+    tab.id = `tab-${key}`;
     tab.href = href(key);
     if (key === here) tab.setAttribute('aria-current', 'page');
     tab.innerHTML = ICONS[key];
