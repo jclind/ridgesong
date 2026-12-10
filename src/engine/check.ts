@@ -10,7 +10,9 @@ import { LESSON_LENGTH, lessonPool, opensAt, sectionPool } from './course';
 import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
 import { answerMode, createQuestion } from './questions';
 import type { Question, QuestionSpec } from './questions';
-import { TUNES } from './tunes';
+
+/** The lowest and highest notes of the lesson keyboard. */
+const KEYBOARD = [60, 76] as const;
 
 function built(spec: QuestionSpec): Question | null {
   try {
@@ -56,6 +58,9 @@ export function sectionProblems(section: SectionSpec): string[] {
     const last = index === section.lessons.length - 1;
     if (lesson.kind === 'checkpoint' && !last) problems.push(`${here} is a checkpoint and isn't the last lesson.`);
     if (lesson.slots.length !== LESSON_LENGTH) problems.push(`${here} has ${lesson.slots.length} places, not ${LESSON_LENGTH}.`);
+    for (const part of lesson.teach?.parts ?? []) {
+      if (!part.notes.length || part.notes.some((midi) => midi < KEYBOARD[0] || midi > KEYBOARD[1])) problems.push(`${here} teaches ${part.label} on keys the lesson keyboard doesn't have.`);
+    }
     let sound = true;
     lesson.slots.forEach((slot, place) => {
       if (!slot.pool.length) {
@@ -77,7 +82,9 @@ export function sectionProblems(section: SectionSpec): string[] {
     }
   });
 
-  const tune = TUNES[section.tune];
+  const { tune } = section;
+  if (section.lessons.length && tune.stops.length !== section.lessons.length) problems.push(`${where} has ${section.lessons.length} lessons, and its tune has ${tune.stops.length} stops.`);
+  if (!section.teaches) problems.push(`${where} doesn't say what it teaches.`);
   const { names, beat, chords } = section.card;
   if (!names.includes(tune.title)) problems.push(`${where}'s card doesn't offer its own tune, ${tune.title}, as a name.`);
   for (const name of repeats(names)) problems.push(`${where}'s card offers the name ${name} twice.`);
@@ -111,7 +118,7 @@ export function warmupProblems({ questions, tune }: WarmupSpec): string[] {
   });
   for (const id of repeats(ids)) problems.push(`The first visit asks ${id} twice.`);
   if (tune.notes.length <= 3) problems.push('The first visit\'s tune has nothing left to hear after its first three notes.');
-  for (const [midi, beats] of tune.notes) if (midi < 60 || midi > 76 || !(beats > 0)) problems.push(`The first visit's tune has a note the keyboard can't play: ${midi} for ${beats} beats.`);
+  for (const [midi, beats] of tune.notes) if (midi < KEYBOARD[0] || midi > KEYBOARD[1] || !(beats > 0)) problems.push(`The first visit's tune has a note the keyboard can't play: ${midi} for ${beats} beats.`);
   if (!tune.names.includes(tune.title)) problems.push('The first visit\'s tune is not among the names to pick from.');
   for (const name of repeats(tune.names)) problems.push(`The first visit offers the name ${name} twice.`);
   return problems;
@@ -122,6 +129,9 @@ export function courseProblems(course: CourseSpec): string[] {
   const problems: string[] = [];
   if (!course.sections.length) problems.push(`Course ${course.id} has no sections.`);
   for (const id of repeats(course.sections.map((section) => section.id))) problems.push(`Course ${course.id} has two sections called ${id}.`);
+  // A saved event knows a lesson or a tune by its ID alone.
+  for (const id of repeats(course.sections.flatMap((section) => [...new Set(section.lessons.map((lesson) => lesson.id))]))) problems.push(`Course ${course.id} has lessons called ${id} in two sections.`);
+  for (const id of repeats(course.sections.map((section) => section.tune.id))) problems.push(`Course ${course.id} has two sections on the tune ${id}.`);
   for (const section of course.sections) problems.push(...sectionProblems(section));
   if (course.warmup) problems.push(...warmupProblems(course.warmup));
   return problems;

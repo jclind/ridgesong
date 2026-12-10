@@ -305,6 +305,15 @@ describe('the cues', () => {
     expect(Math.max(...context.sources.map((node) => (node.started?.at ?? 0) - NOW))).toBeLessThan(end + 0.1);
   });
 
+  it('lanterns for a ridge of eight climb to the C above and still land on the same beat', () => {
+    const { context, startsAt, rig } = bench();
+    cue.lanterns(rig, NOW, 0, false, 8);
+    const { land } = CUE_TIMES.lanterns;
+    const booms = context.oscillators.filter((node) => node.pitch === 190).map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)));
+    expect(booms).toHaveLength(11);
+    expect(startsAt(67)).toContain(Number(land.toFixed(6)));
+  });
+
   it('the lanterns for a still picture are the three big bursts alone, from the moment it shows', () => {
     const { context, rig } = bench();
     cue.lanterns(rig, NOW, 0, true);

@@ -70,6 +70,7 @@ export interface CueTimes {
   readonly week: { readonly from: number; readonly step: number };
   readonly barFull: { readonly run: number; readonly step: number };
   readonly reveal: { readonly build: number; readonly hit: number; readonly glints: number };
+  /** For nine stops. `lanternTimes` has them for another number. */
   readonly lanterns: { readonly stops: readonly number[]; readonly bursts: readonly number[]; readonly land: number; readonly shrink: number; readonly end: number; readonly settled: number };
 }
 
@@ -105,8 +106,8 @@ export interface Cues {
   reveal(at?: number): void;
   /** The climb after a failed checkpoint: one note up the scale at each time in `steps`, then a wood tap at `sign`. */
   climb(steps: readonly number[], sign: number, at?: number): void;
-  /** A passed checkpoint: the nine stops lighting, the fireworks, and the page closing in on the card. `still` is for a learner who asked for less motion: only the big fireworks, soon. */
-  lanterns(at?: number, still?: boolean): void;
+  /** A passed checkpoint: its ridge's stops lighting, nine of them unless `count` says, the fireworks, and the page closing in on the card. `still` is for a learner who asked for less motion: only the big fireworks, soon. */
+  lanterns(at?: number, still?: boolean, count?: number): void;
   /** A card asking its question: two soft notes that don't settle. */
   question(at?: number): void;
   readonly times: CueTimes;

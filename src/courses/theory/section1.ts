@@ -155,7 +155,8 @@ export const SECTION_1: SectionSpec = {
   id: 'c',
   title: 'The key of C',
   key: KEY,
-  tune: TUNE,
+  teaches: 'The scale numbers, six chords',
+  tune: { id: TUNE, ...TUNES[TUNE] },
   card: {
     words: 'A-ma-zing grace, how sweet the sound',
     beat: 0.6,

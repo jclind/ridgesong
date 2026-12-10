@@ -1,6 +1,6 @@
 /**
  * The celebration for a checkpoint passed. Night falls behind the section's ridge, its
- * nine stops light one by one and each sends up a firework, and three big ones open over
+ * stops light one by one and each sends up a firework, and three big ones open over
  * it. Then the page shrinks around the ridge until it is the section's card.
  *
  * The ridge is drawn where it will stay: it never moves until the page shrinks, and then
@@ -17,7 +17,7 @@ import { firework, sky } from './sparks';
 export const lanternsStill = (times: CueTimes['lanterns']): number => times.land + 0.42;
 /** How long night takes to fall, in seconds. */
 const DARK = 0.95;
-/** How high the nine small fireworks open, from the top of the sky to the ridge. */
+/** How high the small fireworks open, from the top of the sky to the ridge. */
 const SMALL = [0.62, 0.36, 0.66, 0.3, 0.58, 0.28, 0.64, 0.38, 0.58];
 /** How tall the card's ridge is drawn, and how far its last point is from its side. */
 const TALL = 117.4;
@@ -56,7 +56,7 @@ export function lanterns(el: HTMLElement, times: CueTimes['lanterns'], card: HTM
   const { stops, bursts, land: L, shrink: M, end: E } = times;
   const burst = (i: number) => bursts[i] ?? 0;
   const show = [
-    ...points.map(([x], i) => firework(burst(i), clamp(x, X(66), W - X(66)), Y(SMALL[i] ?? 0.5), R(56), 7 + i * 13, { rise: 0.34, light: 0.4, life: 1.2, drop: 46, from: x, count: 16, size: 7, plain: true, trail: 0.11 })),
+    ...points.map(([x], i) => firework(burst(i), clamp(x, X(66), W - X(66)), Y(SMALL[i % SMALL.length] ?? 0.5), R(56), 7 + i * 13, { rise: 0.34, light: 0.4, life: 1.2, drop: 46, from: x, count: 16, size: 7, plain: true, trail: 0.11 })),
     firework(burst(points.length), X(195), Y(0.38), R(138), 11, { rise: 0.45, drop: 70, life: 2 }),
     firework(burst(points.length + 1), X(84), Y(0.58), R(80), 5, { light: 0.7 }),
     firework(burst(points.length + 2), X(306), Y(0.56), R(84), 23, { light: 0.7 }),

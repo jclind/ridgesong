@@ -6,6 +6,7 @@
  * seconds from then.
  */
 import type { WeekDay } from '../core/controller';
+import { lanternTimes } from '../core/lanterns';
 import { FADE, block, glass, hz, marimba, noise, pad, part, pop, rise, roll, thud, tone, whoosh } from './voices';
 import type { Rig } from './voices';
 
@@ -35,6 +36,8 @@ export const CUE_TIMES = {
 
 const SCALE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83];
 const RUN_G = [55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83];
+/** The note `i` steps up a C major scale from the C `low`. */
+const upC = (low: number, i: number): number => low + 12 * Math.floor(i / 7) + (([0, 2, 4, 5, 7, 9, 11][i % 7]) ?? 0);
 /** The week's white keys as notes: Monday is C, Sunday is B. */
 const DAYS = [72, 74, 76, 77, 79, 81, 83];
 const F_CHORD = [41, 53, 57, 60, 65];
@@ -192,10 +195,10 @@ function firework(rig: Rig, t: number, rising: number, v: number, note: number):
  * chord swells out of the last ones into three big fireworks and the hit. Then a falling
  * whoosh as the page closes in, and a wood tap as it lands. The section's tune is not in it.
  */
-export function lanterns(rig: Rig, now: number, at = 0, still = false): void {
-  const { stops, bursts, land, shrink, end, settled } = CUE_TIMES.lanterns;
+export function lanterns(rig: Rig, now: number, at = 0, still = false, count = STOPS.length): void {
+  const { stops, bursts, land, shrink, end, settled } = lanternTimes(CUE_TIMES.lanterns, count);
   const T = (x: number) => now + at + x - (still ? land - settled : 0);
-  const small = [84, 86, 88, 89, 91, 93, 95, 96, 98];
+  const small = bursts.slice(0, count).map((_, i) => upC(84, i));
   const big = [[0.45, 1, 100], [0.5, 0.5, 91], [0.5, 0.5, 88]] as const;
   bursts.forEach((t, i) => {
     if (still && i < small.length) return;
@@ -203,8 +206,8 @@ export function lanterns(rig: Rig, now: number, at = 0, still = false): void {
     firework(rig, T(t), rising, v, note);
   });
   if (!still) {
-    [72, 74, 76, 77, 79, 81, 83, 84, 86].forEach((m, i) => marimba(rig, m, T(stops[i] ?? 0), 0.42, 1.4));
-    const swell = stops[5] ?? 0;
+    stops.forEach((time, i) => marimba(rig, upC(72, i), T(time), 0.42, 1.4));
+    const swell = CUE_TIMES.lanterns.stops[5] ?? 0;
     for (const m of [72, 79, 84]) part(rig, hz(m), T(swell), 0.07, 0.03, { attack: land - swell - 0.03 });
   }
   const t = T(land);

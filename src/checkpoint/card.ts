@@ -9,6 +9,7 @@
 import { guessCard } from '../cards/guess';
 import { sectionTune } from '../cards/section';
 import type { Ctx } from '../core/controller';
+import { lanternTimes } from '../core/lanterns';
 import type { SectionSpec } from '../engine/course';
 import { ICONS, stillness } from '../shell/parts';
 import { lanterns, lanternsStill } from './lanterns';
@@ -71,7 +72,8 @@ export function sectionCard(el: HTMLElement, ctx: Ctx, options: SectionCardOptio
   for (const part of parts) part.style.opacity = '0';
   for (const child of rest) child.inert = true;
 
-  const times = sound.cues.times.lanterns;
+  const stops = section.lessons.length;
+  const times = lanternTimes(sound.cues.times.lanterns, stops);
   const still = stillness(doc)();
   const show = lanterns(el, times, page.card, ridge);
   const fade = (part: HTMLElement | undefined, up = false) => {
@@ -100,7 +102,7 @@ export function sectionCard(el: HTMLElement, ctx: Ctx, options: SectionCardOptio
   const late = sound.latency();
   const t0 = clock.elapsed() / 1000;
   const time = () => clock.elapsed() / 1000 - t0;
-  sound.cues.lanterns(0, still);
+  sound.cues.lanterns(0, still, stops);
   live.say('You made it!');
   haptics.play('lanterns', still ? { bursts: [times.settled] } : { stops: times.stops, bursts: times.bursts, land: times.land, end: times.end });
   if (still) {

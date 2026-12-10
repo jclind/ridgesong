@@ -43,9 +43,10 @@ function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
 /**
  * Opens a run. A run whose list was saved asks that list again, whatever the day, the
  * clock, or the build has done since. A run with no saved list builds one from its ID and
- * the log, and the screen saves it when the first question shows.
+ * the log, and the screen saves it when the first question shows. `earlier` is the sections
+ * finished before this one.
  */
-export function openRun(events: readonly ProgressEvent[], section: SectionSpec, lesson: LessonId, runId: string, today: LocalDate): OpenedRun {
+export function openRun(events: readonly ProgressEvent[], section: SectionSpec, lesson: LessonId, runId: string, today: LocalDate, earlier: readonly SectionSpec[] = []): OpenedRun {
   const own = events.filter((event) => sameRun(event, runId));
   const start = own.find((event): event is RunStartEvent => event.type === 'start');
   const answers = new Map<QuestionId, boolean[]>();
@@ -61,7 +62,7 @@ export function openRun(events: readonly ProgressEvent[], section: SectionSpec, 
   const saved = start ? fromSaved(start) : null;
   if (saved) return { items: saved, toSave: null, answers, started: true, ended };
   const inputs = inputsForRun(eventsForReview(events), runId, today);
-  const items = buildLesson(section, lesson, inputs.answers, inputs.today, runId).items;
+  const items = buildLesson(section, lesson, inputs.answers, inputs.today, runId, earlier).items;
   const toSave = items.map((item): ListedQuestion => (item.choices ? { id: item.question.id, choices: item.choices } : { id: item.question.id }));
   // A run that has answers and no readable list was started by an older build. It keeps going unsaved.
   return { items, toSave: start ? null : toSave, answers, started: answers.size > 0, ended };

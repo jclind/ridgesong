@@ -7,6 +7,7 @@ import type { Dispose, Mount } from '../core/controller';
 import { newId } from '../core/events';
 import type { Handoff } from '../core/handoff';
 import type { ProgressEvent, Run, RunEndEvent, RunId } from '../core/events';
+import { sectionsBefore } from '../engine/course';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import { checkpointScore, checkpointVerdict } from '../progress/checkpoint';
 import { nextLesson } from '../progress/path';
@@ -14,7 +15,7 @@ import { POLICY } from '../progress/policy';
 import { keepsTheDay } from '../progress/streak';
 import { stillness } from '../shell/parts';
 import type { AppRoute, LessonRoute } from '../shell/routes';
-import { PICKED_LOOK, askFor } from './asks';
+import { PICKED_LOOK, askFor, saysKey } from './asks';
 import type { Ask, LessonLook, TeachSpec } from './asks';
 import type { Finished, TryEnded } from './next';
 import { openRun } from './run';
@@ -93,8 +94,8 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
     const run: Run = { kind: spec.kind, id: params.run, section: section.id, lesson: spec.id };
     const log = () => ctx.store.events(course.id);
     const isEnd = (event: ProgressEvent): event is RunEndEvent => event.type === 'end' && event.run.id === run.id;
-    const opened = openRun(events, section, spec.id, run.id, ctx.store.today());
-    const asks = opened.items.map(askFor);
+    const opened = openRun(events, section, spec.id, run.id, ctx.store.today(), sectionsBefore(course, section));
+    const asks = opened.items.map((item) => askFor(item, { sayKey: saysKey(course, section) }));
     const basics = {
       ...(spec.teach ? { teach: spec.teach } : {}),
       asks, look: PICKED_LOOK, resume: opened.answers, started: opened.started,
