@@ -278,7 +278,7 @@ Files: `src/shell`. `main.ts` calls `startShell` once. It puts the screen's elem
 
 **Scroll places.** The shell keeps how far each tab, home, the course, and the songbook, was scrolled when it was last left, in memory. A link, Back, or Forward that leads to a tab puts it there again. `nav.go` from a screen's code starts it at the top. A tap on the tab that is already open goes to the top.
 
-**A note for the next screen** (`src/core/handoff.ts`). A screen that plays a sequence on arriving must not play it again when it is reloaded or come back to. So the screen that sends the learner there leaves a note as it goes, and the next one takes it when it mounts. The note is read once and lives in memory. With no note, a screen draws the end of its sequence and plays nothing. The entry makes one, `Finished`, and hands it to the lesson, the pages after it, and home.
+**A note for the next screen** (`src/core/handoff.ts`). A screen that plays a sequence on arriving must not play it again when it is reloaded or come back to. So the screen that sends the learner there leaves a note as it goes, and the next one takes it when it mounts. The note is read once and lives in memory. With no note, a screen draws the end of its sequence and plays nothing. The entry makes one, `Finished`, and hands it to the lesson, the practice lesson, the pages after them, and home. The checkpoint and the mastery test each have one for the page after them.
 
 **The live region** (`live.ts`) is two lines, one polite and one assertive. `say` empties the line and writes the words 60 ms later, so the same words said twice are read twice. Of two lines asked for at once, the later is read. The host empties both when a screen goes.
 

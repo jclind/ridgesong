@@ -260,7 +260,7 @@ window.proveShell = async () => {
     { name: "the songbook playing the section's tune", state: 'section-done', screen: 'songbook', length: 2400, points: [350, 900, 1800], steps: [[200, click('#play')], [1500, click('#slot-0')], [2000, click('#slot-1')]] },
     { name: "the songbook on a card whose mastery test is ready, another card, and back", state: 'test-ready', screen: 'songbook', length: 2400, points: [350, 900, 1800], steps: [[200, click('#slot-1')], [600, click('#play')], [1200, click('#slot-0')], [1500, click('#slot-1')]] },
     { name: "the songbook playing a mastered section's tune", state: 'mastered', screen: 'songbook', length: 2400, points: [350, 900, 1800], steps: [[200, click('#slot-1')], [400, click('#play')]] },
-    { name: 'the page before a mastery test, then Start', state: 'test-ready', screen: 'test', length: 900, points: [100, 300, 600], steps: [[800, click('#start')]] },
+    { name: 'the page before a mastery test, a tap too soon to start it', state: 'test-ready', screen: 'test', length: 900, points: [100, 300, 600], steps: [[200, click('#start')]] },
     { name: "a mastery test's last question, which plays the tune, answered, then See result", state: 'test-last', screen: 'test-run', length: 4000, points: [400, 1800, 3000], steps: [[1200, click('.tile')], [1500, click('#go')], [3600, click('#sheet #go')]] },
     { name: 'a mastery test on its second miss', state: 'test-edge', screen: 'test-run', length: 2400, points: [300, 900, 1500], steps: [[500, click('.tile, #kb .hz[data-m]')], [700, click('#go')], [2200, click('#sheet #go')]] },
     { name: 'the miss screen, then Practice', state: 'test-failed', plays: true, screen: 'test-end', length: 2000, points: [100, 400, 900], steps: [[1800, click('#go')]] },

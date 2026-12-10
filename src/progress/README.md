@@ -34,6 +34,8 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | One test try per card per local day, used at the first answer. | `testStatus` | `tests/progress/mastery.test.ts` |
 | A test resumes at the same question that day, and fails if its day ends first. | `testTries`, `testTry` | `tests/progress/mastery.test.ts` |
 | A try still open in a second tab can't go on once the day's tries are decided. | `testStatus` | `tests/progress/mastery.test.ts` |
+| An answer may be saved only to the try that has the day, at the question it has reached. | `mayAnswer` | `tests/progress/mastery.test.ts` |
+| What a try answered, and what the last failed one missed, for the miss screen and the practice lesson. | `tryAnswers`, `lastMissed` | `tests/progress/mastery.test.ts` |
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |
@@ -47,5 +49,5 @@ A screen reads `ctx.store.events(course)` and `ctx.store.today()` and passes bot
 
 - Before building a lesson, pass the events through `eventsForReview`, then through the engine's `inputsForRun`.
 - After each answer of a checkpoint, call `checkpointScore`, then `checkpointVerdict`. Once the verdict is `complete`, record the `end` with that result at once, before any of the motion, so a tab closed on the last answer loses nothing. No miss comes back.
-- Before recording each test answer, call `testTry` with the run's ID. If it says `failed` with an earlier `day`, the test was left open past midnight: show that day's miss screen and record nothing.
+- Before recording each test answer, call `mayAnswer`, and `testTry` with the run's ID. If it says `failed` with an earlier `day`, the test was left open past midnight: show that day's miss screen and record nothing.
 - When `testTry` says a verdict is decided and `recorded` is false, record the `end` with that verdict.

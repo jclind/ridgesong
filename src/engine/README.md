@@ -76,6 +76,12 @@ A course may have a `warmup`: the first visit's questions, each with the words i
 
 A section's `tune` has a stop for each of its lessons, and an `id` that saved answers know it by. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
 
+A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level. Without one the card plays its own tune, as section 1's does today. Adding one changes data only.
+
+## The mastery test and the practice lesson
+
+`mastery.ts` builds both from one section and a seed, the run's ID. `buildTest` shares its questions out among the section's skills and ends on the tune. `buildPractice` takes the questions missed in the last try and asks six about their skills and two about others, with the missed questions second and fourth. Neither reads a lesson's pools in order or takes reviews.
+
 ## Adding a section or a lesson
 
 Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, a tune whose stops don't match the lessons, an ID two sections share, or a question asked before the lesson that teaches it.
