@@ -17,8 +17,8 @@ describe('the lesson folder', () => {
     expect(files.sort()).toEqual(['asks.ts', 'bar.ts', 'index.ts', 'keys.ts', 'next.ts', 'review.ts', 'run.ts', 'screen.ts', 'sitting.ts']);
   });
 
-  it('imports core, the engine, the progress rules, and only the parts and routes of the shell: no store, no sound engine, no dev tool', () => {
-    const allowed = (from: string) => from.startsWith('./') || from.startsWith('../core/') || from.startsWith('../engine/') || from.startsWith('../progress/') || from === '../shell/parts' || from === '../shell/routes';
+  it('imports core, the engine, the progress rules, the parts and routes of the shell, and the ridge and tune of a card: no store, no sound engine, no dev tool', () => {
+    const allowed = (from: string) => from.startsWith('./') || from.startsWith('../core/') || from.startsWith('../engine/') || from.startsWith('../progress/') || from === '../shell/parts' || from === '../shell/routes' || ['../cards/ridge', '../cards/section', '../cards/tune'].includes(from);
     for (const name of files) for (const from of importsIn(readFileSync(join(folder, name), 'utf8'))) expect(allowed(from), `${name} imports ${from}`).toBe(true);
   });
 

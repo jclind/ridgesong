@@ -1,5 +1,6 @@
 /** Plays a card's tune, saying when each of its notes reaches the ear so the card can light its stop. */
 import type { Clock, Sound } from '../core/controller';
+import type { ArrangedNote } from '../engine/course';
 
 /** A chord under a tune, the beat it starts on, counted from the first note. */
 export interface TuneChord {
@@ -13,6 +14,8 @@ export interface CardTune {
   /** Seconds a beat lasts. */
   readonly beat: number;
   readonly chords?: readonly TuneChord[];
+  /** The tune arranged, which plays in place of the notes and chords. */
+  readonly arranged?: readonly ArrangedNote[];
 }
 
 /** How a tune is played, in seconds. */
@@ -39,8 +42,17 @@ export interface PlayTune extends TuneStyle {
   end(): void;
 }
 
-export function playTune({ notes, beat, chords = [] }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): void {
+export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): void {
   const late = sound.latency();
+  if (arranged) {
+    const from = sound.now();
+    for (const { midi, start, length, level, stop: lights } of arranged) {
+      sound.note(midi, { when: start, length, level, shape: 'ring', from });
+      if (lights !== undefined) later(late + start, () => stop(lights));
+    }
+    later(late + Math.max(0, ...arranged.map(({ start, length }) => start + length)) + tail, end);
+    return;
+  }
   let beats = 0;
   notes.forEach(([midi, length], i) => {
     const when = beats * beat;

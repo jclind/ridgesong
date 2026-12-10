@@ -10,6 +10,7 @@ import { LESSON_LENGTH, lessonPool, opensAt, sectionPool } from './course';
 import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
 import { answerMode, createQuestion } from './questions';
 import type { Question, QuestionSpec } from './questions';
+import { isMidi } from './pitch';
 
 /** The lowest and highest notes of the lesson keyboard. */
 const KEYBOARD = [60, 76] as const;
@@ -92,6 +93,14 @@ export function sectionProblems(section: SectionSpec): string[] {
   if (beat <= 0) problems.push(`${where}'s card plays its tune at no speed.`);
   const beats = tune.stops.reduce((sum, stop) => sum + stop.beats, 0);
   if (chords.some((chord, i) => chord.beat < 0 || chord.beat >= beats || chord.beat <= (chords[i - 1]?.beat ?? -1))) problems.push(`${where}'s card has a chord out of order, or past the end of its tune.`);
+
+  const { mastered } = section.card;
+  if (mastered) {
+    if (!mastered.length) problems.push(`${where}'s mastered card has no notes.`);
+    const wrong = mastered.findIndex(({ midi, start, length, level, stop }, i) =>
+      !isMidi(midi) || !(start >= (mastered[i - 1]?.start ?? 0)) || !(length > 0) || !(level > 0 && level <= 1) || (stop !== undefined && !tune.stops[stop]));
+    if (wrong >= 0) problems.push(`${where}'s mastered card has a note that can't be played, or is out of order, at ${wrong}.`);
+  }
 
   for (const spec of section.testOnly) {
     const question = built(spec);

@@ -163,6 +163,7 @@ export const SECTION_1: SectionSpec = {
     // 1, 1, 4, 1: the plain chords, with the 4 turned so it sits close to the 1.
     chords: [{ beat: 1, notes: [48, 52, 55, 60] }, { beat: 4, notes: [48, 52, 55, 60] }, { beat: 7, notes: [48, 53, 57, 60] }, { beat: 10, notes: [48, 52, 55, 60] }],
     names: ['Joy to the World', 'Amazing Grace', 'Twinkle, Twinkle'],
+    // `mastered`, the arrangement the mastered card plays, goes here. Until it's written the card plays its plain tune.
   },
   ideas: IDEAS,
   chords: (['1', '2m', '3m', '4', '5', '6m'] as const).map((chord) => ({ chord, idea: chordIdea(chord) })),

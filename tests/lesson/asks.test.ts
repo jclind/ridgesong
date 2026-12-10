@@ -68,10 +68,18 @@ describe('askFor on every question a lesson can ask', () => {
     expect(ask.steps[1]?.wrong).toBe("It's F, A, C.");
   });
 
-  it('refuses a tune question, which belongs to the mastery test', () => {
-    const tune = SECTION_1.testOnly.map(createQuestion).find((question) => question.kind === 'tuneChord');
-    expect(tune).toBeDefined();
-    if (tune) expect(() => askFor({ question: tune, choices: ['1'], review: false })).toThrow(/mastery test/);
+  it('asks a tune question with its section, whose tune it is, and refuses one without', () => {
+    const tunes = SECTION_1.testOnly.map(createQuestion).filter((question) => question.kind === 'tuneChord');
+    expect(tunes.length).toBeGreaterThan(0);
+    for (const question of tunes) {
+      const item = { question, choices: ['1', '4', '5'], review: false };
+      const ask = askFor(item, { section: SECTION_1 });
+      expect(ask).toMatchObject({ form: 'tune', answer: question.answer, stop: question.stop, title: SECTION_1.tune.title });
+      if (ask.form !== 'tune') continue;
+      expect(ask.text).toContain(`"${ask.words[ask.stop]}"`);
+      expect(ask.target.every((key) => key >= 60 && key <= 76)).toBe(true);
+      expect(() => askFor(item)).toThrow(/No tune/);
+    }
   });
 });
 

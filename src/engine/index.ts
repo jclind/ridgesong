@@ -9,5 +9,6 @@ export * from './review';
 export * from './random';
 export * from './course';
 export * from './lesson';
+export * from './mastery';
 export * from './check';
 export * from './explain';

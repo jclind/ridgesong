@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
-import { slotsOf } from '../../src/songbook/slots';
-import { day, done, end, range, runs } from '../support/log';
+import type { ProgressEvent } from '../../src/core/events';
+import type { CourseSpec } from '../../src/engine';
+import { slotsOf as slotsOn } from '../../src/songbook/slots';
+import { answer, day, done, end, range, runs } from '../support/log';
 
 const lesson = (index: number, on = 0) => end(runs.lesson(SECTION_1.lessons[index]?.id ?? '', SECTION_1.id), day(on));
 const checkpoint = runs.checkpoint(SECTION_1.lessons[8]?.id ?? '', SECTION_1.id);
+/** The slots two weeks on, which no test here is about. */
+const slotsOf = (events: readonly ProgressEvent[], course: CourseSpec, today = day(14)) => slotsOn(events, course, today);
 const turning = (slots: ReturnType<typeof slotsOf>) => slots.find((slot) => slot.kind === 'turning');
 
 describe("the songbook's slots", () => {
@@ -38,7 +42,7 @@ describe("the songbook's slots", () => {
     expect(turning(slots)).toBeUndefined();
     expect(slots[1]).toEqual({
       kind: 'earned', key: 'C', title: 'Amazing Grace', words: 'A-ma-zing grace, how sweet the sound', beat: 0.6, chords: SECTION_1.card.chords,
-      notes: [[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]],
+      notes: [[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]], test: { section: SECTION_1.id, mastery: { state: 'ready' } },
     });
     expect(slots.filter((slot) => slot.kind === 'earned')).toHaveLength(2);
   });
@@ -55,6 +59,39 @@ describe("the songbook's slots", () => {
     const all = [...one, ...STAND_IN.lessons.map((item) => end(item.kind === 'checkpoint' ? runs.checkpoint(item.id, STAND_IN.id) : runs.lesson(item.id, STAND_IN.id), day(10), item.kind === 'checkpoint' ? 'passed' : 'completed'))];
     expect(kinds(all)).toEqual(['earned', 'earned', 'earned', 'empty']);
     expect(slotsOf(all, two)[2]).toMatchObject({ title: 'Come, Thou Fount', key: 'G' });
+  });
+
+  it("say where an earned card's mastery test stands today", () => {
+    const won = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const card = (log: readonly ProgressEvent[], on = day(10)) => {
+      const slot = slotsOf([...won, ...log], THEORY, on)[1];
+      return slot?.kind === 'earned' ? slot.test : undefined;
+    };
+    const run = runs.test(SECTION_1.id);
+    const answers = (count: number, wrong = 0) => range(1, count).map((n) => answer(run, day(10), n > wrong, `v1:test:${n}`));
+    expect(card([])).toEqual({ section: SECTION_1.id, mastery: { state: 'ready' } });
+    expect(card(answers(7, 1))?.mastery).toEqual({ state: 'open', answered: 7 });
+    expect(card(answers(5, 2))?.mastery).toEqual({ state: 'missed' });
+    // A new day brings a new try, and finishes the one left partway.
+    expect(card(answers(5, 2), day(11))?.mastery).toEqual({ state: 'ready' });
+    expect(card(answers(7, 1), day(11))?.mastery).toEqual({ state: 'ready' });
+    for (const on of [day(10), day(400)]) expect(card([...answers(20, 1), end(run, day(10), 'passed')], on)?.mastery).toEqual({ state: 'mastered' });
+    // The first visit's tune has no test, and a failed try takes nothing from the card.
+    expect(slotsOf(won, THEORY)[0]).not.toHaveProperty('test');
+    expect(slotsOf([...won, ...answers(5, 2)], THEORY, day(10))[1]).toMatchObject({ kind: 'earned', title: 'Amazing Grace' });
+  });
+
+  it('play a mastered card by its arrangement once there is one, and no other card', () => {
+    const won = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const arranged = [{ midi: 60, start: 0, length: 2, level: 0.2, stop: 0 }];
+    const course = { ...THEORY, sections: [{ ...SECTION_1, card: { ...SECTION_1.card, mastered: arranged } }] };
+    const pass = [...won, end(runs.test(SECTION_1.id), day(10), 'passed')];
+    const run = runs.test(SECTION_1.id);
+    const passed = [...won, ...range(1, 20).map((n) => answer(run, day(10), true, `v1:test:${n}`))];
+    expect(slotsOf(pass, course)[1]).not.toHaveProperty('arranged');
+    expect(slotsOf(won, course)[1]).not.toHaveProperty('arranged');
+    expect(slotsOf(passed, course)[1]).toMatchObject({ arranged });
+    expect(slotsOf(passed, THEORY)[1]).not.toHaveProperty('arranged');
   });
 
   it("give a tune's name, words, and lengths to no slot but an earned one", () => {

@@ -14,7 +14,7 @@ function play(tune: CardTune, latency = 0) {
   const notes: { midi: number; options: NoteOptions }[] = [];
   const lit: [number, number][] = [];
   let ended = -1;
-  const sound = { latency: () => latency, note: (midi: number, options: NoteOptions) => void notes.push({ midi, options }) } as unknown as Sound;
+  const sound = { latency: () => latency, now: () => 5, note: (midi: number, options: NoteOptions) => void notes.push({ midi, options }) } as unknown as Sound;
   playTune(tune, { ...STYLE, sound, later: (seconds, run) => void clock.after(seconds * 1000, run), stop: (i) => void lit.push([i, Math.round(clock.elapsed())]), end: () => (ended = Math.round(clock.elapsed())) });
   clock.advance(10_000);
   return { notes, lit, ended };
@@ -39,6 +39,17 @@ describe("a card's tune", () => {
     expect(chords.map(([midi, when]) => [midi, when])).toEqual([[48, 0], [52, 0.02], [53, 0.75]]);
     expect(chords.map(([, , length]) => Number(length).toFixed(2))).toEqual(['1.35', '1.35', '1.60']);
     for (const { options } of notes.slice(3)) expect(options.level ?? 0).toBeLessThan(0.1);
+  });
+});
+
+describe('an arrangement', () => {
+  it('plays its own notes at its own times, in place of the tune, all counted from one moment', () => {
+    const arranged = [{ midi: 48, start: 0, length: 3, level: 0.1 }, { midi: 60, start: 0.13, length: 1, level: 0.3, stop: 0 }, { midi: 62, start: 1.41, length: 2.2, level: 0.18, stop: 1 }];
+    const { notes, lit, ended } = play({ ...TUNE, chords: [{ beat: 0, notes: [48] }], arranged }, 0.2);
+    expect(notes).toEqual(arranged.map(({ midi, start, length, level }) => ({ midi, options: { when: start, length, level, shape: 'ring', from: 5 } })));
+    expect(lit).toEqual([[0, 330], [1, 1610]]);
+    // Over once the last note has rung, however early it began.
+    expect(ended).toBe(Math.round((0.2 + 1.41 + 2.2 + STYLE.tail) * 1000));
   });
 });
 

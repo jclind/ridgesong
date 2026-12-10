@@ -8,14 +8,23 @@ import type { CourseSpec } from '../engine';
 import type { Finished } from '../lesson/next';
 import { createDevTools } from './hook';
 
-/** Each link: its words, and the saved progress it sets up. One that `arrives` opens home as the last lesson leaves it, playing what it did. */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly arrives?: boolean }[] = [
+/**
+ * Each link: its words, and the saved progress it sets up. One that `arrives` opens home as
+ * the last lesson leaves it, playing what it did. One that `opens` a place opens that one
+ * for the section the saved progress last finished.
+ */
+const TRIES: readonly { readonly label: string; readonly state: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' }[] = [
   { label: 'Before the checkpoint', state: 'checkpoint-next' },
   { label: 'Last question, 8 right', state: 'checkpoint-last' },
   { label: 'Last question, 2 misses', state: 'checkpoint-edge' },
   { label: 'Moving to section 2', state: 'section-done', arrives: true },
   { label: 'Section 2, partway', state: 'section-2-partway' },
   { label: 'Section 2, last question', state: 'section-2-last' },
+  { label: 'Mastery test ready', state: 'test-ready', opens: 'songbook' },
+  { label: 'Test, question 20', state: 'test-last' },
+  { label: 'Test, 1 miss used', state: 'test-edge' },
+  { label: 'Mastered card', state: 'mastered', opens: 'songbook' },
+  { label: 'Practice lesson', state: 'test-failed', opens: 'practice' },
 ];
 
 /** The word in the address that asks for one. */
@@ -42,9 +51,13 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     const events = await tools.seed(wanted.state);
     const ended = events.filter((event) => event.type === 'end').at(-1);
     if (wanted.arrives && ended) note = { run: ended.run.id, firstToday: true };
-    // A checkpoint left open is where the app opens.
+    const to = (name: string, place: Readonly<Record<string, string>>) => `#/${name}?${new URLSearchParams(place).toString()}`;
+    // A checkpoint or a test left open is where the app opens.
     const run = events.filter((event) => event.type === 'start').at(-1)?.run;
-    if (run?.kind === 'checkpoint' && !events.some((event) => event.type === 'end' && event.run.id === run.id)) hash = `#/lesson?lesson=${encodeURIComponent(run.lesson)}&run=${encodeURIComponent(run.id)}&section=${encodeURIComponent(run.section)}`;
+    const left = run && !events.some((event) => event.type === 'end' && event.run.id === run.id);
+    if (left && run.kind === 'checkpoint') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
+    if (left && run.kind === 'test') hash = to('test', { run: run.id, section: run.section });
+    if (wanted.opens && ended && 'section' in ended.run) hash = to(wanted.opens, { section: ended.run.section });
   }
   win.history.replaceState(null, '', `${win.location.pathname}${rest ? `?${rest}` : ''}${hash}`);
   return note;

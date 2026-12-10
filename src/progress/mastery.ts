@@ -8,6 +8,7 @@
  */
 import type { LocalDate } from '../core/day';
 import type { AnswerEvent, ProgressEvent, RunId, SectionId } from '../core/events';
+import type { QuestionId } from '../core/question-id';
 import { POLICY } from './policy';
 import type { TestRule } from './policy';
 import { answersIn, byTime, endsIn, runOfKind } from './runs';
@@ -99,4 +100,34 @@ export function testTry(events: readonly ProgressEvent[], section: SectionId, ru
 /** True once any try at the section's test has passed. The card stays mastered. */
 export function mastered(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): boolean {
   return testTries(events, section, today, rule).some((item) => item.verdict === 'passed');
+}
+
+/**
+ * Whether the try a screen has open may take its next answer. `answered` is how many the
+ * screen knows of. It may not once its day is over, once another tab has begun or ended
+ * the day's try, or when another tab has answered in this same try.
+ */
+export function mayAnswer(events: readonly ProgressEvent[], section: SectionId, runId: RunId, today: LocalDate, answered: number, rule: TestRule = POLICY.test): boolean {
+  if (mastered(events, section, today, rule)) return false;
+  const status = testStatus(events, section, today, rule);
+  if (status.state === 'ready') return answered === 0;
+  return status.state === 'resume' && status.try.runId === runId && status.try.answered === answered;
+}
+
+/** One question of a try: whether it was right, in the order answered. */
+export interface TryAnswer {
+  readonly questionId: QuestionId;
+  readonly correct: boolean;
+}
+
+/** The answers that count toward a try: the ones given on its own day, in order. */
+export function tryAnswers(events: readonly ProgressEvent[], one: Pick<TestTry, 'runId' | 'day'>): readonly TryAnswer[] {
+  return answersIn(events).filter((answer) => answer.run.id === one.runId && answer.day === one.day).sort(byTime).map(({ questionId, correct }) => ({ questionId, correct }));
+}
+
+/** The questions missed in a section's latest try, for its practice lesson. Empty with no try, and once the card is mastered. */
+export function lastMissed(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): readonly QuestionId[] {
+  if (mastered(events, section, today, rule)) return [];
+  const last = testTries(events, section, today, rule).at(-1);
+  return last ? tryAnswers(events, last).filter((answer) => !answer.correct).map((answer) => answer.questionId) : [];
 }

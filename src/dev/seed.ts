@@ -14,11 +14,11 @@ import type { LessonId, ProgressEvent, Run, RunResult } from '../core/events';
 import type { QuestionId } from '../core/question-id';
 import { STORAGE_KEY } from '../core/storage';
 import type { Store } from '../core/storage';
-import { buildDailyReview, buildLesson, inputsForRun, sectionPool, sectionsBefore } from '../engine';
-import type { BuiltLesson, CourseSpec, SectionSpec } from '../engine';
+import { buildDailyReview, buildLesson, buildPractice, buildTest, inputsForRun, questionById, sectionsBefore } from '../engine';
+import type { BuiltLesson, CourseSpec, LessonItem, SectionSpec } from '../engine';
 import { nameTuneId, startTuneId, warmupList } from '../first/place';
 import { sectionNow } from '../lesson/next';
-import { POLICY, eventsForReview, nextLesson } from '../progress';
+import { POLICY, eventsForReview, lastMissed, nextLesson } from '../progress';
 import { createStore } from '../store/store';
 import { memoryBackend } from './memory-backend';
 import type { MemoryBackend } from './memory-backend';
@@ -54,9 +54,10 @@ export interface Learner {
   practice(): void;
   /**
    * Takes the mastery test. `passed` answers every question right, `failed` misses until
-   * the test ends, and `open` answers `answered` questions right and leaves the try unfinished.
+   * the test ends, and `open` answers `answered` questions, the first `missed` of them wrong,
+   * and leaves the try unfinished.
    */
-  test(outcome: 'passed' | 'failed' | 'open', answered?: number): void;
+  test(outcome: 'passed' | 'failed' | 'open', answered?: number, missed?: number): void;
 }
 
 export interface SeedState {
@@ -138,6 +139,11 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     });
     if (replay) for (const questionId of again) record({ type: 'answer', run, questionId, correct: true });
   };
+  /** Saves a list as a run's own, as a screen does when the first question shows, and answers its first `most` questions. */
+  const answerList = (run: Run, items: readonly LessonItem[], misses: Misses, most: number) => {
+    record({ type: 'start', run, questions: items.map(({ question, choices }) => (choices ? { id: question.id, choices } : { id: question.id })) });
+    items.slice(0, most).forEach((item, index) => record({ type: 'answer', run, questionId: item.question.id, correct: !missed(misses, index) }));
+  };
   const nextOf = (kind: 'lesson' | 'checkpoint') => {
     const section = current();
     const id = nextLesson(events(), section);
@@ -210,33 +216,20 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     practice() {
       const section = lastDone();
       const run: Run = { kind: 'practice', id: runId(), section: section.id };
-      const pool = sectionPool(section);
-      for (let asked = 0; asked < 10; asked++) {
-        const question = pool[asked % pool.length];
-        if (question) record({ type: 'answer', run, questionId: question.id, correct: true });
-      }
+      const about = lastMissed(events(), section.id, store.today()).flatMap((id) => questionById(id) ?? []);
+      answerList(run, buildPractice(section, run.id, about), 0, Infinity);
       end(run, 'completed');
     },
-    test(outcome, answered = 5) {
+    test(outcome, answered = 5, missed = 0) {
       const rule = POLICY.test;
       const section = lastDone();
       const run: Run = { kind: 'test', id: runId(), section: section.id };
-      const pool = sectionPool(section);
-      const ask = (index: number, correct: boolean) => {
-        const question = pool[index % pool.length];
-        if (question) record({ type: 'answer', run, questionId: question.id, correct });
-      };
-      if (outcome === 'passed') {
-        for (let index = 0; index < rule.questions; index++) ask(index, true);
-        end(run, 'passed');
-      } else if (outcome === 'failed') {
-        // Three right, then misses until the test ends.
-        for (let index = 0; index < 3; index++) ask(index, true);
-        for (let index = 0; index < rule.missesToFail; index++) ask(3 + index, false);
-        end(run, 'failed');
-      } else {
-        for (let index = 0; index < Math.min(answered, rule.questions - 1); index++) ask(index, true);
-      }
+      const items = buildTest(section, run.id, rule.questions);
+      if (outcome === 'open') return answerList(run, items, missed, Math.min(answered, rule.questions - 1));
+      // A failed one has three right, then misses until it ends.
+      const misses = outcome === 'passed' ? [] : Array.from({ length: rule.missesToFail }, (_, index) => 3 + index);
+      answerList(run, items, misses, outcome === 'passed' ? rule.questions : 3 + misses.length);
+      end(run, outcome);
     },
   };
   return { learner, backend, days: () => dayIndex, perDay: () => Array.from({ length: dayIndex + 1 }, (_, index) => counts[index] ?? 0), dayIndexOf: (id) => indexOf.get(id) };
@@ -372,6 +365,23 @@ export const SEED_STATES: readonly SeedState[] = [
       learner.warmup();
       learner.lessonADay(3, 1);
       learner.sleep(3);
+    },
+  },
+  { name: 'test-ready', about: 'The section was finished yesterday, and nobody has tried its mastery test.', play: sectionDoneYesterday },
+  {
+    name: 'test-last',
+    about: 'Today\'s mastery test try is on its last question with no misses. It passes on either answer.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.test('open', POLICY.test.questions - 1);
+    },
+  },
+  {
+    name: 'test-edge',
+    about: 'Today\'s mastery test try is on question eleven with one miss. Another ends it.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.test('open', 10, 1);
     },
   },
   {

@@ -11,11 +11,16 @@
  * A checkpoint goes by once, with no miss coming back, and ends when its caller says the try
  * is over. The miss that ends it says so on its sheet, which asks for nothing but Continue.
  *
+ * A mastery test goes by once too. Its sheets say whether the answer was right and, after a
+ * miss, what it was, and nothing about why. Its bar moves on every answer.
+ *
  * The screen holds no lesson content. It is handed asks, and it says what happened.
  */
 import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
 import { esc, round, stillness } from '../shell/parts';
-import type { Ask, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec } from './asks';
+import { cardRidge } from '../cards/ridge';
+import { playTune } from '../cards/tune';
+import type { Ask, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
 import { lessonBar } from './bar';
 import { keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
@@ -38,6 +43,14 @@ export interface CheckpointTry {
   over(): 'passed' | 'failed' | null;
 }
 
+/** What makes a lesson a mastery test. */
+export interface TestTake {
+  /** The miss that ends it. */
+  readonly misses: number;
+  /** How the try ended, or `null` while it goes on. */
+  over(): 'passed' | 'failed' | null;
+}
+
 export interface LessonOptions {
   readonly teach?: TeachSpec;
   readonly asks: readonly Ask[];
@@ -46,6 +59,8 @@ export interface LessonOptions {
   readonly again: boolean;
   /** Set for a checkpoint. */
   readonly checkpoint?: CheckpointTry;
+  /** Set for a mastery test. */
+  readonly test?: TestTake;
   /** The answers this run already holds, by question ID, misses first, when the screen picks a run back up. */
   readonly resume?: ReadonlyMap<string, readonly boolean[]>;
   /** True when the run has already shown its first question, so the teaching screen is skipped. */
@@ -85,6 +100,9 @@ const GUIDE_AGAIN = 3200;
 // The right-answer word changes a little from question to question.
 const PRAISE = ['Nice', 'Right', "That's it", 'Yes'] as const;
 const COUNTS = ['one', 'two', 'three', 'four'] as const;
+const ORDINALS = ['first', 'second', 'third', 'fourth'] as const;
+/** How the tune of a tune question is played, in seconds. */
+const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
 const playIcon = (s = 12) => `<svg width="${s}" height="${s}" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>`;
 const CHECK = '<svg class="tick" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="var(--ink)"/><path d="M6.5 11.5l3 3 6-7" fill="none" stroke="var(--butter)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -112,7 +130,7 @@ interface State {
   grow?: boolean;
   reported?: boolean;
   draft?: string;
-  /** This answer was the miss that failed a checkpoint. */
+  /** This answer was the miss that failed a checkpoint or a test. */
   out?: boolean;
 }
 
@@ -122,13 +140,17 @@ interface State {
  */
 export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOptions): void {
   const { clock, sound, live, haptics } = ctx;
-  const { look, checkpoint } = options;
+  const { look, checkpoint, test } = options;
+  /** A try that can be failed, whichever kind it is. */
+  const exam = checkpoint ?? test;
   const doc = el.ownerDocument;
   const closeBtn = options.onClose ? round(doc, { label: 'Close lesson', icon: 'close', id: 'close' }).outerHTML : '';
 
   // A run picked back up opens where it was, its answers in place and the bar already moved for them.
   const sitting = openSitting(options.asks, { again: options.again, ...(options.resume ? { resume: options.resume } : {}) });
-  const bar = lessonBar({ doc, clock, close: closeBtn, total: sitting.total, rights: sitting.rights(), ...(checkpoint ? { goal: checkpoint.goal } : {}) });
+  const misses = () => sitting.results().length - sitting.rights();
+  const bar = lessonBar({ doc, clock, close: closeBtn, total: sitting.total, rights: test ? sitting.results().length : sitting.rights(), ...(checkpoint ? { goal: checkpoint.goal } : {}), ...(test ? { spare: test.misses - 1 } : {}) });
+  bar.missed(misses());
   const still = stillness(doc);
   let st: State = { picked: [], step: 0, missed: [] };
   let timers: Cancel[] = [];
@@ -204,6 +226,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (bar.el.parentNode !== el) el.replaceChildren(bar.el);
     bar.el.insertAdjacentHTML('afterend', html);
     if (checkpoint) return bar.label(`${Math.min(checkpoint.goal, sitting.rights())} of ${checkpoint.goal} to the flag`);
+    if (test) return bar.label(`${sitting.results().length} of ${sitting.total} answered`);
     const owed = sitting.owed();
     bar.label(`${sitting.results().length} of ${sitting.total} answered${owed ? `, ${owed} to get right` : ''}`);
   };
@@ -292,7 +315,30 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }, targetAt + 1.8);
   }
 
-  function tiles(Q: ShownAsk | ListenAsk): string {
+  // ---- A question about a tune: it plays over its chords, its stops lighting as it goes.
+  function hum(Q: TuneAsk) {
+    quiet();
+    const busy = (on: boolean) => {
+      playing = on;
+      find('#again')?.classList.toggle('playing', on);
+    };
+    const unlight = () => el.querySelectorAll('.tune47 .lit').forEach((stop) => stop.classList.remove('lit'));
+    busy(true);
+    playTune(Q.tune, {
+      ...TUNE, sound, later: (seconds, run) => later(run, seconds),
+      stop: (i) => {
+        unlight();
+        find(`.tune47 .st[data-i="${i}"]`)?.classList.add('lit');
+      },
+      end: () => {
+        unlight();
+        busy(false);
+      },
+    });
+  }
+  const tuneHTML = (Q: TuneAsk) => `<div class="tune47">${cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, lyric: { words: Q.words, asked: Q.stop }, label: `${Q.title} as a ridge, the stop on "${Q.words[Q.stop] ?? ''}" ringed` })}<button type="button" class="play48${playing ? ' playing' : ''}" id="again">${playIcon(11)}<span>Play again</span></button></div>`;
+
+  function tiles(Q: ShownAsk | ListenAsk | TuneAsk): string {
     // On a question that shows its keys, the letter would give the answer away, so the tiles show numbers only until Check.
     const names = Q.form !== 'shown' || st.checked;
     return `<div class="tiles" role="group" aria-label="Answers">${Q.choices.map((choice) => {
@@ -311,8 +357,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   };
   const lastStep = (Q: KeysAsk) => st.step === Q.steps.length - 1;
 
-  // What the sheet says: one line. A wrong answer starts it with the answer.
+  // What the sheet says: one line. A wrong answer starts it with the answer. In a test that is all it says, and a right one says nothing.
   function why(Q: Ask): string {
+    if (test) return st.ok ? '' : `It's ${Q.form === 'keys' ? letters(stepOf(Q).want) : Q.answer}.`;
     if (Q.form !== 'keys') return st.ok ? Q.right : Q.wrong;
     const step = stepOf(Q);
     if (Q.steps.length === 1) return st.ok ? step.right : step.wrong;
@@ -361,6 +408,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     } else if (Q.form === 'shown') {
       material = `<div class="kbwrap shown" id="kb">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
       stage = tiles(Q);
+    } else if (Q.form === 'tune') {
+      material = tuneHTML(Q);
+      stage = tiles(Q);
     } else {
       material = `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q)}</div>`;
       stage = tiles(Q);
@@ -380,7 +430,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const go = `<div class="go12"><button class="pill wide${sheetUp ? ' under' : ''}${dress}" id="${sheetUp ? 'check' : 'go'}" data-h="own" ${ready && !st.checked ? '' : 'disabled'}>${inner}</button></div>`;
     // A change with a missed chord ends grey, even when its last chord is right.
     const good = st.ok === true && !(many && st.missed.length) && !st.slipped;
-    const head = good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? 'Not quite, third miss' : 'Not quite';
+    const spare = test ? test.misses - 1 - misses() : 0;
+    const left = st.out ? `${ORDINALS[misses() - 1] ?? 'last'} miss` : spare === 1 ? '1 miss left' : `${spare || 'no'} misses left`;
+    const head = good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? 'Not quite, third miss' : 'Not quite';
     const waiting = st.fixing === true && !st.fixed;
     // While a wrong chord waits to be played, the sheet's line is the instruction.
     const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);
@@ -388,8 +440,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const sheet = !sheetUp ? '' : `<div class="sheet12 ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet"><div class="bg12"></div><div class="edge12"></div>
         <div class="shead">${good ? CHECK : ''}<b>${head}</b>
           ${flag}</div>
-        <div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>
-        <button class="pill wide${waiting && look.guide !== 'none' ? ' off56' : ''}" id="go"${!waiting ? '' : look.guide === 'none' ? ' disabled' : ' aria-disabled="true"'}>Continue</button></div>`;
+        ${line ? `<div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>` : ''}
+        <button class="pill wide${waiting && look.guide !== 'none' ? ' off56' : ''}" id="go"${!waiting ? '' : look.guide === 'none' ? ' disabled' : ' aria-disabled="true"'}>${test && st.out ? 'See result' : 'Continue'}</button></div>`;
 
     // The screen is redrawn on every pick, so keep keyboard focus on the same tile or key.
     const active = doc.activeElement;
@@ -404,7 +456,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }
     // The sheet is announced through the page's one live region.
     if (sheetUp) {
-      live.say(`${head}. ${keys && !st.ok ? `You pressed ${letters(st.picked)}. ` : ''}${line}`);
+      live.say(`${head}. ${keys && !st.ok ? `You pressed ${letters(st.picked)}. ` : ''}${line}`.trim());
       shownAt = clock.elapsed();
     }
     wire(Q, midStep);
@@ -441,7 +493,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // What the play button on the sheet plays: your keys when right (as you voiced them), the right answer when wrong.
   function answer(Q: Ask): readonly number[] {
     if (Q.form === 'shown') return Q.shown;
-    if (Q.form === 'listen') return Q.target;
+    if (Q.form === 'listen' || Q.form === 'tune') return Q.target;
     return st.ok && !st.fixing ? ascending(st.picked) : stepOf(Q).want;
   }
 
@@ -450,13 +502,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function score(ok: boolean) {
     options.onAnswer?.(entry().ask, ok);
     sitting.answer(ok);
-    if (!ok) {
-      st.out = checkpoint?.over() === 'failed';
-      return;
-    }
-    bar.push(sitting.rights());
+    if (!ok) st.out = exam?.over() === 'failed';
+    if (test) {
+      bar.missed(misses());
+      if (!st.out) (ok ? bar.push : bar.slide)(sitting.results().length);
+    } else if (ok) bar.push(sitting.rights());
+    if (!ok) return;
     // The push that fills a lesson's bar rings, right after the cue for the answer.
-    if (!checkpoint && sitting.rights() === sitting.total) sound.cues.barFull(0.03);
+    if (!checkpoint && (test ? sitting.results().length : sitting.rights()) === sitting.total) sound.cues.barFull(0.03);
   }
 
   function grade(Q: Ask) {
@@ -477,14 +530,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       st.slipped = true;
       if (many && !st.missed.includes(st.step)) st.missed.push(st.step);
     }
-    // A chord that needed a fix still counts as missed. A checkpoint counts a missed chord of a
-    // change there and then, since it may be the miss that ends the try.
+    // A chord that needed a fix still counts as missed. A checkpoint or a test counts a missed
+    // chord of a change there and then, since it may be the miss that ends the try.
     const atEnd = Q.form !== 'keys' || lastStep(Q);
-    if (!st.scored && (atEnd || (checkpoint && !st.ok))) {
+    if (!st.scored && (atEnd || (exam && !st.ok))) {
       st.scored = true;
       score(many ? !st.missed.length && st.ok : st.ok && !st.slipped);
     }
-    // The miss that fails a checkpoint leaves nothing to play.
+    // The miss that ends a try leaves nothing to play.
     if (!st.ok && chordAsk && look.fix !== 'none' && !st.out) {
       st.fixing = true;
       st.fixpick = [];
@@ -547,6 +600,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     idle();
   }
 
+  /** Plays what a question is heard by. */
+  function replay(Q: Ask) {
+    if (Q.form === 'listen') listen(Q);
+    else if (Q.form === 'tune') hum(Q);
+  }
+
   function wire(Q: Ask, midStep: boolean) {
     const keysOpen = Q.form === 'keys' && !st.checked;
     const fixing = Q.form === 'keys' && st.fixing === true && !st.fixed;
@@ -554,7 +613,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       click: (event, target) => {
         if (target.closest('.report20')) return;
         if (target.closest('#close')) return options.onClose?.();
-        if (target.closest('#again') && Q.form === 'listen') return listen(Q);
+        if (target.closest('#again')) return replay(Q);
         const key = target.closest('#kb [data-m]');
         if (key && Q.form === 'keys') {
           const m = Number(key.getAttribute('data-m'));
@@ -669,8 +728,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     stopStrum();
     if (!st.checked) return grade(Q);
     stopTimers();
-    // Moving on inside the change stops the last chord's answer, which would ring over the next.
-    if (Q.form === 'keys' && !lastStep(Q) && !st.out) {
+    // Moving on inside the change stops the last chord's answer, which would ring over the next. In a test the first chord missed ends the change.
+    if (Q.form === 'keys' && !lastStep(Q) && !st.out && !(test && !st.ok)) {
       sound.hush();
       st = nextStep();
       return question();
@@ -759,7 +818,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         h.focus({ preventScroll: true });
       }
     }
-    if (Q.form === 'listen') later(() => listen(Q), 0.4);
+    if (Q.form === 'listen' || Q.form === 'tune') later(() => replay(Q), 0.4);
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;
@@ -800,7 +859,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   function next() {
     const place = sitting.next();
-    show(checkpoint?.over() ? 'end' : place, true);
+    show(exam?.over() ? 'end' : place, true);
   }
 
   function show(place: Place, arriving: boolean) {
