@@ -51,6 +51,22 @@ export function sectionNow(events: readonly ProgressEvent[], course: CourseSpec)
   return section;
 }
 
+/**
+ * The section a run finished, when that moved the learner on to a section they have done
+ * nothing in. `null` for any other run, a lesson or a checkpoint played again included.
+ */
+export function movedOnFrom(events: readonly ProgressEvent[], course: CourseSpec, run: RunId): SectionSpec | null {
+  const ended = events.find((event) => event.type === 'end' && event.run.id === run);
+  if (!ended || (ended.run.kind !== 'lesson' && ended.run.kind !== 'checkpoint')) return null;
+  const { section: id } = ended.run;
+  const at = course.sections.findIndex((item) => item.id === id);
+  const section = course.sections[at];
+  const now = sectionNow(events, course);
+  if (!section || now !== course.sections[at + 1] || lessonsDone(events, now).size > 0) return null;
+  const before = events.filter((event) => event !== ended);
+  return nextLesson(events, section) === null && nextLesson(before, section) !== null ? section : null;
+}
+
 export function nextUp(events: readonly ProgressEvent[], course: CourseSpec): NextUp {
   const section = sectionNow(events, course);
   const done = lessonsDone(events, section);

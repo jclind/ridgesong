@@ -15,8 +15,8 @@ describe('the ridge', () => {
     for (const [i, note] of notes.entries()) for (const [j, other] of notes.entries()) if (note > other) expect(points[i]?.[1]).toBeLessThan(points[j]?.[1] ?? 0);
   });
 
-  it('fills as far as the flag: nothing before the first lesson, everything after the last', () => {
-    expect(fillTo(points, 0)).toBe(0);
+  it('fills as far as the flag, on the first stop too, and everything after the last', () => {
+    expect(fillTo(points, 0)).toBe(38);
     expect(fillTo(points, 2)).toBe(116.5);
     expect(fillTo(points, null)).toBe(400);
   });

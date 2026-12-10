@@ -426,7 +426,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     const cues: Cues = {
       right: (at) => play((rig, now) => cue.right(rig, now, at)),
       wrong: (at) => play((rig, now) => cue.wrong(rig, now, at)),
-      fill: (note, at) => play((rig, now) => cue.fill(rig, now, note, at)),
+      fill: (note, at, flag) => play((rig, now) => cue.fill(rig, now, note, at, flag)),
       card: (at) => play((rig, now) => cue.card(rig, now, at)),
       slot: (at) => play((rig, now) => cue.slot(rig, now, at)),
       chip: (at) => play((rig, now) => cue.chip(rig, now, at)),
@@ -436,7 +436,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
       barFull: (at) => play((rig, now) => cue.barFull(rig, now, at)),
       reveal: (at) => play((rig, now) => cue.reveal(rig, now, at)),
       climb: (steps, sign, at) => play((rig, now) => cue.climb(rig, now, steps, sign, at)),
-      lanterns: (at, still) => play((rig, now) => cue.lanterns(rig, now, at, still)),
+      lanterns: (at, still, count) => play((rig, now) => cue.lanterns(rig, now, at, still, count)),
       question: (at) => play((rig, now) => cue.question(rig, now, at)),
       times: cue.CUE_TIMES,
     };

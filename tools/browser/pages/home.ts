@@ -71,6 +71,12 @@ window.proveHome = async () => {
     return { clock, store, shell, heard, woken, run, finished };
   };
   const chip = () => ({ on: find('#streak')?.classList.contains('on') ?? null, count: find('#streak')?.textContent?.trim() ?? '', said: find('#streak')?.getAttribute('aria-label') ?? '' });
+  /** How far the ridge's butter reaches. */
+  const butter = () => {
+    const flag = find('.ridge .here circle')?.getAttribute('cx');
+    const edge = find('.ridge .sweep')?.getAttribute('width');
+    return edge && edge === flag ? 'to the flag' : `${edge} px, with the flag at ${flag}`;
+  };
   const card = () => ({ small: find('.card small')?.textContent, title: find('.card h2')?.textContent, button: find('#start')?.textContent, href: find('#start')?.getAttribute('href') ?? '', ring: find('#start.idle57c') !== null });
   /** What doesn't fit: the page running sideways, or part of it out of reach or under the header. */
   const misfit = async (): Promise<string[]> => {
@@ -109,7 +115,7 @@ window.proveHome = async () => {
 
   await check('someone who has only finished the first visit: home has lesson 1, no note lit, and a streak of 0, and the streak page has nothing missed and nothing to play', async () => {
     const { shell, clock, heard } = await open('warmed-up');
-    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().small === 'Lesson 1 of 9' && card().button === 'Start' && card().href === '#/lesson' && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 0, 'stops lit', all('.ridge [data-m]').length)];
+    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().small === 'Lesson 1 of 9' && card().button === 'Start' && card().href === '#/lesson' && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 0, 'stops lit', all('.ridge [data-m]').length), is(butter() === 'to the flag', 'the butter', butter())];
     home.push(...(await misfit()));
     if (window.innerHeight >= 844) home.push(is(document.documentElement.scrollHeight <= window.innerHeight, 'home is taller than a tall phone', document.documentElement.scrollHeight));
     clock.advance(500);
@@ -229,7 +235,7 @@ window.proveHome = async () => {
     clock.advance(400);
     const inked = find('.stop.pop35') !== null && find('.halo35') !== null;
     clock.advance(2000);
-    const flagged = find('.ridge .here') !== null && all('.ridge [data-m]').length === 3 && chip().on === false;
+    const flagged = find('.ridge .here') !== null && all('.ridge [data-m]').length === 3 && chip().on === false && butter() === 'to the flag';
     clock.advance(900);
     const lit = chip().on;
     clock.advance(2000);

@@ -1376,7 +1376,7 @@ a.sec60 { text-decoration: none; }
 /* The section's card, after it. The card gives up height on a short phone, and then the
    section's name moves up beside the X. */
 :where([data-screen="checkpoint-end"]) .songcard14 { height: clamp(206px, var(--screen-room) - 456px, 262px); }
-:where([data-screen="checkpoint-end"]) .songcard14 .mini { display: block; width: 100%; height: auto; min-height: 0; margin-top: auto; overflow: visible; }
+:where([data-screen="checkpoint-end"]) .songcard14 .mini { display: block; width: 100%; height: auto; min-height: 0; margin-top: auto; overflow: visible; clip-path: inset(-12px 0); }
 :where([data-screen="checkpoint-end"]) .mini .st { transition: r .15s, stroke .15s, stroke-width .15s; }
 @media (prefers-reduced-motion: reduce) {
   :where([data-screen="checkpoint-end"]) .mini .st { transition: none !important; }
@@ -1392,3 +1392,30 @@ a.sec60 { text-decoration: none; }
   :where([data-screen="checkpoint-end"]) .songcard14 h2 { margin-top: 4px; }
   :where([data-screen="checkpoint-end"]) .below14 { height: 250px; }
 }
+
+/* Home moving on to the next section. Both ridges are one drawing, and it slides under the screen. */
+.pan { aspect-ratio: 390 / 356; overflow: hidden; }
+.pan > svg { display: block; height: 100%; max-width: none; will-change: transform; }
+.sec60 > span { transition: opacity .25s; }
+.sec60.turning > span { opacity: 0; }
+.card.closing > :not(.closed) { opacity: 0; }
+.card.closing.named > :is(small, h2) { opacity: 1; transition: opacity .4s; }
+.card > .closed { position: absolute; inset: 0; padding: 20px; transition: opacity .25s; }
+.closed b { display: block; }
+.closed b { margin: 4px 0 18px; font-size: 22px; line-height: 1.25; font-weight: 500; }
+.card.gone > .closed { opacity: 0; }
+.card.opening > .pill { animation: arrive .5s ease-out backwards; }
+.here.lands path { animation: arrive .3s ease-out backwards; }
+.here.lands circle { animation: land .3s ease-out backwards; }
+@keyframes land { from { r: 5.5px; fill: var(--paper); stroke-width: 1.5px; } }
+@keyframes arrive { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sec60 > span, .card > .closed, .card.closing.named > :is(small, h2) { transition: none !important; }
+  .card.opening > .pill, .here.lands :is(path, circle) { animation: none !important; }
+}
+
+/* A finished section's lessons, under its tune, to play again. */
+.lessons36 { list-style: none; margin: 10px 0 0; padding: 0; }
+.lessons36 a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 4px; border-top: 1px solid #E2E2DC; color: var(--ink); font-size: 16px; line-height: 22px; text-decoration: none; }
+.lessons36 li:first-child a { border-top: 0; }
+.lessons36 a span { flex: none; width: 28px; font-size: 14px; color: var(--muted); text-align: center; }

@@ -175,6 +175,15 @@ describe('the cues', () => {
     }
   });
 
+  it('the fill lands its flag when it is told to, with the whoosh as long before it as ever', () => {
+    const { context, rig, startsAt, pianoNotes } = bench();
+    cue.fill(rig, NOW, 67, 0, 5);
+    expect(pianoNotes()[0]?.started?.at).toBe(NOW);
+    expect(startsAt(79)).toEqual([5]);
+    const whoosh = context.sources.filter((node) => node.loop).map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)));
+    expect(Math.min(...whoosh)).toBeCloseTo(5 - (CUE_TIMES.fill.flag - CUE_TIMES.fill.whoosh), 6);
+  });
+
   it('the card runs up the scale and lands on a chord, at the times it publishes', () => {
     const { startsAt, rig } = bench();
     cue.card(rig, NOW);
@@ -303,6 +312,15 @@ describe('the cues', () => {
     expect(booms.sort((a, b) => a - b)).toEqual([...bursts].sort((a, b) => a - b).map((t) => Number(t.toFixed(6))));
     expect(startsAt(67)).toContain(Number(land.toFixed(6)));
     expect(Math.max(...context.sources.map((node) => (node.started?.at ?? 0) - NOW))).toBeLessThan(end + 0.1);
+  });
+
+  it('lanterns for a ridge of eight climb to the C above and still land on the same beat', () => {
+    const { context, startsAt, rig } = bench();
+    cue.lanterns(rig, NOW, 0, false, 8);
+    const { land } = CUE_TIMES.lanterns;
+    const booms = context.oscillators.filter((node) => node.pitch === 190).map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)));
+    expect(booms).toHaveLength(11);
+    expect(startsAt(67)).toContain(Number(land.toFixed(6)));
   });
 
   it('the lanterns for a still picture are the three big bursts alone, from the moment it shows', () => {

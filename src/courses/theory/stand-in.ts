@@ -1,0 +1,163 @@
+/**
+ * A stand-in for section 2, the key of G, until the real one is written. It is here so the
+ * way from one section to the next can be seen and tried. Deploy previews and check builds
+ * have it. A production build must not: the entry asks for it, and `tests/pipeline.test.ts`
+ * looks for it in what is built.
+ *
+ * Every ID here says `stand-in`, so nothing a preview saved can be taken for the real
+ * section's later. Its tune stays out of `TUNES`, which ships.
+ */
+import type { ChordNumber, Degree } from '../../engine/chords';
+import type { CourseSpec, IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
+import type { Question, QuestionSpec } from '../../engine/questions';
+import type { TuneStop } from '../../engine/tunes';
+
+const KEY = 'G';
+const BACK = 'C';
+
+// The 3 minor is left out: its three notes, B, D, and F#, don't fit the lesson keyboard in a row.
+const MAJORS = ['1', '4', '5'] as const satisfies readonly ChordNumber[];
+const MINORS = ['2m', '6m'] as const satisfies readonly ChordNumber[];
+const FIVE = [...MAJORS, ...MINORS] as const;
+type Taught = (typeof FIVE)[number];
+
+const chordIdea = (chord: string): IdeaId => `chord-${chord}`;
+
+/** The ear waits as it does in section 1: a lesson for a note, two for a chord. */
+const IDEAS: readonly IdeaSpec[] = [
+  { id: 'home', listeningDelay: 0 },
+  { id: 'scale', listeningDelay: 1 },
+  { id: 'seven', listeningDelay: 1 },
+  ...FIVE.map((chord) => ({ id: chordIdea(chord), listeningDelay: 2 })),
+  { id: 'back', listeningDelay: 2 },
+];
+
+function ideasOf(question: Question): readonly IdeaId[] | null {
+  const known = (chord: string) => (FIVE as readonly string[]).includes(chord);
+  switch (question.kind) {
+    case 'findHome':
+      return question.key === KEY ? ['home'] : null;
+    case 'findNote':
+    case 'nameNote':
+    case 'hearNote':
+      return question.key === KEY ? [question.degree === 7 ? 'seven' : 'scale'] : null;
+    case 'spellChord':
+    case 'nameChord':
+      return question.key === KEY && known(question.chord) ? [chordIdea(question.chord)] : null;
+    case 'followChange':
+      return question.key === KEY && question.steps.every(known) ? [...new Set(question.steps.map(chordIdea))] : null;
+    case 'transposeChord':
+      return question.sourceKey === KEY && question.targetKey === BACK && known(question.sourceChord) ? ['back', chordIdea(question.sourceChord)] : null;
+    case 'tuneChord':
+      return null;
+  }
+}
+
+const all = <Item>(items: readonly Item[], make: (item: Item) => QuestionSpec): readonly QuestionSpec[] => items.map(make);
+const SCALE: readonly Degree[] = [1, 2, 3, 4, 5, 6];
+const SEVEN: readonly Degree[] = [7];
+const HOME: readonly QuestionSpec[] = [{ kind: 'findHome', key: KEY }];
+const find = (degrees: readonly Degree[]) => all(degrees, (degree) => ({ kind: 'findNote', key: KEY, degree }));
+const nameNote = (degrees: readonly Degree[]) => all(degrees, (degree) => ({ kind: 'nameNote', key: KEY, degree }));
+const hearNote = (degrees: readonly Degree[]) => all(degrees, (degree) => ({ kind: 'hearNote', key: KEY, degree }));
+const build = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'spellChord', key: KEY, chord }));
+const see = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'see' }));
+const hear = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'hear' }));
+const change = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'followChange', key: KEY, steps: list }));
+const moveBack = all([1, 4, 5] as const, (degree) => ({ kind: 'transposeChord', sourceKey: KEY, targetKey: BACK, degree }));
+const EVERY: readonly Degree[] = [...SCALE, ...SEVEN];
+const MAJOR_CHANGES = change(['1', '4', '5'], ['1', '5', '4'], ['4', '5', '1'], ['5', '4', '1']);
+const MIXED_CHANGES = change(['1', '6m', '4'], ['6m', '4', '5'], ['2m', '5', '1'], ['6m', '2m', '5']);
+
+// Notes on the lesson keyboard, middle C (60) up to E (76).
+const G: Record<Taught, readonly number[]> = { '1': [67, 71, 74], '2m': [69, 72, 76], '4': [60, 64, 67], '5': [62, 66, 69], '6m': [64, 67, 71] };
+const C: Record<(typeof MAJORS)[number], readonly number[]> = { '1': [60, 64, 67], '4': [65, 69, 72], '5': [67, 71, 74] };
+const part = (chord: Taught): TeachPart => ({ label: chord, notes: G[chord], together: true });
+const partInC = (chord: (typeof MAJORS)[number]): TeachPart => ({ label: chord, notes: C[chord], together: true });
+
+const ask = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool });
+const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: true });
+
+const LESSONS: readonly LessonSpec[] = [
+  {
+    id: 'stand-in-home', title: 'G is home', kind: 'lesson', teaches: ['home', 'scale'],
+    teach: { title: 'G is home', text: 'Make G the 1. Count the white keys up from there, to E, which is 6.', parts: [{ label: '1 to 6', notes: [67, 69, 71, 72, 74, 76] }] },
+    slots: [ask(HOME), ask(find(SCALE)), ask(nameNote(SCALE)), ask(find(SCALE)), ask(nameNote(SCALE)), orReview(find(SCALE)), ask(nameNote(SCALE)), orReview(find(SCALE)), ask(nameNote(SCALE)), orReview(find(SCALE))],
+    reviews: [],
+  },
+  {
+    id: 'stand-in-seven', title: 'F# is 7', kind: 'lesson', teaches: ['seven'],
+    teach: { title: 'F# is 7', text: 'One step below home is 7. In G that is F#, a black key.', parts: [{ label: '5 to 1', notes: [62, 64, 66, 67] }] },
+    slots: [ask(find(SEVEN)), ask(nameNote(SEVEN)), ask(hearNote(SCALE)), ask(find(SCALE)), ask(hearNote(SCALE)), orReview(nameNote(SCALE)), ask(hearNote(SCALE)), orReview(find(SCALE)), ask(hearNote(SCALE)), orReview(nameNote(SCALE))],
+    reviews: ['scale', 'home'],
+  },
+  {
+    id: 'stand-in-one-five', title: '1 and 5 in G', kind: 'lesson', teaches: [chordIdea('1'), chordIdea('5')],
+    teach: { title: '1 and 5 in G', text: 'Stack every other note from G for 1, and from D for 5. The 5 has the F#.', parts: [part('1'), part('5')] },
+    slots: [ask(see('1')), ask(build('1')), ask(see('5')), ask(build('5')), ask(hearNote(EVERY)), orReview(find(EVERY)), ask(hearNote(EVERY)), orReview(nameNote(EVERY)), ask(hearNote(EVERY)), orReview(find(EVERY))],
+    reviews: ['seven', 'scale', 'home'],
+  },
+  {
+    id: 'stand-in-four', title: '4 in G', kind: 'lesson', teaches: [chordIdea('4')],
+    teach: { title: '4 in G', text: 'Count up to 4 from home, G to C. Stack every other note from there.', parts: [part('1'), part('4')] },
+    slots: [ask(see('4')), ask(build('4')), ask(hearNote(EVERY)), orReview(see('1', '5')), orReview(build('1', '5')), ask(MAJOR_CHANGES), ask(hearNote(EVERY)), orReview(find(EVERY)), ask(MAJOR_CHANGES), ask(hearNote(EVERY))],
+    reviews: [chordIdea('1'), chordIdea('5'), 'seven', 'scale', 'home'],
+  },
+  {
+    id: 'stand-in-minors', title: 'Minor 2 and 6 in G', kind: 'lesson', teaches: [chordIdea('2m'), chordIdea('6m')],
+    teach: { title: 'Minor 2 and 6 in G', text: 'Stack every other note from A for 2, and from E for 6. Both are minor again.', parts: [part('1'), part('2m'), part('6m')] },
+    slots: [ask(see('2m')), ask(build('2m')), ask(see('6m')), ask(build('6m')), ask(hear('1', '5')), orReview(build(...MAJORS)), orReview(see(...MAJORS)), ask(hear('1', '5')), orReview(MAJOR_CHANGES), ask(hearNote(EVERY))],
+    reviews: [...MAJORS.map(chordIdea), 'seven', 'scale', 'home'],
+  },
+  {
+    id: 'stand-in-hear', title: 'Hear 1, 4 and 5 in G', kind: 'lesson', teaches: [],
+    slots: [ask(hear(...MAJORS)), ask(build(...FIVE)), ask(hear(...MAJORS)), ask(MIXED_CHANGES), ask(hear(...MAJORS)), orReview(build(...FIVE)), orReview(hearNote(EVERY)), orReview(build(...FIVE)), ask(MAJOR_CHANGES), ask(hearNote(EVERY))],
+    reviews: [...FIVE.map(chordIdea), 'seven', 'scale', 'home'],
+  },
+  {
+    id: 'stand-in-back', title: 'Move it back to C', kind: 'lesson', teaches: ['back'],
+    teach: { title: 'Move it back to C', text: 'Make C home again. The numbers move with it: 1 is C, 4 is F, and 5 is G.', parts: [partInC('1'), partInC('4'), partInC('5')] },
+    slots: [ask(moveBack), ask(moveBack), ask(hear(...MINORS)), ask(moveBack), ask(hear(...MINORS)), orReview(build(...FIVE)), orReview(hear(...MAJORS)), orReview(build(...FIVE)), ask(MIXED_CHANGES), ask(hearNote(EVERY))],
+    reviews: [...FIVE.map(chordIdea), 'seven', 'scale', 'home'],
+  },
+  {
+    id: 'stand-in-checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
+    slots: [ask(build(...FIVE)), ask(hear(...FIVE)), ask(see(...FIVE)), ask(build(...FIVE)), ask(hearNote(EVERY)), ask(build(...FIVE)), ask(moveBack), ask(hear(...FIVE)), ask(MIXED_CHANGES), ask(build(...FIVE))],
+    reviews: [],
+  },
+];
+
+const stop = (position: number, beats: number, syllable: string): TuneStop => ({ position, beats, syllable });
+
+export const STAND_IN: SectionSpec = {
+  id: 'g-stand-in',
+  title: 'The key of G',
+  key: KEY,
+  teaches: 'F#, numbers in a new key',
+  /**
+   * The first phrase of "Come, Thou Fount of Every Blessing" (melody "Nettleton", 1813;
+   * words Robert Robinson, 1758). Two pickup notes, then two bars of three: home chord, then the 5.
+   */
+  tune: {
+    id: 'come-thou-fount',
+    title: 'Come, Thou Fount',
+    stops: [stop(2, 0.5, 'Come'), stop(1, 0.5, 'thou'), stop(0, 1, 'fount'), stop(0, 1, 'of'), stop(2, 0.5, 'ev'), stop(4, 0.5, 'ry'), stop(1, 1, 'bless'), stop(1, 1, 'ing')],
+    chords: [{ beat: 1, chord: '1' }, { beat: 4, chord: '5' }],
+  },
+  card: {
+    words: 'Come, thou fount of ev-ery bless-ing',
+    beat: 0.6,
+    chords: [{ beat: 1, notes: [43, 50, 55, 59] }, { beat: 4, notes: [50, 54, 57, 62] }],
+    names: ['Come, Thou Fount', 'Morning Has Broken', 'Simple Gifts'],
+  },
+  ideas: IDEAS,
+  chords: (['1', '2m', '4', '5', '6m'] as const).map((chord) => ({ chord, idea: chordIdea(chord) })),
+  before: [],
+  after: [],
+  lessons: LESSONS,
+  testOnly: [],
+  ideasOf,
+};
+
+/** A course with the stand-in on its end, in place of the first section nobody has written. */
+export const withStandIn = (course: CourseSpec): CourseSpec => ({ ...course, sections: [...course.sections, STAND_IN], planned: course.planned.slice(1) });

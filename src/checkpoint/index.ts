@@ -82,7 +82,7 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
       stats();
       return passOn;
     }
-    const nameIt = questionId('nameTune', section.tune);
+    const nameIt = questionId('nameTune', section.tune.id);
     const guessed = (right: boolean) => log().some((event) => event.type === 'answer' && event.run.id === run && event.questionId === nameIt && event.correct === right);
     sectionCard(el, ctx, {
       section, number: course.sections.indexOf(section) + 1,

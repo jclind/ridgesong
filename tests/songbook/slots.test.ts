@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
+import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
 import { slotsOf } from '../../src/songbook/slots';
 import { day, done, end, range, runs } from '../support/log';
 
@@ -40,6 +41,20 @@ describe("the songbook's slots", () => {
       notes: [[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]],
     });
     expect(slots.filter((slot) => slot.kind === 'earned')).toHaveLength(2);
+  });
+
+  it('leave a written section quiet until it is reached, then face down, then turned', () => {
+    const two = withStandIn(THEORY);
+    const one = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const kinds = (log: Parameters<typeof slotsOf>[0]) => slotsOf(log, two).slice(0, 4).map((slot) => slot.kind);
+    expect(slotsOf([], two)).toHaveLength(13);
+    expect(kinds([])).toEqual(['earned', 'turning', 'empty', 'empty']);
+    expect(slotsOf([], two)[2]).toEqual({ kind: 'empty', key: 'G', section: 2, teaches: STAND_IN.teaches, shape: [71, 69, 67, 67, 71, 74, 69, 69] });
+    expect(kinds(one)).toEqual(['earned', 'earned', 'turning', 'empty']);
+    expect(turning(slotsOf(one, two))).toMatchObject({ section: 2, key: 'G', done: 0, total: 8 });
+    const all = [...one, ...STAND_IN.lessons.map((item) => end(item.kind === 'checkpoint' ? runs.checkpoint(item.id, STAND_IN.id) : runs.lesson(item.id, STAND_IN.id), day(10), item.kind === 'checkpoint' ? 'passed' : 'completed'))];
+    expect(kinds(all)).toEqual(['earned', 'earned', 'earned', 'empty']);
+    expect(slotsOf(all, two)[2]).toMatchObject({ title: 'Come, Thou Fount', key: 'G' });
   });
 
   it("give a tune's name, words, and lengths to no slot but an earned one", () => {

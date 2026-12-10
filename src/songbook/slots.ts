@@ -8,6 +8,7 @@ import type { CardTune } from '../cards/tune';
 import type { ProgressEvent } from '../core/events';
 import type { CourseSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
+import { sectionNow } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
 
 /** A tune the learner has. */
@@ -42,14 +43,17 @@ export type Slot = EarnedSlot | TurningSlot | EmptySlot;
 /** Every slot, for a learner whose first visit is over, whether they played it or were here before there was one. */
 export function slotsOf(events: readonly ProgressEvent[], course: CourseSpec): readonly Slot[] {
   const { warmup, sections, planned } = course;
+  const now = sectionNow(events, course);
   const first: readonly Slot[] = warmup ? [{ kind: 'earned', key: warmup.tune.key, title: warmup.tune.title, words: warmup.tune.words, notes: warmup.tune.notes, beat: WARMUP_BEAT }] : [];
   return [
     ...first,
     ...sections.map((section, i): Slot => {
       const done = lessonsDone(events, section).size;
       const total = section.lessons.length;
-      if (done < total) return { kind: 'turning', key: section.key, section: i + 1, shape: stopNotes(section), done, total };
-      return { kind: 'earned', key: section.key, ...sectionTune(section) };
+      if (done === total) return { kind: 'earned', key: section.key, ...sectionTune(section) };
+      // Written, and not reached yet.
+      if (section !== now) return { kind: 'empty', key: section.key, section: i + 1, teaches: section.teaches, shape: stopNotes(section) };
+      return { kind: 'turning', key: section.key, section: i + 1, shape: stopNotes(section), done, total };
     }),
     ...planned.map(({ key, teaches, shape }, i): Slot => ({ kind: 'empty', key, section: sections.length + i + 1, teaches, shape })),
   ];

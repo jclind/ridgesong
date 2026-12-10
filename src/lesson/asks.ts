@@ -3,7 +3,7 @@
  * the engine's question kinds. `askFor` turns an engine question into one.
  */
 import type { QuestionId } from '../core/question-id';
-import type { TeachSpec } from '../engine/course';
+import type { CourseSpec, SectionSpec, TeachSpec } from '../engine/course';
 import { choiceName, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
 import type { VoicedChord } from '../engine/progressions';
@@ -81,14 +81,30 @@ export type { TeachSpec };
 const midiOf = (chords: readonly VoicedChord[]): readonly (readonly number[])[] => chords.map((chord) => chord.midi);
 const numbersOf = (chords: readonly VoicedChord[]): readonly string[] => chords.map((chord) => chord.number.replace(/\D.*$/, ''));
 
-/** A lesson item as the screen shows it. The tune question belongs to the mastery test and is not shown here. */
-export function askFor(item: LessonItem): Ask {
+/**
+ * Whether a section's questions each name their key. The first section teaches one key and
+ * has no need to. Past it, questions from several keys come up in one lesson.
+ */
+export const saysKey = (course: CourseSpec, section: SectionSpec): boolean => course.sections.findIndex((item) => item.id === section.id) > 0;
+
+/** The question's own words, with its key where they leave it out. */
+function promptOf(question: LessonItem['question'], sayKey: boolean): string {
+  const { kind, prompt } = question;
+  if (!sayKey || (kind !== 'nameChord' && kind !== 'nameNote' && kind !== 'hearNote' && kind !== 'followChange')) return prompt;
+  return prompt.endsWith('?') ? `${prompt.slice(0, -1)} in ${question.key}?` : `${prompt} in ${question.key}`;
+}
+
+/**
+ * A lesson item as the screen shows it. With `sayKey`, every question names its key. The
+ * tune question belongs to the mastery test and is not shown here.
+ */
+export function askFor(item: LessonItem, { sayKey = false } = {}): Ask {
   const { question } = item;
   const words = sheetWords(question);
   const [first] = words;
   if (!first) throw new Error(`No words for ${question.id}`);
   const choices = (item.choices ?? []).map((value) => ({ value, name: choiceName(question, value) }));
-  const base = { id: question.id, text: question.prompt };
+  const base = { id: question.id, text: promptOf(question, sayKey) };
   switch (question.kind) {
     case 'findHome':
     case 'findNote':
@@ -108,7 +124,7 @@ export function askFor(item: LessonItem): Ask {
       if (question.presentation === 'see') return { ...base, form: 'shown', shown: onKeyboard(question.notes), choices, answer: question.answer, ...first };
       return { ...base, form: 'listen', what: 'chord', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: onKeyboard(question.notes), choices, answer: question.answer, ...first };
     case 'hearNote':
-      return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [question.midi], choices, answer: question.answer, ...first };
+      return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'tuneChord':
       throw new Error('A tune question is asked by the mastery test, not by a lesson');
   }

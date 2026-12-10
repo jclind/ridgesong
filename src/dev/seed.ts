@@ -14,9 +14,10 @@ import type { LessonId, ProgressEvent, Run, RunResult } from '../core/events';
 import type { QuestionId } from '../core/question-id';
 import { STORAGE_KEY } from '../core/storage';
 import type { Store } from '../core/storage';
-import { buildDailyReview, buildLesson, inputsForRun, sectionPool } from '../engine';
+import { buildDailyReview, buildLesson, inputsForRun, sectionPool, sectionsBefore } from '../engine';
 import type { BuiltLesson, CourseSpec, SectionSpec } from '../engine';
 import { nameTuneId, startTuneId, warmupList } from '../first/place';
+import { sectionNow } from '../lesson/next';
 import { POLICY, eventsForReview, nextLesson } from '../progress';
 import { createStore } from '../store/store';
 import { memoryBackend } from './memory-backend';
@@ -31,6 +32,7 @@ export type Misses = readonly number[] | number;
 export interface Learner {
   readonly store: Store;
   readonly course: CourseSpec;
+  /** The section they are in. */
   readonly section: SectionSpec;
   today(): LocalDate;
   events(): readonly ProgressEvent[];
@@ -90,8 +92,6 @@ interface Played {
 
 async function createLearner(options: LearnerOptions): Promise<Played> {
   const { course, gap, tag } = options;
-  const section = course.sections[0];
-  if (!section) throw new Error(`course ${course.id} has no section to play`);
   let dayIndex = 0;
   let inDay = 0;
   const counts: number[] = [];
@@ -108,6 +108,9 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
   });
   const runId = () => `${tag}:run-${++runs}`;
   const events = () => store.events(course.id);
+  /** The section the next lesson is in, and the one a review, practice, or a test is about: the last one finished. */
+  const current = () => sectionNow(events(), course);
+  const lastDone = () => course.sections.filter((section) => nextLesson(events(), section) === null).at(-1) ?? current();
   const record = (draft: Parameters<Store['record']>[1]) => {
     const event = store.record(course.id, draft);
     indexOf.set(event.id, dayIndex);
@@ -117,7 +120,9 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
   const end = (run: Run, result: RunResult) => record({ type: 'end', run, result });
   const built = (run: Run, lesson: LessonId | null): BuiltLesson => {
     const inputs = inputsForRun(eventsForReview(events()), run.id, store.today());
-    return lesson === null ? buildDailyReview(section, inputs.answers, inputs.today, run.id) : buildLesson(section, lesson, inputs.answers, inputs.today, run.id);
+    const section = lesson === null ? lastDone() : current();
+    const earlier = sectionsBefore(course, section);
+    return lesson === null ? buildDailyReview(section, inputs.answers, inputs.today, run.id, earlier) : buildLesson(section, lesson, inputs.answers, inputs.today, run.id, earlier);
   };
   /**
    * Builds once, as a screen does when the run opens, and answers every question in order.
@@ -134,6 +139,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     if (replay) for (const questionId of again) record({ type: 'answer', run, questionId, correct: true });
   };
   const nextOf = (kind: 'lesson' | 'checkpoint') => {
+    const section = current();
     const id = nextLesson(events(), section);
     const spec = section.lessons.find((lesson) => lesson.id === id);
     if (!id || !spec) throw new Error(`section ${section.id} has no lesson left to play`);
@@ -144,7 +150,9 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
   const learner: Learner = {
     store,
     course,
-    section,
+    get section() {
+      return current();
+    },
     today: () => store.today(),
     events,
     sleep(days = 1) {
@@ -168,7 +176,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     },
     lesson(misses = []) {
       const id = nextOf('lesson');
-      const run: Run = { kind: 'lesson', id: runId(), section: section.id, lesson: id };
+      const run: Run = { kind: 'lesson', id: runId(), section: current().id, lesson: id };
       answerAll(run, id, misses, true);
       end(run, 'completed');
       return id;
@@ -181,7 +189,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     },
     checkpoint(pass) {
       const id = nextOf('checkpoint');
-      const run: Run = { kind: 'checkpoint', id: runId(), section: section.id, lesson: id };
+      const run: Run = { kind: 'checkpoint', id: runId(), section: current().id, lesson: id };
       const { questions, right } = POLICY.checkpoint;
       const misses = questions - right + 1;
       answerAll(run, id, pass ? 0 : misses, false, pass ? questions : misses);
@@ -189,7 +197,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     },
     checkpointOpen(missed, right) {
       const id = nextOf('checkpoint');
-      const run: Run = { kind: 'checkpoint', id: runId(), section: section.id, lesson: id };
+      const run: Run = { kind: 'checkpoint', id: runId(), section: current().id, lesson: id };
       const questions = built(run, id).items.map(({ question, choices }) => (choices ? { id: question.id, choices } : { id: question.id }));
       record({ type: 'start', run, questions });
       answerAll(run, id, missed, false, missed + right);
@@ -200,6 +208,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
       end(run, 'completed');
     },
     practice() {
+      const section = lastDone();
       const run: Run = { kind: 'practice', id: runId(), section: section.id };
       const pool = sectionPool(section);
       for (let asked = 0; asked < 10; asked++) {
@@ -210,6 +219,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     },
     test(outcome, answered = 5) {
       const rule = POLICY.test;
+      const section = lastDone();
       const run: Run = { kind: 'test', id: runId(), section: section.id };
       const pool = sectionPool(section);
       const ask = (index: number, correct: boolean) => {
@@ -235,10 +245,13 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
 /** Lessons before the checkpoint in a section. */
 const lessonCount = (learner: Learner) => learner.section.lessons.filter((lesson) => lesson.kind === 'lesson').length;
 
-/** Through the warm-up and every lesson, one a day, ending the day after the last lesson. */
+/** Through every lesson of the section, one a day, ending the day after the last lesson. */
+const throughLessons = (learner: Learner) => learner.lessonADay(lessonCount(learner), 1);
+
+/** Through the warm-up and every lesson of section 1, ending the day after the last lesson. */
 const toCheckpoint = (learner: Learner) => {
   learner.warmup();
-  learner.lessonADay(lessonCount(learner), 1);
+  throughLessons(learner);
 };
 
 /** Through the whole section, with the checkpoint passed yesterday. */
@@ -302,6 +315,33 @@ export const SEED_STATES: readonly SeedState[] = [
     about: 'The checkpoint was passed today. No lesson is left and the daily review lesson is on offer.',
     play: (learner) => {
       toCheckpoint(learner);
+      learner.checkpoint(true);
+    },
+  },
+  {
+    name: 'section-2-partway',
+    about: 'Three lessons of section 2 done, the third one today. Lesson 4 is next. Needs a course with two sections.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.lessonADay(2, 1);
+      learner.lesson(1);
+    },
+  },
+  {
+    name: 'section-2-last',
+    about: "Section 2's checkpoint is on its last question with eight right and one missed. Needs a course with two sections.",
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      throughLessons(learner);
+      learner.checkpointOpen(1, 8);
+    },
+  },
+  {
+    name: 'section-2-done',
+    about: 'The checkpoint of section 2 was passed today, and there is no section 3 to go on to. Needs a course with two sections.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      throughLessons(learner);
       learner.checkpoint(true);
     },
   },

@@ -88,6 +88,9 @@ describe('the built site', () => {
 /** Words only the dev folder holds: the hook's name, the sound door's name, its storage key, a seed state, and a line from the remount check. */
 const DEV_WORDS = ['ridgesongDev', 'ridgesongSound', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named', 'Shared parts'];
 
+/** Words only the stand-in for section 2 holds: an ID, its tune two ways, a lesson, and a line of its teaching. */
+const STAND_IN_WORDS = ['stand-in-home', 'g-stand-in', 'come-thou-fount', 'Come, Thou Fount', 'Move it back to C', 'One step below home is 7'];
+
 describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');
   let production = '';
@@ -120,10 +123,20 @@ describe('the dev hook, which replaces saved progress', () => {
   it('leaves only its ways into the checkpoint in a deploy preview, which no other build runs', () => {
     expect(preview).toContain('Last question, 8 right');
     for (const word of ['ridgesongDev', 'ridgesongSound', 'ridgesongFinish', 'Shared parts']) expect(preview.includes(word), word).toBe(false);
-    for (const word of ['Before the checkpoint', 'Last question, 8 right', 'Last question, 2 misses', '?try=']) {
+    for (const word of ['Before the checkpoint', 'Last question, 8 right', 'Last question, 2 misses', 'Moving to section 2', 'Section 2, last question', '?try=']) {
       expect(production.includes(word), word).toBe(false);
       expect(checking.includes(word), word).toBe(false);
     }
+  });
+
+  it("has section 2's stand-in beside it in a preview and a check build, and a production build ends at section 1", () => {
+    for (const word of STAND_IN_WORDS) {
+      expect(production.includes(word), word).toBe(false);
+      expect(preview.includes(word), word).toBe(true);
+      expect(checking.includes(word), word).toBe(true);
+    }
+    // What home says there once section 1 is passed.
+    expect(production).toContain('Until section ');
   });
 
   it('is in a build made with --mode check', () => {

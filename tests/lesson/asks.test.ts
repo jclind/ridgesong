@@ -47,7 +47,7 @@ describe('askFor on every question a lesson can ask', () => {
   it('turns each built lesson into ten asks with no tune question among them', () => {
     for (const lesson of lessons) {
       const built = buildLesson(SECTION_1, lesson.id, [], '2026-12-07', `seed-${lesson.id}`);
-      expect(built.items.map(askFor)).toHaveLength(10);
+      expect(built.items.map((item) => askFor(item))).toHaveLength(10);
     }
   });
 

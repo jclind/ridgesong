@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { addDays } from '../../src/core/day';
+import type { LocalDate } from '../../src/core/day';
+import { THEORY } from '../../src/courses';
+import { SECTION_1 } from '../../src/courses/theory';
+import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
+import { buildDailyReview, buildLesson, courseProblems, questionById, sectionsBefore } from '../../src/engine';
+import type { CourseSpec, ReviewAnswer, SectionSpec } from '../../src/engine';
+import { askFor, saysKey } from '../../src/lesson/asks';
+
+const course = withStandIn(THEORY);
+const DAY: LocalDate = '2026-12-07';
+const NEXT = addDays(DAY, 1);
+const miss = (questionId: string, day = DAY): ReviewAnswer => ({ questionId, correct: false, day });
+const reviews = (history: readonly ReviewAnswer[], section: SectionSpec = STAND_IN, lesson = 2, earlier = sectionsBefore(course, section)) =>
+  buildLesson(section, section.lessons[lesson]?.id ?? '', history, NEXT, 'run', earlier).items.filter((item) => item.review);
+
+describe('what a finished section taught, in the section after it', () => {
+  it('knows the sections before one', () => {
+    expect(sectionsBefore(course, STAND_IN)).toEqual([SECTION_1]);
+    expect(sectionsBefore(course, SECTION_1)).toEqual([]);
+  });
+
+  it('comes back when it is due, with its own section\'s answer tiles', () => {
+    const [back] = reviews([miss('v1:nameChord:C:3m:see')]);
+    expect(back?.question.id).toBe('v1:nameChord:C:3m:see');
+    expect(back?.choices).toContain('3m');
+    expect(back?.choices).toHaveLength(4);
+    expect(reviews([miss('v1:nameChord:C:3m:see')], STAND_IN, 2, [])).toHaveLength(0);
+  });
+
+  it("gives way to what the lesson's own section has due the same day, and takes no more than three places between them", () => {
+    const own = ['v1:findNote:G:2', 'v1:findNote:G:3'];
+    const old = ['v1:findNote:C:2', 'v1:findNote:C:3', 'v1:findNote:C:4'];
+    const got = reviews([...old, ...own].map((id) => miss(id))).map(({ question }) => question.id);
+    expect(got).toHaveLength(3);
+    expect(got).toEqual(expect.arrayContaining(own));
+    // What has waited longer still comes first.
+    expect(reviews([...old.map((id) => miss(id, addDays(DAY, -3))), ...own.map((id) => miss(id))]).map(({ question }) => question.id).sort()).toEqual(old);
+  });
+
+  it('never reaches forward, into a checkpoint, or for a question no lesson asks', () => {
+    expect(reviews([miss('v1:findNote:G:2')], SECTION_1, 5)).toHaveLength(0);
+    expect(reviews([miss('v1:findNote:C:2')], STAND_IN, 7)).toHaveLength(0);
+    expect(reviews([miss('v1:tuneChord:C:amazing-grace:4')])).toHaveLength(0);
+  });
+
+  it('is in the daily review too', () => {
+    const history = [miss('v1:nameChord:C:3m:see'), miss('v1:findNote:G:2')];
+    const ids = (earlier: readonly SectionSpec[]) => buildDailyReview(STAND_IN, history, NEXT, 'run', earlier).items.filter((item) => item.review).map(({ question }) => question.id).sort();
+    expect(ids([SECTION_1])).toEqual(['v1:findNote:G:2', 'v1:nameChord:C:3m:see']);
+    expect(ids([])).toEqual(['v1:findNote:G:2']);
+  });
+});
+
+describe('a question past the first section', () => {
+  const text = (id: string, sayKey: boolean) => {
+    const question = questionById(id);
+    if (!question) throw new Error(id);
+    return askFor({ question, review: false, choices: ['1', '4', '5'] }, { sayKey }).text;
+  };
+
+  it('names its key, and one in the first section reads as it always has', () => {
+    expect(saysKey(course, SECTION_1)).toBe(false);
+    expect(saysKey(course, STAND_IN)).toBe(true);
+    expect(text('v1:nameChord:G:1:see', true)).toBe('Which chord is this in G?');
+    expect(text('v1:nameNote:C:3', true)).toBe('E is which number in C?');
+    expect(text('v1:hearNote:G:7', true)).toBe('Which number is this note in G?');
+    expect(text('v1:followChange:G:1:4:5', true)).toBe('Build 1, then 4, then 5 in G');
+    expect(text('v1:spellChord:G:5', true)).toBe('Build the 5 chord in G');
+    expect(text('v1:nameChord:C:1:see', false)).toBe('Which chord is this?');
+  });
+
+  it('sounds a note the lesson keyboard has', () => {
+    const question = questionById('v1:hearNote:G:7');
+    if (!question) throw new Error('no question');
+    expect(askFor({ question, review: false, choices: ['7'] })).toMatchObject({ target: [66] });
+  });
+});
+
+describe('the data check, across sections', () => {
+  const second = (change: Partial<SectionSpec>): CourseSpec => ({ ...THEORY, sections: [SECTION_1, { ...STAND_IN, ...change }] });
+
+  it('names a lesson or a tune two sections share', () => {
+    const lessons = STAND_IN.lessons.map((lesson, i) => (i === 0 ? { ...lesson, id: 'chord-1' } : lesson));
+    expect(courseProblems(second({ lessons })).join('\n')).toMatch(/lessons called chord-1 in two sections/);
+    expect(courseProblems(second({ tune: { ...STAND_IN.tune, id: SECTION_1.tune.id } })).join('\n')).toMatch(/two sections on the tune amazing-grace/);
+  });
+
+  it('names a tune that has not got a stop for each lesson, and a teaching screen off the keyboard', () => {
+    expect(courseProblems(second({ tune: { ...STAND_IN.tune, stops: STAND_IN.tune.stops.slice(1) } })).join('\n')).toMatch(/has 8 lessons, and its tune has 7 stops/);
+    const lessons = STAND_IN.lessons.map((lesson, i) => (i === 0 && lesson.teach ? { ...lesson, teach: { ...lesson.teach, parts: [{ label: '7', notes: [78] }] } } : lesson));
+    expect(courseProblems(second({ lessons })).join('\n')).toMatch(/teaches 7 on keys/);
+  });
+});

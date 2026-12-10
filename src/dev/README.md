@@ -22,7 +22,10 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `checkpoint-last` | On the checkpoint's tenth question, eight right. |
 | `checkpoint-edge` | On the checkpoint's tenth question, seven right and two missed. |
 | `checkpoint-failed` | Checkpoint failed today. Still the next stop, today kept. |
-| `section-done` | Checkpoint passed today. Review lesson on offer. |
+| `section-done` | Checkpoint passed today. Review lesson on offer, or section 2 where there is one. |
+| `section-2-partway` | Three lessons of section 2 done, the third today. Needs a course with a section 2. |
+| `section-2-last` | On the tenth question of section 2's checkpoint, eight right. |
+| `section-2-done` | Section 2's checkpoint passed today. |
 | `review-due` | Section finished yesterday. Today open. |
 | `review-done` | Section finished yesterday, today's review lesson done. |
 | `freeze-used` | One missed day, covered by a freeze. One freeze left. |
@@ -106,9 +109,9 @@ ridgesongSound.engine.facts()          // its state, its clock, how many times i
 
 The sound check page at `#/sound` and the top edge check at `#/edge` are not part of this folder. They change no saved progress, so they ship, and a phone can open them on the hosted site. A deploy preview links both from the end of the course, because an app opened from the Home Screen has no address bar.
 
-## The ways into the checkpoint
+## The ways into the checkpoint and section 2
 
-`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links three states: `checkpoint-next`, `checkpoint-last`, and `checkpoint-edge`. Each replaces that preview's saved progress and opens the app there. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
+`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links six states: `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, and `section-2-last`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
 
 ## The haptics log
 

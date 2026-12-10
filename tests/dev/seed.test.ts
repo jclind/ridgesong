@@ -3,6 +3,7 @@ import { addDays } from '../../src/core/day';
 import { STORAGE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
+import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
 import { dueQuestionIds } from '../../src/engine';
 import { openRun } from '../../src/lesson/run';
 import { checkpointScore, checkpointVerdict, mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, firstVisitOver, lessonsDone } from '../../src/progress';
@@ -112,6 +113,26 @@ describe('the seeded states', () => {
     expect(streak(seeded)).toMatchObject({ current: lessons.length + 1, todayDone: true });
   });
 
+  it('section-2-partway, section-2-last, section-2-done: section 2, for a course that has one', async () => {
+    const two = withStandIn(THEORY);
+    const inTwo = (name: string) => seed(name, { course: two, now: NOW, timeZone: ZONE });
+    const partway = await inTwo('section-2-partway');
+    expect(nextLesson(partway.events, SECTION_1)).toBeNull();
+    expect(nextLesson(partway.events, STAND_IN)).toBe(STAND_IN.lessons[3]?.id);
+    expect(streak(partway)).toMatchObject({ todayDone: true });
+    const last = await inTwo('section-2-last');
+    const run = last.events.filter((event) => event.type === 'start').at(-1)?.run;
+    expect(run).toMatchObject({ kind: 'checkpoint', section: STAND_IN.id });
+    expect(checkpointScore(last.events, run?.id ?? '')).toEqual({ asked: 9, right: 8 });
+    const finished = await inTwo('section-2-done');
+    expect(nextLesson(finished.events, STAND_IN)).toBeNull();
+    expect(reviewOffered(finished.events, two.sections)).toBe(true);
+    // Section 1's states are section 1's, whatever comes after it.
+    const before = await inTwo('section-done');
+    expect(nextLesson(before.events, STAND_IN)).toBe(STAND_IN.lessons[0]?.id);
+    await expect(make('section-2-partway')).rejects.toThrow(/no lesson left/);
+  });
+
   it('review-due: finished yesterday, with today still open', async () => {
     const seeded = await make('review-due');
     expect(reviewOffered(seeded.events, THEORY.sections)).toBe(true);
@@ -159,7 +180,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'section-2-last', 'section-2-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

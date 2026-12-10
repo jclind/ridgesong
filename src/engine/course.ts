@@ -12,7 +12,7 @@ import type { ChordNumber } from './chords';
 import type { MajorKey } from './keys';
 import { createQuestion, isListening } from './questions';
 import type { Question, QuestionSpec } from './questions';
-import type { TuneId } from './tunes';
+import type { Tune } from './tunes';
 
 export type IdeaId = string;
 
@@ -75,11 +75,19 @@ export interface SectionCard {
   readonly names: readonly string[];
 }
 
+/** A section's tune, with the name saved answers know it by, which never changes. */
+export interface SectionTune extends Tune {
+  readonly id: string;
+}
+
 export interface SectionSpec {
   readonly id: SectionId;
   readonly title: string;
   readonly key: MajorKey;
-  readonly tune: TuneId;
+  /** What it teaches, in a few words, for a learner who hasn't reached it. */
+  readonly teaches: string;
+  /** One stop a lesson. */
+  readonly tune: SectionTune;
   readonly card: SectionCard;
   readonly ideas: readonly IdeaSpec[];
   /** The chords the section teaches, each with the idea that teaches it, in teaching order. Answer tiles are drawn from these. */
@@ -182,6 +190,11 @@ export function opensAt(section: SectionSpec, question: Question): number {
 /** Whether lesson number `at` may ask a question. */
 export function mayAsk(section: SectionSpec, at: number, question: Question): boolean {
   return opensAt(section, question) <= at;
+}
+
+/** The sections that come before one, all of which are finished by the time it's played. */
+export function sectionsBefore(course: CourseSpec, section: SectionSpec): readonly SectionSpec[] {
+  return course.sections.slice(0, Math.max(0, course.sections.findIndex((item) => item.id === section.id)));
 }
 
 /** Every different question a lesson's slots can draw. */

@@ -24,7 +24,7 @@ declare global {
 
 export function installFinish(win: Window, store: Pick<Store, 'events'>, course: CourseId, finished: Handoff<Finished>, nav: Pick<Navigation<AppRoute>, 'go'>): void {
   win.ridgesongFinish = (page, firstToday = true) => {
-    const run = store.events(course).filter((event) => event.type === 'end' && event.run.kind === 'lesson').at(-1)?.run.id;
+    const run = store.events(course).filter((event) => event.type === 'end' && (event.run.kind === 'lesson' || event.run.kind === 'checkpoint')).at(-1)?.run.id;
     if (run === undefined) throw new Error('no lesson is done');
     const params = { run, ...(firstToday ? { day: 'first' } : {}), ...(page === 'streak' ? { page } : {}) };
     const route: AppRoute = page === 'home' ? HOME : { name: 'lesson-end', params };

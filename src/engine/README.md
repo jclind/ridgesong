@@ -14,7 +14,7 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `keys.ts` | Eleven major keys, their relative minors, spelled scales |
 | `chords.ts` | Triads and sevenths of a key, chord numbers, naming a chord from its notes |
 | `progressions.ts` | Voicing a chord or a change in a playable range, and the cadence that sets the key |
-| `tunes.ts` | The tunes the course is built around: one melody line and the plain chords under it |
+| `tunes.ts` | What a tune is, one melody line and the plain chords under it, and the tunes a question can ask about |
 | `questions.ts` | The nine question kinds, checking an answer, and building a question again from its ID |
 | `skills.ts` | The six skills the learner sees |
 | `review.ts` | The review boxes, replayed from the answer log |
@@ -61,7 +61,7 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 
 - A lesson may ask a question only when every idea in it has been taught, in that lesson or an earlier one.
 - A listening question waits longer. Each idea sets how many lessons pass after it is taught before the ear is tested on it alone.
-- Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay.
+- Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
 - A checkpoint's mix is fixed and it takes no reviews.
 - The daily review lesson takes every due review, up to its ten places, then fills from the section's pools: missed on the most days first, then seen longest ago. It always has ten questions.
@@ -74,11 +74,11 @@ A course may have a `warmup`: the first visit's questions, each with the words i
 
 ## A section's card
 
-A section's `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
+A section's `tune` has a stop for each of its lessons, and an `id` that saved answers know it by. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
 
 ## Adding a section or a lesson
 
-Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, or a question asked before the lesson that teaches it.
+Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, a tune whose stops don't match the lessons, an ID two sections share, or a question asked before the lesson that teaches it.
 
 What that check can't know is what the section means to teach. A section's own test file, like `tests/courses/section1.test.ts`, holds those: the order of its lessons, its checkpoint's mix, when a named change may appear.
 
