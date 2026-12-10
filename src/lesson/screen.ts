@@ -34,8 +34,8 @@ export interface LessonSummary {
 export interface CheckpointTry {
   /** The right answers that reach the flag at the end of the bar. */
   readonly goal: number;
-  /** Whether the try is over. Asked after each answer is handed to `onAnswer`. */
-  over(): boolean;
+  /** How the try ended, or `null` while it goes on. Asked after each answer is handed to `onAnswer`. */
+  over(): 'passed' | 'failed' | null;
 }
 
 export interface LessonOptions {
@@ -112,7 +112,7 @@ interface State {
   grow?: boolean;
   reported?: boolean;
   draft?: string;
-  /** This answer was the miss that ended a checkpoint. */
+  /** This answer was the miss that failed a checkpoint. */
   out?: boolean;
 }
 
@@ -451,7 +451,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     options.onAnswer?.(entry().ask, ok);
     sitting.answer(ok);
     if (!ok) {
-      st.out = checkpoint?.over() === true;
+      st.out = checkpoint?.over() === 'failed';
       return;
     }
     bar.push(sitting.rights());
@@ -484,7 +484,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       st.scored = true;
       score(many ? !st.missed.length && st.ok : st.ok && !st.slipped);
     }
-    // The miss that ends a checkpoint leaves nothing to play.
+    // The miss that fails a checkpoint leaves nothing to play.
     if (!st.ok && chordAsk && look.fix !== 'none' && !st.out) {
       st.fixing = true;
       st.fixpick = [];

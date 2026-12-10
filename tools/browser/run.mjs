@@ -22,6 +22,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
+import { proveCheckpoint } from './checkpoint.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
 
 const here = import.meta.dirname;
@@ -42,7 +43,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html'), places: path.join(here, 'pages', 'places.html'), first: path.join(here, 'pages', 'first.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html'), places: path.join(here, 'pages', 'places.html'), first: path.join(here, 'pages', 'first.html'), checkpoint: path.join(here, 'pages', 'checkpoint.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -304,7 +305,15 @@ try {
     if (wide !== width) note(false, `first visit at ${width} by ${height}: the page is laid out as wide as the phone`, `${wide} px`);
     for (const line of await a.evaluate('return window.proveFirst()')) note(line.ok, `first visit at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
   }
+  // The two ends of a checkpoint, at the same sizes, and then the checkpoint played through in the app.
+  for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568]]) {
+    await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/checkpoint.html`);
+    for (const line of await a.evaluate('return window.proveCheckpoint()')) note(line.ok, `checkpoint at ${width} by ${height}: ${line.name}`, line.detail);
+  }
   await a.send('Emulation.clearDeviceMetricsOverride');
+  await proveCheckpoint({ chrome, tab: a, base: `${site.url}/check/index.html`, note });
 
   // The bar and the review page as drawn, on the page's own clock, with motion and without.
   // Two questions, both missed, then both right.

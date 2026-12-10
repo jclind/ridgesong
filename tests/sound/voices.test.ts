@@ -305,6 +305,16 @@ describe('the cues', () => {
     expect(Math.max(...context.sources.map((node) => (node.started?.at ?? 0) - NOW))).toBeLessThan(end + 0.1);
   });
 
+  it('the lanterns for a still picture are the three big bursts alone, from the moment it shows', () => {
+    const { context, rig } = bench();
+    cue.lanterns(rig, NOW, 0, true);
+    const { bursts, land, settled } = CUE_TIMES.lanterns;
+    const booms = context.oscillators.filter((node) => node.pitch === 190).map((node) => (node.started?.at ?? 0) - NOW);
+    expect(booms).toHaveLength(3);
+    const big = bursts.slice(-3).map((time) => settled + time - land).sort((x, y) => x - y);
+    booms.sort((x, y) => x - y).forEach((time, i) => expect(time).toBeCloseTo(big[i] ?? 0, 6));
+  });
+
   it('a cue asked for later starts later by exactly that much', () => {
     const at = (delay: number) => {
       const { context, rig } = bench();

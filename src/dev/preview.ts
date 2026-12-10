@@ -5,7 +5,6 @@
  * preview's own address, where the saved progress is the preview's own.
  */
 import type { CourseSpec } from '../engine';
-import { addressOf } from '../shell/router';
 import { createDevTools } from './hook';
 
 /** Each link: its words, and the saved progress it sets up. */
@@ -35,7 +34,7 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<void> {
     const events = await tools.seed(wanted.state);
     // A checkpoint left open is where the app opens.
     const run = events.filter((event) => event.type === 'start').at(-1)?.run;
-    if (run?.kind === 'checkpoint' && !events.some((event) => event.type === 'end' && event.run.id === run.id)) hash = addressOf({ name: 'lesson', params: { section: run.section, lesson: run.lesson, run: run.id } });
+    if (run?.kind === 'checkpoint' && !events.some((event) => event.type === 'end' && event.run.id === run.id)) hash = `#/lesson?lesson=${encodeURIComponent(run.lesson)}&run=${encodeURIComponent(run.id)}&section=${encodeURIComponent(run.section)}`;
   }
   win.history.replaceState(null, '', `${win.location.pathname}${rest ? `?${rest}` : ''}${hash}`);
 }

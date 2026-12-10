@@ -113,7 +113,10 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
         const { complete, passed } = checkpointVerdict(checkpointScore(log(), run.id));
         if (complete && !log().some(isEnd)) ctx.store.record(course.id, { type: 'end', run, result: passed ? 'passed' : 'failed' });
       };
-      const over = () => log().some(isEnd);
+      const over = () => {
+        const ended = log().find(isEnd);
+        return ended === undefined ? null : ended.result === 'failed' ? 'failed' : 'passed';
+      };
       const pages = (): AppRoute => {
         const ended = log().find(isEnd);
         // Still this run's day if no other run gave the day a lesson.
@@ -129,7 +132,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
       const goOn = () => {
         leaveNote(el, run.id);
         // Lanterns begins once the question has gone. The climb takes the question with it.
-        if (log().find(isEnd)?.result !== 'passed' || stillness(el.ownerDocument)()) return ctx.nav.go(pages(), { replace: true });
+        if (over() !== 'passed' || stillness(el.ownerDocument)()) return ctx.nav.go(pages(), { replace: true });
         if (el.classList.contains('leave58b')) return;
         el.classList.add('leave58b');
         ctx.clock.after(LEAVE, () => ctx.nav.go(pages(), { replace: true }));
