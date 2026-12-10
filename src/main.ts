@@ -79,7 +79,7 @@ let screens: Screens = {
   home: homeMount({ course, finished }),
   course: courseMount({ course, links: checks }),
   songbook: songbookMount({ course }),
-  first: firstMount({ course, ...(REPORTS_ON ? { report } : {}) }),
+  first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),

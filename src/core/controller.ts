@@ -86,10 +86,10 @@ export interface Cues {
   right(at?: number): void;
   /** A wrong answer. */
   wrong(at?: number): void;
-  /** The fill running to the next stop. `note` is that stop's own note: the cue plays it on the piano and ends on it an octave up. `flag` is when the flag lands, if that isn't the usual time. */
-  fill(note: number, at?: number, flag?: number): void;
-  /** A card turning over to show its tune. */
-  card(at?: number): void;
+  /** The fill running to the next stop. `note` is that stop's own note: the cue plays it on the piano and ends on it an octave up. `flag` is when the flag lands, if that isn't the usual time. With `inks` false no stop was finished, and the piano is left out. */
+  fill(note: number, at?: number, flag?: number, inks?: boolean): void;
+  /** A card turning over to show its tune. With `leap`, the name picked for it leaps into it first, and gets there that many seconds after `at`. */
+  card(at?: number, leap?: number): void;
   /** A tune dropping into its songbook slot. */
   slot(at?: number): void;
   /** The streak chip lighting. */

@@ -16,11 +16,14 @@ import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { seed } from '../../../src/dev/seed';
 import { firstMount } from '../../../src/first';
+import { BREATH } from '../../../src/first/card';
 import { firstVisit } from '../../../src/first/place';
 import { homeMount } from '../../../src/home';
 import { firstVisitOver, streakOn } from '../../../src/progress';
 import { startShell } from '../../../src/shell';
 import { CUE_TIMES } from '../../../src/sound/cues';
+import { createHandoff } from '../../../src/core/handoff';
+import type { Finished } from '../../../src/lesson/next';
 import { createStore } from '../../../src/store/store';
 
 interface Line {
@@ -38,7 +41,9 @@ declare global {
 const NOON = Date.parse('2026-12-09T12:00:00Z');
 /** The tune's length in ms, and when the names to pick from arrive. */
 const TUNE = WARMUP.tune.notes.reduce((sum, [, beats]) => sum + beats, 0) * WARMUP.tune.beat * 1000;
-const NAMES = TUNE + 300;
+const NAMES = BREATH + TUNE + 800;
+/** How long the right name takes to reach the card, in ms. */
+const LEAP = 850;
 const [WRONG, RIGHT] = [WARMUP.tune.names.findIndex((name) => name !== WARMUP.tune.title), WARMUP.tune.names.indexOf(WARMUP.tune.title)];
 /** What settles each question, right and wrong. */
 const ANSWERS = [['#kb [data-m="60"]', '#kb [data-m="64"]'], ['#kb [data-m="62"]', '#kb [data-m="60"]'], ['[data-a="3"]', '[data-a="1"]'], ['#kb [data-m="67"]', '#kb [data-m="65"]']] as const;
@@ -89,7 +94,8 @@ window.proveFirst = async () => {
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);
-    const start = () => startShell({ win: window, app, sound, store, clock, haptics, screens: { home: homeMount({ course: THEORY }), first: firstMount({ course: THEORY }), lesson: () => () => {} } });
+    const over = createHandoff<Finished>();
+    const start = () => startShell({ win: window, app, sound, store, clock, haptics, screens: { home: homeMount({ course: THEORY, finished: over }), first: firstMount({ course: THEORY, over }), lesson: () => () => {} } });
     let shell = start();
     return {
       clock, store, heard, felt,
@@ -211,11 +217,14 @@ window.proveFirst = async () => {
     wrong.push(is(it.sounds() === '65,64,62,60,72', 'the keys', it.heard), is(firstVisit(it.events(), WARMUP).page === 'tune', 'the place before Finish', firstVisit(it.events(), WARMUP).page));
     tap('#go');
     wrong.push(is(it.at().h1 === 'Here is the rest' && find('.opts') === null, 'Finish led to', it.at()), ...(await misfit('the card')));
+    it.clock.advance(BREATH - 20);
+    wrong.push(is(it.sounds() === '', 'the tune came early', it.heard));
+    it.clock.advance(20);
     const tune = it.heard.filter(({ options }) => options?.shape === 'ring');
     wrong.push(is(tune.map(({ name }) => name).join() === WARMUP.tune.notes.map(([midi]) => midi).join(), 'the tune', tune));
     it.clock.advance(450);
     wrong.push(is(all('.st.lit').map((stop) => stop.dataset['i']).join() === '1', 'the stop lit for the second note', all('.st.lit').length));
-    it.clock.advance(NAMES - 450 - 20);
+    it.clock.advance(NAMES - BREATH - 450 - 20);
     wrong.push(is(find('.opts') === null, 'the names came early', true));
     it.clock.advance(40);
     wrong.push(is(it.at().h1 === 'Know this tune?' && all('.opt').length === 3, 'the names', it.at().h1), ...(await misfit('the names')));
@@ -226,14 +235,22 @@ window.proveFirst = async () => {
     tap(`[data-name="${RIGHT}"]`);
     // Saved on the tap, before any of the motion.
     wrong.push(is(firstVisitOver(it.events()), 'the right name was not saved at once', kinds(it.events())), is(it.sounds() === 'card,slot', 'the right name', it.heard));
-    it.clock.advance(1800);
+    it.clock.advance(LEAP - 20);
+    wrong.push(is(find('.opt.yes62') !== null && find('.songcard14.struck62') === null && tap(`[data-name="${WRONG === 0 ? 2 : 0}"]`) === false, 'the name on its way to the card', find('.below14')?.outerHTML));
+    it.clock.advance(1820);
     wrong.push(is(tap('#go') === false, 'Continue took a tap before it arrived', it.at()));
     it.clock.advance(1200);
     wrong.push(is(it.at().h1 === "That's the one" && find('.songcard14.turned.landed') !== null && find('.slots .new.in') !== null && find('.strip.in') !== null, 'the card turned', it.at().h1), ...(await misfit('the card, claimed')));
     tap('#again');
     it.clock.advance(100);
     wrong.push(is(find('.face.back .st.lit')?.dataset['i'] === '0' && find('.face.front .lit') === null, 'played again, it lit', all('.lit').map((stop) => stop.dataset['i'])));
+    it.sounds();
     tap('#go');
+    wrong.push(is(it.sounds() === 'fill' && find('.here') === null && find('.sweep')?.getAttribute('width') === '0', 'home as the butter sets off', find('.ridge')?.outerHTML.slice(0, 200)));
+    it.clock.advance(1700);
+    wrong.push(is(find('.here.plants62') !== null && find('.sweep')?.getAttribute('width') === '38' && find('#start.idle57c') === null, 'the flag planted', find('.sweep')?.outerHTML));
+    it.clock.advance(500);
+    wrong.push(is(find('#start.idle57c') !== null, 'home at rest', find('#start')?.className));
     wrong.push(is(it.at().screen === 'home' && it.at().hash === '#/' && find('.card small')?.textContent === 'Lesson 1 of 9' && find('#start')?.getAttribute('href') === '#/lesson', 'Continue led to', [it.at(), find('.card small')?.textContent]));
     // Two events saved in one millisecond have no order between them, so the list is sorted.
     const expected = 'start, findHome:C wrong, findNote:C:2 right, nameNote:C:3 right, findNote:C:5 right, findHome:C right, startTune:hot-cross-buns right, nameTune:hot-cross-buns wrong, nameTune:hot-cross-buns right, end';
@@ -286,7 +303,7 @@ window.proveFirst = async () => {
     it.reload();
     it.clock.advance(500);
     tap(`[data-name="${RIGHT}"]`);
-    it.clock.advance(1000);
+    it.clock.advance(LEAP + 1000);
     wrong.push(is(it.at().h1 === "That's the one", 'named after a wrong guess and a reload', it.at().h1));
     // Closed while the card turns. The tune is saved, so home is next.
     it.reload();
@@ -307,7 +324,7 @@ window.proveFirst = async () => {
     const it = await open('first-card');
     it.clock.advance(500);
     tap(`[data-name="${RIGHT}"]`);
-    it.clock.advance(2500);
+    it.clock.advance(LEAP + 2500);
     tap('#go');
     const deep = history.length;
     location.hash = '#/first?page=card';
@@ -325,7 +342,7 @@ window.proveFirst = async () => {
     tap('#go');
     straight.clock.advance(NAMES + 500);
     tap(`[data-name="${RIGHT}"]`);
-    straight.clock.advance(1000);
+    straight.clock.advance(LEAP + 1000);
     wrong.push(is(straight.at().h1 === 'You knew it', 'named at once', straight.at().h1));
     straight.clock.advance(2000);
     tap('#go');
@@ -426,7 +443,7 @@ window.proveFirst = async () => {
     wrong.push(is(it.sounds() === '62' && held.every(Boolean), 'a key held on hello', held), is(document.activeElement?.getAttribute('data-m') === '62', 'focus after it', document.activeElement?.outerHTML.slice(0, 60)));
     tap('#go', 0);
     const onQuestions = [key('#go', true), key('#kb g[data-m="60"]', true), key('#kb g[data-m="60"]', true, ' ')];
-    wrong.push(is(onQuestions.every(Boolean) && it.sounds() === '' && all('.kb .on').length === 0, 'Enter held into the questions', onQuestions));
+    wrong.push(is(onQuestions.every(Boolean) && it.sounds() === '' && all('.kb .on:not(.left62 *)').length === 0, 'Enter held into the questions', onQuestions));
     it.stop();
     const tune = await open('first-tune');
     find('#kb g[data-m="64"]')?.focus();
@@ -441,7 +458,7 @@ window.proveFirst = async () => {
     tap(`[data-name="${WRONG}"]`, 0);
     wrong.push(is(document.activeElement instanceof HTMLElement && document.activeElement.matches('.opt:not(.no)'), 'focus after a wrong name', document.activeElement?.outerHTML.slice(0, 60)));
     tap(`[data-name="${RIGHT}"]`, 0);
-    card.clock.advance(1000);
+    card.clock.advance(LEAP + 1000);
     wrong.push(is(document.activeElement === find('h1') && key('#go', true), 'focus while the card turns', document.activeElement?.outerHTML.slice(0, 60)));
     card.clock.advance(1500);
     wrong.push(is(document.activeElement?.id === 'go', 'focus once Continue is there', document.activeElement?.outerHTML.slice(0, 60)));
@@ -461,7 +478,7 @@ window.proveFirst = async () => {
     const wrong = [is(early === 0 && all('.opt.no').length === 1, 'a name tapped as it arrived, and after', [early, all('.opt.no').length])];
     tap(`[data-name="${RIGHT}"]`);
     tap('#again');
-    it.clock.advance(1500);
+    it.clock.advance(LEAP + 1500);
     wrong.push(is(find('.songcard14.turned') !== null && !it.heard.slice(-3).some(({ options }) => options?.shape === 'ring'), 'Play it again pressed as the card turned', it.heard.slice(-3)));
     it.stop();
     return wrong;
@@ -471,13 +488,13 @@ window.proveFirst = async () => {
     const it = await open('first-tune', { latency: 0.25, startsIn: null });
     playThree();
     tap('#go');
-    it.clock.advance(240);
+    it.clock.advance(BREATH + 240);
     const before = all('.st.lit').length;
     it.clock.advance(40);
     const wrong = [is(before === 0 && find('.st.lit')?.dataset['i'] === '0', 'the first stop', before)];
     it.clock.advance(NAMES + 1000);
     tap(`[data-name="${RIGHT}"]`);
-    it.clock.advance(1100);
+    it.clock.advance(LEAP + 1100);
     const turned = find('.songcard14.landed') !== null;
     it.clock.advance(100);
     wrong.push(is(!turned && find('.songcard14.landed') !== null, 'the card landed', turned));
@@ -527,7 +544,7 @@ window.proveFirst = async () => {
     it.clock.advance(200);
     wrong.push(is(said() === `Not ${WARMUP.tune.names[WRONG]}. Pick again.`, 'a wrong name', said()));
     tap(`[data-name="${RIGHT}"]`);
-    it.clock.advance(1200);
+    it.clock.advance(LEAP + 1200);
     wrong.push(is(said() === "That's the one. Hot Cross Buns is in your songbook." && faces() === 'true,', 'the right name', [said(), faces()]));
     it.stop();
     return wrong;

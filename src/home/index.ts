@@ -7,6 +7,7 @@
  * The lesson that finishes a section moves home on to the next: the last stop inks, and
  * after a pause the two ridges slide by on one ground line as the butter runs from the one
  * to the other. The streak chip lights after all of it. A tap skips to the end of it.
+ * From the first visit, the butter runs in from the left to the first stop and plants the flag.
  * A reload, or coming home any other way, draws the same home with nothing playing.
  */
 import type { Cancel, Dispose, Mount } from '../core/controller';
@@ -39,6 +40,9 @@ const INK = 350;
 const SETTLE = 900;
 const POUR = 250;
 const SWEEP = 700;
+/** From the first visit: when the butter starts in from the left, and how long it takes to the first stop. */
+const FIRST = 750;
+const COMES = 900;
 /** When the chip starts, counted from home's arrival: half a second after the flag. Alone, it starts with the ink's place. */
 const CHIP = 2750;
 // The chip, in seconds from its cue's first sound: the keys press across the end of the whoosh, then it lights.
@@ -194,6 +198,21 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         else after(late + SETTLE + POUR + SWEEP, () => drawRidgeAtRest(view));
       });
     }
+    /** The first visit is over: the butter comes in from past the screen's left side, and plants the flag on the first stop. */
+    function playFirst(view: View) {
+      const { notes, lit, fill } = atRest(view);
+      drawRidge(view, lit, null, 0);
+      const flag = (FIRST + COMES) / 1000;
+      sound.cues.fill(notes[0] ?? 72, 0, flag, false);
+      haptics.play('homeRun', { from: FIRST / 1000, to: flag });
+      const late = sound.latency() * 1000;
+      after(late + FIRST, () => sweep(0, fill, COMES));
+      after(late + FIRST + COMES, () => {
+        drawRidgeAtRest(view);
+        find('.here')?.classList.add('plants62');
+      });
+      after(late + FIRST + COMES + FADE, () => rest(view));
+    }
     function ink(stop: number) {
       const group = find<SVGElement>(`.stop[data-i="${stop}"]`);
       const dot = group?.querySelector('.dot');
@@ -212,14 +231,14 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       strand?.setAttribute('opacity', '1');
     }
     /** The butter's edge runs from one x to another, easing in and out with the whoosh. */
-    function sweep(from: number, to: number) {
+    function sweep(from: number, to: number, takes = SWEEP) {
       const edge = find('.sweep');
       if (!edge) return;
       if (still()) return edge.setAttribute('width', String(to));
       let began = -1;
       const step = (now: number) => {
         if (began < 0) began = now;
-        const k = Math.min(1, (now - began) / SWEEP);
+        const k = Math.min(1, (now - began) / takes);
         edge.setAttribute('width', String(from + (to - from) * k * k * (3 - 2 * k)));
         if (k < 1 && edge.isConnected) clock.frame(step);
       };
@@ -372,6 +391,9 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         if (lights) after(chipAt, () => lightChip(view));
         after(lights ? chipAt + CHIP_DONE : INK + SETTLE + POUR + SWEEP + 400, () => rest(view));
       }
+    } else if (ended?.run.kind === 'warmup' && next.up.stop === 0 && !still()) {
+      playing = true;
+      playFirst(view);
     } else ring();
 
     /** A tap, Enter, or Space goes straight to the next section, and presses nothing else. A button or a link still does what it says. */

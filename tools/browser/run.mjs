@@ -441,7 +441,7 @@ try {
       };
       requestAnimationFrame(watch);`;
     const press = async (selector) => {
-      await until(() => a.evaluate('return Boolean(document.querySelector(args))', selector), selector);
+      await until(() => a.evaluate('return Boolean(document.querySelector(args)) && !document.querySelector(".came62")', selector), selector);
       const point = await a.evaluate('const el = document.querySelector(args); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
       for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
     };
@@ -487,7 +487,8 @@ try {
       await sleep(700);
       await press('#sheet #go');
       await until(() => a.evaluate('return !document.querySelector("#sheet")'), 'the next question');
-      await sleep(100);
+      // It has slid in.
+      await sleep(500);
       return look();
     };
     // The sample lesson, from its first question to its first chord, which is answered wrong
@@ -618,7 +619,7 @@ try {
   // below needs: home would open on it otherwise.
   {
     const press = async (selector) => {
-      await until(() => a.evaluate('const el = document.querySelector(args); return Boolean(el) && !el.disabled && !el.closest("[inert]")', selector), `${selector} to press`);
+      await until(() => a.evaluate('const el = document.querySelector(args); return Boolean(el) && !el.disabled && !el.closest("[inert]") && !document.querySelector(".came62")', selector), `${selector} to press`);
       const point = await a.evaluate('const r = document.querySelector(args).getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
       for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
     };
@@ -656,7 +657,7 @@ try {
     const started61 = [];
     for (const startsIn of [0, 100, 800, 1000, 3000]) {
       await a.goto('about:blank');
-      const { identifier } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: `${slowPhone(startsIn)} try { localStorage.clear(); } catch {} window.__went = null; window.__words = []; new MutationObserver(() => { const go = document.querySelector('#go'); if (document.querySelector('.hill61') && go && __words.at(-1) !== go.textContent) __words.push(go.textContent); if (document.querySelector('#kb g') && __went === null) __went = performance.now(); }).observe(document, { subtree: true, childList: true, characterData: true });` });
+      const { identifier } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: `${slowPhone(startsIn)} try { localStorage.clear(); } catch {} window.__went = null; window.__words = []; new MutationObserver(() => { const go = document.querySelector('#go'); if (document.querySelector('.hill61:not(.left62 *)') && go && __words.at(-1) !== go.textContent) __words.push(go.textContent); if (document.querySelector('#kb g') && __went === null) __went = performance.now(); }).observe(document, { subtree: true, childList: true, characterData: true });` });
       await load('check/index.html');
       await a.evaluate('return window.ridgesongSound.ready');
       await press('#go');
@@ -921,6 +922,7 @@ try {
     // The lesson, with its answer sheet up. It starts below the bar like any screen, and the
     // sheet sits where it does in a browser tab, measured again below once the tab is plain.
     const press = async (selector) => {
+      await until(() => a.evaluate('return !document.querySelector(".came62")'), 'the slide to end');
       const point = await a.evaluate('const el = document.querySelector(args); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector);
       if (!point) throw new Error(`nothing to press at ${selector}`);
       for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });

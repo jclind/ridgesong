@@ -1471,3 +1471,45 @@ a.sec60 { text-decoration: none; }
 /* The reveal goes dark over everything, the band at the top of the page included. */
 .dim48 { position: fixed; z-index: 10; top: 0; bottom: 0; left: max(0px, calc(50% - 215px)); right: auto; width: min(100%, 430px); }
 .stage48.over49 { z-index: 11; }
+
+/* ---- round 64 ---- */
+/* One page sliding on to the next. `left62` is a picture of the old one. What stays on the
+   screen from page to page, the lesson's bar and the button at the foot, stays still. */
+#app .left62.screen { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: none; pointer-events: none; }
+.left62, .left62 * { animation: none !important; transition: none !important; }
+.left62 > .ltop { visibility: hidden; }
+#app .left62 > :not(.ltop, .go12, .sheet12) { animation: left62 .46s cubic-bezier(.4, .1, .15, 1) both !important; }
+#app .left62 > .go12 { animation: fade62 .15s linear both !important; }
+#app .left62 > .sheet12 { animation: drop62 .26s cubic-bezier(.4, 0, 1, .7) both !important; }
+.came62 > :not(.ltop, .go12, .sheet12, .tabs57, .left62) { animation: came62 .46s cubic-bezier(.4, .1, .15, 1) backwards; }
+@keyframes left62 { to { translate: calc(-100% - 60px) 0; } }
+@keyframes came62 { from { translate: calc(100% + 60px) 0; } }
+@keyframes drop62 { to { translate: 0 calc(100% + 24px); } }
+@keyframes fade62 { to { opacity: 0; } }
+
+/* The names to pick from arrive one after another. */
+.below14 > .opts > .opt { animation: flow27 .4s calc(var(--i, 0) * 70ms) cubic-bezier(.2, .8, .2, 1) backwards; }
+/* The right one: pressed and lit, then it dips and leaps into the card's question mark. The rest go. */
+.below14.named62 { position: relative; z-index: 2; }
+.named62 > .textbtn { opacity: 0; transition: opacity .2s; }
+.below14.named62 > .opts > .opt:not(.yes62) { animation: none; opacity: 0; scale: .96; transition: opacity .25s, scale .25s; }
+.below14.named62 > .opts > .opt.yes62 { background: var(--butter); animation: leap62 .85s both; }
+@keyframes leap62 {
+  0% { translate: 0 0; scale: 1; animation-timing-function: ease-out; }
+  9% { translate: 0 0; scale: .965; animation-timing-function: cubic-bezier(.3, 1.6, .5, 1); }
+  26% { translate: 0 0; scale: 1.03; animation-timing-function: ease-in-out; }
+  44% { translate: 0 8px; scale: 1.01, .95; animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
+  94% { translate: var(--dx, 0) var(--dy, 0); scale: .5; opacity: 1; }
+  100% { translate: var(--dx, 0) var(--dy, 0); scale: .25; opacity: 0; }
+}
+.struck62 .qmark { visibility: hidden; }
+.struck62 .tilt34 { animation: struck62 .3s cubic-bezier(.2, .8, .3, 1); }
+@keyframes struck62 { from { scale: 1; } 30% { scale: .955; } to { scale: 1; } }
+
+/* The first flag goes in as the butter gets there. */
+.here.plants62 path { animation: plants62 .45s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+.here.plants62 circle { animation: land .3s ease-out backwards; }
+@keyframes plants62 { from { translate: 0 -22px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .came62 > *, .below14 > .opts > .opt, .here.plants62 :is(path, circle), .struck62 .tilt34 { animation: none !important; }
+}

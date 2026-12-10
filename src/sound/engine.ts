@@ -426,8 +426,8 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
     const cues: Cues = {
       right: (at) => play((rig, now) => cue.right(rig, now, at)),
       wrong: (at) => play((rig, now) => cue.wrong(rig, now, at)),
-      fill: (note, at, flag) => play((rig, now) => cue.fill(rig, now, note, at, flag)),
-      card: (at) => play((rig, now) => cue.card(rig, now, at)),
+      fill: (note, at, flag, inks) => play((rig, now) => cue.fill(rig, now, note, at, flag, inks)),
+      card: (at, leap) => play((rig, now) => cue.card(rig, now, at, leap)),
       slot: (at) => play((rig, now) => cue.slot(rig, now, at)),
       chip: (at) => play((rig, now) => cue.chip(rig, now, at)),
       stats: (at) => play((rig, now) => cue.stats(rig, now, at)),

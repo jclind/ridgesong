@@ -17,6 +17,7 @@ import { TABS, stillness } from './parts';
 import { createRouter, webRouterPage } from './router';
 import { HOME, appRoute } from './routes';
 import type { AppRoute, RouteName } from './routes';
+import { endSlide } from './slide';
 
 /** A screen for every route name. A name with no screen, such as `parts` in a production build, shows home. */
 export type Screens = { readonly [Name in RouteName]?: Mount<Extract<AppRoute, { name: Name }>, AppRoute> };
@@ -94,6 +95,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     if (shown && isTab(shown)) places.set(shown, scrolled());
     shown = route.name;
     shownAt = clock.elapsed();
+    endSlide(screen);
     screen.dataset['screen'] = route.name;
     host.show(mount, route);
     // The screen went straight on to another, which has had its turn here.

@@ -15,6 +15,9 @@ import { createDevTools } from './hook';
  * link goes by its state's name, or by `word` where two share one.
  */
 const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' }[] = [
+  { label: 'First visit', state: 'fresh' },
+  { label: 'First visit, three keys', state: 'first-tune' },
+  { label: 'Home after the first visit', state: 'warmed-up', word: 'first-home', arrives: true },
   { label: 'Home, Start', state: 'warmed-up' },
   { label: 'Home, Continue', state: 'lesson-3-next' },
   { label: 'Home, Resume', state: 'lesson-3-open' },

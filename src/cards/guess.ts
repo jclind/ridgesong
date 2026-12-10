@@ -12,8 +12,11 @@ import type { CardRidge } from './ridge';
 import { onceHeard, playTune } from './tune';
 import type { CardTune, TuneStyle } from './tune';
 
-// The right name, in seconds from the tap. The card shakes, flips at `flip`, and lands with
-// the cue's chord. Then the songbook's strip arrives, its slot fills, and the buttons come.
+// The right name, in seconds from the tap. Its button is pressed and lights, the other names
+// go, and it leaps into the card's question mark, which it reaches at `LEAP`.
+const LEAP = 0.85;
+// Then, in seconds from there, the card shakes, flips at `FLIP`, and lands with the cue's
+// chord. The songbook's strip arrives, its slot fills, and the buttons come.
 const LAND = 0.9;
 const FLIP = 0.74;
 const STRIP = LAND + 0.35;
@@ -136,13 +139,13 @@ export function guessCard(el: HTMLElement, ctx: Pick<Ctx, 'clock' | 'sound' | 'l
   }
   function ask() {
     heading.textContent = 'Know this tune?';
-    show(`<div class="opts" role="group" aria-label="Know this tune?">${names.map((name, i) => `<button type="button" class="opt" data-h="own" data-name="${i}">${esc(name)}</button>`).join('')}</div>${again('')}`);
+    show(`<div class="opts" role="group" aria-label="Know this tune?">${names.map((name, i) => `<button type="button" class="opt" style="--i:${i}" data-h="own" data-name="${i}">${esc(name)}</button>`).join('')}</div>${again('')}`);
   }
 
   function guess(button: HTMLButtonElement, name: string, typed: boolean) {
     const right = name === tune.title;
     options.onGuess(right);
-    if (right) return reveal(typed);
+    if (right) return reveal(button, typed);
     missed = true;
     quiet();
     sound.cues.wrong(0.03);
@@ -168,20 +171,39 @@ export function guessCard(el: HTMLElement, ctx: Pick<Ctx, 'clock' | 'sound' | 'l
     heading.textContent = verdict();
   }
 
-  function reveal(typed: boolean) {
+  function reveal(button: HTMLElement, typed: boolean) {
     quiet();
+    const leap = still() ? 0 : LEAP;
+    sound.cues.card(0.03, leap);
+    sound.cues.slot(leap + SLOT + 0.07);
+    haptics.play('claim', { land: leap + LAND, slot: leap + SLOT });
+    if (typed) heading.focus({ preventScroll: true });
+    busy = true;
+    level(card);
+    if (!leap) return turn(typed);
+    // The name leaves its place for the middle of the question mark.
+    const from = button.getBoundingClientRect();
+    const to = must('.qmark').getBoundingClientRect();
+    button.style.setProperty('--dx', `${to.x + to.width / 2 - from.x - from.width / 2}px`);
+    button.style.setProperty('--dy', `${to.y + to.height / 2 - from.y - from.height / 2}px`);
+    button.classList.add('yes62');
+    below.classList.add('named62');
+    below.inert = true;
+    later(sound.latency() + leap, () => {
+      below.classList.remove('named62');
+      below.inert = false;
+      card.classList.add('struck62');
+      turn(typed);
+    });
+  }
+  /** The card turns over, from the moment the name reaches it. */
+  function turn(typed: boolean) {
     after(' late27');
     const strip = must('.strip');
     const next = must('#go');
-    sound.cues.card(0.03);
-    sound.cues.slot(SLOT + 0.07);
-    haptics.play('claim', { land: LAND, slot: SLOT });
-    if (typed) heading.focus({ preventScroll: true });
     // Pictures wait for the sound they go with to reach the ear.
-    const late = sound.latency();
+    const late = still() ? sound.latency() : 0;
     const at = (seconds: number, run: () => void) => later(late + seconds, run);
-    busy = true;
-    level(card);
     at(LAND + SETTLED, () => (busy = false));
     if (!still()) {
       card.classList.add('shaking');
