@@ -63,6 +63,22 @@ export interface LessonSpec {
   readonly reviews: readonly IdeaId[];
 }
 
+/**
+ * One note of an arrangement, placed in seconds and not in beats, so a tune played freely
+ * needs no grid.
+ */
+export interface ArrangedNote {
+  readonly midi: number;
+  /** When it starts, in seconds from the first note of the arrangement. */
+  readonly start: number;
+  /** How long its key is held, in seconds. */
+  readonly length: number;
+  /** How loud, where a single lesson note is 0.22. */
+  readonly level: number;
+  /** The stop of the ridge that lights with it, counting from 0. Left out, it lights none. */
+  readonly stop?: number;
+}
+
 /** The card a section's tune is on, which its checkpoint earns. */
 export interface SectionCard {
   /** The line under the title. */
@@ -73,6 +89,8 @@ export interface SectionCard {
   readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
   /** The names to pick from, the tune's own title among them, in the order shown. */
   readonly names: readonly string[];
+  /** The tune as a mastered card plays it, in the order the notes start. Left out, it plays as the card always has. */
+  readonly mastered?: readonly ArrangedNote[];
 }
 
 /** A section's tune, with the name saved answers know it by, which never changes. */

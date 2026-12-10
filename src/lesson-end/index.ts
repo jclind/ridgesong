@@ -141,16 +141,19 @@ function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
 
 function statsPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {
   const section = course.sections.find((item) => item.id === stats.section);
-  const title = section?.lessons.find((item) => item.id === stats.lesson)?.title ?? '';
+  // A practice lesson goes by its section's tune.
+  const practice = stats.lesson === null;
+  const title = (practice ? section?.tune.title : section?.lessons.find((item) => item.id === stats.lesson)?.title) ?? '';
+  const heading = practice ? 'Practice done' : 'Lesson done';
   const total = section?.lessons.length ?? 0;
   const found = section ? lessonsDone(ctx.store.events(course.id), section).size : 0;
   const tile = (value: string, label: string, lands: number, said = '') =>
     `<div class="stat flow rise41" style="--d:${Math.max(0, lands - RISE + page.late)}s"><b${said ? ' aria-hidden="true"' : ''}>${value}</b>${said ? `<span class="sr">${said}</span>` : ''}<small>${label}</small></div>`;
-  const inside = `<h1 class="prompt first flow" style="--d:0s">Lesson done</h1><p class="ldsub flow" style="--d:.08s">${esc(title)}</p>
+  const inside = `<h1 class="prompt first flow" style="--d:0s">${heading}</h1><p class="ldsub flow" style="--d:.08s">${esc(title)}</p>
     <div class="stats">${tile(`${stats.right}/${stats.total}`, 'Right', TILES[0], `${stats.right} of ${stats.total}`)}${tile(clockTime(stats.seconds), 'Time', TILES[1])}${tile(`${found} of ${total}`, 'Notes found', TILES[2])}</div>`;
   page.show(inside, '', STATS_GO, next);
   if (!page.plays) return;
-  ctx.live.say(`Lesson done. ${stats.right} of ${stats.total} right.`);
+  ctx.live.say(`${heading}. ${stats.right} of ${stats.total} right.`);
   ctx.sound.cues.stats(TILES);
   // Each tile is felt as it lands on its note.
   ctx.haptics.play('statCards', { at: TILES });

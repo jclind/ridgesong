@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent, Run } from '../../src/core/events';
 import { STORAGE_KEY } from '../../src/core/storage';
-import { POLICY, mastered, streakOn, testStatus, testTries, testTry } from '../../src/progress';
+import { POLICY, lastMissed, mastered, mayAnswer, streakOn, testStatus, testTries, testTry, tryAnswers } from '../../src/progress';
 import { createStore } from '../../src/store/store';
 import { answer, day, end, range, runs } from '../support/log';
 import { fakeLocks, origin } from '../support/origin';
@@ -156,6 +156,14 @@ describe('the test\'s own rules', () => {
     expect(testStatus(events, '1', day(0)).state).toBe('used');
   });
 
+  it('a question answered in two tabs at once counts once, by its first answer', () => {
+    const { run, events } = tried(4, day(0), [3, 4]);
+    const twice = [...tried(3, day(0), [3], run).events, answer(run, day(0), false, 'v1:spellChord:C:3'), answer(run, day(0), true, 'v1:spellChord:C:4')];
+    expect(testTry(twice, '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 4, misses: 1 });
+    expect(tryAnswers(twice, { runId: run.id, day: day(0) }).map(({ correct }) => correct)).toEqual([true, true, false, true]);
+    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'failed', answered: 4 });
+  });
+
   it('one miss does not end it', () => {
     const { run, events } = tried(19, day(0), [3]);
     expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 19 });
@@ -196,5 +204,51 @@ describe('the test\'s own rules', () => {
     const third = tried(2, day(5));
     const log = [...third.events, ...second.events, ...first.events];
     expect(testTries(log, '1', day(5)).map((item) => [item.day, item.verdict])).toEqual([[day(0), 'failed'], [day(3), 'passed'], [day(5), 'open']]);
+  });
+});
+
+describe('whether an open try may take its next answer', () => {
+  const run = runs.test();
+  const other = runs.test();
+
+  it('may, from its first answer to its last, while this screen knows every answer it holds', () => {
+    expect(mayAnswer([], '1', run.id, day(0), 0)).toBe(true);
+    const { events } = tried(7, day(0), [3], run);
+    expect(mayAnswer(events, '1', run.id, day(0), 7)).toBe(true);
+  });
+
+  it("may not once another tab has begun the day's try, or answered in this one", () => {
+    const { events } = tried(1, day(0), [], other);
+    expect(mayAnswer(events, '1', run.id, day(0), 0)).toBe(false);
+    expect(mayAnswer(events, '1', other.id, day(0), 0)).toBe(false);
+    expect(mayAnswer(events, '1', other.id, day(0), 1)).toBe(true);
+  });
+
+  it("may not once the day's try is over, the day is over, or the card is mastered", () => {
+    expect(mayAnswer(tried(5, day(0), [1, 5], other).events, '1', run.id, day(0), 0)).toBe(false);
+    expect(mayAnswer(tried(5, day(0), [], run).events, '1', run.id, day(1), 5)).toBe(false);
+    expect(mayAnswer(tried(20, day(0), [], other).events, '1', run.id, day(3), 0)).toBe(false);
+  });
+
+  it('is about its own section alone', () => {
+    const { events } = tried(5, day(0), [1, 5], runs.test('2'));
+    expect(mayAnswer(events, '1', run.id, day(0), 0)).toBe(true);
+  });
+});
+
+describe('what a try got wrong', () => {
+  it("is in the order answered, on the try's own day alone", () => {
+    const run = runs.test();
+    const log = [...tried(5, day(0), [2, 4], run).events, answer(run, day(1), false, 'v1:late')];
+    expect(tryAnswers(log, { runId: run.id, day: day(0) }).map(({ correct }) => correct)).toEqual([true, false, true, false, true]);
+    expect(lastMissed(log, '1', day(1))).toEqual(['v1:spellChord:C:2', 'v1:spellChord:C:4']);
+  });
+
+  it('is the latest try\'s, and nothing with no try or once the card is mastered', () => {
+    expect(lastMissed([], '1', day(0))).toEqual([]);
+    const log = [...tried(5, day(0), [2, 5]).events, ...tried(3, day(1), [1, 3]).events];
+    expect(lastMissed(log, '1', day(2))).toEqual(['v1:spellChord:C:1', 'v1:spellChord:C:3']);
+    expect(lastMissed(log, '2', day(2))).toEqual([]);
+    expect(lastMissed([...log, ...tried(20, day(2), [7]).events], '1', day(2))).toEqual([]);
   });
 });

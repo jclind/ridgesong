@@ -1,0 +1,143 @@
+/**
+ * The questions of a mastery test and of the practice lesson after it. Both are drawn from
+ * what one section teaches, and both are pure: the same section and seed give the same
+ * questions, and a new seed, which is a new run's ID, gives new ones.
+ */
+import { sectionPool } from './course';
+import type { SectionSpec } from './course';
+import { choicesFor } from './lesson';
+import type { LessonItem } from './lesson';
+import { createQuestion } from './questions';
+import type { Question } from './questions';
+import { pick, seededRandom, shuffled } from './random';
+import type { Random } from './random';
+import { skillOfQuestion } from './skills';
+import type { Skill } from './skills';
+
+/** The skills that share out a test, the ones to get a spare question first. The tune is not among them: it comes at the end. */
+const SHARING: readonly Skill[] = ['build', 'hearChord', 'find', 'name', 'hearNote'];
+/** How many questions about the tune end a test, and how many are in a practice lesson on everything. */
+const TUNE = { test: 3, practice: 1 } as const;
+/** A practice lesson's questions in order: `M` from the skills that were missed, `O` from the others. */
+const PRACTICE = ['M', 'M', 'O', 'M', 'M', 'O', 'M', 'M'] as const;
+export const PRACTICE_LENGTH = PRACTICE.length;
+
+/** Every question a section's card may ask: what its lessons teach, and the test's own. */
+export function cardPool(section: SectionSpec): readonly Question[] {
+  return [...sectionPool(section), ...section.testOnly.map(createQuestion)];
+}
+
+/** Draws a section's questions with none repeated, and gives them out by skill. */
+function dealer(section: SectionSpec, random: Random) {
+  const used = new Set<string>();
+  const decks = new Map<Skill, Question[]>();
+  for (const question of shuffled(cardPool(section), random)) decks.set(skillOfQuestion(question), [...(decks.get(skillOfQuestion(question)) ?? []), question]);
+  // Two questions answered on the keys can read the same, such as finding home and finding 1. One of them is enough.
+  const reads = (question: Question) => (typeof question.answer === 'string' ? question.id : question.prompt);
+  return {
+    skills: [...decks.keys()],
+    use: (question: Question) => void used.add(question.id).add(reads(question)),
+    /** A fresh question of a skill, one that `first` likes if there is one, or `undefined` when the skill has none left. */
+    draw(skill: Skill, first: (question: Question) => boolean = () => false): Question | undefined {
+      const left = (decks.get(skill) ?? []).filter((question) => !used.has(question.id) && !used.has(reads(question)));
+      const drawn = left.find(first) ?? left[0];
+      if (drawn) used.add(drawn.id).add(reads(drawn));
+      return drawn;
+    },
+  };
+}
+
+/** `count` questions shared out among everything a section teaches, the last few about its tune when it has questions on one. */
+function spread(section: SectionSpec, count: number, tune: number, random: Random): readonly Question[] {
+  const deal = dealer(section, random);
+  const draw = (skill: Skill, most: number) => {
+    const drawn: Question[] = [];
+    for (let question; drawn.length < most && (question = deal.draw(skill)); ) drawn.push(question);
+    return drawn;
+  };
+  const last = draw('tune', Math.min(tune, count));
+  const groups = new Map<Skill, Question[]>(SHARING.map((skill) => [skill, []]));
+  let wanted = count - last.length;
+  for (let took = true; took && wanted > 0; ) {
+    took = false;
+    for (const skill of SHARING) {
+      const [question] = wanted > 0 ? draw(skill, 1) : [];
+      if (!question) continue;
+      groups.get(skill)?.push(question);
+      wanted -= 1;
+      took = true;
+    }
+  }
+  // A section too small for that asks more about its tune, and then goes around again.
+  last.push(...draw('tune', wanted));
+  // One skill after another, never the same one twice running while there is another to ask.
+  const mixed: Question[] = [];
+  let before: Skill | undefined;
+  for (;;) {
+    const left = [...groups].filter(([, questions]) => questions.length > 0);
+    const apart = left.filter(([skill]) => skill !== before);
+    const from = apart.length ? apart : left;
+    if (!from.length) break;
+    const most = Math.max(...from.map(([, questions]) => questions.length));
+    const [skill, questions] = pick(from.filter(([, list]) => list.length === most), random);
+    const question = questions.pop();
+    if (question) mixed.push(question);
+    before = skill;
+  }
+  const all = [...mixed, ...last];
+  for (let index = 0; all.length && all.length < count; index++) all.push(all[index] as Question);
+  return all;
+}
+
+/** A question as a card asks it: every chord the section teaches may be among its answer tiles. */
+const asked = (section: SectionSpec, questions: readonly Question[], random: Random): readonly LessonItem[] =>
+  questions.map((question) => {
+    const choices = choicesFor(section, Infinity, question, random);
+    return choices ? { question, choices, review: false } : { question, review: false };
+  });
+
+/** A mastery test: `count` different questions, from every skill the section teaches. `seed` is the run's ID. */
+export function buildTest(section: SectionSpec, seed: string, count: number): readonly LessonItem[] {
+  const random = seededRandom(`${seed}:${section.id}:test`);
+  return asked(section, spread(section, count, TUNE.test, random), random);
+}
+
+/**
+ * A practice lesson: six questions from the skills `missed` is about and two from others.
+ * The missed questions come second and fourth, after one like them, and two skills take
+ * turns. With nothing missed it is a little of everything.
+ */
+export function buildPractice(section: SectionSpec, seed: string, missed: readonly Question[]): readonly LessonItem[] {
+  const random = seededRandom(`${seed}:${section.id}:practice`);
+  const skills = [...new Set(missed.map(skillOfQuestion))];
+  if (!skills.length) return asked(section, spread(section, PRACTICE_LENGTH, TUNE.practice, random), random);
+  const deal = dealer(section, random);
+  for (const question of missed) deal.use(question);
+  const kinds = new Set(missed.map((question) => question.kind));
+  const others = shuffled(deal.skills.filter((skill) => !skills.includes(skill)), random);
+  const owed = [...missed];
+  const chosen: Question[] = [];
+  const draw = (from: readonly Skill[], first?: (question: Question) => boolean): Question => {
+    for (const skill of from) {
+      const question = deal.draw(skill, first);
+      if (question) return question;
+    }
+    // Nothing the section has is left: ask one again.
+    return pick(chosen.length ? chosen : missed, random);
+  };
+  let [mine, rest] = [0, 0];
+  for (const place of PRACTICE) {
+    if (place === 'O') {
+      const turn = others[rest++ % Math.max(1, others.length)];
+      chosen.push(draw([...(turn ? [turn] : []), ...others, ...skills]));
+      continue;
+    }
+    // The skill missed first is on the second question, so it is on every other one from there.
+    const skill = skills[(mine + skills.length - 1) % skills.length] as Skill;
+    const again = mine === 1 || mine === 2 ? owed.findIndex((question) => skillOfQuestion(question) === skill) : -1;
+    const [question] = again < 0 ? [] : owed.splice(again, 1);
+    chosen.push(question ?? draw([skill, ...skills, ...others], ({ kind }) => kinds.has(kind)));
+    mine += 1;
+  }
+  return asked(section, chosen, random);
+}

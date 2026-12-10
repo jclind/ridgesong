@@ -2,7 +2,10 @@
  * What the lesson screen shows, as data. The screen draws these and knows nothing about
  * the engine's question kinds. `askFor` turns an engine question into one.
  */
+import { sectionTune } from '../cards/section';
+import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
+import { chordByNumber } from '../engine/chords';
 import type { CourseSpec, SectionSpec, TeachSpec } from '../engine/course';
 import { choiceName, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
@@ -62,7 +65,23 @@ export interface ListenAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-export type Ask = KeysAsk | ShownAsk | ListenAsk;
+/** A section's tune plays over its chords, and the learner names the chord under one word of it. */
+export interface TuneAsk extends AskBase {
+  readonly form: 'tune';
+  readonly title: string;
+  readonly tune: CardTune;
+  /** The word under each stop, empty for a stop with none. */
+  readonly words: readonly string[];
+  /** The stop asked about, counting from 0. */
+  readonly stop: number;
+  /** The chord under it, on the lesson keyboard. */
+  readonly target: readonly number[];
+  readonly choices: readonly Choice[];
+  readonly answer: string;
+  readonly right: string;
+  readonly wrong: string;
+}
+export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk;
 
 /** What the Check button and a wrong chord do. The designs call these Press, Play it, and the ripple that repeats. */
 export interface LessonLook {
@@ -75,6 +94,8 @@ export interface LessonLook {
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };
+/** A mastery test's: what a lesson does, with no hints, so no answer to play on the keys. */
+export const TEST_LOOK: LessonLook = { win: 'press', fix: 'none', guide: 'none' };
 
 export type { TeachSpec };
 
@@ -95,10 +116,10 @@ function promptOf(question: LessonItem['question'], sayKey: boolean): string {
 }
 
 /**
- * A lesson item as the screen shows it. With `sayKey`, every question names its key. The
- * tune question belongs to the mastery test and is not shown here.
+ * A lesson item as the screen shows it. With `sayKey`, every question names its key. A
+ * question about a tune needs `section`, whose tune it is.
  */
-export function askFor(item: LessonItem, { sayKey = false } = {}): Ask {
+export function askFor(item: LessonItem, { sayKey = false, section }: { readonly sayKey?: boolean; readonly section?: SectionSpec } = {}): Ask {
   const { question } = item;
   const words = sheetWords(question);
   const [first] = words;
@@ -126,6 +147,10 @@ export function askFor(item: LessonItem, { sayKey = false } = {}): Ask {
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'tuneChord':
-      throw new Error('A tune question is asked by the mastery test, not by a lesson');
+      if (section?.tune.id !== question.tune) throw new Error(`No tune to ask ${question.id} about`);
+      return {
+        ...base, form: 'tune', title: section.tune.title, tune: sectionTune(section), words: section.tune.stops.map((stop) => stop.syllable), stop: question.stop,
+        target: onKeyboard(chordByNumber(question.key, question.answer).pitchClasses), choices, answer: question.answer, ...first,
+      };
   }
 }

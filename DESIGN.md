@@ -34,7 +34,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A day is the learner's local day, stored at the moment of the answer.
 - One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.
 - The checkpoint passes at 8 right of 10, and nothing else counts. The third miss ends the try at once, and no miss comes back in it. It can be taken again right away, as often as the learner likes. A try that failed still counts as the day's lesson, and its misses come due in review as any miss does. No screen mentions that.
-- The mastery test is 20 questions. The second miss ends it. Each card allows one try a day.
+- The mastery test is 20 questions. The second miss ends it. Each card allows one try a day, and a try is used when its first question is answered. Neither the test nor a try that fails keeps the streak. A practice lesson does.
 - No hearts, no leaderboards, and no usage counting.
 
 ## The first visit
@@ -114,6 +114,42 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A checkpoint passed again goes to the stats, with no second card.
 - A tap, Enter, or Space skips either animation and presses nothing else. With reduced motion the climb stands finished and the lanterns are one still picture for 2.4 seconds.
 
+## The mastery test
+
+### The way in
+
+- A section's card in the songbook gets a second button once the section is finished, an outlined one under Play it. It says Take the mastery test, Finish the mastery test for a try left partway today, and Practice once today's try is used or the card is mastered.
+- The card's top line says how it stands: nothing before the first try of the day, Question 6 of 20, Next try tomorrow, or a Mastered tag. Every earned card keeps the space of a second button once any card has one, so the strip doesn't move from card to card. On a short phone the two buttons share a row and Play it is its icon alone.
+- The page before a test shows the card, and three facts: 20 questions, 1 miss allowed, 1 try a day. Start begins it, and Practice first is a quiet link above Start. Opening this page uses nothing.
+
+### The test
+
+- The questions are drawn fresh each try from everything the section teaches, shared evenly among its skills, and the last three are about its tune: the tune plays, one word is ringed, and the learner names the chord under it.
+- The bar is the lesson's, with one circle after it, which fills on the first miss. The bar moves on every question answered, right or missed, because it shows how far the test is. A miss moves it without the swell.
+- A right answer's sheet says so and nothing more. A wrong one's gives the answer and can play it. It never asks for the fix a lesson asks for: a fix walks the learner through the answer, and a test has no hints. A change ends at its first wrong chord.
+- The sheet says Not quite, no misses left after the first miss and Not quite, second miss after the next, with See result in Continue's place. The test ends there, whatever is left.
+- A wrong answer on question 20 with no miss before it passes, at 19 of 20.
+- Every answer is saved as given, and the result with the answer that decides it. A try reloaded, left, or opened in a second tab goes on from its next question. Two tabs get one try between them: the first answer takes the day's try, and the other tab goes to it.
+- A try not finished by midnight has failed, and it was that day's. A tap on a test left open past midnight saves nothing and shows that try's result, and the new day's try is free.
+
+### Not passed
+
+- The screen says how many were right and lists the section's skills with a dot for every question. A butter dot is right, an x is a miss, and a small gray dot was never asked. A skill with a miss is tinted and has a paper tag that says Missed. Next try tomorrow is in the corner, with a clock. Nothing mentions review.
+- The one button is Practice. After midnight the corner says Today's try is ready and the button is Try again.
+
+### Passed
+
+- The screen goes dark and the card turns, faster and faster, until it is a blur in a beam of light. At 2.8 seconds it stops on its foil face with the hit, the light goes, and confetti flies. Then come Play it again and Open your songbook, and 2.6 seconds after the hit the tune.
+- The card is foil from then on: butter stripes, an ink ridge, two ink lines around the edge, and the Mastered tag. It is foil in the songbook and on its slot.
+- The pass is saved before any of this starts. It plays once: a reload partway, Back, and a second tab all show the foil card in the songbook.
+- A tap, Enter, or Space skips to the foil card and presses nothing else. A key held down skips nothing. With reduced motion the card doesn't turn, and the hit and the tune come when they always do.
+- The tune is the card's own for now. The mastered card has an arrangement of its own coming, and it goes in the section's course data, under `card.mastered`. Both the reveal and the songbook's Play it play it once it's there.
+
+### The practice lesson
+
+- Eight questions in the lesson's own screen, six about the skills missed and two about others. The questions missed come back second and fourth. With no miss to work from, it is a spread over the whole section.
+- It has no miss limit, and a missed question comes back at the end as in any lesson. It can be played at any time once the section is finished, as often as the learner likes, and it counts as the day's lesson. The stats say Practice done.
+
 ## Home
 
 - The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens the course.
@@ -142,12 +178,13 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
 - A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag and, until it's written, no button.
 - A section that's written and not reached yet is a quiet row above Being written.
-- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, three ways into the checkpoint, and three into section 2.
+- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, and eleven ways in: three to the checkpoint, three to section 2, and five to the mastery test.
 
 ## The songbook
 
 - One big card, and under it a strip with a slot for each of the thirteen tunes: the first visit's, then one a section. A butter slot is a tune the learner has. The line over the card counts them. The newest one opens first.
 - Everyone past the first visit has Hot Cross Buns, including a learner from before there was a first visit.
+- A section's card has the mastery test under it, and turns foil once it's passed. That is under The mastery test.
 - A tune that's earned has its name, its words, its ridge, and Play it. The first visit's plays at 0.42 seconds a beat and section 1's at 0.6 with its chords under it, both with the long ring, and each stop lights with its note. The button says Stop until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.
 - The tune waits up to 1.5 seconds for a phone's sound to start, so its first notes aren't lost.
 - The tune being earned is face down: a question mark, its ridge inked as far as its section's lessons are done, and a line that says how to turn it over. Its slot fills with butter from the bottom by the same count. It has no button and no name, and its stops sound nothing.
@@ -182,9 +219,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## The stylesheet
 
 - The screens share one stylesheet, `src/screens.css`, in one order, oldest design round first. Where two rules set the same thing, the later one wins. That is what every design page that loaded both already showed.
-- Five rules were written for one screen and match on others. Each is kept to its screen, or off one, by the `data-screen` the shell stamps:
+- Four rules were written for one screen and match on others. Each is kept to its screen, or off one, by the `data-screen` the shell stamps:
   - Three rules lay out and light the warm-up card's small ridge on the first visit. Every other small ridge lays itself out and lights a stop at 7 px.
-  - The mastery test's last button sits 24 px up. The lesson's sits 22 px up.
   - The map's and the cards' stops ease their size and fill. Home's stops change at once.
 - `touch-action: manipulation` is on every button, link, and piano key, on every screen, so a fast double tap never zooms the page.
 - Where two picked designs of one screen differ, the later pick wins: section complete takes its card's top row and 28 px margin from the later round, and the map takes its links without underlines and its 2 px gap after a folded section.
@@ -199,7 +235,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Picking an answer makes no sound.
 - Cues sit under the piano, at 0.3 of its level.
 - A phone can stop a page's sound and not give it back. Any tap brings it back, and nothing on a screen says sound is off. A slow start is waited for, and an audio context that's really stuck is thrown away for a new one. A sound that would be heard more than 400 ms late is dropped. `src/core/CONTRACTS.md` has the rules.
-- The mastered card's reveal has its build and its hit. The tune that follows them is not written yet.
+- The mastered card's reveal has its build and its hit, and after them the card's own plain tune, until the arrangement for a mastered card is written.
 
 ## Code
 

@@ -30,6 +30,9 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `review-done` | Section finished yesterday, today's review lesson done. |
 | `freeze-used` | One missed day, covered by a freeze. One freeze left. |
 | `streak-lost` | Three lessons, then three missed days. Streak 0, no freezes. |
+| `test-ready` | Section finished yesterday, its mastery test not tried. |
+| `test-last` | On the mastery test's twentieth question, no misses. It passes on either answer. |
+| `test-edge` | On the mastery test's eleventh question, one miss. Another ends it. |
 | `test-open` | Today's mastery test try is five questions in. |
 | `test-failed` | Today's try failed. Next try tomorrow. |
 | `mastered` | Mastery test passed today. |
@@ -86,7 +89,7 @@ It mounts the screen, plays `length` milliseconds on a fake clock, and disposes 
 It can't see a listener on an element outside `el` other than `window`, `document`, the root, and the body, and it can't see network requests left open.
 
 `npm run check:browser` proves it on a screen that keeps the rules and on eleven that each break one.
-It runs it on the app's own screens as well: home, the course, the songbook, the stats, the streak, the two ends of a checkpoint, Credits, the sound check, and the shared parts page.
+It runs it on the app's own screens as well: home, the course, the songbook, the stats, the streak, the two ends of a checkpoint, the mastery test, where it ends, the practice lesson, Credits, the sound check, and the shared parts page.
 
 `watchPage` in the same file is the counter of timers, frames, and listeners left on the page. The browser check uses it on the real router and host too, where the clock is the page's own.
 
@@ -109,9 +112,9 @@ ridgesongSound.engine.facts()          // its state, its clock, how many times i
 
 The sound check page at `#/sound` and the top edge check at `#/edge` are not part of this folder. They change no saved progress, so they ship, and a phone can open them on the hosted site. A deploy preview links both from the end of the course, because an app opened from the Home Screen has no address bar.
 
-## The ways into the checkpoint and section 2
+## The ways into the checkpoint, section 2, and the mastery test
 
-`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links six states: `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, and `section-2-last`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
+`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links eleven states: `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, `section-2-last`, `test-ready`, `test-last`, `test-edge`, `mastered`, and `test-failed`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. The ones for `test-ready` and `mastered` open the songbook on that card, and the one for `test-failed` opens the practice lesson. Each is an address, `?try=` and the state's name, that works in a fresh browser. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
 
 ## The haptics log
 

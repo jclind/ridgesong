@@ -14,8 +14,10 @@
  *    `--mode check`, and a production build ignores them.
  * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
  * 5. The three tabs: home, the course, and the songbook, at five phone sizes.
- * 6. Two sections on the built app: home moving from one to the next, and section 2 played.
- * 7. The shell: a route change made each way disposes the old screen with nothing left on
+ * 6. The checkpoint and the mastery test: their pages at each phone size, with the clock
+ *    moved by hand, and each played through on the built app with real taps.
+ * 7. Two sections on the built app: home moving from one to the next, and section 2 played.
+ * 8. The shell: a route change made each way disposes the old screen with nothing left on
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
  */
@@ -25,6 +27,7 @@ import path from 'node:path';
 import { build } from 'vite';
 import { proveCheckpoint } from './checkpoint.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
+import { proveMastery } from './mastery.mjs';
 import { proveSections } from './sections.mjs';
 
 const here = import.meta.dirname;
@@ -45,7 +48,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html'), places: path.join(here, 'pages', 'places.html'), first: path.join(here, 'pages', 'first.html'), checkpoint: path.join(here, 'pages', 'checkpoint.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html'), places: path.join(here, 'pages', 'places.html'), first: path.join(here, 'pages', 'first.html'), checkpoint: path.join(here, 'pages', 'checkpoint.html'), mastery: path.join(here, 'pages', 'mastery.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -316,6 +319,15 @@ try {
   }
   await a.send('Emulation.clearDeviceMetricsOverride');
   await proveCheckpoint({ chrome, tab: a, base: `${site.url}/check/index.html`, note });
+  // The mastery test's pages at the same sizes, and then the test played through in the app.
+  for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568]]) {
+    await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/mastery.html`);
+    for (const line of await a.evaluate('return window.proveMastery()')) note(line.ok, `mastery test at ${width} by ${height}: ${line.name}`, line.detail);
+  }
+  await a.send('Emulation.clearDeviceMetricsOverride');
+  await proveMastery({ chrome, tab: a, base: `${site.url}/check/index.html`, note });
   // From one section to the next, and a course with two of them.
   await proveSections({ chrome, tab: a, base: `${site.url}/check/index.html`, production: `${site.url}/production/index.html`, note });
 

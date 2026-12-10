@@ -5,13 +5,14 @@ import { importsIn } from '../support/imports';
 
 /** Each screen's folder, the files this test knows, and the other screens' modules it may read. */
 const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonly string[] }>> = {
-  cards: { files: ['guess.ts', 'handle.ts', 'ridge.ts', 'section.ts', 'tune.ts'], from: ['../home/ridge'] },
+  cards: { files: ['face.ts', 'guess.ts', 'handle.ts', 'ridge.ts', 'section.ts', 'tune.ts'], from: ['../home/ridge'] },
   checkpoint: { files: ['card.ts', 'climb.ts', 'draw.ts', 'index.ts', 'lanterns.ts', 'sparks.ts', 'topic.ts'], from: ['../cards/guess', '../cards/section', '../home/ridge', '../lesson/next'] },
   'course-page': { files: ['index.ts'], from: ['../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },
   first: { files: ['card.ts', 'hello.ts', 'index.ts', 'keys.ts', 'opening.ts', 'place.ts', 'tune.ts'], from: ['../cards/guess', '../lesson/asks', '../lesson/keys', '../lesson/screen', '../lesson/sitting'] },
   home: { files: ['index.ts', 'move.ts', 'ridge.ts'], from: ['../lesson/next', '../tabs'] },
   'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../lesson/next', '../streak/octave', '../streak/weeks'] },
-  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/handle', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },
+  mastery: { files: ['blur.ts', 'index.ts', 'intro.ts', 'miss.ts', 'pass.ts', 'skills.ts'], from: ['../cards/face', '../cards/handle', '../cards/section', '../cards/tune', '../lesson/asks', '../lesson/next', '../lesson/run', '../lesson/screen'] },
+  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'weeks.ts'], from: ['../lesson/next'] },
   tabs: { files: ['index.ts'], from: [] },
 };

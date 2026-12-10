@@ -1,0 +1,248 @@
+/**
+ * A section's mastery test and its practice lesson, as screens the host can mount. The
+ * card of a section with every lesson done is where they start, and where they lead back.
+ *
+ * A try is used as its first question is answered, and settled as the answer that decides
+ * it is saved. So the log alone says where a test stands, and every page here asks it: a
+ * reload, Back, a second tab, or an address from yesterday lands on the page that's true now.
+ */
+import type { Ctx, Dispose, Mount } from '../core/controller';
+import { daysBetween } from '../core/day';
+import { newId } from '../core/events';
+import type { ProgressEvent, Run, RunId } from '../core/events';
+import type { Handoff } from '../core/handoff';
+import type { CourseSpec, SectionSpec } from '../engine/course';
+import { buildPractice, buildTest } from '../engine/mastery';
+import { questionById } from '../engine/questions';
+import { PICKED_LOOK, TEST_LOOK, askFor, saysKey } from '../lesson/asks';
+import type { Ask } from '../lesson/asks';
+import type { Finished } from '../lesson/next';
+import { openList } from '../lesson/run';
+import type { OpenedRun } from '../lesson/run';
+import { lessonScreen } from '../lesson/screen';
+import { lastMissed, mastered, mayAnswer, testStatus, testTries, testTry, tryAnswers } from '../progress/mastery';
+import { lessonsDone } from '../progress/path';
+import { POLICY } from '../progress/policy';
+import { keepsTheDay } from '../progress/streak';
+import { HOME } from '../shell/routes';
+import type { AppRoute, PracticeRoute, TestEndRoute, TestRoute } from '../shell/routes';
+import { introPage } from './intro';
+import { missPage } from './miss';
+import { passPage } from './pass';
+
+/** A test that just ended on the screen, left for the page after it. Without it that page stands still. */
+export interface TestEnded {
+  readonly run: RunId;
+}
+
+export interface MasteryOptions {
+  readonly course: CourseSpec;
+  /** What a test leaves as it ends. */
+  readonly tested: Handoff<TestEnded>;
+  /** What a practice lesson leaves as it ends, as any lesson does. */
+  readonly finished: Handoff<Finished>;
+  /** Sends a learner's report about a question. With none, the sheet has no flag. */
+  readonly report?: (ask: Ask, text: string) => void;
+}
+
+/** A button takes no tap this soon after its page opens, in ms. It's the second half of a double tap on the button before. */
+const DOUBLE_TAP = 450;
+
+const passOn: Dispose = () => {};
+const card = (section: SectionSpec): AppRoute => ({ name: 'songbook', params: { section: section.id } });
+const testOf = (section: SectionSpec, run?: RunId): AppRoute => ({ name: 'test', params: { section: section.id, ...(run === undefined ? {} : { run }) } });
+const endOf = (run: RunId): AppRoute => ({ name: 'test-end', params: { run } });
+const practiceOf = (section: SectionSpec): AppRoute => ({ name: 'practice', params: { section: section.id } });
+
+/** A section of the course with every lesson done, which is when its card can be mastered. */
+function finishedSection(events: readonly ProgressEvent[], course: CourseSpec, id: string | undefined): SectionSpec | null {
+  const section = course.sections.find((item) => item.id === id);
+  return section && lessonsDone(events, section).size === section.lessons.length ? section : null;
+}
+
+/** Saves the result of a try today that its answers decided and that was closed before that was saved. */
+function settle({ store }: Pick<Ctx, 'store'>, course: CourseSpec, section: SectionSpec): void {
+  for (const one of testTries(store.events(course.id), section.id, store.today())) {
+    if (one.day !== store.today() || one.recorded || one.verdict === 'open') continue;
+    store.record(course.id, { type: 'end', run: { kind: 'test', id: one.runId, section: section.id }, result: one.verdict });
+  }
+}
+
+/** A key held down from the page before presses nothing, and neither does the second half of a double tap. */
+function guardArrival(el: HTMLElement, { clock, signal }: Pick<Ctx, 'clock' | 'signal'>): void {
+  const opened = clock.elapsed();
+  const drop = (event: Event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  el.addEventListener('keydown', (event) => {
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) drop(event);
+  }, { capture: true, signal });
+  el.addEventListener('click', (event) => {
+    if (clock.elapsed() - opened < DOUBLE_TAP) drop(event);
+  }, { capture: true, signal });
+}
+
+/** A run's questions as the lesson's screen asks them. */
+const asksOf = (opened: OpenedRun, course: CourseSpec, section: SectionSpec) => opened.items.map((item) => askFor(item, { sayKey: saysKey(course, section), section }));
+
+export function testMount({ course, tested, report }: MasteryOptions): Mount<TestRoute, AppRoute> {
+  return (el, ctx) => {
+    const log = () => ctx.store.events(course.id);
+    const today = () => ctx.store.today();
+    const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
+    const { section: id, run: runId } = ctx.route.params ?? {};
+    const section = finishedSection(log(), course, id);
+    if (section) settle(ctx, course, section);
+    const to = !section ? HOME : whereNow(section, runId);
+    if (!section || to) {
+      if (to) go(to);
+      return passOn;
+    }
+
+    /** The page a learner with this address belongs on, or `null` for this one. */
+    function whereNow(of: SectionSpec, open: RunId | undefined): AppRoute | null {
+      const mine = open === undefined ? null : testTry(log(), of.id, open, today());
+      // A try that's over has its own page, whatever day it was on.
+      if (mine && mine.verdict !== 'open') return endOf(mine.runId);
+      if (mastered(log(), of.id, today())) return card(of);
+      const status = testStatus(log(), of.id, today());
+      if (status.state === 'used') return endOf(status.try.runId);
+      if (status.state === 'resume' && status.try.runId !== open) return testOf(of, status.try.runId);
+      return null;
+    }
+
+    if (runId === undefined) {
+      guardArrival(el, ctx);
+      introPage(el, section, { songbook: ctx.nav.href(card(section)), practice: ctx.nav.href(practiceOf(section)) });
+      el.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('#start')) return;
+        // Inside the tap, so a question heard by ear is heard.
+        ctx.sound.wake();
+        go(testOf(section, newId()));
+      }, { signal: ctx.signal });
+      return passOn;
+    }
+
+    const run: Run = { kind: 'test', id: runId, section: section.id };
+    const opened = openList(log(), run.id, () => buildTest(section, run.id, POLICY.test.questions));
+    let answered = opened.answers.size;
+    const over = () => {
+      const now = testTry(log(), section.id, run.id, today());
+      return !now || now.verdict === 'open' ? null : now.verdict;
+    };
+    /** Whether this screen may save its next answer. When it may not, it goes where the learner now belongs. */
+    const mayGoOn = () => {
+      if (over() === null && mayAnswer(log(), section.id, run.id, today(), answered)) return true;
+      // The same try, further on in another tab, opens again from where that one is.
+      go(whereNow(section, run.id) ?? testOf(section));
+      return false;
+    };
+    let ended = false;
+    el.addEventListener('click', (event) => {
+      if (ended || mayGoOn()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true, signal: ctx.signal });
+
+    const leave = () => {
+      tested.leave({ run: run.id });
+      go(endOf(run.id));
+    };
+    lessonScreen(el, ctx, {
+      asks: asksOf(opened, course, section), look: TEST_LOOK, again: false, resume: opened.answers, started: opened.started,
+      test: { misses: POLICY.test.missesToFail, over },
+      onStart: () => {
+        if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
+      },
+      onAnswer: (ask, correct) => {
+        if (ended || ask.id === null || !mayGoOn()) return;
+        ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
+        answered += 1;
+        settle(ctx, course, section);
+        ended = over() !== null;
+      },
+      onDone: leave,
+      onClose: () => (ended ? leave() : go(card(section))),
+      ...(report ? { report } : {}),
+    });
+    return () => el.classList.remove('lift');
+  };
+}
+
+export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndRoute, AppRoute> {
+  return (el, ctx) => {
+    const log = () => ctx.store.events(course.id);
+    const today = () => ctx.store.today();
+    const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
+    const { run = '' } = ctx.route.params ?? {};
+    const plays = tested.take()?.run === run;
+    const spot = log().find((event) => event.run.id === run && event.run.kind === 'test')?.run;
+    const section = finishedSection(log(), course, spot?.kind === 'test' ? spot.section : undefined);
+    if (section) settle(ctx, course, section);
+    const one = section ? testTry(log(), section.id, run, today()) : null;
+    if (!section || !one) {
+      go(section ? card(section) : HOME);
+      return passOn;
+    }
+    // The celebration plays once. After it, and after a miss from long ago, the card says how things stand.
+    const stale = daysBetween(one.day, today()) > 1;
+    if (one.verdict === 'open' || stale || (one.verdict === 'passed' && !plays)) {
+      go(one.verdict === 'open' && one.day === today() ? testOf(section, run) : card(section));
+      return passOn;
+    }
+    guardArrival(el, ctx);
+    const answers = tryAnswers(log(), one);
+    if (one.verdict === 'passed') {
+      passPage(el, ctx, { section, right: one.answered - one.misses, total: one.answered, onLeave: () => go(card(section)) });
+      return () => el.classList.remove('dimmed48');
+    }
+    const start = log().find((event) => event.type === 'start' && event.run.id === run);
+    const asked = start?.type === 'start' ? start.questions.map(({ id }) => id) : answers.map(({ questionId }) => questionId);
+    missPage(el, ctx, {
+      questions: asked.flatMap((id) => questionById(id) ?? []), answers, plays,
+      songbook: ctx.nav.href(card(section)), practice: ctx.nav.href(practiceOf(section)), test: ctx.nav.href(testOf(section)),
+      ready: () => !mastered(log(), section.id, today()) && testStatus(log(), section.id, today()).state !== 'used',
+    });
+    return passOn;
+  };
+}
+
+export function practiceMount({ course, finished, report }: MasteryOptions): Mount<PracticeRoute, AppRoute> {
+  return (el, ctx) => {
+    const log = () => ctx.store.events(course.id);
+    const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
+    const { section: id, run: runId } = ctx.route.params ?? {};
+    const section = finishedSection(log(), course, id);
+    if (!section || log().some((event) => event.type === 'end' && event.run.id === runId)) {
+      go(section ? card(section) : HOME);
+      return passOn;
+    }
+    // The run's ID goes in the address, so a reload picks this sitting back up.
+    if (runId === undefined) {
+      go({ name: 'practice', params: { section: section.id, run: newId() } });
+      return passOn;
+    }
+    const run: Run = { kind: 'practice', id: runId, section: section.id };
+    const opened = openList(log(), run.id, () => buildPractice(section, run.id, lastMissed(log(), section.id, ctx.store.today()).flatMap((missed) => questionById(missed) ?? [])));
+    lessonScreen(el, ctx, {
+      asks: asksOf(opened, course, section), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started,
+      onStart: () => {
+        if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
+      },
+      onAnswer: (ask, correct) => {
+        if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
+      },
+      onDone: () => {
+        const before = log();
+        const ended = ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
+        const firstToday = keepsTheDay(before, ended);
+        finished.leave({ run: run.id, firstToday });
+        go({ name: 'lesson-end', params: firstToday ? { run: run.id, day: 'first' } : { run: run.id } });
+      },
+      onClose: () => go(card(section)),
+      ...(report ? { report } : {}),
+    });
+    return () => el.classList.remove('lift');
+  };
+}

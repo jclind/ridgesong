@@ -41,8 +41,7 @@ describe("a finished lesson's numbers", () => {
   it('is nothing for a sitting that was never finished, that was not a lesson, or that is not there', () => {
     const run = runs.lesson('chord-1');
     expect(statsOf([start(run, ['a'], 0), answer(run, day(0), true, 'a')], run.id)).toBeNull();
-    const review = end(runs.practice(), day(0));
-    expect(statsOf([review], review.run.id)).toBeNull();
+    for (const other of [runs.review(), runs.test(), runs.warmup()]) expect(statsOf([end(other, day(0))], other.id)).toBeNull();
     expect(statsOf([], '')).toBeNull();
   });
 
@@ -52,6 +51,12 @@ describe("a finished lesson's numbers", () => {
       const events = [start(run, ['a', 'b'], 0), at(answer(run, day(0), true, 'a'), 5), at(answer(run, day(0), false, 'b'), 10), { ...at(end(run, day(0)), 11), result } as ProgressEvent];
       expect(statsOf(events, run.id)).toMatchObject({ passed: result === 'passed', lesson: 'checkpoint', right: 1, total: 2 });
     }
+  });
+
+  it('counts a practice lesson the same way, under no lesson of its own', () => {
+    const run = runs.practice('2');
+    const events = [start(run, ['a', 'b'], 0), at(answer(run, day(0), false, 'a'), 5), at(answer(run, day(0), true, 'b'), 8), at(answer(run, day(0), true, 'a'), 9), at(end(run, day(0)), 9)];
+    expect(statsOf(events, run.id)).toEqual({ passed: true, section: '2', lesson: null, day: day(0), right: 1, total: 2, seconds: 9 });
   });
 
   it('writes time as a clock does', () => {

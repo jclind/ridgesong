@@ -3,20 +3,26 @@
  * tune and one for every section, written or not, in order. A section's tune is the
  * learner's once every lesson in it is done, the checkpoint last.
  */
-import { sectionTune } from '../cards/section';
-import type { CardTune } from '../cards/tune';
-import type { ProgressEvent } from '../core/events';
+import type { CardFace } from '../cards/face';
+import { sectionFace } from '../cards/section';
+import type { LocalDate } from '../core/day';
+import type { ProgressEvent, SectionId } from '../core/events';
 import type { CourseSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
 import { sectionNow } from '../lesson/next';
+import { mastered, testStatus } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
 
-/** A tune the learner has. */
-export interface EarnedSlot extends CardTune {
+/**
+ * Where a card's mastery test stands. `ready`: today's try is free. `open`: it's under way,
+ * with `answered` questions behind it. `missed`: it's used. `mastered`: the test was passed.
+ */
+export type Mastery = { readonly state: 'ready' | 'missed' | 'mastered' } | { readonly state: 'open'; readonly answered: number };
+
+/** A tune the learner has. The first visit's has no section, and no test. */
+export interface EarnedSlot extends CardFace {
   readonly kind: 'earned';
-  readonly key: string;
-  readonly title: string;
-  readonly words: string;
+  readonly test?: { readonly section: SectionId; readonly mastery: Mastery };
 }
 /** Seconds a beat of the first visit's tune lasts here. It is quicker than on its own card, where it is heard for the first time. */
 const WARMUP_BEAT = 0.42;
@@ -40,8 +46,15 @@ export interface EmptySlot {
 }
 export type Slot = EarnedSlot | TurningSlot | EmptySlot;
 
+function masteryOf(events: readonly ProgressEvent[], section: SectionId, today: LocalDate): Mastery {
+  if (mastered(events, section, today)) return { state: 'mastered' };
+  const status = testStatus(events, section, today);
+  if (status.state === 'resume') return { state: 'open', answered: status.try.answered };
+  return { state: status.state === 'used' ? 'missed' : 'ready' };
+}
+
 /** Every slot, for a learner whose first visit is over, whether they played it or were here before there was one. */
-export function slotsOf(events: readonly ProgressEvent[], course: CourseSpec): readonly Slot[] {
+export function slotsOf(events: readonly ProgressEvent[], course: CourseSpec, today: LocalDate): readonly Slot[] {
   const { warmup, sections, planned } = course;
   const now = sectionNow(events, course);
   const first: readonly Slot[] = warmup ? [{ kind: 'earned', key: warmup.tune.key, title: warmup.tune.title, words: warmup.tune.words, notes: warmup.tune.notes, beat: WARMUP_BEAT }] : [];
@@ -50,7 +63,10 @@ export function slotsOf(events: readonly ProgressEvent[], course: CourseSpec): r
     ...sections.map((section, i): Slot => {
       const done = lessonsDone(events, section).size;
       const total = section.lessons.length;
-      if (done === total) return { kind: 'earned', key: section.key, ...sectionTune(section) };
+      if (done === total) {
+        const mastery = masteryOf(events, section.id, today);
+        return { kind: 'earned', ...sectionFace(section, mastery.state === 'mastered'), test: { section: section.id, mastery } };
+      }
       // Written, and not reached yet.
       if (section !== now) return { kind: 'empty', key: section.key, section: i + 1, teaches: section.teaches, shape: stopNotes(section) };
       return { kind: 'turning', key: section.key, section: i + 1, shape: stopNotes(section), done, total };

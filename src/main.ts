@@ -17,6 +17,8 @@ import { lessonMount } from './lesson';
 import type { LessonMountOptions } from './lesson';
 import type { Finished, TryEnded } from './lesson/next';
 import { lessonEndMount } from './lesson-end';
+import { practiceMount, testEndMount, testMount } from './mastery';
+import type { TestEnded } from './mastery';
 import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
 import type { Screens, Shell } from './shell';
@@ -60,7 +62,8 @@ const checks: PageLink[] = onPreview
 // A finished lesson hands the pages after it the sitting they are about. It is kept in memory, so a reload plays nothing again.
 const finished = createHandoff<Finished>();
 const tried = createHandoff<TryEnded>();
-// It also links ways into the checkpoint and section 2, each of which replaces the preview's saved
+const tested = createHandoff<TestEnded>();
+// It also links ways into the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
   const { applyTry, tryLinks } = await import('./dev/preview');
@@ -71,6 +74,7 @@ if (import.meta.env.MODE === 'preview' && onPreview) {
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
+const mastery = { course, tested, finished, ...(REPORTS_ON ? { report } : {}) };
 let screens: Screens = {
   home: homeMount({ course, finished }),
   course: courseMount({ course, links: checks }),
@@ -82,6 +86,9 @@ let screens: Screens = {
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
   'checkpoint-end': checkpointEndMount({ course, tried, finished }),
   'lesson-end': lessonEndMount({ course, finished }),
+  test: testMount(mastery),
+  'test-end': testEndMount(mastery),
+  practice: practiceMount(mastery),
   streak: streakMount({ course }),
 };
 

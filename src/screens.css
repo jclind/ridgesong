@@ -765,8 +765,6 @@ button, a, .kb g { touch-action: manipulation; }
 
 /* ---- round 47 ---- */
 a.pill { display: flex; align-items: center; justify-content: center; text-decoration: none; }
-/* Kept to test: the mastery test's last button sits 24 px up, and the lesson's sits 22 px up. */
-:where([data-screen="test"]) .go.tail { padding-bottom: 24px; }
 .card47 { height: 236px; margin-top: 18px; cursor: default; touch-action: auto; }
 .card47 .cardridge { max-height: 110px; }
 .facts47 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 22px; }
@@ -1419,3 +1417,53 @@ a.sec60 { text-decoration: none; }
 .lessons36 a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 4px; border-top: 1px solid #E2E2DC; color: var(--ink); font-size: 16px; line-height: 22px; text-decoration: none; }
 .lessons36 li:first-child a { border-top: 0; }
 .lessons36 a span { flex: none; width: 28px; font-size: 14px; color: var(--muted); text-align: center; }
+
+/* ---- the mastery test ---- */
+/* A foil card, in the songbook and at the reveal: its ridge is ink, with butter stops. */
+.foil40 .mini path[fill="var(--butter)"] { fill: var(--ink); }
+.foil40 .mini .st { fill: var(--butter); stroke: var(--ink); stroke-width: 1.5px; }
+.foil40 .mini .st.lit { fill: #FCFCF9; stroke: var(--butter); stroke-width: 2.5px; }
+:is(.card47, .card48) .mini { min-height: 0; }
+.card47 .mini { max-height: 110px; }
+.tune47 .mini { display: block; width: 100%; height: auto; overflow: visible; }
+.tune47 .ask47 { pointer-events: none; }
+
+/* The songbook: a finished section's card has a second button, and its slot turns foil with it. */
+.ctl57c.two62 { display: grid; align-content: start; gap: 10px; min-height: 114px; }
+.ctl57c.two62 a.pill { width: auto; }
+.stage57c.two62 { height: clamp(176px, var(--screen-room) - 456px, 262px); }
+.next62 { display: inline-flex; align-items: center; gap: 5px; }
+.next62 svg { flex: none; width: 14px; height: 14px; }
+.thumb57c.foil62 { background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0) 0 6px, rgba(255, 255, 255, .42) 6px 12px) var(--butter); }
+.thumb57c.foil62:not(.down57c) .mini path[fill]:not([fill="none"]) { fill: var(--ink); }
+/* On a short phone the two buttons share a row, and Play is its icon. */
+@media (max-height: 640px) {
+  .ctl57c.two62 { grid-template-columns: auto 1fr; min-height: 52px; }
+  .ctl57c.two62 > :only-child { grid-column: 1 / -1; }
+  .ctl57c.two62 .playpill:not(:only-child) { width: 52px; padding: 0; }
+  .ctl57c.two62 .playpill:not(:only-child) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ctl57c.two62 a.pill { padding: 0 12px; }
+  .stage57c.two62 { height: clamp(176px, var(--screen-room) - 362px, 262px); }
+}
+
+/* The test's own pages fit a short phone. */
+.facts47 div { padding-left: 4px; padding-right: 4px; }
+.facts47 dd { white-space: nowrap; }
+@media (max-height: 600px) {
+  :where([data-screen="test"]) .ltop + .newidea { margin-top: 8px; }
+  .card47 { height: clamp(150px, var(--screen-room) - 388px, 236px); margin-top: 12px; }
+  .card47 .face { padding: 12px 20px; }
+  .card47 h2 { margin-top: 4px; }
+  .facts47 { margin-top: 14px; }
+  .top53 { margin-top: 8px; }
+  .rows53 { margin-top: 12px; }
+  .go53 { margin-top: 10px; }
+  .prompt:has(+ .tune47) { margin-top: 8px; }
+  .tune47 { margin-top: 4px; }
+  .tune47 .mini { width: 270px; }
+  .play48 { margin-top: 2px; height: 36px; }
+}
+
+/* The reveal goes dark over everything, the band at the top of the page included. */
+.dim48 { position: fixed; z-index: 10; top: 0; bottom: 0; left: max(0px, calc(50% - 215px)); right: auto; width: min(100%, 430px); }
+.stage48.over49 { z-index: 11; }

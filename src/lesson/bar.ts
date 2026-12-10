@@ -8,6 +8,10 @@
  * them is the same push, because each is the same step up the hill the bar may turn into.
  * Right answers past the flag don't move it, and reaching it runs no shine.
  *
+ * A mastery test's bar moves on every answer but the one that ends it. A right one pushes,
+ * and a miss slides it on with none of that. At its end a ring for each miss the test allows
+ * fills in as it's used.
+ *
  * The numbers were tuned by eye. Nothing here is drawn by CSS animation: the bar is moved a
  * frame at a time on `ctx.clock`, and it is one element for the whole lesson, so a push runs
  * on while the screen under it is drawn again.
@@ -18,6 +22,8 @@ import { stillness } from '../shell/parts';
 /** Seconds a push takes, and how long the bar then takes to settle. */
 const MOVE = 0.62;
 const SETTLE = 1.05;
+/** Seconds the slide of a test's miss takes. */
+const SLIDE = 0.45;
 
 /**
  * Where the bar stands after each right answer, from none to all of them: a tenth to start,
@@ -60,6 +66,10 @@ export interface LessonBar {
   readonly el: HTMLElement;
   /** Moves the bar to where `rights` right answers put it, with everything that goes with a push. */
   push(rights: number): void;
+  /** Moves the bar there with none of that. */
+  slide(rights: number): void;
+  /** Fills in the rings of the misses used. */
+  missed(count: number): void;
   /** What a screen reader says the bar shows. */
   label(text: string): void;
 }
@@ -74,11 +84,13 @@ export interface LessonBarOptions {
   readonly rights: number;
   /** A checkpoint's: how many right answers reach the flag at the end of the bar. */
   readonly goal?: number;
+  /** A test's: how many misses it allows. Its `rights` count every answer. */
+  readonly spare?: number;
 }
 
 const ease = (p: number) => 1 - (1 - p) ** 3;
 
-export function lessonBar({ doc, clock, close, total, rights, goal }: LessonBarOptions): LessonBar {
+export function lessonBar({ doc, clock, close, total, rights, goal, spare = 0 }: LessonBarOptions): LessonBar {
   const steps = goal === undefined ? barSteps(total) : goalSteps(goal);
   const at = (count: number) => steps[count] ?? 1;
   const still = stillness(doc);
@@ -86,7 +98,7 @@ export function lessonBar({ doc, clock, close, total, rights, goal }: LessonBarO
 
   const el = doc.createElement('div');
   el.className = goal === undefined ? 'ltop' : 'ltop toflag58c';
-  el.innerHTML = `${close}<div class="fill60" role="img"><div class="track60"><i class="foil60"></i></div><span class="debris60" aria-hidden="true"></span>${goal === undefined ? '' : FLAG}</div>`;
+  el.innerHTML = `${close}<div class="fill60" role="img"><div class="track60"><i class="foil60"></i></div><span class="debris60" aria-hidden="true"></span>${goal === undefined ? '' : FLAG}</div>${spare ? `<span class="spare47" role="img">${'<i></i>'.repeat(spare)}</span>` : ''}`;
   const must = (selector: string): HTMLElement => {
     const found = el.querySelector<HTMLElement>(selector);
     if (!found) throw new Error(`The lesson's bar has no ${selector}`);
@@ -97,7 +109,7 @@ export function lessonBar({ doc, clock, close, total, rights, goal }: LessonBarO
   const foil = must('.foil60');
   const debris = must('.debris60');
 
-  const bar = { from: at(rights), to: at(rights), since: -Infinity, full: false };
+  const bar = { from: at(rights), to: at(rights), since: -Infinity, full: false, loud: true };
   let waiting = false;
   let lastT: number | null = null;
   let lastF = bar.to;
@@ -110,13 +122,13 @@ export function lessonBar({ doc, clock, close, total, rights, goal }: LessonBarO
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
   const shown = (t: number) => {
-    const p = Math.min(1, Math.max(0, (t - bar.since) / MOVE));
+    const p = Math.min(1, Math.max(0, (t - bar.since) / (bar.loud ? MOVE : SLIDE)));
     return p >= 1 || still() ? bar.to : bar.from + (bar.to - bar.from) * ease(p);
   };
   /** How swollen the bar is, 1 at the top of a push: up in a fifth of a second, then a bounce that dies away. */
   const swell = (t: number) => {
     const u = t - bar.since;
-    if (still() || u < 0 || u > SETTLE) return 0;
+    if (still() || !bar.loud || u < 0 || u > SETTLE) return 0;
     const peak = bar.full ? 1.5 : 1;
     if (u < 0.2) return peak * Math.sin(((u / 0.2) * Math.PI) / 2);
     return peak * Math.exp(-5 * (u - 0.2)) * Math.cos(9 * (u - 0.2));
@@ -136,9 +148,9 @@ export function lessonBar({ doc, clock, close, total, rights, goal }: LessonBarO
     lastF = f;
     if (!still()) stripeX += (Math.abs(speed) * 4 + 700 * Math.max(0, e)) * dt;
     track.style.top = track.style.bottom = e ? `${(-5 * e).toFixed(2)}px` : '';
-    const shine = bar.full && !still() ? Math.min(1.2, Math.max(-0.2, (t - bar.since - 0.3) / 0.6)) : -1;
+    const shine = bar.full && bar.loud && !still() ? Math.min(1.2, Math.max(-0.2, (t - bar.since - 0.3) / 0.6)) : -1;
     foil.setAttribute('style', `width:${(f * 100).toFixed(3)}%;background-position:${stripeX.toFixed(2)}px 0;--s:${shine.toFixed(3)}`);
-    if (share > 0 && !still()) scatter(f * wide, speed, share, e);
+    if (share > 0 && bar.loud && !still()) scatter(f * wide, speed, share, e);
     drift(dt);
     if (t - bar.since < SETTLE || bits.length) wake();
     else lastT = null;
@@ -200,19 +212,31 @@ export function lessonBar({ doc, clock, close, total, rights, goal }: LessonBarO
 
   foil.style.width = `${(bar.to * 100).toFixed(3)}%`;
 
+  function move(count: number, loud: boolean) {
+    const to = at(count);
+    if (to === bar.to) return;
+    const t = seconds();
+    bar.from = shown(t);
+    bar.to = to;
+    bar.since = t;
+    bar.loud = loud;
+    bar.full = goal === undefined && count >= total;
+    owed = 0;
+    wake();
+  }
+  function missed(count: number) {
+    const rings = el.querySelector('.spare47');
+    const left = Math.max(0, spare - count);
+    rings?.setAttribute('aria-label', left === 1 ? '1 miss left' : `${left || 'No'} misses left`);
+    [...(rings?.children ?? [])].forEach((ring, index) => ring.classList.toggle('used', index < count));
+  }
+  missed(0);
+
   return {
     el,
-    push(count) {
-      const to = at(count);
-      if (to === bar.to) return;
-      const t = seconds();
-      bar.from = shown(t);
-      bar.to = to;
-      bar.since = t;
-      bar.full = goal === undefined && count >= total;
-      owed = 0;
-      wake();
-    },
+    push: (count) => move(count, true),
+    slide: (count) => move(count, false),
+    missed,
     label: (text) => box.setAttribute('aria-label', text),
   };
 }
