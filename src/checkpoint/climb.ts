@@ -48,17 +48,26 @@ export function twoLines(words: string): readonly string[] {
   return [words.slice(0, cut), words.slice(cut + 1)];
 }
 
-/** When everything on the page happens, in seconds. */
+/**
+ * When everything on the page happens, in seconds. Five beats, with a rest after the bar
+ * lands and another after the dot stops, so each one is seen before the next.
+ */
 export function climbTimes(got: number) {
-  // With nothing to walk, the whole move is shorter.
-  const move = got ? 0.66 : 0.5;
-  // A quick step at first, slower toward the top.
-  const at = [move - 0.04];
-  for (let k = 0; k < got; k++) at.push((at[k] ?? 0) + 0.1 + 0.17 * (k / 6) ** 2);
-  const done = (at[got] ?? 0) + (got ? 0.12 : 0.02);
-  const go = done + (got ? 0.3 : 0.15);
-  return { move, at, done, go, end: go + 0.35, notes: at.slice(1).map((t) => t - 0.03), steps: at.slice(1), sign: done + 0.06 };
+  // The question clears before its bar moves. With nothing to walk, the move is shorter.
+  const hold = 0.15;
+  const land = hold + (got ? 1 : 0.85);
+  // Quick steps at the foot, and slower the nearer the top. `at` is the start, then each step reached.
+  const at = [land + (got ? 0.35 : 0)];
+  for (let k = 0; k < got; k++) at.push((at[k] ?? 0) + 0.2 + 0.25 * (k / 6) ** 2);
+  const steps = at.slice(1);
+  // The rest outlasts the longest step, so a dot that has stopped is seen to have stopped.
+  const result = (at[got] ?? 0) + (got ? 0.5 : 0.4);
+  const sign = result + (got ? 0.2 : 0.15);
+  const go = sign + (got ? 0.6 : 0.4);
+  return { hold, land, at, steps, notes: steps.map((t) => t - 0.03), result, sign, go, end: go + 0.25 };
 }
+/** How long the dot takes over a step, in seconds. The rest of a slow step it waits. */
+const HOP = 0.24;
 
 export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, onAgain, onLeave }: ClimbOptions): void {
   const { clock, sound, haptics, live, signal } = ctx;
@@ -135,7 +144,8 @@ export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, o
     /** A point along the bar's top edge where each step starts out. */
     const onBar = (k: number, inset = 0): Point => (bar ? [bar.x + bar.width * (0.1 + (0.9 * k) / goal) - inset, bar.y] : stop(k));
     /** `e` is 0 for the bar as it stood and 1 for the hill. `under` is how far its underside has dropped. */
-    function hill(e: number, under: number, inked: number): string {
+    function hill(e: number, under: number, s: number): string {
+      const inked = Math.floor(s + 0.02);
       const there = e >= 1 || !bar;
       const mix = (a: Point, b: Point): Point => [lerp(a[0], b[0], e), lerp(a[1], b[1], e)];
       const points = there ? stops : stops.map((to, k) => mix(onBar(k, k === goal ? CAP : 0), to));
@@ -149,37 +159,39 @@ export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, o
       const area = there
         ? `${line} L${br.join(' ')} L${bl.join(' ')}Z`
         : `${line} Q${f(right)} ${f(b[1])} ${f(right)} ${f(b[1] + r)} V${f(br[1] - r)} Q${f(right)} ${br[1]} ${br.join(' ')} ${smooth([b, ...[...points].reverse(), a].map(sole)).replace('M', 'L')} Q${f(left)} ${bl[1]} ${f(left)} ${f(bl[1] - r)} V${f(a[1] + r)} Q${f(left)} ${f(a[1])} ${f(a[0])} ${f(a[1])}Z`;
-      // The butter is the bar's, and reaches as far as it did.
-      const spot = along(stops, ends, got);
+      // The bar's butter runs back down to the foot as it bends, and climbs again with the dot.
+      const spot = along(stops, ends, s);
       const edge = there ? spot : mix(onBar(got), spot);
       const z = lerp(1, 2.6, e);
       const strand = clamp((e - 0.45) / 0.5).toFixed(2);
       const flag = there ? stop(goal) : mix([bar.x + bar.width - CAP, bar.y + CAP], stop(goal));
       return `<defs><pattern id="foil58c" width="${f(12 * z)}" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><rect width="${f(12 * z)}" height="10" fill="var(--butter)"/><rect x="${f(6 * z)}" width="${f(6 * z)}" height="10" fill="#fff" opacity="${(0.42 * lerp(1, 0.62, e)).toFixed(2)}"/></pattern><clipPath id="cut58c"><rect x="-60" y="-60" width="${f(edge[0] + 60)}" height="${f(foot + 180)}"/></clipPath><clipPath id="body58c"><path d="${area}"/></clipPath></defs>`
         + `<path d="${area}" fill="color-mix(in srgb, #F9EFC6 ${Math.round(e * 100)}%, #FCFCF9)"/><path d="${area}" fill="url(#foil58c)" clip-path="url(#cut58c)"/>`
-        + `<line x1="${f(edge[0])}" x2="${f(edge[0])}" y1="${f(edge[1])}" y2="${f(foot)}" stroke="var(--ink)" stroke-width="1.5" clip-path="url(#body58c)"/>`
-        + `<g opacity="${strand}" clip-path="url(#body58c)">${points.map(([x, y], i) => (i && i !== goal && i !== got ? `<line x1="${f(x)}" x2="${f(x)}" y1="${f(y)}" y2="${f(foot)}" stroke="var(--ink)" stroke-width="1.2"${i < got ? '' : ' stroke-dasharray="2 4" opacity=".55"'}/>` : '<line/>')).join('')}</g>`
+        + `<line x1="${f(edge[0])}" x2="${f(edge[0])}" y1="0" y2="${f(foot)}" stroke="var(--ink)" stroke-width="1.5" clip-path="url(#body58c)"/>`
+        + `<g opacity="${strand}" clip-path="url(#body58c)">${points.map(([x, y], i) => (i && i !== goal && i !== s ? `<line x1="${f(x)}" x2="${f(x)}" y1="${f(y)}" y2="${f(foot)}" stroke="var(--ink)" stroke-width="1.2"${i <= inked ? '' : ' stroke-dasharray="2 4" opacity=".55"'}/>` : '<line/>')).join('')}</g>`
         + `<path class="outline58c" d="${area}" fill="none" stroke="var(--ink)" stroke-width="${f(lerp(1.5, 2, e))}"/>`
         + `<g opacity="${strand}">${points.map(([x, y], i) => (i && i < goal ? `<circle cx="${f(x)}" cy="${f(y)}" r="5.5" fill="${i <= inked ? 'var(--ink)' : 'var(--paper)'}" stroke="var(--ink)" stroke-width="1.5"/>` : '<circle/>')).join('')}</g>`
         + flagAt(flag, Number(lerp(0.8, 1.7, e).toFixed(3)));
     }
 
     return (t) => {
-      // Where they are on the walk, in steps.
+      // Where they are on the walk, in steps. Each step lands on its note.
       let s = 0;
-      for (let k = 0; k < got; k++) {
-        const [from, to] = [times.at[k] ?? 0, times.at[k + 1] ?? 0];
-        if (t > from) s = k + outCubic((t - from) / (to - from));
+      for (const [k, reached] of times.steps.entries()) {
+        const hop = Math.min(HOP, reached - (times.at[k] ?? 0));
+        const part = clamp((t - reached + hop) / hop);
+        if (part > 0) s = k + part * part * (3 - 2 * part);
       }
-      if (t >= (times.at[got] ?? 0)) s = got;
-      paint(hill(bar ? inOut(t / times.move) : 1, clamp((t / times.move - 0.12) / 0.88) ** 2.4, Math.floor(s + 0.02)));
+      const bend = clamp((t - times.hold) / (times.land - times.hold));
+      paint(hill(bar ? inOut(bend) : 1, inOut((bend - 0.1) / 0.9), s));
       const [x, y] = along(stops, ends, Math.min(goal - 0.001, s));
       you.setAttribute('transform', `translate(${f(x)} ${f(y)})`);
-      you.style.opacity = String(bar ? clamp((t - times.move + 0.12) / 0.14) : 1);
-      const up = outCubic((t - times.done) / 0.28);
-      board.style.opacity = String(clamp((t - times.done) / 0.12));
+      you.style.opacity = String(bar ? clamp((t - times.land) / 0.2) : 1);
+      // The sign's wood tap is as it nears the top of its rise.
+      const up = outCubic((t - times.sign + 0.06) / 0.28);
+      board.style.opacity = String(clamp((t - times.sign + 0.06) / 0.12));
       board.style.transform = `translateY(${f((1 - up) * 22)}px)`;
-      head.style.opacity = String(clamp((t - times.done - 0.04) / 0.25));
+      head.style.opacity = String(clamp((t - times.result) / 0.25));
       go.style.opacity = String(clamp((t - times.go) / 0.25));
       go.inert = t < times.go;
     };
@@ -189,8 +201,16 @@ export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, o
   let frame = laidOut();
   let playing = plays;
   let swallow = false;
+  let told = note === null;
+  /** The result out loud, when it's on the screen and not before. */
+  const tell = () => {
+    if (told) return;
+    told = true;
+    live.say(`${heading}.${topic === null ? '' : ` Work on ${topic}.`}`);
+  };
   const settle = () => {
     playing = false;
+    tell();
     old?.remove();
     frame(END);
   };
@@ -198,16 +218,19 @@ export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, o
   if (note) {
     const late = sound.latency();
     const t0 = clock.elapsed() / 1000;
-    sound.cues.climb(times.notes, times.sign);
-    haptics.play('climb', { steps: times.steps, sign: times.sign });
-    live.say(`${heading}.${topic === null ? '' : ` Work on ${topic}.`}`);
+    // With less motion the hill is already standing, so the notes don't wait for it.
+    const lead = plays ? 0 : (times.at[0] ?? 0);
+    const early = (list: readonly number[]) => list.map((time) => time - lead);
+    sound.cues.climb(early(times.notes), times.sign - lead);
+    haptics.play('climb', { steps: early(times.steps), sign: times.sign - lead });
     if (plays) {
       const step = () => {
         if (!playing) return;
-        // The hill swings at once. The steps wait for their notes to reach the ear.
+        // The bar bends at once. The steps wait for their notes to reach the ear.
         const t = clock.elapsed() / 1000 - t0;
-        const heard = t < times.move ? t : Math.max(times.move, t - late);
-        if (t >= times.move) old?.remove();
+        const heard = t < times.land ? t : Math.max(times.land, t - late);
+        if (t >= times.land) old?.remove();
+        if (heard >= times.result) tell();
         if (heard >= times.end) return settle();
         frame(heard);
         clock.frame(step);
@@ -241,8 +264,7 @@ export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, o
   }, { signal });
   // Turned on its side, or a window made wider.
   view?.addEventListener('resize', () => {
-    if (playing) return;
     frame = laidOut();
-    frame(END);
+    if (!playing) frame(END);
   }, { signal });
 }

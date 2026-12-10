@@ -74,7 +74,7 @@ export const SOUNDS: readonly Group[] = [
   {
     title: 'Checkpoint',
     entries: [
-      { id: 'climb', label: 'The climb, 7 right', play: (s) => s.cues.climb([0.69, 0.79, 0.9, 1.02, 1.16, 1.34, 1.55], 1.86) },
+      { id: 'climb', label: 'The climb, 7 right', play: (s) => s.cues.climb([0.1, 0.31, 0.54, 0.8, 1.11, 1.48, 1.93], 2.66) },
       { id: 'lanterns', label: 'Lanterns', play: (s) => s.cues.lanterns() },
       { id: 'question', label: 'Face-down card', play: (s) => s.cues.question() },
     ],

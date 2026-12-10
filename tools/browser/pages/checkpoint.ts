@@ -198,14 +198,16 @@ window.proveCheckpoint = async () => {
       is(heard.join('; ') === `climb ${times.notes.map((time) => time.toFixed(2)).join(' ')} sign ${times.sign.toFixed(2)}; felt climb ${JSON.stringify({ steps: times.steps, sign: times.sign })}`, 'heard and felt', heard),
     ];
     const xs: number[] = [];
-    clock.advance(times.move * 1000 + 20);
+    clock.advance(times.land * 1000 + 20);
     wrong.push(is(find('.old58c') === null, 'the question is gone', find('.old58c')?.className));
     for (const step of times.steps) {
       clock.advance(step * 1000 + 20 - clock.elapsed());
       xs.push(Math.round(dot().x));
     }
     wrong.push(is(xs.every((x, i) => i === 0 || x > (xs[i - 1] ?? 0) + 20), 'the dot walks up', xs), is(opacity('.sign58b') === 0, 'the sign is early', opacity('.sign58b')));
-    clock.advance(480);
+    clock.advance((times.result - (times.steps.at(-1) ?? 0)) * 1000 - 60);
+    wrong.push(is(opacity('.sign58b') === 0 && opacity('h1') === 0, 'the result is early', [opacity('.sign58b'), opacity('h1')]));
+    clock.advance(560);
     wrong.push(is(opacity('.sign58b') === 1 && opacity('h1') === 1, 'the sign and the heading', [opacity('.sign58b'), opacity('h1')]));
     clock.advance(1000);
     const moved = events().length;
@@ -213,6 +215,33 @@ window.proveCheckpoint = async () => {
     clock.advance(5000);
     wrong.push(is(clock.pending().frames === 0, 'frames once it is over', clock.pending()), is(events().length === moved, 'saved something', events().length));
     shell.stop();
+    return wrong;
+  });
+
+  await check('nothing of the walk starts before the bar has landed and is still, and nothing gives the result away before the dot has stopped, at every score', async () => {
+    const wrong: (string | false)[] = [];
+    for (let got = 0; got < 8; got += 1) {
+      const { shell, clock, answered, arrive } = await open('checkpoint-next');
+      arrive(answered(fails(got), 'a try'));
+      const times = climbTimes(got);
+      const spoken = () => [...document.querySelectorAll('[aria-live]')].filter((line) => line.textContent?.includes('Work on')).length;
+      const butter = () => find('#cut58c rect')?.getAttribute('width') ?? '';
+      const look = () => ({ t: clock.elapsed() / 1000, shape: outline().getAttribute('d') ?? '', x: dot().x, butter: butter(), inked: all('.land58c circle[fill="var(--ink)"]').length, dot: opacity('.you58c'), told: opacity('h1') + opacity('.sign58b') + opacity('.go12') + spoken() });
+      const seen = [look()];
+      while ((seen.at(-1)?.t ?? 9) < times.end + 0.1) {
+        clock.advance(16);
+        seen.push(look());
+      }
+      const landed = seen.find((moment) => moment.t >= times.land);
+      const last = seen.at(-1);
+      const moved = seen.filter((moment) => moment.t > times.land + 0.02 && moment.shape !== last?.shape);
+      const early = seen.filter((moment) => moment.t < times.land && (moment.dot > 0 || moment.inked > 0 || moment.x !== landed?.x));
+      const walked = seen.filter((moment) => moment.t < (times.at[0] ?? 0) && (moment.x !== landed?.x || moment.inked > 0 || (moment.t > times.land + 0.02 && moment.butter !== seen.find((other) => other.t > times.land + 0.02)?.butter)));
+      const told = seen.filter((moment) => moment.t < times.result && moment.told > 0);
+      wrong.push(is(Boolean(landed) && moved.length === 0, `${got} right, the hill moves after it lands`, moved[0]), is(early.length === 0, `${got} right, the dot before the hill is still`, early[0]), is(walked.length === 0, `${got} right, the walk starts early`, walked[0]), is(told.length === 0, `${got} right, the result is early`, told[0]), is(last?.inked === got && (last?.told ?? 0) > 3, `${got} right, the end`, last));
+      if (got) wrong.push(is(Number(last?.butter) > Number(landed?.butter) + 20, `${got} right, the butter climbs`, [landed?.butter, last?.butter]));
+      shell.stop();
+    }
     return wrong;
   });
 
@@ -226,9 +255,9 @@ window.proveCheckpoint = async () => {
     const late = await open('checkpoint-next', { latency: 0.3 });
     late.arrive(late.answered(fails(5), 'late'));
     const times = climbTimes(5);
-    late.clock.advance(times.move * 1000 + 250);
+    late.clock.advance((times.at[0] ?? 0) * 1000 + 250);
     const held = dot().x;
-    late.clock.advance(3000);
+    late.clock.advance(5000);
     wrong.push(is(held - foot < 38 && dot().x > foot + 150 * (window.innerWidth / 390), 'the walk', [foot, held, dot().x]));
     late.shell.stop();
     return wrong;

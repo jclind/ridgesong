@@ -14,22 +14,42 @@ describe("the climb's heading", () => {
 describe('when things happen on the climb', () => {
   it('a step and a note for each right answer, quick at first and slower toward the top', () => {
     for (const got of range(0, 7)) {
-      const { steps, notes, move, sign, go, end } = climbTimes(got);
+      const { steps, notes, result, sign, go, end } = climbTimes(got);
       expect([steps.length, notes.length]).toEqual([got, got]);
       notes.forEach((time, i) => expect((steps[i] ?? 0) - time).toBeCloseTo(0.03, 6));
       const gaps = steps.slice(1).map((time, i) => time - (steps[i] ?? 0));
       gaps.forEach((gap, i) => expect(gap).toBeGreaterThan(gaps[i - 1] ?? 0));
-      const last = steps.at(-1) ?? move;
-      expect(sign).toBeGreaterThanOrEqual(last);
-      expect(go).toBeGreaterThan(sign - 0.06);
+      expect(sign).toBeGreaterThan(result);
+      expect(go).toBeGreaterThan(sign);
       expect(end).toBeGreaterThan(go);
     }
   });
 
-  it('is over sooner the less there is to walk, and inside three seconds', () => {
+  it('starts no part of the walk before the bar has landed, at any score', () => {
+    for (const got of range(0, 7)) {
+      const { hold, land, at, steps, notes } = climbTimes(got);
+      expect(hold).toBeGreaterThan(0);
+      expect(land - hold).toBeGreaterThanOrEqual(0.8);
+      expect(at[0]).toBeGreaterThanOrEqual(land + (got ? 0.3 : 0));
+      for (const time of [...steps, ...notes]) expect(time).toBeGreaterThan(land + 0.3);
+    }
+  });
+
+  it("rests after the last step for longer than any step takes, so the result isn't seen coming", () => {
+    for (const got of range(1, 7)) {
+      const { at, steps, result } = climbTimes(got);
+      const slowest = Math.max(...climbTimes(7).steps.map((time, i) => time - (climbTimes(7).at[i] ?? 0)));
+      expect(result - (steps.at(-1) ?? 0)).toBeGreaterThan(slowest);
+      expect(at).toHaveLength(got + 1);
+    }
+  });
+
+  it('is over sooner the less there is to walk: about two seconds with nothing right, and five at the most', () => {
     const ends = range(0, 7).map((got) => climbTimes(got).end);
     ends.forEach((time, i) => expect(time).toBeGreaterThan(ends[i - 1] ?? 0));
-    expect(ends.at(-1)).toBeLessThan(3);
+    expect(ends[0]).toBeLessThan(2.5);
+    expect(ends.at(-1)).toBeGreaterThan(4.5);
+    expect(ends.at(-1)).toBeLessThan(5.2);
   });
 });
 
