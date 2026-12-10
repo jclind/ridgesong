@@ -17,7 +17,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | `failedCheckpoint.countsAsDayLesson` | `true` | Whether a failed checkpoint keeps the streak |
 | `failedCheckpoint.missesGoToReview` | `true` | Whether a failed checkpoint's misses come due in review |
 | `freezes` | 2 at the start, 2 at most, 7 lesson days to earn one | The freeze reserve |
-| `checkpoint` | 10 questions, 8 right, 4 spelling, 2 listening | A checkpoint's pass rule, when its section brings none |
+| `checkpoint` | 10 questions, 8 right | A checkpoint's pass rule, when its section brings none |
 | `test` | 20 questions, out at miss 2, 1 try a day | The mastery test |
 
 ## The rules and their tests
@@ -30,7 +30,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | Missed days are taken in date order. | `streakOn` | `tests/progress/streak.test.ts` |
 | The run that gave its day a lesson, which no run before it had, is the day's first. | `keepsTheDay` | `tests/progress/streak.test.ts` |
 | Every day a freeze has covered, streaks that ended included, is kept for the calendar. | `streakOn`, as `coveredDays` | `tests/progress/streak.test.ts` |
-| A checkpoint passes at 8 of 10 with 4 of 5 spelling and 2 of 3 listening. | `checkpointScore`, `checkpointVerdict` | `tests/progress/checkpoint.test.ts` |
+| A checkpoint passes at 8 of 10, however the misses fall. | `checkpointScore`, `checkpointVerdict` | `tests/progress/checkpoint.test.ts` |
 | What a failed checkpoint does. | `lessonsDone`, `mayTakeCheckpoint`, `missesReturn`, `countsAsDayLesson`, `eventsForReview` | `tests/progress/checkpoint.test.ts` |
 | One test try per card per local day, used at the first answer. | `testStatus` | `tests/progress/mastery.test.ts` |
 | A test resumes at the same question that day, and fails if its day ends first. | `testTries`, `testTry` | `tests/progress/mastery.test.ts` |
@@ -47,6 +47,6 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 A screen reads `ctx.store.events(course)` and `ctx.store.today()` and passes both in. It never keeps a result between events.
 
 - Before building a lesson, pass the events through `eventsForReview`, then through the engine's `inputsForRun`.
-- At a checkpoint's last answer, call `checkpointScore` with the engine's `checkpointPartOf`, then `checkpointVerdict`, and record the `end` with that result. `missesReturn` says whether the missed questions come back first.
+- At a checkpoint's last answer, call `checkpointScore`, then `checkpointVerdict`, and record the `end` with that result. `missesReturn` says whether the missed questions come back first.
 - Before recording each test answer, call `testTry` with the run's ID. If it says `failed` with an earlier `day`, the test was left open past midnight: show that day's miss screen and record nothing.
 - When `testTry` says a verdict is decided and `recorded` is false, record the `end` with that verdict.

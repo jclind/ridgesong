@@ -4,12 +4,10 @@
  */
 import type { RunKind } from '../core/events';
 
-/** What a checkpoint asks for a pass: enough right overall, and enough right in each named part. */
+/** What a checkpoint asks for a pass: enough right, and nothing else. */
 export interface CheckpointRule {
   readonly questions: number;
   readonly right: number;
-  /** The least right answers in a part, by the part's name. A part not named here has no floor. */
-  readonly parts: Readonly<Record<string, number>>;
 }
 
 export interface TestRule {
@@ -58,6 +56,6 @@ export const POLICY: ProgressPolicy = {
   dayLesson: { lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: false },
   failedCheckpoint: { inksStop: false, retry: 'at-once', missesReturnAtEnd: false, countsAsDayLesson: true, missesGoToReview: true },
   freezes: { atStart: 2, most: 2, lessonDaysToEarn: 7 },
-  checkpoint: { questions: 10, right: 8, parts: { spelling: 4, listening: 2 } },
+  checkpoint: { questions: 10, right: 8 },
   test: { questions: 20, missesToFail: 2, triesPerDay: 1 },
 };

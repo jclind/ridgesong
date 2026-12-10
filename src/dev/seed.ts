@@ -14,7 +14,7 @@ import type { LessonId, ProgressEvent, Run, RunResult } from '../core/events';
 import type { QuestionId } from '../core/question-id';
 import { STORAGE_KEY } from '../core/storage';
 import type { Store } from '../core/storage';
-import { buildDailyReview, buildLesson, checkpointPartOf, inputsForRun, sectionPool } from '../engine';
+import { buildDailyReview, buildLesson, inputsForRun, sectionPool } from '../engine';
 import type { BuiltLesson, CourseSpec, SectionSpec } from '../engine';
 import { nameTuneId, startTuneId, warmupList } from '../first/place';
 import { POLICY, eventsForReview, nextLesson } from '../progress';
@@ -42,7 +42,7 @@ export interface Learner {
   lesson(misses?: Misses): LessonId;
   /** Plays the next `count` lessons, one a day, sleeping a day after each. */
   lessonADay(count: number, misses?: Misses): void;
-  /** Takes the checkpoint. A fail misses enough spelling questions to fall under the part's floor. */
+  /** Takes the checkpoint. A fail misses one question more than a pass can. */
   checkpoint(pass: boolean): void;
   /** Plays a daily review lesson and finishes it. */
   review(misses?: Misses): void;
@@ -180,14 +180,8 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     checkpoint(pass) {
       const id = nextOf('checkpoint');
       const run: Run = { kind: 'checkpoint', id: runId(), section: section.id, lesson: id };
-      const partOf = checkpointPartOf(section.key);
-      const items = built(run, id).items;
-      const spelling = items.flatMap((item, index) => (partOf(item.question.id) === 'spelling' ? [index] : []));
-      // One more spelling miss than the part can take.
-      const allowed = spelling.length - (POLICY.checkpoint.parts['spelling'] ?? 0);
-      const misses = pass ? [] : spelling.slice(0, allowed + 1);
-      if (!pass && misses.length <= allowed) throw new Error('this checkpoint has too few spelling questions to fail on');
-      answerAll(run, id, misses, false);
+      const { questions, right } = POLICY.checkpoint;
+      answerAll(run, id, pass ? 0 : questions - right + 1, false);
       end(run, pass ? 'passed' : 'failed');
     },
     review(misses = []) {

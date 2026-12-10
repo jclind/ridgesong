@@ -9,42 +9,25 @@
  */
 import type { LocalDate } from '../core/day';
 import type { LessonId, ProgressEvent, RunEndEvent, RunId, SectionId } from '../core/events';
-import type { QuestionId, SkillOf } from '../core/question-id';
+import type { QuestionId } from '../core/question-id';
 import { POLICY } from './policy';
 import type { CheckpointRule, ProgressPolicy } from './policy';
 import { answersIn, endsIn, runOfKind } from './runs';
-
-export interface PartScore {
-  readonly asked: number;
-  readonly right: number;
-}
 
 export interface CheckpointScore {
   /** Different questions answered so far. */
   readonly asked: number;
   readonly right: number;
-  /** The same two counts for each part a question was sorted into. A question no part claims is in none. */
-  readonly parts: Readonly<Record<string, PartScore>>;
 }
 
-/** A run's score. `partOf` sorts a question into a part, such as spelling or listening; the engine supplies it. */
-export function checkpointScore(events: readonly ProgressEvent[], runId: RunId, partOf: SkillOf): CheckpointScore {
+/** A run's score. */
+export function checkpointScore(events: readonly ProgressEvent[], runId: RunId): CheckpointScore {
   const missed = new Map<QuestionId, boolean>();
   for (const answer of answersIn(events)) {
     if (answer.run.id !== runId) continue;
     missed.set(answer.questionId, (missed.get(answer.questionId) ?? false) || !answer.correct);
   }
-  const parts: Record<string, { asked: number; right: number }> = {};
-  let right = 0;
-  for (const [questionId, wasMissed] of missed) {
-    if (!wasMissed) right += 1;
-    const part = partOf(questionId);
-    if (part === null) continue;
-    const score = (parts[part] ??= { asked: 0, right: 0 });
-    score.asked += 1;
-    if (!wasMissed) score.right += 1;
-  }
-  return { asked: missed.size, right, parts };
+  return { asked: missed.size, right: [...missed.values()].filter((wasMissed) => !wasMissed).length };
 }
 
 export interface CheckpointVerdict {
@@ -53,11 +36,10 @@ export interface CheckpointVerdict {
   readonly passed: boolean;
 }
 
-/** Whether a score passes: enough right overall, and enough right in every part the rule names. */
+/** Whether a score passes. How the misses fall among the questions makes no difference. */
 export function checkpointVerdict(score: CheckpointScore, rule: CheckpointRule = POLICY.checkpoint): CheckpointVerdict {
   const complete = score.asked >= rule.questions;
-  const parts = Object.entries(rule.parts).every(([part, least]) => (score.parts[part]?.right ?? 0) >= least);
-  return { complete, passed: complete && score.right >= rule.right && parts };
+  return { complete, passed: complete && score.right >= rule.right };
 }
 
 /** Whether a finished checkpoint brings its missed questions back at the end. A passed one does, as a lesson does. */

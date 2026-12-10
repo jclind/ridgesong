@@ -32,7 +32,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Review follows boxes of 1, 2, 4, 8, and 16 days. If any answer to a question on a given day was a miss, that question is due the next day.
 - A day is the learner's local day, stored at the moment of the answer.
 - One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.
-- The checkpoint passes at 8 of 10, with at least 4 of 5 spelling questions and 2 of 3 listening questions right.
+- The checkpoint passes at 8 right of 10, and nothing else counts.
 - The mastery test is 20 questions. The second miss ends it. Each card allows one try a day.
 - No hearts, no leaderboards, and no usage counting.
 

@@ -16,7 +16,7 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `progressions.ts` | Voicing a chord or a change in a playable range, and the cadence that sets the key |
 | `tunes.ts` | The tunes the course is built around: one melody line and the plain chords under it |
 | `questions.ts` | The nine question kinds, checking an answer, and building a question again from its ID |
-| `skills.ts` | The six skills the learner sees, and the three parts a checkpoint counts |
+| `skills.ts` | The six skills the learner sees |
 | `review.ts` | The review boxes, replayed from the answer log |
 | `course.ts` | The shape of course data, and when a lesson may ask a question |
 | `lesson.ts` | The lesson builder and the daily review builder |

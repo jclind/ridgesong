@@ -1,20 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent, Run } from '../../src/core/events';
-import type { QuestionId, SkillOf } from '../../src/core/question-id';
+import type { QuestionId } from '../../src/core/question-id';
 import { SECTION_1 } from '../../src/courses/theory';
-import { buildLesson, checkpointPartOf, reviewSchedule } from '../../src/engine';
+import { buildLesson, isListening, reviewSchedule } from '../../src/engine';
 import { POLICY, checkpointEnds, checkpointScore, checkpointVerdict, eventsForReview, lessonsDone, mayTakeCheckpoint, missesReturn, nextLesson, streakOn } from '../../src/progress';
 import type { ProgressPolicy } from '../../src/progress';
 import { answer, day, end, runs } from '../support/log';
 
 const failedPolicy = (change: Partial<ProgressPolicy['failedCheckpoint']>): ProgressPolicy => ({ ...POLICY, failedCheckpoint: { ...POLICY.failedCheckpoint, ...change } });
 
-/** Ten made-up questions: five spelling, three listening, two of the rest, as J13 counts them. */
-const SPELLING = ['s1', 's2', 's3', 's4', 's5'].map((name): QuestionId => `v1:spellChord:C:${name}`);
-const LISTENING = ['l1', 'l2', 'l3'].map((name): QuestionId => `v1:hearNote:C:${name}`);
+/** Ten made-up questions: five to build, three by ear, two of the rest, as section 1's checkpoint mixes them. */
+const BUILD = ['b1', 'b2', 'b3', 'b4', 'b5'].map((name): QuestionId => `v1:spellChord:C:${name}`);
+const HEAR = ['h1', 'h2', 'h3'].map((name): QuestionId => `v1:hearNote:C:${name}`);
 const OTHER = ['o1', 'o2'].map((name): QuestionId => `v1:nameNote:C:${name}`);
-const TEN = [...SPELLING, ...LISTENING, ...OTHER];
-const partOf: SkillOf = (id) => (SPELLING.includes(id) ? 'spelling' : LISTENING.includes(id) ? 'listening' : OTHER.includes(id) ? 'namingOrTransfer' : null);
+const TEN = [...BUILD, ...HEAR, ...OTHER];
 
 /** A checkpoint run with every question answered, the ones in `missed` wrong. */
 function taken(missed: readonly QuestionId[], run: Run = runs.checkpoint()): { run: Run; events: ProgressEvent[] } {
@@ -22,90 +21,78 @@ function taken(missed: readonly QuestionId[], run: Run = runs.checkpoint()): { r
 }
 const verdictFor = (missed: readonly QuestionId[]) => {
   const { run, events } = taken(missed);
-  return checkpointVerdict(checkpointScore(events, run.id, partOf));
+  return checkpointVerdict(checkpointScore(events, run.id));
 };
-const pick = (from: readonly QuestionId[], count: number) => from.slice(0, count);
 
-describe('J13 decides a pass: 8 of 10, with 4 of 5 spelling and 2 of 3 listening', () => {
+describe('a checkpoint passes at 8 right of 10, and nothing else counts', () => {
   it('passes with everything right', () => {
     expect(verdictFor([])).toEqual({ complete: true, passed: true });
   });
 
-  it('passes at exactly the line: 8 right, 4 of 5 spelling, 2 of 3 listening', () => {
-    expect(verdictFor([...pick(SPELLING, 1), ...pick(LISTENING, 1)])).toEqual({ complete: true, passed: true });
+  it('passes with any two missed, whichever two they are', () => {
+    for (const a of TEN) for (const b of TEN) if (a !== b) expect(verdictFor([a, b]), `${a} and ${b}`).toEqual({ complete: true, passed: true });
   });
 
-  it('fails at 7 of 10, however the misses fall', () => {
-    expect(verdictFor([...pick(SPELLING, 1), ...pick(LISTENING, 1), ...pick(OTHER, 1)]).passed).toBe(false);
-  });
-
-  it('fails at 8 of 10 with only 3 of 5 spelling', () => {
-    expect(verdictFor(pick(SPELLING, 2)).passed).toBe(false);
-  });
-
-  it('fails at 8 of 10 with only 1 of 3 listening', () => {
-    expect(verdictFor(pick(LISTENING, 2)).passed).toBe(false);
-  });
-
-  it('passes at 8 of 10 when both misses are in the part with no floor', () => {
-    expect(verdictFor(OTHER).passed).toBe(true);
+  it('fails with any three missed, whichever three they are', () => {
+    TEN.forEach((a, i) => TEN.slice(i + 1).forEach((b, j) => TEN.slice(i + j + 2).forEach((c) => {
+      expect(verdictFor([a, b, c]), `${a}, ${b} and ${c}`).toEqual({ complete: true, passed: false });
+    })));
   });
 
   it('is not final, and not a pass, until all ten are answered', () => {
     const { run, events } = taken([]);
-    const nine = events.slice(0, 9);
-    expect(checkpointVerdict(checkpointScore(nine, run.id, partOf))).toEqual({ complete: false, passed: false });
+    expect(checkpointVerdict(checkpointScore(events.slice(0, 9), run.id))).toEqual({ complete: false, passed: false });
   });
 
   it('counts each question once: a miss that comes back and is answered right is still a miss', () => {
-    const { run, events } = taken(pick(SPELLING, 2));
-    const again = pick(SPELLING, 2).map((id) => answer(run, day(0), true, id));
-    const score = checkpointScore([...events, ...again], run.id, partOf);
-    expect(score).toEqual({ asked: 10, right: 8, parts: { spelling: { asked: 5, right: 3 }, listening: { asked: 3, right: 3 }, namingOrTransfer: { asked: 2, right: 2 } } });
+    const missed = [...BUILD.slice(0, 2), ...HEAR.slice(0, 1)];
+    const { run, events } = taken(missed);
+    const again = missed.map((id) => answer(run, day(0), true, id));
+    const score = checkpointScore([...events, ...again], run.id);
+    expect(score).toEqual({ asked: 10, right: 7 });
     expect(checkpointVerdict(score).passed).toBe(false);
   });
 
   it('reads only its own run', () => {
     const first = taken(TEN);
     const second = taken([]);
-    expect(checkpointScore([...first.events, ...second.events], second.run.id, partOf).right).toBe(10);
-    expect(checkpointScore([...first.events, ...second.events], first.run.id, partOf).right).toBe(0);
+    expect(checkpointScore([...first.events, ...second.events], second.run.id).right).toBe(10);
+    expect(checkpointScore([...first.events, ...second.events], first.run.id).right).toBe(0);
   });
 
-  it('counts a question no part claims toward the total and toward no part', () => {
+  it('counts a question this build has never heard of', () => {
     const run = runs.checkpoint();
     const events = [...TEN.slice(0, 9).map((id) => answer(run, day(0), true, id)), answer(run, day(0), true, 'v9:fromTheFuture:x')];
-    const score = checkpointScore(events, run.id, partOf);
-    expect(score.asked).toBe(10);
-    expect(score.parts.namingOrTransfer).toEqual({ asked: 1, right: 1 });
-    expect(checkpointVerdict(score).passed).toBe(true);
+    expect(checkpointScore(events, run.id)).toEqual({ asked: 10, right: 10 });
   });
 
   it('takes the rule as data, so another section can ask for something else', () => {
-    const { run, events } = taken(pick(SPELLING, 2));
-    const score = checkpointScore(events, run.id, partOf);
-    expect(checkpointVerdict(score, { questions: 10, right: 8, parts: {} }).passed).toBe(true);
-    expect(checkpointVerdict(score, { questions: 10, right: 9, parts: {} }).passed).toBe(false);
-    expect(checkpointVerdict(score, { questions: 10, right: 5, parts: { namingOrTransfer: 3 } }).passed).toBe(false);
-    expect(checkpointVerdict(score, { questions: 12, right: 8, parts: {} })).toEqual({ complete: false, passed: false });
+    const { run, events } = taken(BUILD.slice(0, 2));
+    const score = checkpointScore(events, run.id);
+    expect(checkpointVerdict(score, { questions: 10, right: 8 }).passed).toBe(true);
+    expect(checkpointVerdict(score, { questions: 10, right: 9 }).passed).toBe(false);
+    expect(checkpointVerdict(score, { questions: 12, right: 8 })).toEqual({ complete: false, passed: false });
   });
 
-  it('holds for section 1\'s real checkpoint, sorted by the engine', () => {
+  it("holds for section 1's real checkpoint, with both misses by ear", () => {
     const lesson = SECTION_1.lessons[SECTION_1.lessons.length - 1];
     if (!lesson) throw new Error('no lessons');
-    const sorter = checkpointPartOf(SECTION_1.key);
     for (const seed of ['a', 'b', 'c', 'd']) {
       const built = buildLesson(SECTION_1, lesson.id, [], day(0), seed);
       const run = runs.checkpoint(lesson.id, SECTION_1.id);
-      const right = built.items.map((item) => answer(run, day(0), true, item.question.id));
-      const score = checkpointScore(right, run.id, sorter);
-      expect(score.parts).toEqual({ spelling: { asked: 5, right: 5 }, listening: { asked: 3, right: 3 }, namingOrTransfer: { asked: 2, right: 2 } });
-      expect(checkpointVerdict(score)).toEqual({ complete: true, passed: true });
-      // Miss two listening questions: 8 of 10 and still a fail.
-      const listening = built.items.filter((item) => sorter(item.question.id) === 'listening').slice(0, 2).map((item) => item.question.id);
-      const twoMissed = built.items.map((item) => answer(run, day(0), !listening.includes(item.question.id), item.question.id));
-      expect(checkpointVerdict(checkpointScore(twoMissed, run.id, sorter)).passed).toBe(false);
+      const byEar = built.items.filter((item) => isListening(item.question)).slice(0, 2).map((item) => item.question.id);
+      const answers = built.items.map((item) => answer(run, day(0), !byEar.includes(item.question.id), item.question.id));
+      expect(checkpointVerdict(checkpointScore(answers, run.id))).toEqual({ complete: true, passed: true });
     }
+  });
+
+  it('leaves a result already saved alone, whatever the rule now says', () => {
+    const section = { id: '1', lessons: [{ id: 'checkpoint' }] };
+    // Failed under the older rule, with eight right. Passed under some other one, with seven.
+    const failed = taken(HEAR.slice(0, 2));
+    expect([...lessonsDone([...failed.events, end(failed.run, day(0), 'failed')], section)]).toEqual([]);
+    const passed = taken(TEN.slice(0, 3));
+    expect([...lessonsDone([...passed.events, end(passed.run, day(0), 'passed')], section)]).toEqual(['checkpoint']);
   });
 });
 

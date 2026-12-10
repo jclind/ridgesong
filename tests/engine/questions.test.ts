@@ -3,7 +3,7 @@ import { isQuestionId } from '../../src/core/question-id';
 import {
   ALL_KEYS, DEGREES, QUESTION_KINDS, TUNES, answerMode, askableStops, cadence, checkAnswer, checkStep, chordUnder, createQuestion,
   diatonicChord, diatonicChords, identifyChord, isListening, noteName, pitchClass, questionById, scale, skillOf, skillOfQuestion,
-  checkpointPartOf, stopBeats,
+  stopBeats,
 } from '../../src/engine';
 import type { ChordNumber, Question, QuestionSpec } from '../../src/engine';
 import { nth } from '../../src/engine/nth';
@@ -273,19 +273,6 @@ describe('skills', () => {
     const listening = questions().filter(isListening).map((question) => question.kind);
     expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord']));
     expect(isListening(createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'see' }))).toBe(false);
-  });
-
-  it('counts a checkpoint in three parts: spelling in the home key, listening, and the rest', () => {
-    const part = checkpointPartOf('C');
-    expect(part('v1:spellChord:C:6m')).toBe('spelling');
-    expect(part('v1:followChange:C:1:4:5')).toBe('spelling');
-    expect(part('v1:nameChord:C:6m:hear')).toBe('listening');
-    expect(part('v1:hearNote:C:3')).toBe('listening');
-    expect(part('v1:nameChord:C:6m:see')).toBe('namingOrTransfer');
-    expect(part('v1:spellChord:G:1')).toBe('namingOrTransfer');
-    expect(part('v1:transposeChord:C:G:5')).toBe('namingOrTransfer');
-    expect(part('v1:findNote:C:6')).toBe('namingOrTransfer');
-    expect(part('v9:spellChord:C:1')).toBeNull();
   });
 });
 

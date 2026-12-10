@@ -41,7 +41,7 @@ The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1` 
 - Review tracks a question by its ID. Two presentations that should share one review history share one ID. Hearing a chord and seeing it are separate IDs on purpose.
 - IDs are unique within a course. The course is the log's key and is not part of the ID.
 - A build can meet an ID it doesn't know, from a newer build's backup code or a retired kind. `parseQuestionId` returns `null` only for text that isn't laid out as an ID. Code that rebuilds questions skips an ID it can't rebuild and never throws on one. The event stays in the log.
-- The checkpoint and practice rules sort questions into skills. The engine owns the skill names and exports a `SkillOf` function. The rules take it as an argument.
+- The practice rules sort questions into skills. The engine owns the skill names and exports a `SkillOf` function. The rules take it as an argument.
 - The kinds that exist, and the parts each one's ID holds, are listed in `src/engine/README.md`.
 
 ## Events
@@ -82,7 +82,7 @@ The three kinds are enough for the rules to work out everything else:
 | A lesson done and its stop inked | an `end` for that lesson's run: `completed`, or `passed` for a checkpoint |
 | A test try used today | a `test` run for that section whose first `answer` has that `day` |
 | Where to resume a test | how many `answer` events the run has on its own day |
-| A checkpoint's score | the run's `answer` events, sorted with `SkillOf` |
+| A checkpoint's score | the run's `answer` events |
 | What review is due | every `answer`, by `questionId` and `day`, whatever its run |
 | The questions of a run picked back up | the run's `start` |
 | The first visit is over | any `end`, from any kind of run |
