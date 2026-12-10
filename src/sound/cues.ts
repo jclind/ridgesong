@@ -29,8 +29,8 @@ export const CUE_TIMES = {
   barFull: { run: 0.32, step: 0.07 },
   /** The build starts at `build` and the hit lands at `hit`. Glints follow from `glints`. */
   reveal: { build: 0.3, hit: 2.8, glints: 2.95 },
-  /** A lantern lights at each of `stops`. A firework bursts at each of `bursts`, the biggest at `land`. The page closes in from `shrink` to `end`. */
-  lanterns: { stops: STOPS, bursts: [...STOPS.map((t) => t + 0.34), BIG, BIG + 0.14, BIG + 0.26], land: BIG, shrink: BIG + 2.1, end: BIG + 2.95 },
+  /** A lantern lights at each of `stops`. A firework bursts at each of `bursts`, the biggest at `land`. The page closes in from `shrink` to `end`. With less motion the big ones are all there is, the first at `settled`. */
+  lanterns: { stops: STOPS, bursts: [...STOPS.map((t) => t + 0.34), BIG, BIG + 0.14, BIG + 0.26], land: BIG, shrink: BIG + 2.1, end: BIG + 2.95, settled: 0.45 },
 } as const;
 
 const SCALE = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83];
@@ -192,18 +192,21 @@ function firework(rig: Rig, t: number, rising: number, v: number, note: number):
  * chord swells out of the last ones into three big fireworks and the hit. Then a falling
  * whoosh as the page closes in, and a wood tap as it lands. The section's tune is not in it.
  */
-export function lanterns(rig: Rig, now: number, at = 0): void {
-  const { stops, bursts, land, shrink, end } = CUE_TIMES.lanterns;
-  const T = (x: number) => now + at + x;
+export function lanterns(rig: Rig, now: number, at = 0, still = false): void {
+  const { stops, bursts, land, shrink, end, settled } = CUE_TIMES.lanterns;
+  const T = (x: number) => now + at + x - (still ? land - settled : 0);
   const small = [84, 86, 88, 89, 91, 93, 95, 96, 98];
   const big = [[0.45, 1, 100], [0.5, 0.5, 91], [0.5, 0.5, 88]] as const;
   bursts.forEach((t, i) => {
+    if (still && i < small.length) return;
     const [rising, v, note] = big[i - small.length] ?? [0.34, 0.28, small[i] ?? 84];
     firework(rig, T(t), rising, v, note);
   });
-  [72, 74, 76, 77, 79, 81, 83, 84, 86].forEach((m, i) => marimba(rig, m, T(stops[i] ?? 0), 0.42, 1.4));
-  const swell = stops[5] ?? 0;
-  for (const m of [72, 79, 84]) part(rig, hz(m), T(swell), 0.07, 0.03, { attack: land - swell - 0.03 });
+  if (!still) {
+    [72, 74, 76, 77, 79, 81, 83, 84, 86].forEach((m, i) => marimba(rig, m, T(stops[i] ?? 0), 0.42, 1.4));
+    const swell = stops[5] ?? 0;
+    for (const m of [72, 79, 84]) part(rig, hz(m), T(swell), 0.07, 0.03, { attack: land - swell - 0.03 });
+  }
   const t = T(land);
   for (const m of [67, 72, 76, 79, 84]) marimba(rig, m, t, 0.5, 6);
   const bass = 0.16 * 1.25;
@@ -211,6 +214,7 @@ export function lanterns(rig: Rig, now: number, at = 0): void {
   for (const [n, a] of UPPER) part(rig, hz(48) * n, t, bass * a, 2.4, { attack: 0.006 });
   thud(rig, t, 1.4, 120);
   glass(rig, 96, t, 0.5, 1.2);
+  if (still) return;
   whoosh(rig, T(shrink), 0.8, 0.4, 2200, 500);
   block(rig, T(end), 0.6, 380);
 }

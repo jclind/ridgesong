@@ -324,7 +324,7 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
           barFull: (at) => note(sound, `cue barFull ${at ?? 0}`),
           reveal: (at) => note(sound, `cue reveal ${at ?? 0}`),
           climb: (steps, sign, at) => note(sound, `cue climb ${steps.map((t) => t.toFixed(3)).join(' ')} ${sign.toFixed(3)} ${at ?? 0}`),
-          lanterns: (at) => note(sound, `cue lanterns ${at ?? 0}`),
+          lanterns: (at, still) => note(sound, `cue lanterns ${at ?? 0}${still ? ' still' : ''}`),
           question: (at) => note(sound, `cue question ${at ?? 0}`),
           times: CUE_TIMES,
         },

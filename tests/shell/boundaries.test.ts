@@ -63,7 +63,7 @@ describe('the shell folder', () => {
     // Kept to some screens, or kept off some: nothing else is written inside a :where().
     for (const inner of scoped) expect(inner, inner).toMatch(/^(\[data-screen="[\w-]+"\](, \[data-screen="[\w-]+"\])*|\[data-screen\]:not\(\[data-screen="[\w-]+"\](, \[data-screen="[\w-]+"\])*\))$/);
     // Each name is a screen the plan builds. One that is misspelled would match nothing, and its rule would quietly stop applying.
-    for (const name of names) expect(['home', 'first', 'test', 'lesson', 'lesson-end', 'section-complete', 'course', 'streak', 'card', 'songbook'], name).toContain(name);
+    for (const name of names) expect(['home', 'first', 'test', 'lesson', 'checkpoint-end', 'lesson-end', 'section-complete', 'course', 'streak', 'card', 'songbook'], name).toContain(name);
     expect(read(join(folder, 'index.ts'))).toContain("screen.dataset['screen'] = route.name;");
   });
 

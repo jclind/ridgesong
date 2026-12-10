@@ -1331,3 +1331,63 @@ a.sec60 { text-decoration: none; }
   .screen .prompt.lead61 { margin-top: 16px; }
   .sound61 { padding-top: 12px; }
 }
+
+/* ---- round 58 ---- */
+/* A checkpoint's bar ends at a flag, which hangs over its end. */
+.goal58c { position: absolute; right: 1px; top: 1px; overflow: visible; z-index: 2; pointer-events: none; }
+.ltop.toflag58c { padding-right: 6px; }
+
+/* The last question of a checkpoint passed, on its way out. */
+.leave58b > * { transition: opacity .18s ease-in, transform .18s ease-in; opacity: 0; }
+.leave58b .sheet12 { transform: translateY(60%); }
+
+/* A checkpoint not passed: the hill, the sign on it, and the dot that walks up it. The hill
+   runs on under the home indicator. */
+:where([data-screen="checkpoint-end"]).climb58b { overflow: clip; overflow: clip visible; }
+.hill58b { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + env(safe-area-inset-bottom)); }
+.climb58b > :not(.hill58b) { position: relative; }
+.top58b { display: flex; align-items: center; padding: 22px 0 0; min-height: 66px; flex: none; position: relative; }
+.climb58b .prompt.first { margin-top: 18px; text-align: center; }
+.grow58b { flex: 1; }
+.climb58c .sign58b text { font: 500 18px Onest, system-ui, sans-serif; fill: var(--ink); }
+.climb58c .sign58b .lead58c { font-size: 14px; font-weight: 400; fill: var(--muted); }
+.climb58c > .go12 { transition: none; }
+/* The old question, over the hill, on its way out. Its bar is the hill already. */
+.climb58c > .old58c.screen { position: absolute; inset: 0; background: none; border-radius: inherit; pointer-events: none; }
+.old58c, .old58c * { animation: none !important; }
+.old58c .fill60 { visibility: hidden; }
+.old58c > * { opacity: 0; transition: opacity .2s ease-out; }
+@starting-style { .old58c > * { opacity: 1; } }
+.old58c .sheet12 { transform: translateY(40px); transition: opacity .2s ease-out, transform .22s ease-in; }
+@starting-style { .old58c .sheet12 { transform: none; } }
+
+/* A checkpoint passed: the night, over everything, the band at the top of the page included.
+   The scene stays the size of the screen while the page it's in gets smaller. */
+.stage58c { position: fixed; z-index: 10; top: 0; bottom: 0; left: max(0px, calc(50% - 215px)); width: min(100%, 430px); overflow: hidden; }
+.page58c { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: var(--paper); overflow: hidden; }
+.page58c::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ink); opacity: var(--edge, 0); pointer-events: none; }
+.cam58c { position: absolute; left: 0; top: 0; }
+.dusk58c { position: absolute; left: 0; right: 0; top: 0; height: 150%; background: linear-gradient(var(--ink) 66%, rgba(42, 42, 39, 0)); transform: translateY(-100%); will-change: transform, opacity; }
+.stars58c, .ridge58c, .sparks58c { position: absolute; left: 0; top: 0; display: block; max-width: none; overflow: visible; }
+.sparks58c { width: 100%; height: 100%; }
+.ridge58c { transform-origin: 0 0; will-change: transform; }
+.shout58b { position: absolute; left: 0; right: 0; top: 84px; margin: 0; text-align: center; font-size: 48px; line-height: 56px; font-weight: 500; letter-spacing: -.03em; opacity: 0; z-index: 1; color: #FCFCF9; }
+
+/* The section's card, after it. The card gives up height on a short phone, and then the
+   section's name moves up beside the X. */
+:where([data-screen="checkpoint-end"]) .songcard14 { height: clamp(206px, var(--screen-room) - 456px, 262px); }
+:where([data-screen="checkpoint-end"]) .songcard14 .mini { display: block; width: 100%; height: auto; min-height: 0; margin-top: auto; overflow: visible; }
+:where([data-screen="checkpoint-end"]) .mini .st { transition: r .15s, stroke .15s, stroke-width .15s; }
+@media (prefers-reduced-motion: reduce) {
+  :where([data-screen="checkpoint-end"]) .mini .st { transition: none !important; }
+}
+@media (max-height: 660px) {
+  :where([data-screen="checkpoint-end"]) .songcard14 { height: clamp(176px, var(--screen-room) - 346px, 262px); margin-top: 10px; }
+  :where([data-screen="checkpoint-end"]) .ltop { padding-top: 10px; }
+  :where([data-screen="checkpoint-end"]) .newidea { position: absolute; left: 0; right: 0; top: 23px; margin: 0; text-align: center; pointer-events: none; }
+  :where([data-screen="checkpoint-end"]) .prompt.titled { margin-top: 8px; font-size: 24px; min-height: 0; }
+  :where([data-screen="checkpoint-end"]) .songcard14 .face { padding: 12px 20px; }
+  :where([data-screen="checkpoint-end"]) .songcard14 .qmark { margin-top: 0; line-height: 48px; }
+  :where([data-screen="checkpoint-end"]) .songcard14 h2 { margin-top: 4px; }
+  :where([data-screen="checkpoint-end"]) .below14 { height: 240px; }
+}

@@ -1,0 +1,71 @@
+/** Plays a card's tune, saying when each of its notes reaches the ear so the card can light its stop. */
+import type { Clock, Sound } from '../core/controller';
+
+/** A chord under a tune, the beat it starts on, counted from the first note. */
+export interface TuneChord {
+  readonly beat: number;
+  /** MIDI notes, low to high. */
+  readonly notes: readonly number[];
+}
+export interface CardTune {
+  /** Each note as `[midi, beats]`. */
+  readonly notes: readonly (readonly [midi: number, beats: number])[];
+  /** Seconds a beat lasts. */
+  readonly beat: number;
+  readonly chords?: readonly TuneChord[];
+}
+
+/** How a tune is played, in seconds. */
+export interface TuneStyle {
+  /** How long each note rings past its length, and the least it ever lasts. */
+  readonly over: number;
+  readonly least: number;
+  /** How long after the last beat the tune counts as over. */
+  readonly tail: number;
+}
+
+const LEVEL = 0.22;
+// A chord is quiet, under the tune, and rolled a little from the bottom.
+const CHORD_LEVEL = 0.065;
+const ROLL = 0.02;
+const CHORD_OVER = 0.6;
+
+export interface PlayTune extends TuneStyle {
+  readonly sound: Sound;
+  /** Sets a timer the caller can call off, in seconds from now. */
+  later(seconds: number, run: () => void): void;
+  /** Runs as each note reaches the ear. */
+  stop(index: number): void;
+  end(): void;
+}
+
+export function playTune({ notes, beat, chords = [] }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): void {
+  const late = sound.latency();
+  let beats = 0;
+  notes.forEach(([midi, length], i) => {
+    const when = beats * beat;
+    sound.note(midi, { when, length: Math.max(least, length * beat + over), level: LEVEL, shape: 'ring' });
+    later(late + when, () => stop(i));
+    beats += length;
+  });
+  chords.forEach((chord, i) => {
+    const length = ((chords[i + 1]?.beat ?? beats) - chord.beat) * beat + CHORD_OVER;
+    chord.notes.forEach((midi, k) => sound.note(midi, { when: chord.beat * beat + k * ROLL, length, level: CHORD_LEVEL, shape: 'ring' }));
+  });
+  // The last note is left to ring.
+  later(late + beats * beat + tail, end);
+}
+
+/** A tune waits this long for sound to start, in ms, then goes on without it. */
+const HOLD = 1500;
+
+/** Runs `run` once sound can be heard. A phone can take a moment to start it, and a note asked for before then may never be heard. Call it inside a tap. */
+export function onceHeard({ sound, clock, later }: { readonly sound: Sound; readonly clock: Clock; later(seconds: number, run: () => void): void }, run: () => void): void {
+  sound.wake();
+  const from = clock.elapsed();
+  const look = () => {
+    if ((sound.awake && sound.now() > 0) || clock.elapsed() - from >= HOLD) run();
+    else later(0.03, look);
+  };
+  look();
+}

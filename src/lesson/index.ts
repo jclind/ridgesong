@@ -117,7 +117,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
       const pages = (): AppRoute => {
         const ended = log().find(isEnd);
         // Still this run's day if no other run gave the day a lesson.
-        const first = ended !== undefined && keepsTheDay(log().filter((event) => event !== ended), ended);
+        const first = ended !== undefined && keepsTheDay(log().filter((event) => event.id !== ended.id), ended);
         const streak = first ? run.id : params.streak;
         return { name: 'checkpoint-end', params: { run: run.id, ...(streak === undefined ? {} : { streak }) } };
       };

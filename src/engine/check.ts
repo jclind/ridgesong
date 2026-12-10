@@ -10,6 +10,7 @@ import { LESSON_LENGTH, lessonPool, opensAt, sectionPool } from './course';
 import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
 import { answerMode, createQuestion } from './questions';
 import type { Question, QuestionSpec } from './questions';
+import { TUNES } from './tunes';
 
 function built(spec: QuestionSpec): Question | null {
   try {
@@ -75,6 +76,15 @@ export function sectionProblems(section: SectionSpec): string[] {
       else if (opensAt(section, question) > at) problems.push(`${here} asks ${question.id} before the section allows it, at lesson ${opensAt(section, question)}.`);
     }
   });
+
+  const tune = TUNES[section.tune];
+  const { names, beat, chords } = section.card;
+  if (!names.includes(tune.title)) problems.push(`${where}'s card doesn't offer its own tune, ${tune.title}, as a name.`);
+  for (const name of repeats(names)) problems.push(`${where}'s card offers the name ${name} twice.`);
+  if (names.length < 2) problems.push(`${where}'s card has nothing to guess between.`);
+  if (beat <= 0) problems.push(`${where}'s card plays its tune at no speed.`);
+  const beats = tune.stops.reduce((sum, stop) => sum + stop.beats, 0);
+  if (chords.some((chord, i) => chord.beat < 0 || chord.beat >= beats || chord.beat <= (chords[i - 1]?.beat ?? -1))) problems.push(`${where}'s card has a chord out of order, or past the end of its tune.`);
 
   for (const spec of section.testOnly) {
     const question = built(spec);

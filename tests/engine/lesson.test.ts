@@ -12,7 +12,7 @@ const miss = (questionId: string): ReviewAnswer => ({ questionId, correct: false
 
 /** A small made-up section: two lessons, the first with only four questions to its name. */
 const tiny: SectionSpec = {
-  id: 'tiny', title: 'Tiny', key: 'C', tune: 'amazing-grace',
+  id: 'tiny', title: 'Tiny', key: 'C', tune: 'amazing-grace', card: { words: '', beat: 0.5, chords: [], names: ['Amazing Grace', 'Another'] },
   ideas: [{ id: 'low', listeningDelay: 1 }, { id: 'high', listeningDelay: 1 }],
   chords: [], before: [], after: [], testOnly: [], ideasOf,
   lessons: [

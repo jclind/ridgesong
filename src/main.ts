@@ -8,13 +8,14 @@ import type { Haptics } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { THEORY } from './courses';
+import { checkpointEndMount } from './checkpoint';
 import { courseMount } from './course-page';
 import type { PageLink } from './course-page';
 import { firstMount } from './first';
 import { homeMount } from './home';
 import { lessonMount } from './lesson';
 import type { LessonMountOptions } from './lesson';
-import type { Finished } from './lesson/next';
+import type { Finished, TryEnded } from './lesson/next';
 import { lessonEndMount } from './lesson-end';
 import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
@@ -54,6 +55,7 @@ const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
 // A finished lesson hands the pages after it the sitting they are about. It is kept in memory, so a reload plays nothing again.
 const finished = createHandoff<Finished>();
+const tried = createHandoff<TryEnded>();
 let screens: Screens = {
   home: homeMount({ course: THEORY, finished }),
   course: courseMount({ course: THEORY, links: checks }),
@@ -62,7 +64,8 @@ let screens: Screens = {
   credits,
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
-  lesson: lessonMount({ course: THEORY, finished, ...(REPORTS_ON ? { report } : {}) }),
+  lesson: lessonMount({ course: THEORY, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
+  'checkpoint-end': checkpointEndMount({ course: THEORY, tried, finished }),
   'lesson-end': lessonEndMount({ course: THEORY, finished }),
   streak: streakMount({ course: THEORY }),
 };
@@ -78,7 +81,7 @@ if (import.meta.env.MODE !== 'production') {
   // The moved date reaches both the store's days and every screen's clock.
   clock = dev.clock(clock);
   now = dev.now;
-  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course: THEORY, samples, report, finished }) };
+  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course: THEORY, samples, report, finished, tried }) };
 }
 
 const app = document.querySelector<HTMLElement>('#app');

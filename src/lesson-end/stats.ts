@@ -39,8 +39,9 @@ export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonS
   }
   const asked = listed.size ? [...listed] : [...tried];
   const right = asked.filter((id) => tried.has(id) && !missed.has(id)).length;
-  // In clock order, so a clock set back partway can't take time off.
-  const times = own.map((event) => event.at).sort((a, b) => a - b);
+  // In clock order, so a clock set back partway can't take time off. What a checkpoint's run
+  // holds after its end is the guess at its card's tune.
+  const times = own.slice(0, own.indexOf(ended) + 1).map((event) => event.at).sort((a, b) => a - b);
   let spent = 0;
   for (let i = 1; i < times.length; i++) spent += Math.min(LONGEST, (times[i] ?? 0) - (times[i - 1] ?? 0));
   return { passed: ended.type === 'end' && ended.result !== 'failed', section: ended.run.section, lesson: ended.run.lesson, day: ended.day, right, total: asked.length, seconds: Math.round(spent / 1000) };
