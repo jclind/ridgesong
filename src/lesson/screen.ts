@@ -18,6 +18,7 @@
  */
 import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
 import { esc, round, stillness } from '../shell/parts';
+import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
 import { playTune } from '../cards/tune';
 import type { Ask, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
@@ -95,6 +96,8 @@ const DOUBLE_TAP = 450;
 /** Seconds a right chord of a change shows before the next one. */
 const BETWEEN = 0.9;
 const STRUM_AFTER = 380;
+/** Seconds a question is on the screen before it's heard. The slide that brings it in is over by then. */
+const HEARD = 0.7;
 const GUIDE_FIRST = 650;
 const GUIDE_AGAIN = 3200;
 // The right-answer word changes a little from question to question.
@@ -222,6 +225,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // Draws the screen under the bar. The bar's row stays where it is, so a push runs on and
   // the close button keeps its focus.
   const paint = (html: string) => {
+    endSlide(el);
     for (const child of [...el.children]) if (child !== bar.el) child.remove();
     if (bar.el.parentNode !== el) el.replaceChildren(bar.el);
     bar.el.insertAdjacentHTML('afterend', html);
@@ -258,7 +262,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     handlers = {
       click: (_event, target) => {
         if (target.closest('#close')) return options.onClose?.();
-        if (target.closest('#go')) return begin();
+        if (target.closest('#go')) return slideOn(el, clock, begin);
         const b = target.closest('.seg [data-c]');
         if (b) {
           const part = spec.parts.find((item) => item.label === b.getAttribute('data-c'));
@@ -818,13 +822,13 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         h.focus({ preventScroll: true });
       }
     }
-    if (Q.form === 'listen' || Q.form === 'tune') later(() => replay(Q), 0.4);
+    if (Q.form === 'listen' || Q.form === 'tune') later(() => replay(Q), HEARD);
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;
       if (Q.shown.length === 1 && only !== undefined) note(only);
       else chord(Q.shown);
-    }, 0.4);
+    }, HEARD);
   }
 
   // ---- The review page. It shows once, when the questions are done and before the first
@@ -843,7 +847,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         // Pressed during the count, Continue stops it: `render` drops every timer.
         if (!target.closest('#go') || (arriving && clock.elapsed() - shownAt < DOUBLE_TAP)) return;
         focusPrompt = event.detail === 0;
-        render();
+        slideOn(el, clock, render);
       },
     };
     must('h1').focus({ preventScroll: true });
@@ -858,8 +862,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   function next() {
-    const place = sitting.next();
-    show(exam?.over() ? 'end' : place, true);
+    const after = sitting.next();
+    const place = exam?.over() ? 'end' : after;
+    if (place === 'end') return show(place, true);
+    // What was asked for is on the screen at once, and slides in.
+    slideOn(el, clock, () => show(place, true));
   }
 
   function show(place: Place, arriving: boolean) {

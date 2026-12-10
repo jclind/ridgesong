@@ -9,6 +9,9 @@ import { guessCard } from '../cards/guess';
 import type { WarmupTune } from '../engine/course';
 import type { FirstCtx } from './keys';
 
+/** The card is there this long, in ms, before its tune starts: the slide that brings it in, then a breath. */
+export const BREATH = 1500;
+
 export interface CardPageOptions {
   readonly tune: WarmupTune;
   /** True when the learner came here from Finish. */
@@ -20,17 +23,17 @@ export interface CardPageOptions {
 }
 
 export function cardPage(el: HTMLElement, ctx: FirstCtx, { tune, plays, guessedWrong, onGuess, onDone }: CardPageOptions): void {
-  const { live } = ctx;
+  const { clock, live } = ctx;
   const page = guessCard(el, ctx, {
     tune, top: 'Warm-up', above: '<p class="newidea lead31">You played three notes</p>', heading: 'Here is the rest',
     names: tune.names, missed: guessedWrong, before: 0, next: 'Continue',
-    style: { over: 0.3, least: 0.6, tail: 0.3 },
+    style: { over: 0.3, least: 0.6, tail: 0.8 },
     onGuess, onNext: onDone,
   });
   if (!plays) return page.ask();
   live.say('Here is the rest.');
-  page.play(() => {
+  clock.after(BREATH, () => page.play(() => {
     page.ask();
     live.say('Know this tune?');
-  });
+  }));
 }

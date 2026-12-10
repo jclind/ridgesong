@@ -62,19 +62,29 @@ export function wrong(rig: Rig, now: number, at = 0): void {
  * F26, the fill to the next stop. The stop inks with its own note on the piano, 2.4
  * seconds long and let go early as a lesson's notes are. Then a long whoosh, and a wood tap and a marimba note together as the
  * flag plants. The marimba is the stop's note an octave up, so the two can never clash. A
- * flag that lands later than usual, at `flag`, has its whoosh later with it.
+ * flag that lands later than usual, at `flag`, has its whoosh later with it. With no stop to
+ * ink, as on the way to the first one, `inks` is false and the piano says nothing.
  */
-export function fill(rig: Rig, now: number, note: number, at = 0, flag: number = CUE_TIMES.fill.flag): void {
+export function fill(rig: Rig, now: number, note: number, at = 0, flag: number = CUE_TIMES.fill.flag, inks = true): void {
   const T = (x: number) => now + x;
-  tone(rig, note, T(at), 2.4, 0.2, FADE);
+  if (inks) tone(rig, note, T(at), 2.4, 0.2, FADE);
   whoosh(rig, T(at + flag - 1.1), 1.375, 1, 400, 4500);
   block(rig, T(at + flag), 0.7, 620);
   marimba(rig, note + 12, T(at + flag), 0.5);
 }
 
-/** C38, the card turning: a marimba run straight into a chord left to ring. */
-export function card(rig: Rig, now: number, at = 0): void {
-  const T = (x: number) => now + x;
+/**
+ * C38, the card turning: a marimba run straight into a chord left to ring. With `leap`, a
+ * name picked leaps into the card first: a wood tap as it's picked, a whoosh, and a low
+ * knock as it gets there, `leap` seconds later, which is when the run begins to build.
+ */
+export function card(rig: Rig, now: number, at = 0, leap = 0): void {
+  if (leap) {
+    block(rig, now + at, 0.8, 520);
+    whoosh(rig, now + at + leap - 0.5, 0.52, 0.9, 400, 4200, 0.05, 0.95);
+    thud(rig, now + at + leap, 1.1, 130);
+  }
+  const T = (x: number) => now + leap + x;
   SCALE.forEach((m, k) => marimba(rig, m, T(at + 0.27 + k * 0.045), 0.25 + (0.42 * k) / SCALE.length, 0.6));
   for (const m of [60, 67, 72, 76, 84]) marimba(rig, m, T(at + 0.9), 0.5, 2.2);
 }

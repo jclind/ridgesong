@@ -93,6 +93,11 @@ window.proveLesson = async () => {
     if (!target) throw new Error(`nothing to tap at ${selector}, on "${screen().querySelector('h1')?.textContent ?? ''}"`);
     target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   };
+  /** The moment after a tap that goes on, with the next question where its slide takes it. */
+  const arrived = () => {
+    clock.advance(50);
+    screen().querySelector('.left62')?.dispatchEvent(new AnimationEvent('animationend', { animationName: 'left62' }));
+  };
   const events = () => store.events(THEORY.id);
   const startOf = (runId: string) => events().find((event): event is RunStartEvent => event.type === 'start' && event.run.id === runId);
   const runId = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('run') ?? '';
@@ -145,7 +150,7 @@ window.proveLesson = async () => {
         clock.advance(1200);
         if (last) sheetUp();
         tap('#sheet #go');
-        clock.advance(50);
+        arrived();
       });
       return;
     }
@@ -156,7 +161,7 @@ window.proveLesson = async () => {
     clock.advance(1200);
     sheetUp();
     tap('#sheet #go');
-    clock.advance(50);
+    arrived();
   };
   const report = (text: string) => {
     tap('#flag');
@@ -175,7 +180,7 @@ window.proveLesson = async () => {
     const id = await open();
     lifted.push(screen().classList.contains('lift'));
     if (find('.newidea')) tap('#go');
-    clock.advance(50);
+    arrived();
     const asks = asksOf(id);
     const misses = typeof plan === 'function' ? plan(asks) : plan;
     const queue = asks.map((ask, slot) => ({ ask, slot, back: false }));
@@ -233,7 +238,7 @@ window.proveLesson = async () => {
     if (heard.length !== heard0) wrongs.push('the review page played a cue');
     if (full() !== before) wrongs.push('the review page moved the bar');
     tap('#go');
-    clock.advance(50);
+    arrived();
   };
   /** Taps home's link to the next lesson, and waits for the address to name the new sitting. */
   async function open(): Promise<string> {
@@ -482,7 +487,7 @@ window.proveLesson = async () => {
     clock.advance(560);
     const during = screen().querySelectorAll('.in60b').length;
     tap('#go');
-    const gone = find('.deck60b') === null;
+    const gone = find('.deck60b:not(.left62 *)') === null;
     clock.advance(3000);
     const counted = taps - felt;
     six.asks.forEach((ask, k) => settle(ask, null, null, () => barAt(k + 1, `miss ${k + 1} right`)));

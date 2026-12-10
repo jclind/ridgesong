@@ -442,6 +442,7 @@ window.proveCheckpoint = async () => {
     wrong.push(is(missed?.type === 'answer' && !missed.correct && missed.questionId.includes('nameTune') && all('.opt.no').length === 1 && find('#go') === null, 'a wrong name', missed));
     press('.opt[data-name="1"]');
     const named = events().at(-1);
+    clock.advance(900);
     wrong.push(is(events().length === before + 2 && named?.type === 'answer' && named.correct && named.run.id === 'a pass', 'the right name, saved at once', named));
     wrong.push(is(Boolean(find('#go')?.closest('[inert]')), 'the button before it arrives', 'can be pressed'));
     clock.advance(6000);

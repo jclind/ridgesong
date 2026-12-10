@@ -184,6 +184,13 @@ describe('the cues', () => {
     expect(Math.min(...whoosh)).toBeCloseTo(5 - (CUE_TIMES.fill.flag - CUE_TIMES.fill.whoosh), 6);
   });
 
+  it('a fill with no stop before it leaves its note out and keeps the flag', () => {
+    const { rig, startsAt, pianoNotes } = bench();
+    cue.fill(rig, NOW, 67, 0, undefined, false);
+    expect(pianoNotes()).toHaveLength(0);
+    expect(startsAt(79)).toEqual([CUE_TIMES.fill.flag]);
+  });
+
   it('the card runs up the scale and lands on a chord, at the times it publishes', () => {
     const { startsAt, rig } = bench();
     cue.card(rig, NOW);
@@ -194,6 +201,17 @@ describe('the cues', () => {
     expect(startsAt(60)).toEqual([CUE_TIMES.card.run, CUE_TIMES.card.land]);
     for (const midi of [67, 72, 76, 84]) expect(startsAt(midi)).toContain(CUE_TIMES.card.land);
     expect(CUE_TIMES.card.run + 13 * 0.045).toBeLessThan(CUE_TIMES.card.land);
+  });
+
+  it('with a name leaping into it, the card taps at once, knocks as the name lands, and runs after', () => {
+    const leap = 0.85;
+    const { context, startsAt, rig } = bench();
+    cue.card(rig, NOW, 0, leap);
+    expect(startsAt(62)).toEqual([Number((leap + CUE_TIMES.card.run + 0.045).toFixed(6))]);
+    expect(startsAt(60)).toEqual([leap + CUE_TIMES.card.run, leap + CUE_TIMES.card.land].map((time) => Number(time.toFixed(6))));
+    const times = context.sources.map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)));
+    expect(Math.min(...times)).toBe(0);
+    expect(times).toContain(leap);
   });
 
   it('the chip is a whoosh and then two notes up', () => {

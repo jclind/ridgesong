@@ -45,11 +45,13 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The keyboard asks for a tap on any key and says which it was. Continue stays off until then. A reload goes back to the opening page, since a page that just loaded has no sound.
 - The questions are find home, find 2, name 3, and find 5, all in C. They run on the lesson's own screen, with its bar, sheets, and sounds, and a missed one comes back. A line under the first says where home is, and it goes once Check is pressed. There is no close button, since there is no home to close to yet.
 - The dotted keys play the first three notes of Hot Cross Buns, a public-domain tune. A key with no dot sounds, and a line says which it was.
-- Finish leads to the card, which plays the whole tune while its ridge lights, then asks for its name out of three. A wrong name goes gray and the guess goes on, so the tune can't be lost.
-- The right name saves the tune on the tap, before any motion. The card turns over, a strip of the songbook fills its first slot, and Continue goes home. The strip is a picture, and opens nothing.
+- Each page slides in from the right as the one before it leaves to the left, and so does home at the end.
+- Finish leads to the card, which waits a second and a half and then plays the whole tune while its ridge lights, then asks for its name out of three. A wrong name goes gray and the guess goes on, so the tune can't be lost.
+- The right name saves the tune on the tap, before any motion. Its button lights, the other names go, and it leaps into the card's question mark with a knock. Only then does the card shake and turn over, so the turn is seen to come from the tap. A section's card does the same. Then a strip of the songbook fills its first slot, and Continue goes home. The strip is a picture, and opens nothing.
 - Someone who has finished nothing gets the first visit. Anyone with one finished run of any kind is past it, so a learner from before it existed never sees it.
 - The log says which step a learner is on, so a visit closed partway opens where it stopped. There the first tap starts the sound. The tune plays by itself only on the way from Finish. A reload of the card opens on the names, silent.
 - A finished visit can't be played again: each step replaces the last in the address, and each of its addresses then goes home.
+- Home plays its end: the butter runs in from the left to the first stop and plants the flag there. A reload of home plays nothing.
 - It isn't the day's lesson and starts no streak. A missed question in it does come due for review.
 - A held Enter or Space presses a button once, never the one on the next step too.
 - The card gives up height before a short phone has to scroll.
@@ -59,6 +61,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - A lesson opens on a teaching screen when it brings a new idea: the idea in a line or two, a row of buttons that each stack a chord or a run of notes on the keys, and Got it, which turns solid once the new idea has been heard.
 - Each question has the piano before Check and the verdict after it. A tap plays and selects, a chord plays whole once its last key is down, and a chord the question shows plays as it arrives. Check damps the piano and plays the right or wrong cue alone. The sheet that rises has a button that plays the answer.
+- A question slides in from the right as the one before it leaves to the left, in just under half a second. The bar and the button at the foot stay where they are, and the sheet drops. The new question is there at once, so a tap during the slide counts. A question that plays something waits for the slide. A change's chords are one question, so nothing slides between them. With reduced motion there is no slide.
 - The answers slide up by the part of the sheet above the Check button, never past what the question shows.
 - The sheet is a card that floats over the bottom of the screen: 8 px in from the screen's sides and bottom, above Safari's toolbar and the home indicator, with 38 px corners on all four sides. Its Continue button lands exactly where the Check button was, so the button never moves when the sheet comes up. Nothing fixed lies across the bottom of the page, so iOS paints the strip around Safari's toolbar in the page's paper whatever the sheet shows. A sheet whose color ran to the edge left that strip in a stale color: WebKit reads it only when a fixed element comes or goes. `?sheet=edge` shows that version, with a fix for the stale color, to compare on a phone until one is picked.
 - A right chord between the chords of a change gets the Press look on the Check button, and the next chord's button starts where that one ended.

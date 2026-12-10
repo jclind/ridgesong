@@ -14,10 +14,12 @@ import type { QuestionId } from '../core/question-id';
 import type { CourseSpec } from '../engine/course';
 import { PICKED_LOOK } from '../lesson/asks';
 import type { Ask } from '../lesson/asks';
+import type { Finished } from '../lesson/next';
 import { lessonScreen } from '../lesson/screen';
 import { firstVisitOver } from '../progress/path';
 import { HOME } from '../shell/routes';
 import type { AppRoute, FirstRoute } from '../shell/routes';
+import { slideOn } from '../shell/slide';
 import { cardPage } from './card';
 import { helloPage } from './hello';
 import { openingPage } from './opening';
@@ -33,12 +35,14 @@ export interface FirstOptions {
   readonly finished?: Handoff<true>;
   /** Where Get started leaves word for the keyboard, which shows only then. Left out, the first visit keeps its own. */
   readonly begun?: Handoff<true>;
+  /** Where the last Continue leaves word for home, which plays the visit's end only then. */
+  readonly over?: Handoff<Finished>;
 }
 
 type Shown = Page | 'opening';
 const routeTo = (page: Shown): FirstRoute => (page === 'opening' ? { name: 'first' } : { name: 'first', params: { page } });
 
-export function firstMount({ course, report, finished = createHandoff<true>(), begun = createHandoff<true>() }: FirstOptions): Mount<FirstRoute, AppRoute> {
+export function firstMount({ course, report, finished = createHandoff<true>(), begun = createHandoff<true>(), over }: FirstOptions): Mount<FirstRoute, AppRoute> {
   return (el, ctx): Dispose => {
     const { store } = ctx;
     const passOn: Dispose = () => {};
@@ -55,6 +59,8 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
       if (page === null) home();
       else ctx.nav.go(routeTo(page === 'hello' ? 'opening' : page), { replace: true });
     };
+    /** On to the next page, from a tap. */
+    const onward = () => slideOn(el, ctx.clock, go);
     const { page: place, run, answers, guessedWrong } = visit();
     const page: Shown | null = place === 'hello' && begun.take() === null ? 'opening' : place;
     if (page === null || page !== (ctx.route.params?.page ?? 'opening')) {
@@ -88,7 +94,7 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
           // Another tab may have started the visit while this one sat here.
           if (visit().page !== 'hello') return go();
           begun.leave(true);
-          ctx.nav.go(routeTo('hello'), { replace: true });
+          slideOn(el, ctx.clock, () => ctx.nav.go(routeTo('hello'), { replace: true }));
         });
         break;
       case 'hello':
@@ -98,7 +104,7 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
             const started: Run = { kind: 'warmup', id: newId() };
             store.record(course.id, { type: 'start', run: started, questions: warmupList(warmup) });
           }
-          go();
+          onward();
         });
         break;
       case 'questions':
@@ -107,7 +113,7 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
           onAnswer: (ask, correct) => {
             if (ask.id !== null) answer(ask.id, correct);
           },
-          onDone: go,
+          onDone: onward,
           ...(report ? { report } : {}),
         });
         break;
@@ -115,7 +121,7 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
         tunePage(el, ctx, warmup.tune, () => {
           answer(startTuneId(warmup.tune), true);
           finished.leave(true);
-          go();
+          onward();
         });
         break;
       case 'card':
@@ -126,7 +132,10 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
             answer(nameTuneId(warmup.tune), right);
             if (right && run) store.record(course.id, { type: 'end', run, result: 'completed' });
           },
-          onDone: home,
+          onDone: () => {
+            if (run) over?.leave({ run: run.id, firstToday: false });
+            slideOn(el, ctx.clock, home);
+          },
         });
         break;
     }

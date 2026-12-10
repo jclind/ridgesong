@@ -20,7 +20,7 @@ async function answers() {
 export async function learner(tab) {
   const { asksOf, savedEvents } = await answers();
   const saved = () => tab.evaluate('return localStorage.getItem("ridgesong.progress")');
-  const spot = (selector) => until(() => tab.evaluate('const el = document.querySelector(args); if (!el || el.disabled || el.closest("[inert]")) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector), `${selector} to press`);
+  const spot = (selector) => until(() => tab.evaluate('const el = document.querySelector(args); if (!el || el.disabled || el.closest("[inert]") || document.querySelector(".came62")) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector), `${selector} to press`);
   const mouse = async (point) => {
     for (const type of ['mousePressed', 'mouseReleased']) await tab.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });
   };
@@ -75,8 +75,9 @@ export async function learner(tab) {
     // A mastery test leaves a change at its first wrong chord.
     const test = await tab.evaluate('return location.hash.startsWith("#/test")');
     const change = ask.form === 'keys' && !test ? ask.steps.length : 1;
+    // The next page has slid in, and the picture of this one is gone.
+    await sleep(500);
     if (change > 1) {
-      await sleep(300);
       for (let left = change; left > 0 && (await has('.steps .now')) && !(await has('#sheet')); left -= 1) {
         const at = await tab.evaluate('return [...document.querySelectorAll(".steps span")].findIndex((s) => s.className.includes("now"))');
         await keys(ask.steps[at].want);
