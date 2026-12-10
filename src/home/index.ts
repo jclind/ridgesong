@@ -5,7 +5,8 @@
  * note, the butter runs on to the next stop, and the streak chip lights if the lesson was
  * the day's first. Only that one note plays: the tune stays hidden until its section ends.
  * The lesson that finishes a section moves home on to the next: the last stop inks, and
- * after a pause the two ridges slide by on one ground line. A tap skips to the end of it.
+ * after a pause the two ridges slide by on one ground line as the butter runs from the one
+ * to the other. The streak chip lights after all of it. A tap skips to the end of it.
  * A reload, or coming home any other way, draws the same home with nothing playing.
  */
 import type { Cancel, Dispose, Mount } from '../core/controller';
@@ -20,7 +21,7 @@ import { esc, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import type { Streak } from '../tabs';
-import { MOVE_WIDTH, moveAt, moveDrawing } from './move';
+import { MOVE, MOVE_WIDTH, moveAt, moveDrawing } from './move';
 import { RIDGE, fillTo, ridge, stopNotes, stopPoints } from './ridge';
 import type { RidgeState } from './ridge';
 
@@ -47,14 +48,17 @@ const ROLLS = 0.53;
 /** The chip's picture runs this far behind its cue's clock, in ms. */
 const BEHIND = 30;
 
-// The move to the next section, in ms. It starts once the last stop's butter is in, or the
-// chip has lit, and has been looked at for a moment.
-const PAUSE = { stop: 1000, chip: 1400 } as const;
-const MOVE = 2800;
-/** The flag lands this long after the ridge stops, and Start comes this long after that. */
-const FLAG = 250;
+/** The chip is done this long after it starts, and home is at rest. */
+const CHIP_DONE = 1400;
+
+// The move to the next section, in ms. It starts this long after the last stop inks, which
+// leaves the stop a moment to be looked at.
+const LEAVE = 1500;
+/** The flag lands this long after the butter gets there, Start comes this long after that, and the chip this long after Start. */
+const FLAG = 100;
 const START = 350;
 const FADE = 500;
+const LAST = 350;
 /** A tap this soon doesn't skip: it is the rest of the one that led home. */
 const GUARD = 450;
 
@@ -155,8 +159,16 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     let coming: Cancel[] = [];
     const after = (ms: number, run: () => void) => void coming.push(clock.after(ms, run));
 
-    /** The stop inks and pops with its note, the butter runs on, and the flag lands. */
-    function playStop(view: View, stop: number) {
+    /** Home is at rest, with everything played. */
+    function rest(view: View) {
+      playing = false;
+      drawStreak(el, view.streak);
+      refresh();
+      ring();
+    }
+
+    /** The stop inks and pops with its note, the butter runs on, and the flag lands. With `leave`, the butter waits, and that says what happens next. */
+    function playStop(view: View, stop: number, leave: (() => void) | null) {
       const points = stopPoints(stopNotes(view.up.section));
       const before = litIn(view);
       before.delete(stop);
@@ -167,16 +179,19 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       drawRidge(view, before, null, from);
       after(INK, () => {
         const late = sound.latency() * 1000;
-        sound.cues.fill(stopNotes(view.up.section)[stop] ?? 72);
-        // The butter runs from 1.15 to 1.85 s after the ink, and the flag lands where it ends.
-        haptics.play('homeRun', { from: (SETTLE + POUR) / 1000, to: sound.cues.times.fill.flag });
+        // The butter runs from 1.15 to 1.85 s after the ink, and the flag lands where it ends. In a move it lands with the move's end.
+        const usual = sound.cues.times.fill.flag;
+        const flag = leave ? (LEAVE + (still() ? 0 : MOVE.pour + FLAG)) / 1000 : usual;
+        sound.cues.fill(stopNotes(view.up.section)[stop] ?? 72, 0, flag);
+        haptics.play('homeRun', { from: (SETTLE + POUR) / 1000 + flag - usual, to: flag });
         after(late, () => ink(stop));
         after(late + SETTLE, () => find(`.stop[data-i="${stop}"] .dot`)?.setAttribute('r', '5.5'));
         after(late + SETTLE + POUR, () => {
           find('.halo35')?.classList.add('gone');
-          sweep(from, to);
+          if (!leave) sweep(from, to);
         });
-        after(late + SETTLE + POUR + SWEEP, () => drawRidgeAtRest(view));
+        if (leave) after(late + LEAVE, leave);
+        else after(late + SETTLE + POUR + SWEEP, () => drawRidgeAtRest(view));
       });
     }
     function ink(stop: number) {
@@ -229,34 +244,51 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       at(ROLLS, () => number.querySelector('.roll15')?.classList.add('on'));
     }
 
-    /** Home moves on to the next section. `view` is that section's home. */
-    function moveOn(view: View, from: SectionSpec) {
+    /** Home moves on to the next section. `view` is that section's home, and `lights` says the chip is to light after it. */
+    function moveOn(view: View, from: SectionSpec, lights: boolean) {
+      const ended = () => {
+        shownAt = clock.elapsed();
+        saySection(view);
+        if (lights) after(LAST, () => lightChip(view));
+        after(lights ? LAST + CHIP_DONE : FADE, () => rest(view));
+      };
       const old = find('.ridge');
-      if (!old || still()) return settle();
-      const was = atRest(finishedView(view, from));
-      const next = atRest(view);
+      if (!old || still()) {
+        keepFocus(el, () => paint(view));
+        if (lights) drawStreak(el, view.streak, true);
+        return ended();
+      }
+      // The butter is still at the last stop, and the new ridge has no flag and no stop to tap yet.
+      const all = atRest(finishedView(view, from));
+      const was = { ...all, fill: fillTo(stopPoints(all.notes), all.notes.length - 1) };
+      const next = { ...atRest(view), flag: null };
       const pan = doc.createElement('div');
       pan.className = 'ridge pan';
-      // No flag yet, and no stop to tap.
-      pan.innerHTML = moveDrawing(was, { ...next, flag: null });
+      pan.innerHTML = moveDrawing(was, next);
       const drawing = pan.firstElementChild as SVGElement;
+      const butter = drawing.querySelector('.sweep');
+      const show = (ms: number) => {
+        const now = moveAt(ms, was, next);
+        drawing.style.transform = now.transform;
+        butter?.setAttribute('width', String(now.butter));
+      };
       drawing.style.width = `${MOVE_WIDTH}%`;
-      drawing.style.transform = moveAt(0);
+      show(0);
       old.replaceWith(pan);
       let began = -1;
       const step = (now: number) => {
         if (began < 0) began = now;
-        const k = Math.min(1, (now - began) / MOVE);
-        drawing.style.transform = moveAt(k);
-        if (k < 1 && pan.isConnected) clock.frame(step);
+        show(now - began);
+        if (now - began < MOVE.pour && pan.isConnected) clock.frame(step);
       };
       clock.frame(step);
       // Halfway, the words on the chip and the card become the next section's.
-      after(MOVE / 2 - 250, () => {
+      const halfway = MOVE.lead + MOVE.slide / 2;
+      after(halfway - 250, () => {
         find('#course')?.classList.add('turning');
         find('.card')?.classList.add('gone');
       });
-      after(MOVE / 2, () => {
+      after(halfway, () => {
         find('.card')?.classList.add('named');
         const chip = find('#course');
         const words = chip?.querySelector('span');
@@ -265,25 +297,20 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         chip.setAttribute('aria-label', chipName(view.up.section));
         chip.classList.remove('turning');
       });
-      after(MOVE + 60, () => {
+      after(MOVE.pour + FLAG, () => {
         pan.outerHTML = ridgeSvg(view);
-        drawRidge(view, next.lit, null, next.fill);
-      });
-      after(MOVE + FLAG, () => {
         drawRidgeAtRest(view);
         find('.here')?.classList.add('lands');
-        haptics.tap('light');
       });
-      after(MOVE + FLAG + START, () => {
+      after(MOVE.pour + FLAG + START, () => {
         const card = find<HTMLElement>('.card');
         if (!card) return;
         hideNext(card, false);
-        card.classList.remove('closing');
+        card.querySelector('.closed')?.remove();
+        card.classList.remove('closing', 'named', 'gone');
         card.classList.add('opening');
-        shownAt = clock.elapsed();
-        saySection(view);
+        ended();
       });
-      after(MOVE + FLAG + START + FADE, settle);
     }
     const saySection = ({ up }: View) => ctx.live.say(`Section ${numberOf(up.section)}, key of ${up.section.key}`);
     /** Puts home at rest, wherever it has got to. */
@@ -337,21 +364,13 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     if (stop >= 0 || lights) {
       playing = true;
       const chipAt = stop >= 0 ? CHIP : INK;
-      if (stop >= 0) playStop(view, stop);
-      if (lights) {
-        drawStreak(el, view.streak, true);
-        after(chipAt, () => lightChip(view));
-      }
-      if (closing) {
-        after(lights ? chipAt + PAUSE.chip : INK + SETTLE + POUR + SWEEP + PAUSE.stop, () => moveOn(next, closing));
-        skips();
-      } else {
-        after(lights ? chipAt + 1400 : INK + SETTLE + POUR + SWEEP + 400, () => {
-          playing = false;
-          drawStreak(el, view.streak);
-          refresh();
-          ring();
-        });
+      if (lights) drawStreak(el, view.streak, true);
+      if (stop >= 0) playStop(view, stop, closing && (() => moveOn(next, closing, lights)));
+      // A move lights the chip itself, once it's over.
+      if (closing) skips();
+      else {
+        if (lights) after(chipAt, () => lightChip(view));
+        after(lights ? chipAt + CHIP_DONE : INK + SETTLE + POUR + SWEEP + 400, () => rest(view));
       }
     } else ring();
 

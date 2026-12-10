@@ -36,23 +36,28 @@ export function stopPoints(notes: readonly number[]): readonly Point[] {
   return notes.map((note, i) => [tenth(x0 + i * step), tenth(yLow - ((note - lowest) / span) * (yLow - yHigh))]);
 }
 
-/** A smooth line through the points. */
-export function smooth(points: readonly Point[]): string {
+/** One piece of a line: where it starts, the two points that pull it, and where it ends. */
+export type Curve = readonly [Point, Point, Point, Point];
+
+/** A smooth line through the points, a piece from each to the next. */
+export function curves(points: readonly Point[]): readonly Curve[] {
   const at = (i: number): Point => points[Math.min(points.length - 1, Math.max(0, i))] ?? [0, 0];
-  let d = `M${at(0).join(' ')}`;
-  for (let i = 0; i < points.length - 1; i++) {
+  return points.slice(1).map((_, i): Curve => {
     const [a, b, c, e] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
     const near: Point = [b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6];
     const far: Point = [c[0] - (e[0] - b[0]) / 6, c[1] - (e[1] - b[1]) / 6];
-    d += ` C${[...near, ...far, ...c].map(tenth).join(' ')}`;
-  }
-  return d;
+    return [b, near, far, c];
+  });
+}
+
+/** A smooth line through the points, as markup. */
+export function smooth(points: readonly Point[]): string {
+  return `M${points[0]?.join(' ')}${curves(points).map(([, ...to]) => ` C${to.flat().map(tenth).join(' ')}`).join('')}`;
 }
 
 /** How far the butter reaches when the flag is on stop `stop`, or with every stop done when it is `null`. */
 export function fillTo(points: readonly Point[], stop: number | null): number {
-  if (stop === null) return 400;
-  return stop === 0 ? 0 : (points[stop]?.[0] ?? 0);
+  return stop === null ? RIGHT[0] : (points[stop]?.[0] ?? 0);
 }
 
 export interface RidgeState {
@@ -63,21 +68,35 @@ export interface RidgeState {
   readonly flag: number | null;
   /** How far the butter reaches. */
   readonly fill: number;
-  /** The name of the butter's edge in the drawing, for a drawing that holds two ridges. */
-  readonly edge?: string;
 }
 
-export function ridge({ notes, lit, flag, fill, edge = 'butter' }: RidgeState): string {
+/** A ridge's line through its stops, from past the drawing's one side to past the other. */
+export const ridgeLine = (stops: readonly Point[]) => smooth([LEFT, ...stops, RIGHT]);
+
+/** The butter under a line, as far as `fill`. `to` is where the line ends. */
+export function butterUnder(line: string, to: number, fill: number): string {
   const { base } = RIDGE;
-  const points = stopPoints(notes);
-  const line = smooth([LEFT, ...points, RIGHT]);
-  let out = `<defs><clipPath id="${edge}"><rect class="sweep" width="${fill}" height="${base}"/></clipPath></defs>`;
-  out += `<path d="${line} L400 ${base} L-10 ${base}Z" fill="var(--butter)" clip-path="url(#${edge})"/>`;
-  points.forEach(([x, y], i) => {
-    out += `<line class="strand" data-i="${i}" x1="${x}" y1="${y}" x2="${x}" y2="${base}" stroke="var(--ink)" stroke-width="1.2"${lit.has(i) ? '' : ' stroke-dasharray="2 4" opacity=".55"'}/>`;
-  });
-  out += `<path d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`;
-  out += `<line x1="0" x2="390" y1="${base}" y2="${base}" stroke="var(--ink)" stroke-width="1.2"/>`;
+  return `<defs><clipPath id="butter"><rect class="sweep" width="${fill}" height="${base}"/></clipPath></defs>`
+    + `<path d="${line} L${to} ${base} L${LEFT[0]} ${base}Z" fill="var(--butter)" clip-path="url(#butter)"/>`;
+}
+/** The ink of a ridge's line, and of the ground under it. */
+export const inked = (line: string, width: number) => `<path class="land" d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`
+  + `<line x1="0" x2="${width}" y1="${RIDGE.base}" y2="${RIDGE.base}" stroke="var(--ink)" stroke-width="1.2"/>`;
+
+/** The strings the stops hang by. */
+export function strands(points: readonly Point[], lit: ReadonlySet<number>): string {
+  return points.map(([x, y], i) => `<line class="strand" data-i="${i}" x1="${x}" y1="${y}" x2="${x}" y2="${RIDGE.base}" stroke="var(--ink)" stroke-width="1.2"${lit.has(i) ? '' : ' stroke-dasharray="2 4" opacity=".55"'}/>`).join('');
+}
+
+export function ridge(state: RidgeState): string {
+  const points = stopPoints(state.notes);
+  const line = ridgeLine(points);
+  return butterUnder(line, RIGHT[0], state.fill) + strands(points, state.lit) + inked(line, RIDGE.width) + stops(points, state);
+}
+
+/** The stops themselves, and the flag. */
+export function stops(points: readonly Point[], { notes, lit, flag }: Pick<RidgeState, 'notes' | 'lit' | 'flag'>): string {
+  let out = '';
   points.forEach(([x, y], i) => {
     const done = lit.has(i);
     if (i === flag) {

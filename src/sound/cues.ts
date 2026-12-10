@@ -61,14 +61,15 @@ export function wrong(rig: Rig, now: number, at = 0): void {
 /**
  * F26, the fill to the next stop. The stop inks with its own note on the piano, 2.4
  * seconds long and let go early as a lesson's notes are. Then a long whoosh, and a wood tap and a marimba note together as the
- * flag plants. The marimba is the stop's note an octave up, so the two can never clash.
+ * flag plants. The marimba is the stop's note an octave up, so the two can never clash. A
+ * flag that lands later than usual, at `flag`, has its whoosh later with it.
  */
-export function fill(rig: Rig, now: number, note: number, at = 0): void {
+export function fill(rig: Rig, now: number, note: number, at = 0, flag: number = CUE_TIMES.fill.flag): void {
   const T = (x: number) => now + x;
   tone(rig, note, T(at), 2.4, 0.2, FADE);
-  whoosh(rig, T(at + 0.75), 1.375, 1, 400, 4500);
-  block(rig, T(at + 1.85), 0.7, 620);
-  marimba(rig, note + 12, T(at + 1.85), 0.5);
+  whoosh(rig, T(at + flag - 1.1), 1.375, 1, 400, 4500);
+  block(rig, T(at + flag), 0.7, 620);
+  marimba(rig, note + 12, T(at + flag), 0.5);
 }
 
 /** C38, the card turning: a marimba run straight into a chord left to ring. */

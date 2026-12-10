@@ -175,6 +175,15 @@ describe('the cues', () => {
     }
   });
 
+  it('the fill lands its flag when it is told to, with the whoosh as long before it as ever', () => {
+    const { context, rig, startsAt, pianoNotes } = bench();
+    cue.fill(rig, NOW, 67, 0, 5);
+    expect(pianoNotes()[0]?.started?.at).toBe(NOW);
+    expect(startsAt(79)).toEqual([5]);
+    const whoosh = context.sources.filter((node) => node.loop).map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)));
+    expect(Math.min(...whoosh)).toBeCloseTo(5 - (CUE_TIMES.fill.flag - CUE_TIMES.fill.whoosh), 6);
+  });
+
   it('the card runs up the scale and lands on a chord, at the times it publishes', () => {
     const { startsAt, rig } = bench();
     cue.card(rig, NOW);

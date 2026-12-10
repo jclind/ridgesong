@@ -45,45 +45,70 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       note(false, `two sections: ${name}`, `${error.message}, at ${await hash()}: ${await text('.screen')}`);
     }
   };
-  /** Notes every frame of the move: where each ridge is and how big, and when. */
+  /** Notes every frame of the move: where each ridge's strands are, where the butter ends, and when, and what the streak and the flag and Start have got to. */
   const watch = () => tab.evaluate(`
     window.__move = [];
-    const box = (el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
+    window.__beats = {};
+    const boxes = (el) => [...el.querySelectorAll('.strand')].map((strand) => { const r = strand.getBoundingClientRect(); return [r.left, r.top, r.bottom]; });
+    const beat = (name, now) => { window.__beats[name] ??= now; };
     const look = (now) => {
       const pan = document.querySelector('.pan');
-      if (pan) window.__move.push({ now, from: box(pan.querySelector('.from-ridge > path:nth-of-type(2)')), next: box(pan.querySelector('.next-ridge > path:nth-of-type(3)')), across: pan.getBoundingClientRect().width });
+      if (pan) {
+        beat('slide', now);
+        const svg = pan.firstElementChild.getBoundingClientRect();
+        const butter = svg.left + pan.querySelector('.sweep').width.baseVal.value * (svg.width / pan.firstElementChild.viewBox.baseVal.width);
+        window.__move.push({ now, from: boxes(pan.querySelector('.from-ridge')), next: boxes(pan.querySelector('.next-ridge')), butter, land: svg.left, across: pan.getBoundingClientRect().width, streak: document.querySelector('#streak').textContent.trim() + (document.querySelector('#streak').classList.contains('on') ? ' on' : '') });
+      } else if (window.__beats.slide && document.querySelector('.ridge .here')) beat('flag', now);
+      const start = document.querySelector('#start');
+      if (start && !start.closest('[inert]')) beat('start', now);
+      if (document.querySelector('#streak .down15')) beat('keys', now);
+      if (document.querySelector('#streak.on')) beat('lit', now);
+      if (document.querySelector('#streak .roll15.on')) beat('rolled', now);
+      if (document.querySelector('#start.idle57c')) beat('rest', now);
       if (!window.__stop) requestAnimationFrame(look);
     };
     window.__stop = false;
     requestAnimationFrame(look);`);
-  const restBox = () => tab.evaluate('const r = document.querySelector("svg.ridge > path:nth-of-type(2)").getBoundingClientRect(); return [r.left, r.top, r.width, r.height]');
-  const far = (a, b) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
+  const restBoxes = () => tab.evaluate('return [...document.querySelectorAll("svg.ridge .strand")].map((strand) => { const r = strand.getBoundingClientRect(); return [r.left, r.top, r.bottom]; })');
+  const flat = (list) => list.flat();
+  const far = (a, b) => (a.length === b.length ? Math.max(...a.map((x, i) => Math.abs(x - b[i]))) : Infinity);
+  /** A ridge's shape wherever it stands: each strand's place beside the first one's, and its top and foot. */
+  const shape = (strands) => strands.flatMap(([left, top, bottom]) => [left - strands[0][0], top, bottom]);
+  const inkedStops = () => tab.evaluate(`return document.querySelectorAll('.ridge .stop .dot[fill="var(--ink)"]').length`);
+  /** Where the butter ends on the screen, at rest. */
+  const edge = () => tab.evaluate('const s = document.querySelector("svg.ridge"); const r = s.getBoundingClientRect(); return [r.left + s.querySelector(".sweep").width.baseVal.value * r.width / 390, s.querySelector(".here") ? r.left + s.querySelector(".here circle").cx.baseVal.value * r.width / 390 : null]');
 
   for (const [width, height] of [[390, 844], [375, 667]]) {
     await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
     await check(`at ${width} by ${height} home inks section 1's last stop, pauses, and moves on, and neither ridge changes shape`, async () => {
       await arrive();
       const t0 = Date.now();
-      const began = [await text('#course'), await text('.closed'), await tab.evaluate('return document.querySelectorAll(".ridge [data-m]").length')];
+      const began = [await text('#course'), await text('.closed'), await inkedStops()];
       const tall = await tab.evaluate('return document.querySelector(".card").getBoundingClientRect().height');
-      await sleep(2900);
-      const inked = await tab.evaluate('return document.querySelectorAll(".ridge [data-m]").length');
-      const before = await restBox();
+      await sleep(1300);
+      const inked = await inkedStops();
+      const [before, [poured]] = [await restBoxes(), await edge()];
       await watch();
-      await until(() => me.has('.pan'), 'the slide');
-      const slid = Date.now() - t0;
-      await shown('#start');
-      const took = Date.now() - t0;
-      await until(async () => !(await me.has('.closed')), 'it to be over');
-      const [frames, after] = [await tab.evaluate('window.__stop = true; return window.__move'), await restBox()];
-      const sizes = frames.map(({ from, next }) => Math.max(far(from.slice(1), before.slice(1)), far(next.slice(1), after.slice(1))));
-      const lefts = frames.map(({ from }) => from[0]);
+      const since = await tab.evaluate('return performance.now()') - (Date.now() - t0);
+      await until(() => me.has('#start.idle57c'), 'it to be over', 15_000);
+      const [frames, beats, after, [arrived, flag]] = [await tab.evaluate('window.__stop = true; return window.__move'), await tab.evaluate('return window.__beats'), await restBoxes(), await edge()];
+      const ms = (name) => Math.round(beats[name] - since);
+      const sizes = frames.map(({ from, next }) => Math.max(far(shape(from), shape(before)), far(shape(next), shape(after))));
+      const lefts = frames.map(({ from }) => from[0][0]);
       const across = frames[0].across;
+      const flow = frames.map(({ butter, land }) => butter - land);
+      const order = ['slide', 'flag', 'start', 'keys', 'lit', 'rolled', 'rest'];
+      const last = frames.at(-1);
+      console.log(`       ${order.map((name) => `${name} ${ms(name)}`).join(', ')}`);
       return [
         [began.join() === 'Key of C,Section 1 doneThe key of C,8' && inked === 9, 'it began as', [began, inked]],
-        [slid > 3400 && slid < 5200 && took > 6500 && took < 9500, 'the slide and the end, in ms', [slid, took]],
+        [ms('slide') > 1600 && ms('start') > 5200 && ms('start') < 6300 && ms('rolled') < 7600, 'the slide, Start, and the streak, in ms', beats],
+        [order.every((name, i) => i === 0 || beats[name] > beats[order[i - 1]]), 'the streak was not last', beats],
+        [frames.every(({ streak }) => streak === '8') && (await text('#streak')).trim() === '9', 'the streak in the move, and after', [frames[0].streak, last.streak]],
+        [Math.abs(frames[0].butter - poured) < 2 && Math.abs(last.butter - arrived) < 2 && Math.abs(arrived - flag) < 0.5, 'the butter set off, arrived, and the flag, in px', [frames[0].butter, poured, last.butter, arrived, flag]],
+        [flow.every((x, i) => i === 0 || x >= flow[i - 1] - 0.01) && frames.every(({ butter }) => butter > 0 && butter < across), 'the butter ran back, or off the screen', [Math.min(...frames.map(({ butter }) => butter)), Math.max(...frames.map(({ butter }) => butter))]],
         [frames.length > 40 && Math.max(...sizes) < 0.05, 'the most a ridge changed size or height, in px', [frames.length, Math.max(...sizes)]],
-        [far(frames[0].from, before) < 1 && far(frames.at(-1).next, after) < 1, 'the jump at either end, in px', [frames[0].from, before, frames.at(-1).next, after]],
+        [far(flat(frames[0].from), flat(before)) < 1 && far(flat(last.next), flat(after)) < 1, 'the jump at either end, in px', [frames[0].from, before, last.next, after]],
         [lefts.every((x, i) => i === 0 || x <= lefts[i - 1] + 0.01) && lefts[0] - lefts.at(-1) > across, 'it slid', [lefts[0], lefts.at(-1)]],
         [(await home()) === SECOND, 'it ended as', await home()],
         [Math.abs((await tab.evaluate('return document.querySelector(".card").getBoundingClientRect().height')) - tall) < 0.5, 'the card changed height', tall],
@@ -117,13 +142,14 @@ export async function proveSections({ chrome, tab, base, production, note }) {
 
   await check('a tap or a key skips to the end and presses nothing, whatever it has got to; the tap that led home skips nothing', async () => {
     const wrong = [];
-    for (const [way, when] of [['tap', 200], ['tap', 1500], ['tap', 5200], ['Enter', 1500], [' ', 5200]]) {
+    for (const [way, when] of [['tap', 200], ['tap', 1200], ['tap', 3600], ['Enter', 1200], [' ', 4800], ['edge', 6300]]) {
       await arrive();
       const t0 = Date.now();
       // Where Start will be.
       const at = await tab.evaluate('const r = document.querySelector("#start").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }');
       await sleep(Math.max(0, when - (Date.now() - t0)));
       if (way === 'tap') await me.mouse(at);
+      else if (way === 'edge') await me.mouse({ x: 195, y: 150 });
       else {
         await tab.evaluate('document.activeElement?.blur?.(); document.querySelector(".screen").focus()');
         await me.key(way, 'keyDown');
@@ -131,6 +157,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       }
       await sleep(120);
       const now = await home();
+      if (when > 400) wrong.push([await tab.evaluate('const s = document.querySelector("#streak"); return s.classList.contains("on") && s.textContent.trim() === "9"'), `the streak, ${way} after ${when} ms`, await text('#streak')]);
       if (when < 400) wrong.push([now !== SECOND && (await hash()) === '#/', `a tap after ${when} ms`, now]);
       else wrong.push([now === SECOND, `${way} after ${when} ms`, now]);
     }
@@ -144,13 +171,16 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await arrive();
     await watch();
-    await sleep(2600);
-    const held = [await text('#course'), await tab.evaluate('return document.querySelectorAll(".ridge [data-m]").length')];
+    await sleep(1300);
+    const held = [await text('#course'), await inkedStops()];
     await shown('#start');
+    const streak = [(await text('#streak')).trim(), await tab.evaluate('return document.querySelector(".here") !== null')];
+    await until(() => me.has('#start.idle57c'), 'the streak');
     const slid = await tab.evaluate('window.__stop = true; return window.__move.length');
     const end = await home();
+    streak.push((await text('#streak')).trim());
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    return [[held.join() === 'Key of C,9' && slid === 0 && end === SECOND, 'it went', [held, slid, end]]];
+    return [[held.join() === 'Key of C,9' && slid === 0 && end === SECOND && streak.join() === '8,true,9', 'it went', [held, slid, end, streak]]];
   });
 
   await check('on a phone four times as slow it slides smoothly and ends on time', async () => {

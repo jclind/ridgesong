@@ -314,7 +314,7 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
         cues: {
           right: (at) => note(sound, `cue right ${at ?? 0}`),
           wrong: (at) => note(sound, `cue wrong ${at ?? 0}`),
-          fill: (stop, at) => note(sound, `cue fill ${stop} ${at ?? 0}`),
+          fill: (stop, at, flag) => note(sound, `cue fill ${stop} ${at ?? 0} ${flag ?? ''}`),
           card: (at) => note(sound, `cue card ${at ?? 0}`),
           slot: (at) => note(sound, `cue slot ${at ?? 0}`),
           chip: (at) => note(sound, `cue chip ${at ?? 0}`),

@@ -1405,11 +1405,13 @@ a.sec60 { text-decoration: none; }
 .closed b { margin: 4px 0 18px; font-size: 22px; line-height: 1.25; font-weight: 500; }
 .card.gone > .closed { opacity: 0; }
 .card.opening > .pill { animation: arrive .5s ease-out backwards; }
-.here.lands { animation: arrive .3s ease-out backwards; }
+.here.lands path { animation: arrive .3s ease-out backwards; }
+.here.lands circle { animation: land .3s ease-out backwards; }
+@keyframes land { from { r: 5.5px; fill: var(--paper); stroke-width: 1.5px; } }
 @keyframes arrive { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .sec60 > span, .card > .closed, .card.closing.named > :is(small, h2) { transition: none !important; }
-  .card.opening > .pill, .here.lands { animation: none !important; }
+  .card.opening > .pill, .here.lands :is(path, circle) { animation: none !important; }
 }
 
 /* A finished section's lessons, under its tune, to play again. */
