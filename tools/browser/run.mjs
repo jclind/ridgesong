@@ -13,7 +13,7 @@
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
  *    `--mode check`, and a production build ignores them.
  * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
- * 5. The three tabs: home, the course, and the songbook, at four phone sizes.
+ * 5. The three tabs: home, the course, and the songbook, at five phone sizes.
  * 6. The shell: a route change made each way disposes the old screen with nothing left on
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
@@ -288,8 +288,8 @@ try {
     if (wide !== width) note(false, `home at ${width} by ${height}: the page is laid out as wide as the phone`, `${wide} px`);
     for (const line of await a.evaluate('return window.proveHome()')) note(line.ok, `home at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
   }
-  // The three tabs, at the same sizes.
-  for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568]]) {
+  // The three tabs, at the same sizes and at a narrow tall one.
+  for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568], [320, 844]]) {
     await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
     await a.goto('about:blank');
     await a.goto(`${site.url}/places.html`);

@@ -1178,9 +1178,9 @@ html:has(.tabs57), .screen:has(> .tabs57) { scroll-padding: 68px 0 81px; }
 .thumb57c.empty57c { background: transparent; box-shadow: none; border: 1.5px dashed #B9B8AF; color: var(--muted); font-weight: 400; }
 button.thumb57c { cursor: pointer; transition: transform .08s ease-out; }
 button.thumb57c:active { transform: scale(.94); }
-.f-m { grid-template-columns: repeat(5, 62px); row-gap: 8px; }
-.f-m .thumb57c { width: 62px; height: 46px; border-radius: 12px; font-size: 15px; }
-.f-m .mini { width: 50px; height: 30px; }
+.f-m { grid-template-columns: repeat(5, minmax(0, 62px)); gap: 8px 6px; }
+.f-m .thumb57c { width: 100%; height: 46px; border-radius: 12px; font-size: 15px; }
+.f-m .mini { width: 50px; max-width: calc(100% - 10px); height: 30px; }
 .idle57c { position: relative; }
 .idle57c::after { content: ''; position: absolute; inset: 0; border-radius: 26px; box-shadow: 0 0 0 2px var(--ink); opacity: 0; pointer-events: none; }
 .idle57c.p-bouncel::after { box-shadow: 0 0 0 3px #77766E; opacity: .6; }
@@ -1195,8 +1195,8 @@ button.thumb57c:active { transform: scale(.94); }
 /* On a short phone the slots are squares, seven to a row. A narrow one narrows them. */
 @media (max-height: 720px) {
   .f-m { grid-template-columns: repeat(7, minmax(0, 44px)); gap: 7px 4px; }
-  .f-m .thumb57c { width: auto; height: 44px; font-size: 14px; }
-  .f-m .mini { width: 34px; max-width: 100%; height: 22px; }
+  .f-m .thumb57c { height: 44px; font-size: 14px; }
+  .f-m .mini { width: 34px; height: 22px; }
 }
 
 /* ---- round 60 ---- */
