@@ -29,7 +29,7 @@ function rig() {
       hush: () => void log.push(`sound ${id} hush`),
       latency: () => 0,
       note: (midi) => void log.push(`sound ${id} note ${midi}`),
-      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
     };
   };
   const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };

@@ -68,6 +68,8 @@ export interface CueTimes {
   readonly fill: { readonly whoosh: number; readonly flag: number };
   readonly streak: { readonly taps: readonly number[]; readonly land: number; readonly today: number };
   readonly week: { readonly from: number; readonly step: number };
+  readonly headStart: { readonly step: number };
+  readonly five: { readonly run: number; readonly step: number };
   readonly barFull: { readonly run: number; readonly step: number };
   readonly reveal: { readonly build: number; readonly hit: number; readonly glints: number };
   /** For nine stops. `lanternTimes` has them for another number. */
@@ -94,6 +96,10 @@ export interface Cues {
   slot(at?: number): void;
   /** The streak chip lighting. */
   chip(at?: number): void;
+  /** The streak's head start after the first visit: a note for each of the two keys that light. */
+  headStart(at?: number): void;
+  /** Five right answers in a row, after the right-answer cue. */
+  five(at?: number): void;
   /** The stats page: one note as each of its three tiles lands. `at` is when each lands. */
   stats(at: readonly [number, number, number]): void;
   /** The streak page's build, chord, and bass. */

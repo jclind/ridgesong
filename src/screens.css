@@ -1481,7 +1481,7 @@ a.sec60 { text-decoration: none; }
 #app .left62 > :not(.ltop, .go12, .sheet12) { animation: left62 .46s cubic-bezier(.4, .1, .15, 1) both !important; }
 #app .left62 > .go12 { animation: fade62 .15s linear both !important; }
 #app .left62 > .sheet12 { animation: drop62 .26s cubic-bezier(.4, 0, 1, .7) both !important; }
-.came62 > :not(.ltop, .go12, .sheet12, .tabs57, .left62) { animation: came62 .46s cubic-bezier(.4, .1, .15, 1) backwards; }
+.came62 > :not(.ltop, .go12, .sheet12, .tabs57, .left62, .carried63) { animation: came62 .46s cubic-bezier(.4, .1, .15, 1) backwards; }
 @keyframes left62 { to { translate: calc(-100% - 60px) 0; } }
 @keyframes came62 { from { translate: calc(100% + 60px) 0; } }
 @keyframes drop62 { to { translate: 0 calc(100% + 24px); } }
@@ -1512,4 +1512,40 @@ a.sec60 { text-decoration: none; }
 @keyframes plants62 { from { translate: 0 -22px; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .came62 > *, .below14 > .opts > .opt, .here.plants62 :is(path, circle), .struck62 .tilt34 { animation: none !important; }
+}
+
+/* ---- round 66 ---- */
+/* The streak's head start: the first visit lights two of the three keys. */
+.chip.begun63 .ic .g:nth-child(-n + 2), .you39 .big.begun63 .ic .g:nth-child(-n + 2), .bigkeys.begun63 .w:nth-child(-n + 2) { fill: var(--butter); stroke: var(--ink); }
+.chip.begun63 .ic .d:nth-child(4), .you39 .big.begun63 .ic .d:nth-child(4), .bigkeys.begun63 .b:nth-child(4) { fill: var(--ink); }
+
+/* The card the learner won, on its way to the songbook. */
+.carried63 { position: fixed; z-index: 6; pointer-events: none; }
+.carried63 > .songcard14 { margin: 0; height: 100%; }
+.carried63 .face.back { transform: none; visibility: visible; }
+.carried63 .mini { display: block; width: 100%; height: auto; min-height: 0; margin-top: auto; }
+.tab57.caught63 svg { animation: caught63 .5s cubic-bezier(.3, 1.4, .5, 1); }
+.tab57.caught63 svg rect { animation: fills63 1.1s ease-out; }
+@keyframes caught63 { 25% { transform: translateY(3px) scale(1.22, 1.12); } 60% { transform: translateY(-2px) scale(.98, 1.04); } }
+@keyframes fills63 { 0%, 45% { fill: var(--butter); stroke: var(--ink); } }
+
+/* A right answer bounces where it was given, and the sheet comes up just after it. */
+.bounce63 .tile.right { animation: hop63 .42s cubic-bezier(.3, .9, .4, 1); }
+.bounce63 .kb g.on { animation: dip63 .4s cubic-bezier(.3, .9, .4, 1); }
+@keyframes hop63 { 32% { transform: translateY(-10px) scale(1.05); } 68% { transform: translateY(2px) scale(.985); } }
+@keyframes dip63 { 30% { transform: translateY(6px); } 68% { transform: translateY(-2px); } }
+.lift .stage.bounce63 { transition-delay: .2s; }
+.sheet12.waits63 > .bg12 { animation: rise12 .45s .2s cubic-bezier(.3, 1.3, .55, 1) backwards, wait63 .2s step-end; }
+.sheet12.waits63 > :not(.pill, .bg12, .edge12) { animation-delay: .36s; }
+.sheet12.waits63 > .pill { animation: wait63 .2s step-end; }
+.go12 .pill.under.stays63 { background: var(--ink); color: var(--paper); animation: stay63 .2s step-end; }
+@keyframes wait63 { from { opacity: 0; } }
+@keyframes stay63 { from { visibility: visible; } }
+
+/* Five right in a row: five keys, pressed one after another. */
+.five63 { display: flex; gap: 2px; padding-bottom: 2px; }
+.five63 i { width: 9px; height: 24px; border-radius: 3px; background: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); animation: five63 .34s var(--d) cubic-bezier(.3, 1.2, .5, 1) backwards; }
+@keyframes five63 { 0% { background: #FCFCF9; transform: none; } 35% { background: var(--ink); transform: translateY(5px); } 70% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .five63 i { animation: none !important; }
 }

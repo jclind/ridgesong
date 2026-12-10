@@ -67,7 +67,7 @@ window.proveCheckpoint = async () => {
       wake: () => {}, awake: true, now: () => 1, hush: () => void (hushes += 1), latency: () => latency,
       note: (midi, options) => void notes.push({ midi, at: clock.elapsed() + (options?.when ?? 0) * 1000, level: options?.level ?? 0 }),
       cues: {
-        right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'),
+        right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'),
         climb: (steps, sign) => void heard.push(`climb ${steps.map((step) => step.toFixed(2)).join(' ')} sign ${sign.toFixed(2)}`),
         lanterns: (_, still) => void heard.push(still ? 'lanterns, still' : 'lanterns'), question: cue('question'), times: CUE_TIMES,
       },

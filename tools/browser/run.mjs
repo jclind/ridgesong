@@ -539,7 +539,7 @@ try {
     const blush = 'rgb(242, 199, 190)';
     const grey = 'rgb(220, 218, 208)';
     const states = (seen) => [seen.before, seen.right, seen.wrong, seen.fixed, seen.next];
-    const colors = (seen) => seen.right.color === butter && seen.wrong.color === blush && seen.fixed.color === grey && seen.right.rise === 'rise12';
+    const colors = (seen) => seen.right.color === butter && seen.wrong.color === blush && seen.fixed.color === grey && seen.right.rise.startsWith('rise12');
     const show = (seen) => Object.entries(seen).map(([name, at]) => `${name} ${JSON.stringify(at)}`);
 
     // The card: 8 px in from the screen's sides and bottom, all four corners round, above the
@@ -1076,7 +1076,7 @@ try {
 
   const pianoIn = await openSound();
   const first = await sound();
-  const SOUNDS = ['piano', 'piano-ring', 'right', 'wrong', 'fill', 'chip', 'stats', 'streak', 'week', 'card', 'slot', 'bar-full', 'reveal', 'climb', 'lanterns', 'question'];
+  const SOUNDS = ['piano', 'piano-ring', 'right', 'five', 'wrong', 'fill', 'head-start', 'chip', 'stats', 'streak', 'week', 'card', 'slot', 'bar-full', 'reveal', 'climb', 'lanterns', 'question'];
   note(pianoIn === true && first.facts.piano && first.facts.context === 'none' && same(first.buttons, [...SOUNDS, 'synth', 'stop', 'rebuild']), 'sound check page: the piano loads without a tap, no audio context exists before one, and there is a button for every picked sound', `buttons: ${first.buttons.join(', ')}`);
   for (const name of [...SOUNDS, 'synth']) {
     await tap(`[data-sound="${name}"]`);

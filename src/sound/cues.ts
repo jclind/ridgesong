@@ -26,6 +26,10 @@ export const CUE_TIMES = {
   streak: { taps: [0, 1 / 3, 2 / 3], land: 1, today: 2.5 },
   /** The first day sounds at `from`, and one day follows another every `step`. */
   week: { from: 0.03, step: 0.11 },
+  /** Two notes, `step` apart. */
+  headStart: { step: 0.26 },
+  /** Five notes from `run`, one every `step`. */
+  five: { run: 0.5, step: 0.075 },
   /** The glass run starts at `run`, one note every `step`. */
   barFull: { run: 0.32, step: 0.07 },
   /** The build starts at `build` and the hit lands at `hit`. Glints follow from `glints`. */
@@ -99,6 +103,17 @@ export function chip(rig: Rig, now: number, at = 0): void {
   const T = (x: number) => now + x;
   whoosh(rig, T(at + 0.03), 0.56, 1.2, 500, 4000, 0.05);
   [79, 84].forEach((m, k) => marimba(rig, m, T(at + 0.03 + 0.45 + k * 0.09), 0.8));
+}
+
+/** The streak's head start, after the first visit: the first two of the streak's three notes, one for each key that lights. */
+export function headStart(rig: Rig, now: number, at = 0): void {
+  [72, 79].forEach((m, k) => marimba(rig, m, now + at + k * CUE_TIMES.headStart.step, 0.7, 1.4));
+}
+
+/** Five right answers in a row: a quick run up a C chord, one note for each, after the right-answer cue. */
+export function five(rig: Rig, now: number, at = 0): void {
+  const { run, step } = CUE_TIMES.five;
+  [72, 76, 79, 84, 88].forEach((m, k) => marimba(rig, m, now + at + run + k * step, 0.4 + k * 0.08, k === 4 ? 1.6 : 0.7));
 }
 
 /** The stats page: one marimba note as each of its three tiles lands, C, G, and the C above. `at` is when each tile lands. */

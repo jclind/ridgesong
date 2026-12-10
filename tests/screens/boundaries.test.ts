@@ -32,8 +32,8 @@ for (const [name, { files, from }] of Object.entries(FOLDERS)) {
       expect(readdirSync(folder).sort()).toEqual(files);
     });
 
-    it('imports core, the engine, the progress rules, the parts, routes, and slide of the shell, and only the named modules of another screen', () => {
-      const allowed = (path: string) => ['./', '../core/', '../engine', '../progress/'].some((start) => path.startsWith(start)) || ['../shell/parts', '../shell/routes', '../shell/slide', ...from].includes(path);
+    it('imports core, the engine, the progress rules, the parts, routes, slide, and carry of the shell, and only the named modules of another screen', () => {
+      const allowed = (path: string) => ['./', '../core/', '../engine', '../progress/'].some((start) => path.startsWith(start)) || ['../shell/parts', '../shell/routes', '../shell/slide', '../shell/carry', ...from].includes(path);
       for (const file of files) for (const path of importsIn(readFileSync(join(folder, file), 'utf8'))) expect(allowed(path), `${file} imports ${path}`).toBe(true);
     });
 

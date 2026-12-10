@@ -70,7 +70,7 @@ window.proveLesson = async () => {
   const cue = (name: string) => () => void heard.push(name);
   const sound = (): Sound => ({
     wake: () => {}, awake: true, now: () => clock.elapsed() / 1000, hush: () => {}, latency: () => 0, note: () => {},
-    cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+    cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
   });
   const reports: { id: string | null; text: string }[] = [];
   const finished = createHandoff<Finished>();
@@ -317,13 +317,15 @@ window.proveLesson = async () => {
     const before = heard.length;
     const one = await sit(new Map());
     const answers = answersOf(one.id);
-    const played = heard.slice(before).filter((name) => name !== 'stats');
+    const fives = heard.slice(before).filter((name) => name === 'five').length;
+    const played = heard.slice(before).filter((name) => name !== 'stats' && name !== 'five');
     const left = leave(one.id, { first: true, right: 10, found: 1, streak: 1, reload: true });
     const problems = [
       (startOf(one.id)?.run as { lesson?: string } | undefined)?.lesson === 'scale-numbers' ? '' : 'the run was not the first lesson, scale-numbers',
       answers.length === 10 && answers.every((answer) => answer.correct) ? '' : `${answers.length} answers, ${answers.filter((answer) => !answer.correct).length} wrong`,
       answers.map((answer) => answer.questionId).join() === one.asks.map((ask) => ask.id).join() ? '' : 'the answers are not the saved questions in order',
       played.slice(0, -1).every((name) => name === 'right') && played.at(-1) === 'barFull' && played.length - 1 === one.asks.reduce((sum, ask) => sum + (ask.form === 'keys' ? ask.steps.length : 1), 0) ? '' : `the cues were ${played.join(' ')}`,
+      fives === 1 ? '' : `five in a row had its moment ${fives} times`,
       ...left,
       lifted[0] === true ? '' : 'the screen opened from home lost its lift class, so the answers jump',
       next() === 'chord-1' ? '' : `the next lesson is ${next()}`,

@@ -6,7 +6,7 @@
 import type { Ctx, Dispose, Route } from '../core/controller';
 import type { CourseSpec } from '../engine/course';
 import { firstVisitOver } from '../progress/path';
-import { streakOn } from '../progress/streak';
+import { firstDay, streakOn } from '../progress/streak';
 import { ICONS, tabbar } from '../shell/parts';
 import type { TabKey } from '../shell/parts';
 import type { AppRoute } from '../shell/routes';
@@ -19,6 +19,8 @@ type TabCtx = Ctx<Route, AppRoute>;
 export interface Streak {
   readonly count: number;
   readonly todayDone: boolean;
+  /** True until a learner who has had the first visit finishes a first lesson, and for that day. The visit lights two of the streak's three keys, and that lesson lights the last. */
+  readonly headStart: boolean;
 }
 
 /** Sends a learner who has finished nothing to the first visit, and says whether it did. */
@@ -29,8 +31,9 @@ export function toFirstVisit(ctx: TabCtx, course: CourseSpec): boolean {
 }
 
 export function streakNow(ctx: TabCtx, course: CourseSpec): Streak {
-  const { current, todayDone } = streakOn(ctx.store.events(course.id), ctx.store.today());
-  return { count: current, todayDone };
+  const [events, today] = [ctx.store.events(course.id), ctx.store.today()];
+  const { current, todayDone } = streakOn(events, today);
+  return { count: current, todayDone, headStart: course.warmup !== undefined && firstDay(events, today) };
 }
 
 /** The row across the top: the screen's name at the left, in markup, and the streak at the right. */
@@ -38,11 +41,11 @@ export const topRow = (name: string): string =>
   `<header class="hdr60"><div class="bar60">${name}<div class="right60"><button type="button" class="chip" id="streak"></button></div></div></header>`;
 
 /** Draws the streak in the top row. `ahead` draws it as it was before today's lesson, for home to light. */
-export function drawStreak(el: HTMLElement, { count, todayDone }: Streak, ahead = false): void {
+export function drawStreak(el: HTMLElement, { count, todayDone, headStart }: Streak, ahead = false): void {
   const chip = el.querySelector<HTMLElement>('#streak');
   if (!chip) return;
-  chip.className = `chip${todayDone && !ahead ? ' on' : ''}`;
-  chip.setAttribute('aria-label', `${count} day streak, ${todayDone ? 'today done' : 'today to go'}. Open streak`);
+  chip.className = `chip${todayDone && !ahead ? ' on' : headStart ? ' begun63' : ''}`;
+  chip.setAttribute('aria-label', `${count} day streak, ${todayDone ? 'today done' : headStart ? 'one lesson starts it' : 'today to go'}. Open streak`);
   chip.innerHTML = `${ICONS.streak}<span class="n">${ahead ? count - 1 : count}</span>`;
 }
 

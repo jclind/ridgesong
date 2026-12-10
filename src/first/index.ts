@@ -17,6 +17,7 @@ import type { Ask } from '../lesson/asks';
 import type { Finished } from '../lesson/next';
 import { lessonScreen } from '../lesson/screen';
 import { firstVisitOver } from '../progress/path';
+import { dropInTab } from '../shell/carry';
 import { HOME } from '../shell/routes';
 import type { AppRoute, FirstRoute } from '../shell/routes';
 import { slideOn } from '../shell/slide';
@@ -134,7 +135,10 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
           },
           onDone: () => {
             if (run) over?.leave({ run: run.id, firstToday: false });
-            slideOn(el, ctx.clock, home);
+            const slide = () => slideOn(el, ctx.clock, home);
+            const card = el.querySelector<HTMLElement>('.songcard14');
+            if (card) dropInTab(el, card, slide);
+            else slide();
           },
         });
         break;

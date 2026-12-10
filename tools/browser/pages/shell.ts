@@ -107,7 +107,7 @@ window.proveShell = async () => {
     }) as Mount<AppRoute, AppRoute>,
   };
   const cue = () => {};
-  const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, stats: cue, streak: cue, week: cue, barFull: cue, reveal: cue, climb: cue, lanterns: cue, question: cue, times: CUE_TIMES } });
+  const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, headStart: cue, five: cue, stats: cue, streak: cue, week: cue, barFull: cue, reveal: cue, climb: cue, lanterns: cue, question: cue, times: CUE_TIMES } });
   const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
   history.replaceState(null, '', '#/');
   const shell = startShell({ win: window, app, sound, store: { record: () => ({}) } as unknown as Store, clock: pageClock(webClockPage(window)), screens });

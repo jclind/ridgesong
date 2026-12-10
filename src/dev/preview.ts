@@ -17,6 +17,7 @@ import { createDevTools } from './hook';
 const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
+  { label: 'First visit, the card', state: 'first-card' },
   { label: 'Home after the first visit', state: 'warmed-up', word: 'first-home', arrives: true },
   { label: 'Home, Start', state: 'warmed-up' },
   { label: 'Home, Continue', state: 'lesson-3-next' },

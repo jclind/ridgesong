@@ -24,6 +24,7 @@ import { lastMissed, mastered, mayAnswer, testStatus, testTries, testTry, tryAns
 import { lessonsDone } from '../progress/path';
 import { POLICY } from '../progress/policy';
 import { keepsTheDay } from '../progress/streak';
+import { moveToSongbook } from '../shell/carry';
 import { HOME } from '../shell/routes';
 import type { AppRoute, PracticeRoute, TestEndRoute, TestRoute } from '../shell/routes';
 import { introPage } from './intro';
@@ -194,7 +195,12 @@ export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndR
     guardArrival(el, ctx);
     const answers = tryAnswers(log(), one);
     if (one.verdict === 'passed') {
-      passPage(el, ctx, { section, right: one.answered - one.misses, total: one.answered, onLeave: () => go(card(section)) });
+      passPage(el, ctx, { section, right: one.answered - one.misses, total: one.answered, onLeave: () => {
+        const open = () => go(card(section));
+        const held = el.querySelector<HTMLElement>('.songcard14');
+        if (held) moveToSongbook(el, held, open);
+        else open();
+      } });
       return () => el.classList.remove('dimmed48');
     }
     const start = log().find((event) => event.type === 'start' && event.run.id === run);

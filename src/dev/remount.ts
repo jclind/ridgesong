@@ -318,6 +318,8 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
           card: (at) => note(sound, `cue card ${at ?? 0}`),
           slot: (at) => note(sound, `cue slot ${at ?? 0}`),
           chip: (at) => note(sound, `cue chip ${at ?? 0}`),
+          headStart: (at) => note(sound, `cue headStart ${at ?? 0}`),
+          five: (at) => note(sound, `cue five ${at ?? 0}`),
           stats: (at) => note(sound, `cue stats ${at.join(' ')}`),
           streak: (at) => note(sound, `cue streak ${at ?? 0}`),
           week: (days, at) => note(sound, `cue week ${days.join(' ')} ${at ?? 0}`),

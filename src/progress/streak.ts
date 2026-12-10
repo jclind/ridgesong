@@ -40,6 +40,11 @@ export function keepsTheDay(before: readonly ProgressEvent[], ended: ProgressEve
   return countsAsDayLesson(ended, policy) && !lessonDays(before, policy).includes(ended.day);
 }
 
+/** True when no day before `day` has ever had a lesson, so the learner's first is still to come, or was on `day`. */
+export function firstDay(events: readonly ProgressEvent[], day: LocalDate): boolean {
+  return lessonDays(events).every((one) => one >= day);
+}
+
 export interface Streak {
   /** The streak's number. 0 when there is none. */
   readonly current: number;
