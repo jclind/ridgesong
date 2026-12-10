@@ -990,7 +990,7 @@ try {
 
   const pianoIn = await openSound();
   const first = await sound();
-  const SOUNDS = ['piano', 'piano-ring', 'right', 'wrong', 'fill', 'chip', 'stats', 'streak', 'week', 'card', 'slot', 'bar-full', 'reveal'];
+  const SOUNDS = ['piano', 'piano-ring', 'right', 'wrong', 'fill', 'chip', 'stats', 'streak', 'week', 'card', 'slot', 'bar-full', 'reveal', 'climb', 'lanterns', 'question'];
   note(pianoIn === true && first.facts.piano && first.facts.context === 'none' && same(first.buttons, [...SOUNDS, 'synth', 'stop', 'rebuild']), 'sound check page: the piano loads without a tap, no audio context exists before one, and there is a button for every picked sound', `buttons: ${first.buttons.join(', ')}`);
   for (const name of [...SOUNDS, 'synth']) {
     await tap(`[data-sound="${name}"]`);

@@ -32,7 +32,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Review follows boxes of 1, 2, 4, 8, and 16 days. If any answer to a question on a given day was a miss, that question is due the next day.
 - A day is the learner's local day, stored at the moment of the answer.
 - One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.
-- The checkpoint passes at 8 right of 10, and nothing else counts.
+- The checkpoint passes at 8 right of 10, and nothing else counts. The third miss ends the try at once, and no miss comes back in it. It can be taken again right away, as often as the learner likes. A try that failed still counts as the day's lesson, and its misses come due in review as any miss does. No screen mentions that.
 - The mastery test is 20 questions. The second miss ends it. Each card allows one try a day.
 - No hearts, no leaderboards, and no usage counting.
 
@@ -87,13 +87,37 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A page plays only when the page before it sent the learner there. Reloaded, or come back to, it stands as it ended, with no sound and no motion, and Continue goes on from there. So nothing plays twice, and a reload loses nothing.
 - Continue takes no tap until it can be seen, so a double tap never skips a page.
 
+## The checkpoint
+
+- It opens on question 1. The bar has a flag at its end, on the eighth right answer, and fills on right answers alone. It says nothing about misses. The third miss's sheet says Not quite, third miss, and has nothing to fix first.
+- The result is saved as the answer that decides it is checked. A tab closed on that answer, or anywhere after it, loses nothing. A try closed sooner resumes or starts over as a lesson does.
+- The page after it plays only when the last question sent the learner there. Reloaded, it stands as it ended, silent.
+
+### Not passed: the climb
+
+- The bar swings down and becomes a hill, its front end the slope and its flag the flag at the top. A dot walks up it with a step and a note for each right answer, and stops short. It takes 2.4 seconds at most.
+- The heading says what's left from three to go, as in 1 more to the top, and the steps climbed below that, as in You climbed 4 steps. With none right it says Let's go again.
+- A sign on the hill says which lesson to work on, by the lesson's own title. A missed question belongs to the lesson that opens on it, or else to the one that taught the newest idea in it. When the misses come from several lessons it names the earliest, because the later ones build on it.
+- Try again starts a new try. The X goes home.
+- If the try was the day's first lesson, the streak page comes on the way home and not before. Try again carries it along, so it plays once, after whichever try ends the sitting. There is no stats page after a try that failed.
+- On a short phone the top of the hill is lower and a long sign takes two lines, so neither reaches the heading.
+
+### Passed: the lanterns and the card
+
+- Night falls behind the section's ridge, its nine stops light one at a time, each sending up a firework, and three big ones open over it. The mountain doesn't move until the page shrinks around it, at one scale, into the section's card.
+- The card is face down on a question mark. Play it plays the whole tune for the first time, then it asks Know this tune? with three names. A wrong name goes gray and the guess goes on. The right one turns the card and puts it in the songbook's strip, and the tune plays again with its chords.
+- Then come the stats, the streak page if the day owes one, and home, where stop nine inks. The card's X goes home at once.
+- The songbook has the card as soon as the checkpoint is passed. A reload before the tune is named finds the card face down, and after it the card turned. The lanterns never play twice.
+- A checkpoint passed again goes to the stats, with no second card.
+- A tap, Enter, or Space skips either animation and presses nothing else. With reduced motion the climb stands finished and the lanterns are one still picture for 2.4 seconds.
+
 ## Home
 
 - The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens the course.
 - The ridge has a stop for each lesson, with the flag on the next one. A lit stop takes a tap 18 px from its middle, and sounds its note.
 - The card has the next lesson and Start. Start's ring bounces 2 s a bounce while home waits for a tap. A tap in home's first 450 ms is ignored, because it is the second half of a double tap on the button before.
 - After a lesson, home plays it: the stop inks on its own note, the butter runs on, the flag lands, and after the day's first lesson the streak lights. The ring waits for that to end. A lesson played again inks nothing. Any other way of coming home shows home at rest.
-- A lesson that reaches the checkpoint finds the flag on its stop. The checkpoint has no screen yet, so the card offers the last lesson again and says it is until the checkpoint is ready. With every stop done it offers the same until the next section is ready. Today can still have its lesson that way.
+- The checkpoint is lesson 9, and home starts it like any other. After a try that failed, home is as it was before it. With every stop done the card offers the last lesson again until the next section is ready, so today can still have its lesson.
 - Home fits a tall phone. On a short one the page scrolls under the header. Room to spare is shared over the ridge, over the card, and under it.
 - An app left open past midnight turns over by itself: the streak's keys go gray for the new day. It looks every 30 seconds and each time the app comes back to the front.
 
@@ -109,14 +133,14 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - One page, with a top row like home's that says The course. The learner's section is an open card: its number, its key, which lesson is next, its ridge small, and Continue. Before the first lesson the button says Start.
 - The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
-- With every lesson done up to the checkpoint, the card says so and offers the last lesson again, in the same words as home and the streak page.
-- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages.
+- A finished section folds to one row with its tune's name. A tap opens it on the ridge and Play the tune, and a tap on the row again stops it. The next section becomes the open card, with a Next tag and, until it's written, no button.
+- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages and three ways into the checkpoint.
 
 ## The songbook
 
 - One big card, and under it a strip with a slot for each of the thirteen tunes: the first visit's, then one a section. A butter slot is a tune the learner has. The line over the card counts them. The newest one opens first.
 - Everyone past the first visit has Hot Cross Buns, including a learner from before there was a first visit.
-- A tune that's earned has its name, its words, its ridge, and Play it. It plays at 0.42 seconds a beat with the long ring, and each stop lights with its note. The button says Stop until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.
+- A tune that's earned has its name, its words, its ridge, and Play it. The first visit's plays at 0.42 seconds a beat and section 1's at 0.6 with its chords under it, both with the long ring, and each stop lights with its note. The button says Stop until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.
 - The tune waits up to 1.5 seconds for a phone's sound to start, so its first notes aren't lost.
 - The tune being earned is face down: a question mark, its ridge inked as far as its section's lessons are done, and a line that says how to turn it over. Its slot fills with butter from the bottom by the same count. It has no button and no name, and its stops sound nothing.
 - An empty slot opens on an outline: the section, its key, what it teaches, and the dashed shape of its tune.
