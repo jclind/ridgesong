@@ -6,7 +6,7 @@ It is for people who already play by ear or from chord charts and never learned 
 
 ## Status
 
-Early. The first section's eight lessons play, with a stats page and a streak after each day's first, and home has the section's ridge. The checkpoint, the course map, and the songbook are not here yet. The site also has a Credits page, a sound check page at `#/sound` that plays every sound the app makes, and a top edge check at `#/edge` for an iPhone that opens the app from its Home Screen.
+Early. The first section's eight lessons play, with a stats page and a streak after each day's first, and home has the section's ridge. The course lists every section, and the songbook holds the first tune. The checkpoint is not here yet. The site also has a Credits page, a sound check page at `#/sound` that plays every sound the app makes, and a top edge check at `#/edge` for an iPhone that opens the app from its Home Screen.
 
 ## Run it
 

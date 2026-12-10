@@ -45,7 +45,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The questions are find home, find 2, name 3, and find 5, all in C. They run on the lesson's own screen, with its bar, sheets, and sounds, and a missed one comes back. A line under the first says where home is, and it goes once Check is pressed. There is no close button, since there is no home to close to yet.
 - The dotted keys play the first three notes of Hot Cross Buns, a public-domain tune. A key with no dot sounds, and a line says which it was.
 - Finish leads to the card, which plays the whole tune while its ridge lights, then asks for its name out of three. A wrong name goes gray and the guess goes on, so the tune can't be lost.
-- The right name saves the tune on the tap, before any motion. The card turns over, a strip of the songbook fills its first slot, and Continue goes home. The strip is a picture, and it opens nothing until the songbook is built.
+- The right name saves the tune on the tap, before any motion. The card turns over, a strip of the songbook fills its first slot, and Continue goes home. The strip is a picture, and opens nothing.
 - Someone who has finished nothing gets the first visit. Anyone with one finished run of any kind is past it, so a learner from before it existed never sees it.
 - The log says which step a learner is on, so a visit closed partway opens where it stopped. There the first tap starts the sound. The tune plays by itself only on the way from Finish. A reload of the card opens on the names, silent.
 - A finished visit can't be played again: each step replaces the last in the address, and each of its addresses then goes home.
@@ -89,18 +89,43 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## Home
 
-- The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens nothing until the course map is built.
+- The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens the course.
 - The ridge has a stop for each lesson, with the flag on the next one. A lit stop takes a tap 18 px from its middle, and sounds its note.
 - The card has the next lesson and Start. Start's ring bounces 2 s a bounce while home waits for a tap. A tap in home's first 450 ms is ignored, because it is the second half of a double tap on the button before.
 - After a lesson, home plays it: the stop inks on its own note, the butter runs on, the flag lands, and after the day's first lesson the streak lights. The ring waits for that to end. A lesson played again inks nothing. Any other way of coming home shows home at rest.
 - A lesson that reaches the checkpoint finds the flag on its stop. The checkpoint has no screen yet, so the card offers the last lesson again and says it is until the checkpoint is ready. With every stop done it offers the same until the next section is ready. Today can still have its lesson that way.
-- Home fits a tall phone. On a short one the page scrolls under the header.
-- Under the card is one quiet row of small links: Credits, and on a deploy preview the two check pages. It is as tall as the tab bar that takes its place.
+- Home fits a tall phone. On a short one the page scrolls under the header. Room to spare is shared over the ridge, over the card, and under it.
 - An app left open past midnight turns over by itself: the streak's keys go gray for the new day. It looks every 30 seconds and each time the app comes back to the front.
+
+## The tabs
+
+- Home, Course, and Songbook sit in a bar at the bottom of those three screens, and on no other. It is fixed to the bottom of the page in paper, with its tabs over the home indicator.
+- Each tab is a link, so each is a step in the browser's history, and Back undoes it. The streak page and Credits go back to the tab they were opened from.
+- A tab keeps its scroll place while the app is open. A screen the app itself leads to, such as home after a lesson, starts at its top.
+- A tap on the tab that's already open goes to its top and adds no step. In the first 450 ms it does nothing, because it is the second half of a double tap.
+- A learner whose first visit isn't over gets that in place of any of the three.
+
+## The course
+
+- One page, with a top row like home's that says The course. The learner's section is an open card: its number, its key, which lesson is next, its ridge small, and Continue. Before the first lesson the button says Start.
+- The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
+- With every lesson done up to the checkpoint, the card says so and offers the last lesson again, in the same words as home and the streak page.
+- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages.
+
+## The songbook
+
+- One big card, and under it a strip with a slot for each of the thirteen tunes: the first visit's, then one a section. A butter slot is a tune the learner has. The line over the card counts them. The newest one opens first.
+- Everyone past the first visit has Hot Cross Buns, including a learner from before there was a first visit.
+- A tune that's earned has its name, its words, its ridge, and Play it. It plays at 0.42 seconds a beat with the long ring, and each stop lights with its note. The button says Stop until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.
+- The tune waits up to 1.5 seconds for a phone's sound to start, so its first notes aren't lost.
+- The tune being earned is face down: a question mark, its ridge inked as far as its section's lessons are done, and a line that says how to turn it over. Its slot fills with butter from the bottom by the same count. It has no button and no name, and its stops sound nothing.
+- An empty slot opens on an outline: the section, its key, what it teaches, and the dashed shape of its tune.
+- The tapped card grows up out of its slot in 420 ms as the old one shrinks back into its own in 360. A second tap partway takes the old card from where it is. With reduced motion the card changes at once.
+- The card gives up height before a short phone has to scroll, and the strip's slots become squares, seven to a row.
 
 ## The streak page
 
-- Behind home's streak: the count, and the last four weeks as octaves of piano keys, Monday on C. A day with a lesson is butter, a freeze gray, a missed day white. A day still to come, or before the first lesson ever, is dashed, because it can't be missed. A dot sits under today.
+- Behind the streak in the tabs' top row: the count, and the last four weeks as octaves of piano keys, Monday on C. A day with a lesson is butter, a freeze gray, a missed day white. A day still to come, or before the first lesson ever, is dashed, because it can't be missed. A dot sits under today.
 - Tapping a week plays it: a note a day up the scale, a wood tap for a freeze, nothing for a day without a lesson, and the C above after a full week. A week with nothing to hear is a picture and no button.
 - While today's lesson is still to play, its key has a heavy outline and the foot has a button for it. With today done, the button's place stays empty.
 
@@ -151,7 +176,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Vitest is 5.1.2 and Vite is 8.4.1.
 - Asset paths in the build are relative, and nothing in the app depends on the host's redirect or headers to run.
 - Addresses are hash addresses, `#/name`, for the same reason. The older `#credits` and `#sound` still open.
-- A route change moves focus to the new screen and scrolls to its top.
+- A route change moves focus to the new screen and scrolls to its top, or to where a tab was left.
 - The shell plays the touch tick for every button, so a screen never does.
 - The app has a web app manifest and icons, so a phone can add it to its home screen and open it without the browser's bars.
 - One branch, `main`. Every change arrives by pull request, and `npm run check` passes first.

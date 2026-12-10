@@ -13,7 +13,8 @@
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
  *    `--mode check`, and a production build ignores them.
  * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
- * 5. The shell: a route change made each way disposes the old screen with nothing left on
+ * 5. The three tabs: home, the course, and the songbook, at four phone sizes.
+ * 6. The shell: a route change made each way disposes the old screen with nothing left on
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
  */
@@ -41,7 +42,7 @@ await build({
   configFile: false,
   base: './',
   logLevel: 'silent',
-  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html'), first: path.join(here, 'pages', 'first.html') } } },
+  build: { outDir: out, emptyOutDir: true, target: 'es2022', rollupOptions: { input: { tabs: path.join(here, 'pages', 'tabs.html'), remount: path.join(here, 'pages', 'remount.html'), shell: path.join(here, 'pages', 'shell.html'), lesson: path.join(here, 'pages', 'lesson.html'), home: path.join(here, 'pages', 'home.html'), places: path.join(here, 'pages', 'places.html'), first: path.join(here, 'pages', 'first.html') } } },
 });
 // The app itself, built both ways.
 const root = path.resolve(here, '../..');
@@ -286,6 +287,13 @@ try {
     const wide = await a.evaluate('return window.innerWidth');
     if (wide !== width) note(false, `home at ${width} by ${height}: the page is laid out as wide as the phone`, `${wide} px`);
     for (const line of await a.evaluate('return window.proveHome()')) note(line.ok, `home at ${width} by ${height}: ${line.name}`, line.ok ? line.detail.slice(0, 1) : line.detail);
+  }
+  // The three tabs, at the same sizes.
+  for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568]]) {
+    await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/places.html`);
+    for (const line of await a.evaluate('return window.provePlaces()')) note(line.ok, `tabs at ${width} by ${height}: ${line.name}`, line.detail);
   }
   // The first visit, at the same sizes.
   for (const [width, height] of [[390, 844], [375, 667], [375, 553], [320, 568]]) {
@@ -703,27 +711,39 @@ try {
     };
     const first = await open('check/index.html');
     note(first.hash === '#/' && first.stamp === 'home' && first.h1 === 'Key of C' && !first.focus && first.lines === 2, 'check build: the bare address opens home, writes #/ into the address, and the page holds the live region', JSON.stringify(first));
+    await a.evaluate('document.querySelector("#tab-course").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
     await a.evaluate('document.querySelector(".footlink").click()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
     const onCredits = await at();
     await a.evaluate('document.querySelector("a.back").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector("#start"))'), 'home again');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".soon57"))'), 'the course again');
     const backHome = await at();
-    await a.evaluate('history.back()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page after Back');
+    await a.evaluate('history.forward()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page after Forward');
     const backAgain = await at();
     note(
-      onCredits.hash === '#/credits' && onCredits.stamp === 'credits' && onCredits.focus && backHome.hash === '#/' && backHome.stamp === 'home' && backHome.focus && backAgain.stamp === 'credits',
-      "check build: home's link opens Credits and moves focus to the new screen, its Back link returns home, and the browser's Back button shows Credits again",
+      onCredits.hash === '#/credits' && onCredits.stamp === 'credits' && onCredits.focus && !onCredits.tabs && backHome.hash === '#/course' && backHome.stamp === 'course' && backHome.focus && backHome.tabs && backAgain.stamp === 'credits',
+      "check build: the course's link opens Credits and moves focus to the new screen, its Back link returns to the course, and the browser's Forward button shows Credits again",
       [JSON.stringify(onCredits), JSON.stringify(backHome)],
     );
+    // Every tab reloaded comes back to itself, in the build that ships.
+    const reloads = [];
+    for (const address of ['#/', '#/course', '#/songbook']) {
+      await open(`production/index.html${address}`);
+      await a.send('Page.reload');
+      await sleep(600);
+      const now = await at();
+      reloads.push(`${now.hash} ${now.stamp} ${now.tabs}`);
+    }
+    note(same(reloads, ['#/ home true', '#/course course true', '#/songbook songbook true']), 'production build: each tab opens by its address and comes back to itself on a reload', JSON.stringify(reloads));
     const old = await open('check/index.html#sound');
     const older = await open('check/index.html#credits');
     note(old.hash === '#/sound' && old.stamp === 'sound' && old.h1 === 'Sound check' && older.hash === '#/credits' && older.stamp === 'credits', 'check build: the older addresses #sound and #credits still open their pages, and the address is rewritten in full', [JSON.stringify(old), JSON.stringify(older)]);
     const lost = await open('check/index.html#/nowhere');
     const parts = await open('check/index.html#/parts?part=tabs');
     const shippedParts = await open('production/index.html#/parts?part=tabs');
-    note(lost.hash === '#/' && lost.stamp === 'home' && parts.stamp === 'parts' && parts.tabs && shippedParts.hash === '#/' && shippedParts.stamp === 'home' && !shippedParts.tabs, 'an address the app does not have opens home, and the shared parts page is in the check build and not in the production build', [JSON.stringify(lost), JSON.stringify(shippedParts)]);
+    note(lost.hash === '#/' && lost.stamp === 'home' && parts.stamp === 'parts' && parts.tabs && shippedParts.hash === '#/' && shippedParts.stamp === 'home', 'an address the app does not have opens home, and the shared parts page is in the check build and not in the production build', [JSON.stringify(lost), JSON.stringify(shippedParts)]);
     const install = await a.evaluate(`
       const link = document.querySelector('link[rel="manifest"]');
       const manifest = await (await fetch(link.href)).json();
@@ -790,6 +810,20 @@ try {
     const sound = await open('production/index.html#/sound', '[data-sound]');
     const barred = (at) => at.mode === 'bar' && at.pad === '86px' && same(at.bar, ['fixed', 0, 402, 86, paper]) && at.strip === null && at.webkit === '#topbar' && at.first >= 86 && at.under === 'bar' && at.wide === 402;
     note(barred(credits) && barred(home) && barred(sound), 'production build, as a Home Screen app with a 62 px safe area: on home, Credits, and the sound check a real strip of paper is fixed over the top 86 px, WebKit\'s test finds it, and nothing to read or tap is higher', [JSON.stringify(credits), JSON.stringify(home), JSON.stringify(sound)]);
+
+    // The tab bar, over the home indicator. WebKit tints the strip around Safari's toolbar from
+    // the fixed element 4 px above the middle of the page's bottom edge.
+    const bars = [];
+    for (const address of ['#/', '#/course', '#/songbook']) {
+      await open(`production/index.html${address}`, '.tabs57');
+      bars.push(await a.evaluate(`
+        window.scrollTo(0, document.documentElement.scrollHeight);
+        const bar = document.querySelector('.tabs57');
+        const box = bar.getBoundingClientRect();
+        const last = Math.max(...[...document.querySelectorAll('.screen a, .screen button')].filter((el) => !bar.contains(el)).map((el) => el.getBoundingClientRect().bottom));
+        return { bottom: box.bottom, wide: box.width, tabs: Math.round(bar.querySelector('a').getBoundingClientRect().bottom), above: last <= box.top, paper: getComputedStyle(bar).backgroundColor, hit: Boolean(document.elementFromPoint(201, 870)?.closest('.tabs57')) };`));
+    }
+    note(bars.every((bar) => bar.bottom === 874 && bar.wide === 402 && bar.tabs === 874 - 34 - 8 && bar.above && bar.paper === paper && bar.hit), 'production build, with a 34 px home indicator: the tab bar runs to the bottom edge in paper, its tabs end 8 px over the indicator, and scrolled to the end nothing on the page is under it', JSON.stringify(bars));
 
     // The lesson, with its answer sheet up. It starts below the bar like any screen, and the
     // sheet sits where it does in a browser tab, measured again below once the tab is plain.
@@ -916,8 +950,8 @@ try {
       [JSON.stringify(lessonHome), JSON.stringify(lessonTab)],
     );
     note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
-    const links = await open('production/index.html', '#start').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
-    note(links.length === 1 && links[0] === 'Credits', 'home links only to Credits off a deploy preview', JSON.stringify(links));
+    const links = await open('production/index.html#/course', '#start').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
+    note(links.length === 1 && links[0] === 'Credits', 'the course links only to Credits off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
     await a.send('Emulation.clearDeviceMetricsOverride');
   }
@@ -1122,13 +1156,15 @@ try {
   await a.goto('about:blank');
   await a.goto(`${site.url}/production/index.html`);
   await started();
+  await tap('#tab-course');
+  await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
   await tap('a[href="#/credits"]');
   await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
   const credits = await a.evaluate('return { text: document.querySelector(".credits").textContent, links: [...document.querySelectorAll(".credits a")].map((el) => el.getAttribute("href")) }');
   const samples = await a.evaluate('return performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.endsWith(".mp3")).length');
   note(
     samples === 17 && ['Salamander Grand Piano V3', 'Alexander Holm', 'Creative Commons Attribution 3.0', 'cut to its first 6 seconds'].every((fact) => credits.text.includes(fact)) && credits.links.includes('https://archive.org/details/SalamanderGrandPianoV3') && credits.links.includes('https://creativecommons.org/licenses/by/3.0/'),
-    'production build: the page that fetched the 17 piano samples links to Credits, which names the author, the title, the source, the license, and the changes',
+    'production build: the app that fetched the 17 piano samples links to Credits, which names the author, the title, the source, the license, and the changes',
     `${samples} samples fetched. Links: ${credits.links.join(', ')}`,
   );
   note(a.errors.length === 0, 'no page threw an error', a.errors);

@@ -40,7 +40,7 @@ function face(slot: Slot): string {
   const top = `<div class="facetop"><span>Key of ${esc(slot.key)}</span></div>`;
   if (slot.kind === 'earned') return `${SHEEN}${top}<h2>${esc(slot.title)}</h2><p>${esc(slot.words)}</p>${cardRidge(slot.notes.map(([midi]) => midi), { label: `${slot.title} as a ridge` })}`;
   if (slot.kind === 'turning') return `${SHEEN}${top}<div class="qmark" aria-hidden="true">?</div>${cardRidge(slot.shape, { state: slot.done, label: `Section ${slot.section}: ${done(slot)}` })}`;
-  return `${top}<h2>Section ${slot.section}</h2><p>${esc(slot.teaches)}</p>${cardRidge(slot.shape, { state: 'locked', label: `Section ${slot.section}'s tune, not earned` })}`;
+  return `${top}<h2>Section ${slot.section}</h2><p>${esc(slot.teaches)}</p>${cardRidge(slot.shape, { radius: 3, state: 'locked', label: `Section ${slot.section}'s tune, not earned` })}`;
 }
 
 /** A slot's place in the strip. */

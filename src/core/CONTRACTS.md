@@ -276,6 +276,8 @@ Files: `src/shell`. `main.ts` calls `startShell` once. It puts the screen's elem
 
 **The screen's element** carries `data-screen`, the route's name. `src/screens.css` uses it to keep a rule to one screen. A route change scrolls the page to the top and moves focus to that element, so a keyboard or a screen reader starts at the top of the new screen. The first load leaves focus alone.
 
+**Scroll places.** The shell keeps how far each tab, home, the course, and the songbook, was scrolled when it was last left, in memory. A link, Back, or Forward that leads to a tab puts it there again. `nav.go` from a screen's code starts it at the top. A tap on the tab that is already open goes to the top.
+
 **A note for the next screen** (`src/core/handoff.ts`). A screen that plays a sequence on arriving must not play it again when it is reloaded or come back to. So the screen that sends the learner there leaves a note as it goes, and the next one takes it when it mounts. The note is read once and lives in memory. With no note, a screen draws the end of its sequence and plays nothing. The entry makes one, `Finished`, and hands it to the lesson, the pages after it, and home.
 
 **The live region** (`live.ts`) is two lines, one polite and one assertive. `say` empties the line and writes the words 60 ms later, so the same words said twice are read twice. Of two lines asked for at once, the later is read. The host empties both when a screen goes.
@@ -363,7 +365,7 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 - The progress rules in `src/progress` import only core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, and they are handed the events and today, so they read no clock and no storage. `tests/progress/boundaries.test.ts` holds this and the line above. `src/progress/README.md` lists the rules.
 - Screens import the types in `controller.ts` and reach everything else through `ctx`. A screen that asks questions also reads course data through the engine, and the rules in `src/progress` that say what comes next.
 - The lesson in `src/lesson` imports core, the engine, the progress rules, and `parts.ts` and `routes.ts` from the shell. It never imports the store or the sound engine. `tests/lesson/boundaries.test.ts` holds this.
-- Home, the pages after a lesson, and the streak page keep to the same list, and each names the few modules it reads from another screen. `tests/screens/boundaries.test.ts` holds this.
+- Home, the course, the songbook, the pages after a lesson, and the streak page keep to the same list, and each names the few modules it reads from another screen. `tests/screens/boundaries.test.ts` holds this.
 - The shell in `src/shell` imports core and the credits. The entry hands it the store, the clock, and the sound, so it names none of them. `tests/shell/boundaries.test.ts` holds this, and that only `router.ts` touches an address.
 
 ## Choices made here
