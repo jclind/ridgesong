@@ -298,7 +298,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     const lanterns = await timed(true, async () => !(await me.has('.stage58c')) && (await me.has('#play')));
     await tab.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     const times = await tab.evaluate('return 1');
-    return [[climb.took > 4300 && climb.took < 5800 && times === 1, 'the climb, in ms', climb], [lanterns.took > 5500 && lanterns.took < 9000, 'the lanterns, in ms', lanterns], [climb.rate >= 20 && lanterns.rate >= 20, 'frames a second', [climb, lanterns]]];
+    return [[climb.took > 3600 && climb.took < 5100 && times === 1, 'the climb, in ms', climb], [lanterns.took > 5500 && lanterns.took < 9000, 'the lanterns, in ms', lanterns], [climb.rate >= 20 && lanterns.rate >= 20, 'frames a second', [climb, lanterns]]];
   });
   await tab.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   note(tab.errors.length === 0, 'the checkpoint: no page error', tab.errors.join('\n'));
