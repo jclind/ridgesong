@@ -251,6 +251,11 @@ window.proveMastery = async () => {
     answer(it, true);
     wrong.push(is(find('#sheet .hearrow') === null && find('#sheet #go')?.textContent === 'Continue', 'a right sheet', find('#sheet')?.textContent));
     goOn(it);
+    // A chord to build is what a lesson asks a learner to fix.
+    while (asked(it)?.kind !== 'spellChord') {
+      answer(it, true);
+      goOn(it);
+    }
     const before = find<HTMLElement>('.foil60')?.style.width;
     answer(it, false);
     const sheet = find('#sheet')?.textContent ?? '';
