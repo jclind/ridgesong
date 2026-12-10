@@ -95,7 +95,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ### Not passed: the climb
 
-- The bar swings down and becomes a hill, its front end the slope and its flag the flag at the top. A dot walks up it with a step and a note for each right answer, and stops short. It takes 2.4 seconds at most.
+- The bar swings down and becomes a hill, its front end the slope and its flag the flag at the top. A dot walks up it with a step and a note for each right answer, and stops short. It is over in under three seconds.
 - The heading says what's left from three to go, as in 1 more to the top, and the steps climbed below that, as in You climbed 4 steps. With none right it says Let's go again.
 - A sign on the hill says which lesson to work on, by the lesson's own title. A missed question belongs to the lesson that opens on it, or else to the one that taught the newest idea in it. When the misses come from several lessons it names the earliest, because the later ones build on it.
 - Try again starts a new try. The X goes home.
