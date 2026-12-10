@@ -3,7 +3,7 @@ import type { ProgressEvent, Run } from '../../src/core/events';
 import type { QuestionId } from '../../src/core/question-id';
 import { SECTION_1 } from '../../src/courses/theory';
 import { buildLesson, isListening, reviewSchedule } from '../../src/engine';
-import { POLICY, checkpointEnds, checkpointScore, checkpointVerdict, eventsForReview, lessonsDone, mayTakeCheckpoint, missesReturn, nextLesson, streakOn } from '../../src/progress';
+import { POLICY, checkpointEnds, checkpointScore, checkpointVerdict, eventsForReview, lessonsDone, mayTakeCheckpoint, nextLesson, streakOn } from '../../src/progress';
 import type { ProgressPolicy } from '../../src/progress';
 import { answer, day, end, runs } from '../support/log';
 
@@ -44,7 +44,31 @@ describe('a checkpoint passes at 8 right of 10, and nothing else counts', () => 
     expect(checkpointVerdict(checkpointScore(events.slice(0, 9), run.id))).toEqual({ complete: false, passed: false });
   });
 
-  it('counts each question once: a miss that comes back and is answered right is still a miss', () => {
+  it('ends at the third miss, wherever it falls, and not a miss sooner', () => {
+    const verdicts = (marks: string) => {
+      const run = runs.checkpoint();
+      const events = [...marks].map((mark, i) => answer(run, day(0), mark === '1', TEN[i] ?? 'v1:x'));
+      return events.map((_, i) => checkpointVerdict(checkpointScore(events.slice(0, i + 1), run.id)));
+    };
+    const ends = { complete: true, passed: false };
+    const open = { complete: false, passed: false };
+    // Three in a row, three spread out, and the third on the last question with seven right.
+    expect(verdicts('000')).toEqual([open, open, ends]);
+    expect(verdicts('0110110').map((verdict) => verdict.complete)).toEqual([false, false, false, false, false, false, true]);
+    expect(verdicts('1111111000').at(8)).toEqual(open);
+    expect(verdicts('1111111000').at(9)).toEqual(ends);
+    // Two misses and no third go all the way, and pass.
+    expect(verdicts('0011111111').at(8)).toEqual(open);
+    expect(verdicts('0011111111').at(9)).toEqual({ complete: true, passed: true });
+  });
+
+  it('does not pass on eight right before the tenth is asked', () => {
+    const run = runs.checkpoint();
+    const eight = TEN.slice(0, 8).map((id) => answer(run, day(0), true, id));
+    expect(checkpointVerdict(checkpointScore(eight, run.id))).toEqual({ complete: false, passed: false });
+  });
+
+  it('counts each question once: a miss answered right later in the run is still a miss', () => {
     const missed = [...BUILD.slice(0, 2), ...HEAR.slice(0, 1)];
     const { run, events } = taken(missed);
     const again = missed.map((id) => answer(run, day(0), true, id));
@@ -72,6 +96,7 @@ describe('a checkpoint passes at 8 right of 10, and nothing else counts', () => 
     expect(checkpointVerdict(score, { questions: 10, right: 8 }).passed).toBe(true);
     expect(checkpointVerdict(score, { questions: 10, right: 9 }).passed).toBe(false);
     expect(checkpointVerdict(score, { questions: 12, right: 8 })).toEqual({ complete: false, passed: false });
+    expect(checkpointVerdict({ asked: 3, right: 1 }, { questions: 10, right: 9 })).toEqual({ complete: true, passed: false });
   });
 
   it("holds for section 1's real checkpoint, with both misses by ear", () => {
@@ -126,12 +151,6 @@ describe('a failed checkpoint, by default', () => {
     expect(mayTakeCheckpoint(failed, '2', 'checkpoint', day(1), wait)).toBe(true);
     expect(mayTakeCheckpoint(failed, '1', 'other-checkpoint', day(1), wait)).toBe(true);
     expect(checkpointEnds(failed, '1', 'checkpoint')).toHaveLength(1);
-  });
-
-  it('does not bring its misses back at the end, though a passed one does, as a lesson does', () => {
-    expect(missesReturn(false)).toBe(false);
-    expect(missesReturn(true)).toBe(true);
-    expect(missesReturn(false, failedPolicy({ missesReturnAtEnd: true }))).toBe(true);
   });
 
   it('still counts as the day\'s lesson', () => {

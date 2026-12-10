@@ -4,7 +4,7 @@
  */
 import type { RunKind } from '../core/events';
 
-/** What a checkpoint asks for a pass: enough right, and nothing else. */
+/** What a checkpoint asks for a pass: enough right, and nothing else. A miss that puts that out of reach ends the try. */
 export interface CheckpointRule {
   readonly questions: number;
   readonly right: number;
@@ -33,8 +33,6 @@ export interface FailedCheckpointRule {
   readonly inksStop: boolean;
   /** When it can be taken again. */
   readonly retry: 'at-once' | 'next-day';
-  /** Whether its missed questions come back at the end, as a lesson's do. */
-  readonly missesReturnAtEnd: boolean;
   /** Whether it counts as the day's lesson for the streak. */
   readonly countsAsDayLesson: boolean;
   /** Whether its misses go into review like any others. */
@@ -54,7 +52,7 @@ export interface ProgressPolicy {
 export const POLICY: ProgressPolicy = {
   // A lesson, a review lesson, or a practice lesson keeps the streak. The warm-up and a test don't.
   dayLesson: { lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: false },
-  failedCheckpoint: { inksStop: false, retry: 'at-once', missesReturnAtEnd: false, countsAsDayLesson: true, missesGoToReview: true },
+  failedCheckpoint: { inksStop: false, retry: 'at-once', countsAsDayLesson: true, missesGoToReview: true },
   freezes: { atStart: 2, most: 2, lessonDaysToEarn: 7 },
   checkpoint: { questions: 10, right: 8 },
   test: { questions: 20, missesToFail: 2, triesPerDay: 1 },

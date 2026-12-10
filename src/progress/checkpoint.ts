@@ -1,11 +1,14 @@
 /**
  * The checkpoint: a section's last lesson, which can be failed.
  *
+ * A try ends when every question has been asked, or at the miss that puts a pass out of
+ * reach, whichever comes first. With ten questions and eight to pass, that is the third miss.
+ * No miss comes back at the end, pass or fail.
+ *
  * The score counts each question once. A question is right when no answer to it in the run
- * was a miss, so a missed question that comes back and is then answered right stays a miss.
- * The screen works out the verdict with these functions and writes it in the run's `end`
- * event. Every later rule reads that event, so a change to the pass rule never rewrites a
- * result a learner was shown.
+ * was a miss. The screen works out the verdict with these functions and writes it in the
+ * run's `end` event the moment the try is over. Every later rule reads that event, so a
+ * change to the pass rule never rewrites a result a learner was shown.
  */
 import type { LocalDate } from '../core/day';
 import type { LessonId, ProgressEvent, RunEndEvent, RunId, SectionId } from '../core/events';
@@ -31,20 +34,16 @@ export function checkpointScore(events: readonly ProgressEvent[], runId: RunId):
 }
 
 export interface CheckpointVerdict {
-  /** True once every question has been answered. A verdict before that is not final. */
+  /** True once the try is over: every question asked, or too many missed. A verdict before that is not final. */
   readonly complete: boolean;
   readonly passed: boolean;
 }
 
-/** Whether a score passes. How the misses fall among the questions makes no difference. */
+/** Whether a try is over, and whether it passed. How the misses fall among the questions makes no difference. */
 export function checkpointVerdict(score: CheckpointScore, rule: CheckpointRule = POLICY.checkpoint): CheckpointVerdict {
-  const complete = score.asked >= rule.questions;
-  return { complete, passed: complete && score.right >= rule.right };
-}
-
-/** Whether a finished checkpoint brings its missed questions back at the end. A passed one does, as a lesson does. */
-export function missesReturn(passed: boolean, policy: ProgressPolicy = POLICY): boolean {
-  return passed || policy.failedCheckpoint.missesReturnAtEnd;
+  const asked = score.asked >= rule.questions;
+  const outOfReach = score.asked - score.right > rule.questions - rule.right;
+  return { complete: asked || outOfReach, passed: asked && score.right >= rule.right };
 }
 
 /** The `end` events of one checkpoint, oldest first. */

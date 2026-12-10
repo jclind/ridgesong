@@ -42,8 +42,10 @@ export interface Learner {
   lesson(misses?: Misses): LessonId;
   /** Plays the next `count` lessons, one a day, sleeping a day after each. */
   lessonADay(count: number, misses?: Misses): void;
-  /** Takes the checkpoint. A fail misses one question more than a pass can. */
+  /** Takes the checkpoint. A pass answers every question right. A fail misses until the try ends. */
   checkpoint(pass: boolean): void;
+  /** Starts the checkpoint, answers `right` questions right after `missed` wrong, and leaves the try open. */
+  checkpointOpen(missed: number, right: number): void;
   /** Plays a daily review lesson and finishes it. */
   review(misses?: Misses): void;
   /** Plays a practice lesson for the section's card and finishes it. */
@@ -120,11 +122,11 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
   /**
    * Builds once, as a screen does when the run opens, and answers every question in order.
    * With `replay`, each missed question comes back at the end and is answered right, as it
-   * does in a lesson. A checkpoint doesn't bring its misses back.
+   * does in a lesson. A checkpoint doesn't bring its misses back. `most` stops short.
    */
-  const answerAll = (run: Run, lesson: LessonId | null, misses: Misses, replay: boolean) => {
+  const answerAll = (run: Run, lesson: LessonId | null, misses: Misses, replay: boolean, most = Infinity) => {
     const again: QuestionId[] = [];
-    built(run, lesson).items.forEach((item, index) => {
+    built(run, lesson).items.slice(0, most).forEach((item, index) => {
       const wrong = missed(misses, index);
       record({ type: 'answer', run, questionId: item.question.id, correct: !wrong });
       if (wrong) again.push(item.question.id);
@@ -181,8 +183,16 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
       const id = nextOf('checkpoint');
       const run: Run = { kind: 'checkpoint', id: runId(), section: section.id, lesson: id };
       const { questions, right } = POLICY.checkpoint;
-      answerAll(run, id, pass ? 0 : questions - right + 1, false);
+      const misses = questions - right + 1;
+      answerAll(run, id, pass ? 0 : misses, false, pass ? questions : misses);
       end(run, pass ? 'passed' : 'failed');
+    },
+    checkpointOpen(missed, right) {
+      const id = nextOf('checkpoint');
+      const run: Run = { kind: 'checkpoint', id: runId(), section: section.id, lesson: id };
+      const questions = built(run, id).items.map(({ question, choices }) => (choices ? { id: question.id, choices } : { id: question.id }));
+      record({ type: 'start', run, questions });
+      answerAll(run, id, missed, false, missed + right);
     },
     review(misses = []) {
       const run: Run = { kind: 'review', id: runId() };
@@ -263,6 +273,22 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   { name: 'checkpoint-next', about: 'Every lesson done, the last one yesterday. The checkpoint is next.', play: toCheckpoint },
+  {
+    name: 'checkpoint-last',
+    about: 'The checkpoint is on its last question with eight right and one missed. It passes on either answer.',
+    play: (learner) => {
+      toCheckpoint(learner);
+      learner.checkpointOpen(1, 8);
+    },
+  },
+  {
+    name: 'checkpoint-edge',
+    about: 'The checkpoint is on its last question with seven right and two missed. A miss fails it.',
+    play: (learner) => {
+      toCheckpoint(learner);
+      learner.checkpointOpen(2, 7);
+    },
+  },
   {
     name: 'checkpoint-failed',
     about: 'The checkpoint was failed today. It is still the next stop, it can be taken again, and today is kept.',

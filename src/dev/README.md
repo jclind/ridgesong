@@ -19,6 +19,8 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `lesson-3-next` | Two lessons, on the two days before today. Streak 2, today open. |
 | `lesson-3-done` | Three lessons, the third today. Streak 3, today kept. |
 | `checkpoint-next` | Every lesson done, the last one yesterday. |
+| `checkpoint-last` | On the checkpoint's tenth question, eight right. |
+| `checkpoint-edge` | On the checkpoint's tenth question, seven right and two missed. |
 | `checkpoint-failed` | Checkpoint failed today. Still the next stop, today kept. |
 | `section-done` | Checkpoint passed today. Review lesson on offer. |
 | `review-due` | Section finished yesterday. Today open. |

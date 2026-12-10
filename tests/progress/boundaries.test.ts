@@ -41,7 +41,7 @@ describe('the settings', () => {
 
   it('are the defaults written down in the design record', () => {
     expect(POLICY.dayLesson).toEqual({ lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: false });
-    expect(POLICY.failedCheckpoint).toEqual({ inksStop: false, retry: 'at-once', missesReturnAtEnd: false, countsAsDayLesson: true, missesGoToReview: true });
+    expect(POLICY.failedCheckpoint).toEqual({ inksStop: false, retry: 'at-once', countsAsDayLesson: true, missesGoToReview: true });
     expect(POLICY.freezes).toEqual({ atStart: 2, most: 2, lessonDaysToEarn: 7 });
     expect(POLICY.checkpoint).toEqual({ questions: 10, right: 8 });
     expect(POLICY.test).toEqual({ questions: 20, missesToFail: 2, triesPerDay: 1 });
