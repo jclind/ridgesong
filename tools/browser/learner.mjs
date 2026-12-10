@@ -71,7 +71,9 @@ export async function learner(tab) {
       await sleep(400);
     }
     await press('#sheet #go');
-    const change = ask.form === 'keys' ? ask.steps.length : 1;
+    // A mastery test leaves a change at its first wrong chord.
+    const test = await tab.evaluate('return location.hash.startsWith("#/test")');
+    const change = ask.form === 'keys' && !test ? ask.steps.length : 1;
     if (change > 1) {
       await sleep(300);
       for (let left = change; left > 0 && (await has('.steps .now')) && !(await has('#sheet')); left -= 1) {

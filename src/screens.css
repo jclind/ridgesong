@@ -1442,7 +1442,26 @@ a.sec60 { text-decoration: none; }
   .ctl57c.two62 > :only-child { grid-column: 1 / -1; }
   .ctl57c.two62 .playpill:not(:only-child) { width: 52px; padding: 0; }
   .ctl57c.two62 .playpill:not(:only-child) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .stage57c.two62 { height: clamp(176px, var(--screen-room) - 394px, 262px); }
+  .ctl57c.two62 a.pill { padding: 0 12px; }
+  .stage57c.two62 { height: clamp(176px, var(--screen-room) - 362px, 262px); }
+}
+
+/* The test's own pages fit a short phone. */
+.facts47 div { padding-left: 4px; padding-right: 4px; }
+.facts47 dd { white-space: nowrap; }
+@media (max-height: 600px) {
+  :where([data-screen="test"]) .ltop + .newidea { margin-top: 8px; }
+  .card47 { height: clamp(150px, var(--screen-room) - 388px, 236px); margin-top: 12px; }
+  .card47 .face { padding: 12px 20px; }
+  .card47 h2 { margin-top: 4px; }
+  .facts47 { margin-top: 14px; }
+  .top53 { margin-top: 8px; }
+  .rows53 { margin-top: 12px; }
+  .go53 { margin-top: 10px; }
+  .prompt:has(+ .tune47) { margin-top: 8px; }
+  .tune47 { margin-top: 4px; }
+  .tune47 .mini { width: 270px; }
+  .play48 { margin-top: 2px; height: 36px; }
 }
 
 /* The reveal goes dark over everything, the band at the top of the page included. */
