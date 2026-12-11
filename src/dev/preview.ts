@@ -25,6 +25,8 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
   { label: 'Review label', state: 'review-question', opens: 'lesson' },
+  { label: 'Key, pill above', state: 'move-to-g', word: 'key-above', opens: 'lesson', look: 'pill above' },
+  { label: 'Key, above a review', state: 'review-question', word: 'key-above-review', opens: 'lesson', look: 'pill above' },
   { label: 'Key, pill', state: 'move-to-g', word: 'key-pill', opens: 'lesson', look: 'pill' },
   { label: 'Key, outlined pill', state: 'move-to-g', word: 'key-outline', opens: 'lesson', look: 'outline' },
   { label: 'Key, letter box', state: 'move-to-g', word: 'key-box', opens: 'lesson', look: 'box' },

@@ -495,8 +495,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
     // A missed question that comes back at the end has had a page to say so.
     const review = Q.review && !entry().back ? `<span class="review70">${AGAIN}Review</span>` : '';
-    const label = review ? `<p class="over71" id="over">${review}</p>` : '';
-    paint(`${label}<h1 class="prompt" aria-describedby="keyof${label ? ' over' : ''}">${esc(Q.text)}</h1>${key}${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
+    // A look being tried has the key over the question, with the review label at the end of its row.
+    const above = doc.documentElement.dataset['keylook']?.includes('above') && key !== '';
+    const label = above ? `<div class="over71 key74" id="over">${key}${review}</div>` : review ? `<p class="over71" id="over">${review}</p>` : '';
+    paint(`${label}<h1 class="prompt" aria-describedby="${above ? '' : 'keyof'}${label ? ' over' : ''}">${esc(Q.text)}</h1>${above ? '' : key}${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (sheetUp) lift();
