@@ -76,7 +76,7 @@ A course may have a `warmup`: the first visit's questions, each with the words i
 
 A section's `tune` has a stop for each of its lessons, and an `id` that saved answers know it by. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
 
-A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level. Without one the card plays its own tune, as section 1's does today. Adding one changes data only.
+A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level, with its fade if it has one of its own. Without one the card plays its own tune. Adding one changes data only.
 
 ## The mastery test and the practice lesson
 

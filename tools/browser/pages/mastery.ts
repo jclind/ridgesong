@@ -62,12 +62,12 @@ window.proveMastery = async () => {
     const clock = createFakeClock(at);
     const store = await createStore({ backend: memoryBackend(text === null ? {} : { [STORAGE_KEY]: text }), now: () => clock.now(), timeZone: 'UTC', locks: null });
     const heard: string[] = [];
-    const notes: { midi: number; at: number }[] = [];
+    const notes: { midi: number; at: number; level: number }[] = [];
     const cue = (name: string) => () => void heard.push(name);
     let hushes = 0;
     const sound = (): Sound => ({
       wake: () => {}, awake: true, now: () => 1, hush: () => void (hushes += 1), latency: () => latency,
-      note: (midi, options) => void notes.push({ midi, at: Math.round(clock.elapsed() + (options?.when ?? 0) * 1000) }),
+      note: (midi, options) => void notes.push({ midi, at: Math.round(clock.elapsed() + (options?.when ?? 0) * 1000), level: options?.level ?? 0 }),
       cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name, timing) => void heard.push(`felt ${name} ${JSON.stringify(timing ?? null)}`), stop: () => {} };
@@ -477,7 +477,8 @@ window.proveMastery = async () => {
       const there = [find('.end48')?.inert, all('.late48.in').length];
       const silent = it.notes.length;
       it.clock.advance(6000);
-      const notes = it.notes.filter(({ midi }) => midi >= 60);
+      // The tune is the loudest thing in the arrangement.
+      const notes = it.notes.filter(({ level }) => level >= 0.24);
       wrong.push(is(asks.join() === 'reveal,felt reveal {"build":0.3,"hit":2.8}', 'what it asks for', asks));
       wrong.push(is(before.join() === 'true,true,true,true' && just, `${latency} s late, before the hit`, [before, just]));
       wrong.push(is(hit.join() === 'true,true,true,Mastered,1', `${latency} s late, the hit`, hit));
