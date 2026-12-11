@@ -40,9 +40,11 @@ export function handle(card: HTMLElement, signal: AbortSignal, busy: () => boole
     const across = (value: number) => Math.max(-1, Math.min(1, value * 2 - 1));
     return [across((clientX - box.left) / box.width), across((clientY - box.top) / box.height)];
   };
+  // A button on the card is pressed, and doesn't pick the card up.
+  const pressed = ({ target }: Event) => target instanceof Element && target.closest('button') !== null;
   const mark = (...names: string[]) => card.querySelector('.tilt34')?.classList.add(...names);
   card.addEventListener('pointerdown', (event) => {
-    if (busy() || down !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    if (busy() || pressed(event) || down !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
     down = event.pointerId;
     try {
       card.setPointerCapture(event.pointerId);
@@ -71,6 +73,6 @@ export function handle(card: HTMLElement, signal: AbortSignal, busy: () => boole
   }, { signal });
   // A long press on an iPhone would otherwise start selecting the title over the card.
   card.addEventListener('touchstart', (event) => {
-    if (event.cancelable) event.preventDefault();
+    if (event.cancelable && !pressed(event)) event.preventDefault();
   }, { passive: false, signal });
 }

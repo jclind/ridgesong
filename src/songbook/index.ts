@@ -1,12 +1,13 @@
 /**
  * The songbook: one big card, and under it a strip with a slot for every tune in the
  * course. A tap on a slot brings its card up out of the strip as the old card goes back
- * into its own. A tune the learner has can be played. One being earned is face down, with
- * its ridge filled as far as its section's lessons go. A slot still to come opens on an
+ * into its own. A tune the learner has can be played, from the button on its card, and the
+ * ring around that button fills as it plays. One being earned is face down, with its ridge
+ * filled as far as its section's lessons go. A slot still to come opens on an
  * outline. Neither of those plays, or says what its tune is.
  */
 import { BADGE, FOIL, cardFace } from '../cards/face';
-import { SHEEN, handle } from '../cards/handle';
+import { SHEEN, handle, level } from '../cards/handle';
 import { cardRidge } from '../cards/ridge';
 import { onceHeard, playTune } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
@@ -29,17 +30,22 @@ const TAIL = 0.4;
 const OUT = { duration: 360, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' } as const;
 const IN = { duration: 420, easing: 'cubic-bezier(.25, 1.15, .4, 1)' } as const;
 
-const icon = (shape: string) => `<svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true">${shape}</svg>`;
+const icon = (shape: string) => `<svg width="18" height="18" viewBox="0 0 12 12" aria-hidden="true">${shape}</svg>`;
 const PLAY = `${icon('<path d="M2 1l9 5-9 5z" fill="currentColor"/>')}<span>Play it</span>`;
 const STOP = `${icon('<rect x="1.5" y="1.5" width="9" height="9" rx="2" fill="currentColor"/>')}<span>Stop</span>`;
+const RING = '<svg class="ring67" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="19"/><circle class="go67" cx="24" cy="24" r="19" pathLength="1"/></svg>';
+const STAR = '<svg class="star67" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.2l2.7 5.5 6 .9-4.35 4.25 1 6L11 16l-5.35 2.85 1-6L2.3 8.6l6-.9z"/></svg>';
+/** A turned-up corner with gold under it, on a card that can be mastered and isn't yet. */
+const FOLD = '<svg class="fold65" viewBox="0 0 24 24" aria-hidden="true"><path class="gold" d="M0 0H12A12 12 0 0 1 24 12V24Z"/><path class="flap" d="M0 0L24 24H6A6 6 0 0 1 0 18Z"/></svg>';
 
 const done = ({ done: count, total }: TurningSlot) => `${count} of ${total} lessons done`;
 
-/** What an earned card's top line says about its mastery test. */
+/** What an earned card's corner says about its mastery test. */
 function corner(mastery: Mastery | undefined): string {
   if (mastery?.state === 'mastered') return BADGE;
   if (mastery?.state === 'open') return `<span>Question ${mastery.answered + 1} of ${POLICY.test.questions}</span>`;
-  return mastery?.state === 'missed' ? `<span class="next62">${CLOCK}${TOMORROW}</span>` : '';
+  if (mastery?.state === 'missed') return `<span class="next62">${CLOCK}${TOMORROW}</span>`;
+  return mastery ? FOLD : '';
 }
 
 /** A slot's big card, on its face. */
@@ -55,7 +61,7 @@ function face(slot: Slot): string {
 function thumb(slot: Slot, at: number): string {
   const button = (looks: string, label: string, inside: string, style = '') => `<button type="button" class="thumb57c${looks}" id="slot-${at}" data-k="${at}" aria-pressed="false" aria-label="${esc(label)}"${style}>${inside}</button>`;
   const foil = slot.kind === 'earned' && slot.test?.mastery.state === 'mastered';
-  if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(slot.notes.map(([midi]) => midi), { width: 50, height: 30, radius: 0, pad: 4 }));
+  if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(slot.notes.map(([midi]) => midi), { width: 60, height: 36, radius: 0, pad: 4 }) + (foil ? '<i class="gleam65"></i>' : slot.test ? FOLD : ''), ` style="--at:${at}"`);
   if (slot.kind === 'turning') return button(' down57c fill57c', `Section ${slot.section}, face down, ${done(slot)}`, '<b aria-hidden="true">?</b>', ` style="--p:${(slot.done / slot.total).toFixed(3)}"`);
   return button(' empty57c', `Section ${slot.section}, key of ${slot.key}, not earned`, '');
 }
@@ -105,9 +111,16 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
     const later = (seconds: number, run: () => void) => void timers.push(clock.after(seconds * 1000, run));
     const unlight = () => stage.querySelectorAll('.lit').forEach((stop) => stop.classList.remove('lit'));
     const button = (on: boolean) => {
-      const play = under.querySelector('#play');
+      const play = stage.querySelector('#play');
       if (play) play.innerHTML = on ? STOP : PLAY;
     };
+    /** Fills the ring around the button over the tune's length. */
+    function ring(seconds: number) {
+      const play = stage.querySelector('#play');
+      if (!play || still()) return;
+      play.insertAdjacentHTML('beforeend', RING);
+      play.querySelector('.go67')?.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: seconds * 1000, fill: 'forwards' });
+    }
     function ended() {
       timers = [];
       unlight();
@@ -123,14 +136,16 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       if (playing) return quiet();
       quiet();
       playing = true;
+      // The card keeps still while it plays.
+      if (card) level(card.el);
       button(true);
-      onceHeard({ sound, clock, later }, () => playTune(slot, {
+      onceHeard({ sound, clock, later }, () => ring(playTune(slot, {
         over: OVER, least: LEAST, tail: TAIL, sound, later, end: ended,
         stop: (i) => {
           unlight();
           stage.querySelector(`.fly57c:not([inert]) .st[data-i="${i}"]`)?.classList.add('lit');
         },
-      }));
+      })));
     }
 
     // ---- the card ----
@@ -143,11 +158,12 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       fly.className = 'fly57c';
       const looks = slot.kind === 'empty' ? ['ghost57c'] : ['v27', 'v34', ...(slot.kind === 'earned' && slot.test?.mastery.state === 'mastered' ? FOIL : [])];
       fly.innerHTML = `<div class="songcard14 turned40 ${looks.join(' ')}"><div class="act34"><div class="tilt34"><div class="flip">${face(slot)}</div></div></div></div>`;
+      if (slot.kind === 'earned') fly.querySelector('.face')?.insertAdjacentHTML('beforeend', `<button type="button" class="round67" id="play">${PLAY}</button>`);
       stage.append(fly);
       const released = new AbortController();
       ctx.signal.addEventListener('abort', () => released.abort(), { signal: released.signal });
       const held = fly.querySelector<HTMLElement>('.v34');
-      if (held) handle(held, released.signal, () => false, still);
+      if (held) handle(held, released.signal, () => playing, still);
       card = { el: fly, arriving: null, released };
     }
     /** The transform that lays the stage over a slot. */
@@ -172,6 +188,7 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       old.arriving?.cancel();
       old.released.abort();
       old.el.inert = true;
+      old.el.querySelector('#play')?.removeAttribute('id');
       place(slot);
       if (still() || !card) return old.el.remove();
       const out = old.el.animate([start, { opacity: 0, offset: 0.5 }, { transform: over(from), opacity: 0 }], OUT);
@@ -181,18 +198,15 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
     }
 
     // ---- the rows ----
-    /** What an earned card offers after its tune: its test, or a practice lesson when there's no try to take today. */
+    /** What an earned card offers: its test, or a practice lesson when there's no try to take today. */
     function wayOn(section: string, { state }: Mastery): string {
       const test = state === 'ready' || state === 'open';
       const href = ctx.nav.href({ name: test ? 'test' : 'practice', params: { section } });
-      return `<a class="pill wide ghost" id="way" href="${esc(href)}">${state === 'ready' ? 'Take the mastery test' : test ? 'Finish the mastery test' : 'Practice'}</a>`;
+      return `<a class="pill wide" id="way" href="${esc(href)}">${test ? STAR : ''}${state === 'ready' ? 'Take the mastery test' : test ? 'Finish the mastery test' : 'Practice'}</a>`;
     }
     function drawUnder() {
       const slot = slots[open];
-      // Room for the test's button on every card, once one has it, so the strip never moves.
-      const tests = slots.some((one) => one.kind === 'earned' && one.test);
-      for (const part of [stage, under]) part.classList.toggle('two62', tests);
-      if (slot?.kind === 'earned') under.innerHTML = `<button type="button" class="pill wide playpill" id="play">${PLAY}</button>${slot.test ? wayOn(slot.test.section, slot.test.mastery) : ''}`;
+      if (slot?.kind === 'earned') under.innerHTML = slot.test ? wayOn(slot.test.section, slot.test.mastery) : '';
       else under.innerHTML = `<p class="got57c">${slot?.kind === 'turning' ? `Finish section ${slot.section} to turn it over` : `You earn this one in section ${slot?.section ?? ''}`}</p>`;
     }
     function drawRing() {
@@ -211,7 +225,7 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       const slot = slots[at];
       if (!slot || at === open) return;
       const from = open;
-      const held = under.contains(doc.activeElement);
+      const held = under.contains(doc.activeElement) || stage.contains(doc.activeElement);
       quiet();
       open = at;
       drawRing();
@@ -235,10 +249,12 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       const slot = slots[open];
       if (!slot || JSON.stringify(slot) === JSON.stringify(before)) return;
       quiet();
-      drawUnder();
-      card?.released.abort();
-      stage.replaceChildren();
-      place(slot);
+      keepFocus(el, () => {
+        drawUnder();
+        card?.released.abort();
+        stage.replaceChildren();
+        place(slot);
+      });
     }
 
     el.addEventListener('click', (event) => {
