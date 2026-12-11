@@ -73,6 +73,9 @@ export interface RidgeState {
 /** A ridge's line through its stops, from past the drawing's one side to past the other. */
 export const ridgeLine = (stops: readonly Point[]) => smooth([LEFT, ...stops, RIGHT]);
 
+/** The land under a line, which the sky stops at. */
+export const landUnder = (line: string, to: number) => `<path d="${line} L${to} ${RIDGE.base} L${LEFT[0]} ${RIDGE.base}Z" fill="var(--paper)"/>`;
+
 /** The butter under a line, as far as `fill`. `to` is where the line ends. */
 export function butterUnder(line: string, to: number, fill: number): string {
   const { base } = RIDGE;
@@ -91,7 +94,7 @@ export function strands(points: readonly Point[], lit: ReadonlySet<number>): str
 export function ridge(state: RidgeState): string {
   const points = stopPoints(state.notes);
   const line = ridgeLine(points);
-  return butterUnder(line, RIGHT[0], state.fill) + strands(points, state.lit) + inked(line, RIDGE.width) + stops(points, state);
+  return landUnder(line, RIGHT[0]) + butterUnder(line, RIGHT[0], state.fill) + strands(points, state.lit) + inked(line, RIDGE.width) + stops(points, state);
 }
 
 /** The stops themselves, and the flag. */

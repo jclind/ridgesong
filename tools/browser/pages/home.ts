@@ -91,7 +91,8 @@ window.proveHome = async () => {
     window.scrollTo(0, 0);
     for (const el of all('a, button, h1, h2, small, .stat b, .ridge, .ldweek, .bigkeys, .week32 svg')) {
       const box = el.getBoundingClientRect();
-      if (box.width === 0) continue;
+      // The cards of the sections beside this one wait out of sight.
+      if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.getAttribute('aria-hidden') === 'true') continue;
       if (box.left < -0.5 || box.right > window.innerWidth + 0.5) wrong.push(`${el.tagName} "${el.textContent?.trim().slice(0, 20)}" runs from ${box.left} to ${box.right}`);
       if (box.bottom + window.scrollY > root.scrollHeight + 0.5) wrong.push(`${el.tagName} "${el.textContent?.trim().slice(0, 20)}" ends below the page`);
       el.scrollIntoView({ block: 'center' });
@@ -149,6 +150,110 @@ window.proveHome = async () => {
     all('.ridge .stop').forEach((stop) => stop.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     shell.stop();
     return [is(heard.join() === 'note,note', 'heard', heard)];
+  });
+
+  /** A drag of `dx` px by `dy`, from the middle of something, in 12 steps over 240 ms. Says whether the click that ends a mouse's drag got through. */
+  const drag = (clock: ReturnType<typeof createFakeClock>, on: string, dx: number, dy = 0) => {
+    const el = find(on) as HTMLElement;
+    const box = el.getBoundingClientRect();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const send = (type: string, k: number) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, isPrimary: true, pointerId: 1, button: type === 'pointermove' ? -1 : 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x + dx * k, clientY: y + dy * k }));
+    send('pointerdown', 0);
+    for (let i = 1; i <= 12; i += 1) {
+      clock.advance(20);
+      send('pointermove', i / 12);
+    }
+    send('pointerup', 1);
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    const stop = (event: Event) => event.preventDefault();
+    let through = false;
+    const seen = (event: Event) => { through = !event.defaultPrevented; stop(event); };
+    document.addEventListener('click', seen);
+    el.dispatchEvent(click);
+    document.removeEventListener('click', seen);
+    clock.advance(1600);
+    return through;
+  };
+  /** The section home is showing, by its key, its card, its dot, and where its land and card stand. */
+  const shown = () => {
+    const seen = all('.track69 > .card').filter((one) => getComputedStyle(one).visibility !== 'hidden');
+    const dots = all('.dots69 i');
+    const left = seen[0]?.getBoundingClientRect().left ?? NaN;
+    return [find('#course > span')?.textContent, seen.length, seen[0]?.querySelector('small')?.textContent, dots.findIndex((dot) => dot.classList.contains('on')), Math.round(left - (find('.range69')?.getBoundingClientRect().left ?? 0))].join(' | ');
+  };
+  const FIRST = 'Key of C | 1 | Lesson 3 of 9 | 0 | 20';
+  const SECOND = 'Key of G | 1 | Section 2 | 1 | 20';
+  const THIRD = 'Key of D | 1 | Section 3 | 2 | 20';
+
+  await check('home goes along the range: a drag on the land or the card goes one section, a short one and one up or down go nowhere, and no drag presses anything', async () => {
+    const { shell, clock, heard } = await open('lesson-3-next');
+    const wrong: (string | false)[] = [];
+    const see = (want: string, what: string) => wrong.push(is(shown() === want, what, shown()));
+    see(FIRST, 'at first');
+    clock.advance(600);
+    wrong.push(is(!drag(clock, '.ridge', -20) && shown() === FIRST, 'a short drag', shown()));
+    drag(clock, '.ridge', -8, -120);
+    see(FIRST, 'a drag up');
+    drag(clock, '.sky69', 120);
+    see(FIRST, 'past the first');
+    wrong.push(is(!drag(clock, '#start', -60), 'a drag on Start pressed it', null));
+    see(SECOND, 'a drag on Start');
+    wrong.push(is(shell.current().name === 'home' && find('.ridge')?.getAttribute('aria-hidden') === 'true', 'left home', shell.current()), ...(await misfit()));
+    drag(clock, '.sky69', -300);
+    see(THIRD, 'a long drag');
+    drag(clock, '.dots69', 45);
+    see(SECOND, 'a drag back');
+    drag(clock, '.sky69', 200);
+    see(FIRST, 'home again');
+    wrong.push(is(find('.ridge')?.hasAttribute('aria-hidden') === false && card().ring && heard.every((one) => one === 'felt tap'), 'at rest again', [card(), heard]));
+    shell.stop();
+    return wrong;
+  });
+
+  await check('the range goes by the arrow keys, the dots, and the button back, which a double tap does not turn into Start', async () => {
+    const { shell, clock } = await open('lesson-3-next');
+    const wrong: (string | false)[] = [];
+    const see = (want: string, what: string) => { clock.advance(1600); wrong.push(is(shown() === want, what, shown())); };
+    const key = (name: string) => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
+    const back = () => all('.away69 button').find((one) => getComputedStyle(one).visibility !== 'hidden');
+    wrong.push(is(find('#before')?.ariaDisabled === 'true' && find('#after')?.getAttribute('aria-label') === 'Section 2, key of G', 'the dots at the first', find('.dots69')?.innerHTML));
+    tap('#after');
+    see(SECOND, 'a tap on the dots');
+    tap('#before');
+    see(FIRST, 'a tap back');
+    find('#start')?.focus();
+    key('ArrowRight');
+    see(SECOND, 'the right arrow');
+    wrong.push(is(document.activeElement === back(), 'the focus', document.activeElement?.outerHTML));
+    key('ArrowRight');
+    see(THIRD, 'the right arrow again');
+    let went = 0;
+    const count = (event: Event) => { if (!event.defaultPrevented && event.target instanceof Element && event.target.closest('#start')) went += 1; event.preventDefault(); };
+    document.addEventListener('click', count);
+    back()?.click();
+    clock.advance(350);
+    tap('#start');
+    see(FIRST, 'the button back');
+    wrong.push(is(went === 0, 'a double tap pressed Start', went));
+    tap('#start');
+    document.removeEventListener('click', count);
+    wrong.push(is(went === 1, 'Start after it', went));
+    for (let i = 0; i < 14; i += 1) { key('ArrowRight'); clock.advance(1600); }
+    wrong.push(is(shown() === 'Key of D minor | 1 | Section 12 | 11 | 20' && find('#after')?.ariaDisabled === 'true', 'the last', shown()), ...(await misfit()));
+    shell.stop();
+    return wrong;
+  });
+
+  await check('a finished lesson plays with home held still, and only then can it be dragged', async () => {
+    const { shell, clock } = await open('lesson-3-done', { note: true });
+    clock.advance(500);
+    drag(clock, '.sky69', -200);
+    const during = shown();
+    clock.advance(6000);
+    drag(clock, '.sky69', -200);
+    const after = shown();
+    shell.stop();
+    return [is(during.startsWith('Key of C | 1 | Lesson 4'), 'while it played', during), is(after === SECOND, 'after', after)];
   });
 
   await check('home left open past midnight turns over, and so does the streak page: the keys go gray, the count stays, and after the freezes run out it is 0', async () => {
