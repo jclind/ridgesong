@@ -197,7 +197,7 @@ window.proveMastery = async () => {
         press(`#slot-${slot}`);
         clock.advance(600);
         tops.add(Math.round(find('#slot-12')?.getBoundingClientRect().top ?? 0));
-        wrong.push(is((find('#way') !== null) === (slot === 1), `${state}, a test button on slot ${slot}`, find('#way')?.textContent));
+        wrong.push(is(/mastery test|Practice/.test(find('#way')?.textContent ?? '') === (slot === 1), `${state}, a test button on slot ${slot}`, find('#way')?.textContent));
       }
       shell.stop();
     }

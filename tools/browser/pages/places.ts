@@ -364,7 +364,7 @@ window.provePlaces = async () => {
     for (const [state, done] of [['warmed-up', 0], ['lesson-3-next', 2], ['checkpoint-next', 8]] as const) {
       const { shell, heard, other, clock } = await open(state, { hash: '#/songbook' });
       tap('#slot-1');
-      wrong.push(is(card()?.querySelector('.qmark') !== null && card()?.querySelector('h2') === null && button() === null && find('.got57c')?.textContent === 'Finish section 1 to turn it over', `${state}, section 1`, card()?.textContent));
+      wrong.push(is(card()?.querySelector('.qmark') !== null && card()?.querySelector('h2') === null && button() === null && find('#way')?.textContent === 'Finish section 1 to turn it over' && find('#way')?.getAttribute('href') === '#/lesson', `${state}, section 1`, card()?.textContent));
       wrong.push(is(card()?.querySelectorAll('.st[fill="var(--ink)"]').length === done && find('#slot-1')?.style.getPropertyValue('--p') === (done / 9).toFixed(3) && find('#slot-1')?.getAttribute('aria-label') === `Section 1, face down, ${done} of 9 lessons done`, `${state}, lessons done`, find('#slot-1')?.outerHTML));
       wrong.push(...(await misfit(`${state}, section 1`, { scrolls: false })));
       for (const el of card()?.querySelectorAll('*') ?? []) el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
@@ -376,6 +376,23 @@ window.provePlaces = async () => {
       wrong.push(is(heard.length === 0 && other.length === 0, `${state}, heard`, [heard, other]), is(!SECRET.test(screen().innerHTML) && find('[data-m]') === null, `${state}, gave away`, screen().innerHTML.match(SECRET)));
       shell.stop();
     }
+    return wrong;
+  });
+
+  await check("a face-down card's button goes to the next lesson, or back to the one left partway, also one begun in another tab", async () => {
+    const wrong: (string | false)[] = [];
+    const { shell, store } = await open('lesson-3-next', { hash: '#/songbook' });
+    tap('#slot-1');
+    find('#way')?.focus();
+    const before = find('#way')?.getAttribute('href');
+    const run = { kind: 'lesson', id: 'begun elsewhere', section: 'c', lesson: 'chord-5' } as const;
+    void store.record(THEORY.id, { type: 'start', run, questions: [{ id: 'v1:x' }] });
+    void store.record(THEORY.id, { type: 'answer', run, questionId: 'v1:x', correct: true });
+    const after = find('#way')?.getAttribute('href') ?? '';
+    wrong.push(is(before === '#/lesson' && /run=begun/.test(after) && document.activeElement?.id === 'way', 'the link', [before, after, document.activeElement?.id]));
+    await follow('#way');
+    wrong.push(is(at().startsWith('lesson #/lesson?'), 'it went to', at()));
+    shell.stop();
     return wrong;
   });
 

@@ -1568,6 +1568,7 @@ a.sec60 { text-decoration: none; }
 .fold65 path { stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
 .fold65 .gold { fill: var(--butter); }
 .fold65 .flap { fill: #FCFCF9; }
+@media (max-height: 650px) { .fold65 { width: 16px; height: 16px; } }
 .face .fold65 { width: 46px; height: 46px; }
 .face .fold65 path { stroke-width: .8; }
 .gleam65 { position: absolute; inset: 1.5px; border-radius: 10.5px; overflow: hidden; pointer-events: none; }

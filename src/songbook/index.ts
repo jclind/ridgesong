@@ -12,6 +12,7 @@ import { cardRidge } from '../cards/ridge';
 import { onceHeard, playTune } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
 import type { CourseSpec } from '../engine/course';
+import { nextUp } from '../lesson/next';
 import { CLOCK, TOMORROW } from '../mastery/miss';
 import { POLICY } from '../progress/policy';
 import { esc, stillness } from '../shell/parts';
@@ -204,10 +205,19 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       const href = ctx.nav.href({ name: test ? 'test' : 'practice', params: { section } });
       return `<a class="pill wide" id="way" href="${esc(href)}">${test ? STAR : ''}${state === 'ready' ? 'Take the mastery test' : test ? 'Finish the mastery test' : 'Practice'}</a>`;
     }
+    let drawn = '';
+    /** Draws what's under the card, if it has changed. */
     function drawUnder() {
-      const slot = slots[open];
-      if (slot?.kind === 'earned') under.innerHTML = slot.test ? wayOn(slot.test.section, slot.test.mastery) : '<p class="got57c">Your first tune</p>';
-      else under.innerHTML = `<p class="got57c">${slot?.kind === 'turning' ? `Finish section ${slot.section} to turn it over` : `You earn this one in section ${slot?.section ?? ''}`}</p>`;
+      const markup = underneath(slots[open]);
+      if (markup === drawn) return;
+      drawn = markup;
+      keepFocus(el, () => (under.innerHTML = markup));
+    }
+    function underneath(slot: Slot | undefined): string {
+      if (slot?.kind === 'earned') return slot.test ? wayOn(slot.test.section, slot.test.mastery) : '<p class="got57c">Your first tune</p>';
+      // A card face down goes to the lesson that gets it nearer to turning over.
+      if (slot?.kind === 'turning') return `<a class="pill wide" id="way" href="${esc(ctx.nav.href(nextUp(ctx.store.events(course.id), course).route))}">Finish section ${slot.section} to turn it over</a>`;
+      return `<p class="got57c">You earn this one in section ${slot?.section ?? ''}</p>`;
     }
     function drawRing() {
       strip.querySelectorAll('[data-k]').forEach((slot, at) => {
@@ -243,14 +253,14 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       if (JSON.stringify(nowStreak) !== JSON.stringify(streak)) drawStreak(el, (streak = nowStreak));
       const next = read();
       const before = slots[open];
-      if (JSON.stringify(next) === JSON.stringify(slots)) return;
+      if (JSON.stringify(next) === JSON.stringify(slots)) return drawUnder();
       slots = next;
       drawStrip();
       const slot = slots[open];
+      drawUnder();
       if (!slot || JSON.stringify(slot) === JSON.stringify(before)) return;
       quiet();
       keepFocus(el, () => {
-        drawUnder();
         card?.released.abort();
         stage.replaceChildren();
         place(slot);
