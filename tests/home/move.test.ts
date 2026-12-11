@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SECTION_1 } from '../../src/courses/theory';
+import { PLANNED } from '../../src/courses/theory/planned';
 import { STAND_IN } from '../../src/courses/theory/stand-in';
 import { APART, MOVE, moveAt, moveDrawing } from '../../src/home/move';
 import { LEFT, RIDGE, RIGHT, curves, fillTo, stopNotes, stopPoints, stops, strands } from '../../src/home/ridge';
@@ -40,6 +41,16 @@ const at = (ms: number) => {
 const times = Array.from({ length: MOVE.pour / 20 + 1 }, (_, i) => i * 20);
 
 describe('the move between two sections', () => {
+  it('never doubles back on the low ground, whichever two sections it joins', () => {
+    const shapes = [stopNotes(SECTION_1), ...PLANNED.map(({ shape }) => shape)];
+    for (const [i, notes] of shapes.slice(0, -1).entries()) {
+      const state = (of: readonly number[]): RidgeState => ({ notes: of, lit: new Set(), flag: null, fill: 0 });
+      const both = /class="land" d="([^"]+)"/.exec(moveDrawing(state(notes), state(shapes[i + 1] ?? [])))?.[1] ?? '';
+      const xs = [...both.matchAll(/([MCQH])([^MCQH]*)/g)].flatMap(([, letter, rest]) => numbers(rest ?? '').filter((_, n) => letter === 'H' || n % 2 === 0));
+      expect(xs.every((x, n) => n === 0 || x >= (xs[n - 1] ?? 0)), `section ${i + 1} to ${i + 2}`).toBe(true);
+    }
+  });
+
   it('holds each ridge exactly as it stands at rest, moved along and never bent', () => {
     expect(drawing).toContain(`<g class="from-ridge">${strands(a, from.lit)}${stops(a, from)}</g>`);
     expect(drawing).toContain(`<g class="next-ridge" transform="translate(${APART} 0)">${strands(b, next.lit)}${stops(b, next)}</g>`);

@@ -28,7 +28,7 @@ button:focus-visible, g:focus-visible { outline: 2px solid var(--ink); outline-o
 .head small { font-size: 14px; color: var(--muted); }
 .head h1 { font-size: 30px; font-weight: 400; letter-spacing: -0.02em; }
 .ridge { display: block; width: calc(100% + 40px); margin: 6px -20px 0; height: auto; }
-.ridge .stop { cursor: pointer; }
+:is(.ridge, .peak69) .stop { cursor: pointer; }
 .card { background: var(--card); border-radius: 24px; padding: 20px; position: relative; }
 .card small { font-size: 13px; color: var(--muted); }
 .card h2 { font-size: 22px; font-weight: 500; line-height: 1.25; margin: 4px 0 18px; }
@@ -1253,8 +1253,6 @@ a.sec60 { text-decoration: none; }
 .sec60 svg { flex: none; display: block; overflow: visible; }
 .bar60 .title60 { margin: 0 4px; font-size: 20px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; }
 /* Home's parts keep their height on a short phone, and the page scrolls. */
-:where([data-screen="home"]) .ridge, :where([data-screen="home"]) .cards { flex: none; }
-:where([data-screen="home"]) .cards { margin-bottom: auto; padding-bottom: 14px; }
 /* The course starts under the top row, and the page scrolls, not the list. */
 :where([data-screen="course"]) .list { margin-top: 18px; padding-bottom: 8px; overflow: visible; flex: none; }
 /* The small links at the end of it. */
@@ -1408,7 +1406,10 @@ a.sec60 { text-decoration: none; }
 
 /* Home moving on to the next section. Both ridges are one drawing, and it slides under the screen. */
 .pan { aspect-ratio: 390 / 356; overflow: hidden; }
-.pan > svg { display: block; height: 100%; max-width: none; will-change: transform; }
+.pan > svg { display: block; height: 100%; max-width: none; will-change: transform; overflow: visible; }
+.land69 > .pan { overflow: visible; }
+.pours69 .last69 { display: none; }
+.land69:has(> .pan) > .peak69 { visibility: hidden; }
 .sec60 > span { transition: opacity .25s; }
 .sec60.turning > span { opacity: 0; }
 .card.closing > :not(.closed) { opacity: 0; }
@@ -1575,3 +1576,40 @@ a.sec60 { text-decoration: none; }
 .gleam65::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .7) 50%, transparent 65%); translate: -110% 0; animation: gleam65 8s calc(var(--at, 0) * .18s + .8s) ease-in-out infinite; }
 @keyframes gleam65 { 0% { translate: -110% 0; } 11%, 100% { translate: 110% 0; } }
 @media (prefers-reduced-motion: reduce) { .star67, .gleam65::after { animation: none; } }
+
+/* Home's range: every section's ridge side by side, under a sky of its own color, and its card under it. They slide together, and the dots stay. Room to spare is shared over the ridge, over the card, and under it. */
+.range69 { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -20px; overflow-x: clip; touch-action: pan-y pinch-zoom; --wide: min(100%, (var(--screen-room) - 356px) * 390 / 356); }
+.sky69 { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; position: relative; padding-top: 6px; background: var(--sky); }
+/* The sky ends at the ground. */
+.sky69::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; padding-top: calc(var(--wide) * 8 / 390); background: var(--paper); }
+/* As wide as the screen, or as tall as the screen has room for. Then the low ground shows at both sides. */
+.land69 { position: relative; width: var(--wide); margin: 0 auto; aspect-ratio: 390 / 356; }
+.land69 > * { position: absolute; top: 0; height: 100%; margin: 0; }
+.land69 > .ridge { width: 100%; }
+.peak69 { display: block; max-width: none; }
+.dots69 { flex: none; position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; height: 34px; }
+.dots69 i { width: 6px; height: 6px; border-radius: 3px; background: #C9C8BF; transition: width .2s, background .2s; }
+.dots69 i.got { background: #8A897F; }
+.dots69 i.on { width: 18px; background: var(--ink); }
+/* A tap on either half of the dots goes one section that way. */
+.step69 { position: absolute; top: -5px; bottom: -5px; width: 50%; padding: 0; border: 0; background: none; }
+.step69#before { left: 0; }
+.step69#after { right: 0; }
+.step69:focus-visible { outline: 2px solid var(--ink); outline-offset: -6px; border-radius: 16px; }
+.range69 > .cards { flex: 2 0 auto; display: flex; flex-direction: column; justify-content: center; margin: 0; padding: 0 0 14px; }
+.track69 { display: grid; }
+.track69 > .card { grid-area: 1 / 1; margin: 0 20px; }
+.now69 { animation: arrive .25s ease-out backwards; }
+@media (max-width: 350px) { .away69 h2 { font-size: 18px; line-height: 27px; } }
+/* A short phone gives up the empty sky over the highest stop. */
+@media (max-height: 720px) {
+  .range69 { --wide: min(100%, max(60%, (var(--screen-room) - 326px) * 390 / 356)); }
+  .land69 { margin-top: -24px; }
+  .dots69 { height: 28px; }
+}
+/* With all of it in view there's nothing to scroll, and a finger that slants as it swipes must not bounce the page instead. */
+@media (min-height: 545px) { .range69 { touch-action: pinch-zoom; } }
+@media (prefers-reduced-motion: reduce) {
+  .dots69 i { transition: none; }
+  .now69 { animation: none; }
+}

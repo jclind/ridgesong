@@ -10,6 +10,9 @@
  * From the first visit, the card it won drops into the Songbook tab, the butter runs in from
  * the left to the first stop and plants the flag, and two of the streak's three keys light.
  * A reload, or coming home any other way, draws the same home with nothing playing.
+ *
+ * At rest, home can be dragged sideways along the range, a section at a time, each with its
+ * own ridge, card, and color of sky. It opens on the learner's own.
  */
 import type { Cancel, Dispose, Mount } from '../core/controller';
 import type { LocalDate } from '../core/day';
@@ -20,13 +23,16 @@ import { movedOnFrom, nextUp, startWords } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
 import { DROP } from '../shell/carry';
-import { esc, pillLink, stillness } from '../shell/parts';
+import { esc, pill, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import type { Streak } from '../tabs';
 import { MOVE, MOVE_WIDTH, moveAt, moveDrawing } from './move';
+import { STRIDE, peaksOf, rangeDrawing, skyAt } from './range';
+import type { Peak } from './range';
 import { RIDGE, fillTo, ridge, stopNotes, stopPoints } from './ridge';
 import type { RidgeState } from './ridge';
+import { slide } from './slide';
 
 export interface HomeOptions {
   readonly course: CourseSpec;
@@ -120,15 +126,18 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     }
     const numberOf = (section: SectionSpec) => course.sections.indexOf(section) + 1;
     const chipName = (section: SectionSpec) => `Section ${numberOf(section)}, key of ${section.key}. Open the course`;
-    const ridgeSvg = ({ up }: View) => `<svg class="ridge" viewBox="0 0 ${RIDGE.width} ${RIDGE.height}" role="img" aria-label="Section ${numberOf(up.section)}: ${up.done.size} of ${up.section.lessons.length} lessons done"></svg>`;
+    const ridgeSvg = ({ up }: View) => `<svg class="ridge" style="left:${100 * STRIDE * course.sections.indexOf(up.section)}%" viewBox="0 0 ${RIDGE.width} ${RIDGE.height}" role="img" aria-label="Section ${numberOf(up.section)}: ${up.done.size} of ${up.section.lessons.length} lessons done"></svg>`;
     /** Draws home. With `closing`, the section on it is finished, and the card keeps that section's name over what it will say next. */
     function paint(view: View, closing: SectionSpec | null = null) {
       const { up } = view;
       const start = pillLink(doc, { label: startWords(up, view.streak), wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
       const top = closing ?? up.section;
       el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="${esc(chipName(top))}">${CURVE}<span>Key of ${esc(top.key)}</span></a></h1>`)}
-        ${ridgeSvg(closing ? finishedView(view, closing) : view)}
-        <div class="cards"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson.title)}</h2></div></div>`;
+        <div class="range69">
+          <div class="sky69"><div class="land69"></div></div>
+          <div class="dots69" role="group" aria-label="Sections"></div>
+          <div class="cards"><div class="track69"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson.title)}</h2></div></div></div>
+        </div>`;
       const card = find<HTMLElement>('.card');
       card?.append(start);
       if (card && closing) {
@@ -137,10 +146,112 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         hideNext(card, true);
       }
       addTabs(el, ctx, 'home');
-      drawRidgeAtRest(closing ? finishedView(view, closing) : view);
+      drawRange(closing ? finishedView(view, closing) : view);
       drawStreak(el, view.streak);
       drawn = keyOf(view);
     }
+
+    // The range, and where home is along it.
+    let peaks: readonly Peak[] = [];
+    let here = 0;
+    /** The section home is showing, and the one it last came to rest on. */
+    let faced = -1;
+    let stood = -1;
+    /** Whether the keyboard was on a card that has gone by. */
+    let lost = false;
+    const nameOf = (i: number) => `Section ${i + 1}, key of ${peaks[i]?.key ?? ''}`;
+
+    /** Puts the range around the section a view is in, at rest. */
+    function drawRange(view: View) {
+      const { up } = view;
+      const [land, dots, track] = [find('.land69'), find('.dots69'), find('.track69')];
+      const card = track?.querySelector<HTMLElement>('.card:not(.away69)');
+      if (!land || !dots || !track || !card) return;
+      peaks = peaksOf(course, up);
+      here = course.sections.indexOf(up.section);
+      land.innerHTML = rangeDrawing(peaks, up.stop === null) + ridgeSvg(view);
+      drawRidgeAtRest(view);
+      dots.innerHTML = `${peaks.map(({ kind }) => `<i${kind === 'ahead' ? '' : ' class="got"'}></i>`).join('')}<button type="button" id="before" class="step69"></button><button type="button" id="after" class="step69"></button>`;
+      const back = up.waitingFor === null ? `Back to lesson ${up.number}` : `Back to section ${here + 1}`;
+      // The learner's own comes first, so it is the card that the rest of home finds.
+      const place = (one: HTMLElement, i: number) => {
+        one.dataset['i'] = String(i);
+        one.style.left = `${100 * STRIDE * i}%`;
+        return one;
+      };
+      track.replaceChildren(place(card, here), ...peaks.flatMap(({ kind, title }, i) => {
+        if (i === here) return [];
+        const away = doc.createElement('div');
+        away.className = 'card away69';
+        away.innerHTML = `<small>Section ${i + 1}${kind === 'done' ? ' done' : ''}</small><h2>${esc(title)}</h2>`;
+        away.append(pill(doc, { label: back, wide: true, ghost: true }));
+        return [place(away, i)];
+      }));
+      faced = -1;
+      stood = here;
+      lost = false;
+      along.put(here, peaks.length - 1);
+    }
+    /** Draws home at a place along the range. */
+    function showRange(place: number) {
+      const [range, land, track] = [find<HTMLElement>('.range69'), find<HTMLElement>('.land69'), find<HTMLElement>('.track69')];
+      if (!range || !land || !track) return;
+      range.style.setProperty('--sky', skyAt(place));
+      land.style.transform = track.style.transform = place === 0 ? '' : `translateX(${-100 * STRIDE * place}%)`;
+      // What can't be seen isn't there, for a screen reader or the Tab key either.
+      [...land.querySelectorAll<SVGElement>('.peak69')].forEach((peak, i) => (peak.style.display = Math.abs(i - place) < 1.5 ? '' : 'none'));
+      for (const one of track.querySelectorAll<HTMLElement>(':scope > .card')) {
+        const gone = Math.abs(Number(one.dataset['i']) - place) > 0.9;
+        if (gone && one.contains(doc.activeElement)) lost = true;
+        one.style.visibility = gone ? 'hidden' : '';
+      }
+      face(Math.round(Math.min(peaks.length - 1, Math.max(0, place))));
+    }
+    /** Names the section home is showing: in the chip, in the dots, and on their buttons. */
+    function face(i: number) {
+      if (i === faced) return;
+      const turned = faced >= 0;
+      faced = i;
+      if (i === here) find('.ridge')?.removeAttribute('aria-hidden');
+      else find('.ridge')?.setAttribute('aria-hidden', 'true');
+      el.querySelectorAll('.dots69 i').forEach((dot, k) => dot.classList.toggle('on', k === i));
+      for (const [id, to] of [['before', i - 1], ['after', i + 1]] as const) {
+        const step = find<HTMLButtonElement>(`#${id}`);
+        if (!step) continue;
+        // Not `disabled`, which would drop the keyboard's place at the last section.
+        step.setAttribute('aria-disabled', String(!peaks[to]));
+        step.setAttribute('aria-label', peaks[to] ? nameOf(to) : 'No more sections');
+      }
+      if (turned) nameChip(i);
+    }
+    function nameChip(i: number) {
+      const chip = find('#course');
+      const words = chip?.querySelector('span');
+      if (!chip || !words) return;
+      const now = doc.createElement('span');
+      now.className = 'now69';
+      now.textContent = `Key of ${peaks[i]?.key ?? ''}`;
+      words.replaceWith(now);
+      chip.setAttribute('aria-label', `${nameOf(i)}. Open the course`);
+    }
+    const along = slide({
+      el, range: '.range69', clock, signal: ctx.signal, still,
+      may: () => !playing,
+      apart: () => (find('.range69')?.clientWidth ?? RIDGE.width) * STRIDE,
+      show: showRange,
+      rested: (at) => {
+        // A drag that began on Start stopped its ring.
+        if (at === here) {
+          find('#start')?.classList.remove('down57c');
+          shownAt = clock.elapsed();
+        }
+        if (at !== stood) ctx.live.say(at === here ? nameOf(at) : `${nameOf(at)}. ${peaks[at]?.title ?? ''}`);
+        stood = at;
+        if (lost) find<HTMLElement>(`.track69 > [data-i="${at}"] :is(a, button)`)?.focus({ preventScroll: true });
+        lost = false;
+      },
+    });
+
     /** The home of a section that has just been finished, on the same day. */
     function finishedView(view: View, section: SectionSpec): View {
       const lesson = section.lessons.at(-1);
@@ -179,6 +290,8 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     /** The stop inks and pops with its note, the butter runs on, and the flag lands. With `leave`, the butter waits, and that says what happens next. */
     function playStop(view: View, stop: number, leave: (() => void) | null) {
       const points = stopPoints(stopNotes(view.up.section));
+      // Past the last stop there's no butter until it has run there.
+      find('.range69')?.classList.add('pours69');
       const before = litIn(view);
       before.delete(stop);
       // Where the flag was: the first stop not done before this lesson.
@@ -194,13 +307,16 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         sound.cues.fill(stopNotes(view.up.section)[stop] ?? 72, 0, flag);
         haptics.play('homeRun', { from: (SETTLE + POUR) / 1000 + flag - usual, to: flag });
         after(late, () => ink(stop));
-        after(late + SETTLE, () => find(`.stop[data-i="${stop}"] .dot`)?.setAttribute('r', '5.5'));
+        after(late + SETTLE, () => find(`.ridge .stop[data-i="${stop}"] .dot`)?.setAttribute('r', '5.5'));
         after(late + SETTLE + POUR, () => {
           find('.halo35')?.classList.add('gone');
           if (!leave) sweep(from, to);
         });
         if (leave) after(late + LEAVE, leave);
-        else after(late + SETTLE + POUR + SWEEP, () => drawRidgeAtRest(view));
+        else after(late + SETTLE + POUR + SWEEP, () => {
+          drawRidgeAtRest(view);
+          find('.range69')?.classList.remove('pours69');
+        });
       });
     }
     /** The first visit is over: the butter comes in from past the screen's left side, and plants the flag on the first stop. */
@@ -233,7 +349,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       after(late + step + BEGUN, () => rest(view));
     }
     function ink(stop: number) {
-      const group = find<SVGElement>(`.stop[data-i="${stop}"]`);
+      const group = find<SVGElement>(`.ridge .stop[data-i="${stop}"]`);
       const dot = group?.querySelector('.dot');
       if (!group || !dot) return;
       dot.setAttribute('fill', 'var(--ink)');
@@ -245,7 +361,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         group.before(circle);
       }
       group.classList.add('pop35');
-      const strand = find(`.strand[data-i="${stop}"]`);
+      const strand = find(`.ridge .strand[data-i="${stop}"]`);
       strand?.removeAttribute('stroke-dasharray');
       strand?.setAttribute('opacity', '1');
     }
@@ -302,6 +418,9 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       const next = { ...atRest(view), flag: null };
       const pan = doc.createElement('div');
       pan.className = 'ridge pan';
+      pan.style.left = old.getAttribute('style')?.replace('left:', '') ?? '';
+      const range = find<HTMLElement>('.range69');
+      const first = course.sections.indexOf(from);
       pan.innerHTML = moveDrawing(was, next);
       const drawing = pan.firstElementChild as SVGElement;
       const butter = drawing.querySelector('.sweep');
@@ -309,6 +428,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         const now = moveAt(ms, was, next);
         drawing.style.transform = now.transform;
         butter?.setAttribute('width', String(now.butter));
+        range?.style.setProperty('--sky', skyAt(first + now.slid));
       };
       drawing.style.width = `${MOVE_WIDTH}%`;
       show(0);
@@ -328,6 +448,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       });
       after(halfway, () => {
         find('.card')?.classList.add('named');
+        el.querySelectorAll('.dots69 i').forEach((dot, i) => dot.classList.toggle('on', i === first + 1));
         const chip = find('#course');
         const words = chip?.querySelector('span');
         if (!chip || !words) return;
@@ -336,8 +457,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         chip.classList.remove('turning');
       });
       after(MOVE.pour + FLAG, () => {
-        pan.outerHTML = ridgeSvg(view);
-        drawRidgeAtRest(view);
+        drawRange(view);
         find('.here')?.classList.add('lands');
       });
       after(MOVE.pour + FLAG + START, () => {
@@ -368,8 +488,11 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
 
     el.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('#start') && clock.elapsed() - shownAt < DOUBLE_TAP) return event.preventDefault();
-      const stop = target?.closest<SVGElement>('.ridge [data-m]');
+      if (target?.closest('#start') && (along.moving || clock.elapsed() - shownAt < DOUBLE_TAP)) return event.preventDefault();
+      if (target?.closest('.away69 button')) return along.go(here);
+      const step = target?.closest<HTMLButtonElement>('.step69');
+      if (step && !playing) return along.go(along.at + (step.id === 'before' ? -1 : 1));
+      const stop = target?.closest<SVGElement>('.land69 [data-m]');
       if (!stop) return;
       sound.wake();
       sound.note(Number(stop.dataset['m']));
