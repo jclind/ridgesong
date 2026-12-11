@@ -401,6 +401,17 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }
   }
 
+  /** A question in two keys: each key, and the chord there once it's built. Three looks, until one is picked. */
+  function two(Q: KeysAsk, built: boolean): string {
+    const kind = doc.documentElement.dataset['keylook'] ?? '';
+    const ones = Q.steps.map((step, k) => {
+      const got = k < st.step || (k === st.step && built);
+      const chord = `<span>${step.want.map((m) => `<i>${got ? letter(m) : ''}</i>`).join('')}</span>`;
+      return `<div class="one76${k === st.step ? ' now' : ''}${got ? ' done' : ''}${k === st.step && built ? ' pop76' : ''}"><b>In ${esc(step.key ?? '')}</b>${chord}</div>`;
+    });
+    return `<div class="two76 ${kind}76" id="two76" role="img" aria-label="Chord ${st.step + 1} of 2">${ones.join('')}</div>`;
+  }
+
   function question() {
     const { ask: Q } = entry();
     // material: what the question shows, under the prompt. stage: what you answer with, low.
@@ -415,9 +426,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const inKey = (keys ? stepOf(Q).key : undefined) ?? Q.key;
     const twoKeys = keys && Q.steps.some((step) => step.key !== undefined);
     const pill = (name: string) => `<span class="key72" style="--hue72:${HUES[name] ?? 0}">Key of <b>${esc(name)}</b></span>`;
-    // Two looks for one in two keys: the second is a page of its own, or each has a card.
-    const cards = twoKeys && doc.documentElement.dataset['keylook'] === 'cards';
-
     if (keys) {
       const want = stepOf(Q).want;
       const wrong = st.checked === true && !st.ok;
@@ -428,14 +436,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const miss = wrong ? st.picked.filter((m) => !inWant(m)) : [];
       const dots = st.fixing ? want : wrong ? want.filter((w) => !st.picked.some((m) => pc(m) === pc(w))) : [];
       const chips = !many || twoKeys ? '' : `<div class="steps" role="img" aria-label="Chord ${st.step + 1} of ${Q.steps.length}">${Q.steps.map((step, k) => `<span class="${k < st.step ? 'done' : k === st.step ? 'now' : ''}${st.missed.includes(k) ? (look.fix === 'none' ? ' missed' : ' fixed') : ''}${k === st.step && st.checked && st.ok ? (midStep ? ' done pop' : ' done') : ''}">${esc(step.label)}</span>`).join('')}</div>`;
-      if (cards) {
-        material = `<div class="two75" role="img" aria-label="Chord ${st.step + 1} of 2">${Q.steps.map((step, k) => {
-          const got = k < st.step || (k === st.step && st.checked && st.ok);
-          const fixed = st.missed.includes(k) && (got || look.fix === 'none');
-          return `<div class="one75${got ? ' done' : k === st.step ? ' now' : ''}${fixed ? ' fixed' : ''}${k === st.step && midStep ? ' pop' : ''}"><div>${pill(step.key ?? '')}<b>${esc(step.chord ?? '')}</b></div><p>${step.want.map((m) => `<i>${got ? letter(m) : ''}</i>`).join('')}</p></div>`;
-        }).join('')}</div>`;
-      }
-      stage = `${chips}
+      stage = `${twoKeys ? two(Q, st.checked === true && st.ok === true) : chips}
         <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
     } else if (Q.form === 'shown') {
       material = `<div class="kbwrap shown" id="kb">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
@@ -484,9 +485,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
     // A missed question that comes back at the end has had a page to say so.
     const review = Q.review && !entry().back ? `<span class="review70">${AGAIN}Review</span>` : '';
-    const label = [inKey === undefined || cards ? '' : pill(inKey), review].filter(Boolean).join(' ');
-    const words = cards ? `Build ${stepOf(Q).chord} in both keys` : ((keys ? stepOf(Q).text : undefined) ?? Q.text);
-    paint(`${label ? `<p class="over71" id="over">${label}</p>` : ''}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(words)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
+    const label = [inKey === undefined ? '' : pill(inKey), review].filter(Boolean).join(' ');
+    const words = twoKeys ? `Build ${stepOf(Q).chord} in both keys` : Q.text;
+    paint(`${label ? `<p class="over71" id="over">${label}</p>` : ''}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(words)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage"${twoKeys ? ` style="--hue72:${HUES[inKey ?? ''] ?? 0}"` : ''}>${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (sheetUp) lift();
@@ -523,14 +524,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     });
   }
 
-  /** On to the next chord. One in another key comes in like a question of its own. */
-  function onStep(Q: KeysAsk) {
-    const move = () => {
-      st = nextStep();
-      question();
-    };
-    if (stepOf(Q).key === undefined || doc.documentElement.dataset['keylook'] === 'cards') return move();
-    slideOn(el, clock, move);
+  /** On to the next chord. */
+  function onStep() {
+    st = nextStep();
+    question();
   }
 
   // The next chord of a change. A report and its draft belong to the whole question.
@@ -604,7 +601,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const mid = Q.form === 'keys' && many && st.ok && !lastStep(Q);
     question();
     // A right chord in the middle of the change moves on by itself.
-    if (mid) later(() => onStep(Q), BETWEEN);
+    if (mid) later(onStep, BETWEEN);
   }
 
   // ---- The guide. A thin ring leaves each waiting key's dot and fades, and the dot swells a little with it.
@@ -758,9 +755,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     goEl.removeAttribute('aria-disabled');
     goEl.classList.remove('off56');
     find('.steps .now')?.classList.add('done', 'pop');
-    const card = find('.one75.now');
-    card?.classList.add('done', 'fixed', 'pop');
-    card?.querySelectorAll('i').forEach((slot, k) => (slot.textContent = letter(want[k] ?? 0)));
+    const both = find('#two76');
+    if (both) both.outerHTML = two(Q, true);
     // Played right, the sheet stops saying wrong: grey, "Got there", and what the chord is.
     const now = step.key === undefined ? `${letters(want)} is the ${step.label} chord.` : step.right;
     const sheetEl = must('#sheet');
@@ -790,7 +786,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // Moving on inside the change stops the last chord's answer, which would ring over the next. In a test the first chord missed ends the change.
     if (Q.form === 'keys' && !lastStep(Q) && !st.out && !(test && !st.ok)) {
       sound.hush();
-      return onStep(Q);
+      return onStep();
     }
     next();
   }
