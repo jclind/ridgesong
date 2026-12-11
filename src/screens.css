@@ -1737,3 +1737,20 @@ a.sec60 { text-decoration: none; }
 .where79 { margin: 10px 4px 14px; min-height: 40px; display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; text-wrap: balance; }
 .row79 .mail79 { text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .saved79.new79 .stat { animation: none !important; } }
+
+/* ---- round 80: a mark for the freeze, and the card over About's rows ---- */
+.head80 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.slots80 { flex: none; display: flex; align-items: center; gap: 10px; }
+.slot80 { display: block; overflow: visible; }
+.h80, .on80 { color: var(--ink); }
+.e80 { color: #A3A299; }
+.count80 { margin-left: auto; height: 44px; display: flex; align-items: center; gap: 8px; padding-right: 3px; font-size: 20px; line-height: 26px; color: var(--muted); }
+.count80 b { font-weight: 500; }
+.count80.on { color: var(--ink); }
+.you .key80 .ki80 { display: block; margin: 0 2px 0 0; color: var(--ink); }
+.you .key80 .k.miss { margin-left: 12px; }
+.stack80 .where79 { margin: 12px 4px 4px; min-height: 42px; justify-content: flex-start; text-align: left; font-size: 15px; line-height: 21px; }
+.stack80 .save79 { margin-top: 8px; }
+.stack80 .rows79 { margin-top: 10px; }
+.stack80 .saved79 + .rows79 { margin-top: 14px; }
+.saved79 .none80 { margin: 12px 0 0; height: 84px; display: flex; align-items: center; justify-content: center; padding: 0 16px; border-radius: 20px; background: var(--paper); font-size: 15px; line-height: 21px; color: var(--muted); text-align: center; text-wrap: balance; }

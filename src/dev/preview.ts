@@ -14,6 +14,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
+const ICE_SAID = { flake: 'snowflake', hold: 'fermata', rest: 'rest', key: 'gray key' } as const;
 const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'streak-page'; /** A look to show it in, as the address spells it. The entry reads it on every load. */ readonly looks?: string }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
@@ -55,6 +56,12 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Two freezes, legend', state: 'lesson-3-done', word: 'full-legend', opens: 'streak-page', looks: 'freezes=legend' },
   { label: 'Two freezes, spare keys', state: 'lesson-3-done', word: 'full-keys', opens: 'streak-page', looks: 'freezes=keys' },
   { label: 'Two freezes, under the count', state: 'lesson-3-done', word: 'full-line', opens: 'streak-page', looks: 'freezes=line' },
+  { label: 'About, card over rows', state: 'lesson-3-done', word: 'about-stack', opens: 'about', looks: 'about=stack' },
+  { label: 'About, card, Copy, rows', state: 'lesson-3-done', word: 'about-quick', opens: 'about', looks: 'about=quick' },
+  { label: 'New browser, card over rows', state: 'fresh', word: 'new-stack', looks: 'about=stack' },
+  ...(['flake', 'hold', 'rest', 'key'] as const).flatMap((ice) => (['slots', 'corner'] as const).flatMap((where) => ([['One freeze', 'freeze-used', 'freeze'], ['No freezes', 'freezes-gone', 'gone'], ['Two freezes', 'lesson-3-done', 'full']] as const).map(([said, state, word]) => (
+    { label: `${said}, ${ICE_SAID[ice]}, ${where === 'slots' ? 'beside the count' : 'in the corner'}`, state, word: `${word}-${where}-${ice}`, opens: 'streak-page' as const, looks: `freezes=${where}&ice=${ice}` }
+  )))),
   { label: 'Short screen, sheet rises', state: 'move-to-g', word: 'short-rise', opens: 'lesson', looks: 'short=rise' },
   { label: 'Short screen, compact sheet', state: 'move-to-g', word: 'short-compact', opens: 'lesson', looks: 'short=compact' },
 ];

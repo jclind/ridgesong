@@ -53,9 +53,9 @@ let course = THEORY;
 if (import.meta.env.MODE !== 'production') {
   const { withStandIn } = await import('./courses/theory/stand-in');
   course = withStandIn(THEORY);
-  // Round 79's looks, each until one is picked: `?about=`, `?freezes=`, and `?short=` in the address. Production has one look.
+  // Rounds 79 and 80's looks, each until one is picked: `?about=`, `?freezes=`, `?ice=`, and `?short=` in the address. Production has one look.
   const asked = new URLSearchParams(window.location.search);
-  for (const name of ['about', 'freezes', 'short']) {
+  for (const name of ['about', 'freezes', 'ice', 'short']) {
     const look = asked.get(name);
     if (look) document.documentElement.dataset[name] = look;
   }
