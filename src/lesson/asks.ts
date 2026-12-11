@@ -6,9 +6,10 @@ import { sectionTune } from '../cards/section';
 import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
-import type { CourseSpec, SectionSpec, TeachSpec } from '../engine/course';
+import type { SectionSpec, TeachSpec } from '../engine/course';
 import { choiceName, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
+import type { Key } from '../engine/keys';
 import type { VoicedChord } from '../engine/progressions';
 import { inRange, onKeyboard } from './keys';
 
@@ -24,6 +25,8 @@ export interface KeyStep {
   readonly want: readonly number[];
   /** The step's label in a change, such as `4`. */
   readonly label: string;
+  /** The step's key, when the question changes key partway. */
+  readonly key?: string;
   /** The sheet's line when the step was played right, and when it wasn't. */
   readonly right: string;
   readonly wrong: string;
@@ -33,6 +36,8 @@ interface AskBase {
   /** The question's ID, or `null` for a sample question that is never saved. */
   readonly id: QuestionId | null;
   readonly text: string;
+  /** The key it's in, such as `G` or `A minor`, which a label says. */
+  readonly key?: string;
   /** True when it comes back from an earlier lesson, which a label says. */
   readonly review?: boolean;
   /** A line over the keys until the answer is checked, for a question that can't count on a lesson before it. */
@@ -104,30 +109,17 @@ export type { TeachSpec };
 const midiOf = (chords: readonly VoicedChord[]): readonly (readonly number[])[] => chords.map((chord) => chord.midi);
 const numbersOf = (chords: readonly VoicedChord[]): readonly string[] => chords.map((chord) => chord.number.replace(/\D.*$/, ''));
 
-/**
- * Whether a section's questions each name their key. The first section teaches one key and
- * has no need to. Past it, questions from several keys come up in one lesson.
- */
-export const saysKey = (course: CourseSpec, section: SectionSpec): boolean => course.sections.findIndex((item) => item.id === section.id) > 0;
+/** A key as the screen says it: `G`, or `A minor` for `Am`. */
+const keyName = (key: Key): string => (key.endsWith('m') ? `${key.slice(0, -1)} minor` : key);
 
-/** The question's own words, with its key where they leave it out. */
-function promptOf(question: LessonItem['question'], sayKey: boolean): string {
-  const { kind, prompt } = question;
-  if (!sayKey || (kind !== 'nameChord' && kind !== 'nameNote' && kind !== 'hearNote' && kind !== 'followChange')) return prompt;
-  return prompt.endsWith('?') ? `${prompt.slice(0, -1)} in ${question.key}?` : `${prompt} in ${question.key}`;
-}
-
-/**
- * A lesson item as the screen shows it. With `sayKey`, every question names its key. A
- * question about a tune needs `section`, whose tune it is.
- */
-export function askFor(item: LessonItem, { sayKey = false, section }: { readonly sayKey?: boolean; readonly section?: SectionSpec } = {}): Ask {
+/** A lesson item as the screen shows it. A question about a tune needs `section`, whose tune it is. */
+export function askFor(item: LessonItem, { section }: { readonly section?: SectionSpec } = {}): Ask {
   const { question } = item;
   const words = sheetWords(question);
   const [first] = words;
   if (!first) throw new Error(`No words for ${question.id}`);
   const choices = (item.choices ?? []).map((value) => ({ value, name: choiceName(question, value) }));
-  const base = { id: question.id, text: promptOf(question, sayKey), ...(item.review ? { review: true } : {}) };
+  const base = { id: question.id, text: question.prompt, key: keyName(question.kind === 'transposeChord' ? question.sourceKey : question.key), ...(item.review ? { review: true } : {}) };
   switch (question.kind) {
     case 'findHome':
     case 'findNote':
@@ -135,7 +127,13 @@ export function askFor(item: LessonItem, { sayKey = false, section }: { readonly
     case 'spellChord':
       return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: question.chord, ...first }] };
     case 'transposeChord':
-      return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: question.targetChord, ...first }] };
+      return {
+        ...base, form: 'keys',
+        steps: [
+          { want: onKeyboard(question.sourceNotes), label: question.sourceKey, key: keyName(question.sourceKey), ...first },
+          { want: onKeyboard(question.answer), label: question.targetKey, key: keyName(question.targetKey), ...(words[1] ?? first) },
+        ],
+      };
     case 'followChange':
       return {
         ...base, form: 'keys', done: `That's ${question.steps.join(', ')}.`,

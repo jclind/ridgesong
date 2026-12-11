@@ -123,7 +123,7 @@ describe('find a note', () => {
   it('asks for a scale number and takes that note in any octave, one tap only', () => {
     const question = createQuestion({ kind: 'findNote', key: 'C', degree: 6 });
     expect(question.id).toBe('v1:findNote:C:6');
-    expect(question.prompt).toBe('Tap 6 in C');
+    expect(question.prompt).toBe('Tap the 6');
     expect(checkAnswer(question, [69])).toBe(true);
     expect(checkAnswer(question, [57])).toBe(true);
     expect(checkAnswer(question, [67])).toBe(false);

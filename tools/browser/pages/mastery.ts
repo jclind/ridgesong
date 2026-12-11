@@ -124,7 +124,7 @@ window.proveMastery = async () => {
       tile?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       press('.go12 #go');
     } else {
-      const chords = question.kind === 'followChange' ? question.answer : [question.answer];
+      const chords = question.kind === 'followChange' ? question.answer : question.kind === 'transposeChord' ? [question.sourceNotes, question.answer] : [question.answer];
       for (const [i, pitches] of chords.entries()) {
         const wanted = new Set(pitches.map((pitch) => pitch % 12));
         const keys = all('#kb .hz[data-m]').map((one) => Number(one.dataset['m'])).filter((midi, n, list) => list.findIndex((other) => other % 12 === midi % 12) === n);

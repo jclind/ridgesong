@@ -1460,7 +1460,6 @@ a.sec60 { text-decoration: none; }
   .top53 { margin-top: 8px; }
   .rows53 { margin-top: 12px; }
   .go53 { margin-top: 10px; }
-  .prompt:has(+ .tune47) { margin-top: 8px; }
   .tune47 { margin-top: 4px; }
   .tune47 .mini { width: 270px; }
   .play48 { margin-top: 2px; height: 36px; }
@@ -1612,7 +1611,52 @@ a.sec60 { text-decoration: none; }
   .now69 { animation: none; }
 }
 
-/* The label over a question that comes back from an earlier lesson. It stands in the room over the prompt, so the prompt and the keys stay where they are. */
-.review70 { display: flex; align-items: center; gap: 6px; width: max-content; height: 24px; margin: 20px 4px 0; font-size: 14px; line-height: 24px; color: var(--muted); }
+/* The row over a question: the key it's in, in the key's own color, and at the end whether it comes back from an earlier lesson. */
+.over71 { display: flex; align-items: center; justify-content: space-between; height: 32px; margin: 16px 4px 0; }
+.over71 + .prompt { margin-top: 8px; }
+.key72 { height: 32px; padding: 0 14px; border-radius: 16px; background: oklch(.9 .06 var(--hue72)); font-size: 16px; line-height: 32px; white-space: nowrap; }
+.key72 b { font-weight: 500; }
+.review70 { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .review70 svg { flex: none; width: 14px; height: 14px; }
-.review70 + .prompt { margin-top: 4px; }
+@media (max-height: 600px) {
+  .over71 { margin-top: 4px; }
+  .over71 + .prompt { margin-top: 4px; }
+  /* A question about a tune has no room over it, so the row goes beside the tune's play button. */
+  .screen:has(> .tune47) > :is(.ltop, .prompt, .tune47) { order: -1; }
+  .over71:has(~ .tune47) { width: fit-content; margin: -34px 4px 2px; }
+  .over71:has(~ .tune47) .review70 { display: none; }
+  .over71 ~ .tune47 .play48 { align-self: flex-end; }
+  .over71 + .prompt:has(+ .tune47), .prompt:has(+ .tune47) { margin-top: 8px; }
+}
+/* A tab for each key of a question in two, and the piano on the one it's in, in the key's color. The tab slides from the first to the second. */
+.two76 { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; margin: 0 -12px; pointer-events: none; }
+.one76 { position: relative; display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 20px; font-size: 17px; color: var(--muted); }
+.one76 b { font-weight: 400; }
+.one76:is(.now, .done) { color: var(--ink); }
+.one76 span { display: flex; gap: 9px; }
+.one76 span i { min-width: 12px; text-align: center; font-style: normal; font-weight: 500; }
+.strip76 { position: absolute; inset: 0; overflow: hidden; }
+.strip76 i { position: absolute; inset: 0 50% 0 0; border-radius: 20px 20px 0 0; background-color: oklch(.9 .06 var(--hue72)); }
+.second76 .strip76 i { translate: 100% 0; }
+.strip76 i::before, .strip76 i::after { content: ''; position: absolute; bottom: 0; width: 14px; height: 14px; background-color: inherit; }
+.strip76 i::before { right: 100%; -webkit-mask: radial-gradient(circle at 0 0, #0000 13.5px, #000 14px); mask: radial-gradient(circle at 0 0, #0000 13.5px, #000 14px); }
+.strip76 i::after { left: 100%; -webkit-mask: radial-gradient(circle at 100% 0, #0000 13.5px, #000 14px); mask: radial-gradient(circle at 100% 0, #0000 13.5px, #000 14px); }
+.stage > .two76 + .kbwrap { margin: 0 -12px; padding: 12px; border-radius: 0 20px 20px; background-color: oklch(.9 .06 var(--hue72)); }
+.stage > .second76 + .kbwrap { border-radius: 20px 0 20px 20px; }
+.turns76 .strip76 i { animation: tab76 .55s var(--at76) cubic-bezier(.6, 0, .2, 1) backwards, hue76 .55s var(--at76) linear backwards; }
+.stage.turns76 > .two76 + .kbwrap { animation: corners76 .55s var(--at76) linear backwards, hue76 .55s var(--at76) linear backwards; }
+.key72.turns76 { animation: hue76 .55s var(--at76) linear backwards; }
+.turns76 .one76.now { animation: ink76 .55s var(--at76) linear backwards; }
+@keyframes tab76 { from { translate: 0 0; } }
+@keyframes corners76 { from { border-radius: 0 20px 20px; } 26% { border-radius: 20px; } 65% { border-radius: 20px; animation-timing-function: cubic-bezier(.1, .6, .3, 1); } }
+.turns76 .strip76 i::before { animation: flare76 .55s var(--at76) backwards; transform-origin: 100% 100%; }
+.turns76 .strip76 i::after { animation: unflare76 .55s var(--at76) both; transform-origin: 0 100%; }
+@keyframes flare76 { from, 30% { scale: 0; } 42% { scale: 1; } }
+@keyframes unflare76 { from, 46% { scale: 1; } 57%, to { scale: 0; } }
+@keyframes hue76 { from { background-color: oklch(.9 .06 var(--was72)); } }
+@keyframes ink76 { from { color: var(--muted); } }
+/* The letters of a chord just built go up from its keys, each on a dot. */
+.flies76 { animation: fly76 .5s var(--d76) cubic-bezier(.45, 0, .15, 1) backwards; border-radius: 8px; }
+@keyframes fly76 { from { translate: var(--x76) var(--y76); } from, 70% { background-color: var(--butter); box-shadow: 0 0 0 5px var(--butter); } to { background-color: transparent; box-shadow: 0 0 0 5px transparent; } }
+@media (prefers-reduced-motion: reduce) { .turns76, .turns76 *, .turns76 .strip76 i::before, .turns76 .strip76 i::after { animation: none !important; } }
+@media (max-height: 600px) { .one76 { height: 40px; } }

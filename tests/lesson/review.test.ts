@@ -11,10 +11,20 @@ describe('the cards', () => {
   it('say what was missed, what was shown when two read the same, and never the notes of one heard', () => {
     expect(cardTexts([shown('Which chord is this?', [62, 67, 71]), keys('Tap 6 in C'), heard('Which number is this note?', [64])]).map((card) => card.more)).toEqual([null, null, null]);
     expect(cardTexts([shown('Which chord is this?', [62, 67, 71]), keys('Tap 6 in C'), heard('Which chord is this?', [65, 69, 72])])).toEqual([
-      { text: 'Which chord is this?', more: 'Shown: D, G, B' },
+      { text: 'Which chord is this?', more: 'D, G, B' },
       { text: 'Tap 6 in C', more: null },
       { text: 'Which chord is this?', more: null },
     ]);
+  });
+
+  it('say the key, so the same words in two keys read apart', () => {
+    const inKey = (ask: Ask, key: string): Ask => ({ ...ask, key });
+    expect(cardTexts([inKey(keys('Tap the 6'), 'G'), inKey(keys('Tap the 6'), 'A minor'), inKey(shown('Which chord is this?', [62]), 'C'), inKey(shown('Which chord is this?', [64]), 'C')]).map((card) => card.more)).toEqual(['Key of G', 'Key of A minor', 'Key of C: D', 'Key of C: E']);
+  });
+
+  it('say both keys of a question in two', () => {
+    const step = { want: [], label: 'C', key: 'C', right: '', wrong: '' };
+    expect(cardTexts([{ form: 'keys', id: null, text: 'Build 5 in both keys', key: 'C', steps: [step, { ...step, label: 'G', key: 'G' }] }])[0]?.more).toBe('Keys of C and G');
   });
 
   it('are one for each miss, with only the first one\'s words drawn, and nothing that can be pressed but Continue', () => {

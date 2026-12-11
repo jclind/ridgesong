@@ -14,7 +14,7 @@ import type { Handoff } from '../core/handoff';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import { buildPractice, buildTest } from '../engine/mastery';
 import { questionById } from '../engine/questions';
-import { PICKED_LOOK, TEST_LOOK, askFor, saysKey } from '../lesson/asks';
+import { PICKED_LOOK, TEST_LOOK, askFor } from '../lesson/asks';
 import type { Ask } from '../lesson/asks';
 import type { Finished } from '../lesson/next';
 import { openList } from '../lesson/run';
@@ -85,7 +85,7 @@ function guardArrival(el: HTMLElement, { clock, signal }: Pick<Ctx, 'clock' | 's
 }
 
 /** A run's questions as the lesson's screen asks them. */
-const asksOf = (opened: OpenedRun, course: CourseSpec, section: SectionSpec) => opened.items.map((item) => askFor(item, { sayKey: saysKey(course, section), section }));
+const asksOf = (opened: OpenedRun, section: SectionSpec) => opened.items.map((item) => askFor(item, { section }));
 
 export function testMount({ course, tested, report }: MasteryOptions): Mount<TestRoute, AppRoute> {
   return (el, ctx) => {
@@ -151,7 +151,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       go(endOf(run.id));
     };
     lessonScreen(el, ctx, {
-      asks: asksOf(opened, course, section), look: TEST_LOOK, again: false, resume: opened.answers, started: opened.started,
+      asks: asksOf(opened, section), look: TEST_LOOK, again: false, resume: opened.answers, started: opened.started,
       test: { misses: POLICY.test.missesToFail, over },
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
@@ -232,7 +232,7 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
     const run: Run = { kind: 'practice', id: runId, section: section.id };
     const opened = openList(log(), run.id, () => buildPractice(section, run.id, lastMissed(log(), section.id, ctx.store.today()).flatMap((missed) => questionById(missed) ?? [])));
     lessonScreen(el, ctx, {
-      asks: asksOf(opened, course, section), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started,
+      asks: asksOf(opened, section), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started,
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },

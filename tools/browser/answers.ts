@@ -5,7 +5,7 @@
 import { THEORY } from '../../src/courses';
 import { withStandIn } from '../../src/courses/theory/stand-in';
 import type { Ask } from '../../src/lesson/asks';
-import { askFor, saysKey } from '../../src/lesson/asks';
+import { askFor } from '../../src/lesson/asks';
 import { openList } from '../../src/lesson/run';
 import { decodeDocument } from '../../src/store/codec';
 import { readableEvents } from '../../src/store/document';
@@ -25,5 +25,5 @@ export async function asksOf(text: string | null, run: string): Promise<readonly
   const start = events.find((event) => event.type === 'start' && event.run.id === run);
   const section = COURSE.sections.find((item) => start && 'section' in start.run && item.id === start.run.section);
   if (!start || !section) throw new Error(`no run ${run} was started`);
-  return openList(events, run, () => []).items.map((item) => askFor(item, { sayKey: saysKey(COURSE, section), section }));
+  return openList(events, run, () => []).items.map((item) => askFor(item, { section }));
 }

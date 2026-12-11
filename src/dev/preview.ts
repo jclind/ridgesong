@@ -25,6 +25,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
   { label: 'Review label', state: 'review-question', opens: 'lesson' },
+  { label: 'Two keys', state: 'move-to-g', word: 'two-keys', opens: 'lesson' },
   { label: 'Review lesson next', state: 'review-lesson-next' },
   { label: 'Nothing left, the review', state: 'course-done' },
   { label: 'Before the checkpoint', state: 'checkpoint-next' },
