@@ -1620,7 +1620,7 @@ a.sec60 { text-decoration: none; }
 .review70 { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .review70 svg { flex: none; width: 14px; height: 14px; }
 @media (max-height: 600px) {
-  .over71 { margin-top: 6px; }
+  .over71 { margin-top: 4px; }
   .over71 + .prompt { margin-top: 4px; }
 }
 /* A tab for each key of a question in two, and the piano on the one it's in, in the key's color. The tab slides from the first to the second. */

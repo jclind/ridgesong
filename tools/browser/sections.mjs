@@ -240,10 +240,31 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const prompts = [];
     for (let i = 0; i < 4; i += 1) {
       await sleep(400);
-      prompts.push(await text('.prompt'));
+      prompts.push(`${await text('.key72')}: ${await text('.prompt')}`);
       await me.goOn(await me.answer(true));
     }
-    return [[button.join() === 'Keep going,Key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => / (in|from|to) [CG]\b/.test(line)), 'the questions', prompts]];
+    return [[button.join() === 'Keep going,Key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => /^Key of [CG]: \S/.test(line)), 'the questions', prompts]];
+  });
+
+  await check('a question in two keys: its two tabs, the letters that fly up to one, and the slide to the other', async () => {
+    await open('move-to-g');
+    await me.press('#start');
+    await until(() => me.has('#two76'), 'the tabs');
+    await sleep(600);
+    const look = () => tab.evaluate('return [document.querySelector(".key72").textContent, ...[...document.querySelectorAll(".one76")].map((one) => one.textContent + (one.classList.contains("now") ? "*" : "")), Math.round((document.querySelector(".strip76 i").getBoundingClientRect().left - document.querySelector("#two76").getBoundingClientRect().left) / document.querySelector(".one76").offsetWidth)].join()');
+    const ask = await me.now();
+    const letters = ask.steps.map((step) => /is (.*)\.$/.exec(step.right)[1].replaceAll(', ', ''));
+    const before = await look();
+    await tab.evaluate('window.ran = []; document.addEventListener("animationstart", (event) => window.ran.push(event.animationName))');
+    await me.answer(true);
+    await sleep(700);
+    const after = await look();
+    const ran = await tab.evaluate('return [window.ran.filter((name) => name === "fly76").length, window.ran.filter((name) => name === "tab76").length].join()');
+    return [
+      [before === 'Key of C,In C*,In G,0', 'before', before],
+      [after === `Key of G,In C${letters[0]},In G${letters[1]}*,1`, 'after', after],
+      [ran === '6,1', 'what moved', ran],
+    ];
   });
 
   await check('from section 1\'s last question to section 2\'s first lesson, every page in order', async () => {

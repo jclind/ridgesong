@@ -32,7 +32,7 @@ export function stackSpread(n: number): { readonly drop: number; readonly shrink
 
 export interface CardText {
   readonly text: string;
-  /** The question's key, and what it showed when another miss reads the same. */
+  /** The question's key or keys, and what it showed when another miss reads the same. */
   readonly more: string | null;
 }
 
@@ -44,9 +44,8 @@ export function cardTexts(missed: readonly Ask[]): readonly CardText[] {
   const times = new Map<string, number>();
   for (const { text } of missed) times.set(text, (times.get(text) ?? 0) + 1);
   return missed.map((ask) => {
-    // A question in two keys says both in its words.
-    const both = ask.form === 'keys' && ask.steps.some((step) => step.key !== undefined);
-    const key = ask.key === undefined || both ? [] : [`Key of ${ask.key}`];
+    const keys = ask.form === 'keys' ? ask.steps.flatMap((step) => step.key ?? []) : [];
+    const key = keys.length ? [`Keys of ${keys.join(' and ')}`] : ask.key === undefined ? [] : [`Key of ${ask.key}`];
     const showed = ask.form === 'shown' && (times.get(ask.text) ?? 0) > 1 ? [letters(ask.shown)] : [];
     return { text: ask.text, more: [...key, ...showed].join(': ') || null };
   });

@@ -17,7 +17,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A cadence sets the key before every listening question.
 - Keys in order: C first, then G and D, then F and Bb, then the rest.
 - Twelve sections. Section 1 is the key of C, in nine lessons, and the ninth is a checkpoint. Section 2 has a stand-in, in deploy previews and check builds only, until it's written.
-- What a finished section taught keeps coming back in the next one's lessons when it's due. Past section 1 every question names its key, since two keys can come up in one lesson.
+- What a finished section taught keeps coming back in the next one's lessons when it's due. Every question names its key, since two keys can come up in one lesson.
 - The app holds several courses from the start, so a second one can be added without reshaping saved progress.
 - Flats and sharps are written Bb and F#, because the music symbols fall back to another font.
 
@@ -30,7 +30,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## Rules
 
 - A lesson is ten questions. A missed question comes back at the end of the lesson.
-- Review is in the lessons, so a learner only ever has one button to press. A lesson takes up to three questions that are due from earlier ones, and each has a label over it that says Review.
+- Review is in the lessons, so a learner only ever has one button to press. A lesson takes up to three questions that are due from earlier ones, and each says Review at the right end of the row over it.
 - Each section has one review lesson, which teaches nothing new. Half of it is by ear. The other half is what is due, then what was missed most, then what was seen longest ago. It is one of the section's stops, so a review never takes the place of a lesson and leaves the learner where they were.
 - Once the course has no lesson left, home offers a review each day: what is due, then what was seen longest ago, with one question about a finished section's tune at the end. It has no labels, and it is never refused.
 - Review follows boxes of 1, 2, 4, 8, and 16 days. If any answer to a question on a given day was a miss, that question is due the next day. A right answer moves it on only when it was due. No screen says when a question comes back.
@@ -66,6 +66,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - A lesson opens on a teaching screen when it brings a new idea: the idea in a line or two, a row of buttons that each stack a chord or a run of notes on the keys, and Got it, which turns solid once the new idea has been heard.
 - Each question has the piano before Check and the verdict after it. A tap plays and selects, a chord plays whole once its last key is down, and a chord the question shows plays as it arrives. Check damps the piano and plays the right or wrong cue alone. The sheet that rises has a button that plays the answer.
+- The key a question is in is a soft pill over it, Key of C, so the question's own words leave it out: Tap the 1. Each key has its own color, and none is the butter or the blush, which say right and wrong. A pill comes in with its question and doesn't move or sound when the key is a new one, because it's there on every question.
+- A question in two keys, Build 5 in both keys, has a tab for each key on top of the piano. The open tab and the piano's surround are the key's color. A right chord's letters fly up from its keys to the tab, then the tab slides to the next key and everything in the first key's color turns to the second's, in about half a second and with no sound. A tap during the slide counts. With reduced motion nothing flies or slides.
 - A question slides in from the right as the one before it leaves to the left, in just under half a second. The bar and the button at the foot stay where they are, and the sheet drops. The new question is there at once, so a tap during the slide counts. A question that plays something waits for the slide. A change's chords are one question, so nothing slides between them. With reduced motion there is no slide.
 - A right answer moves where it was given: its tile hops, or its keys dip, and the sheet comes up two tenths of a second later. Check stays where it is until then. A wrong answer's sheet comes at once, since there is nothing to enjoy. With reduced motion neither waits.
 - Five right in a row, once a lesson, has a sheet of its own. It says Five in a row, and five small keys in it press one after another under a quick run up a C chord. A miss starts the count again. It never lands on the lesson's last question, where the bar rings, and a mastery test has none.
@@ -80,7 +82,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A missed question comes back at the end of the lesson, and again until it is answered right. Each miss is due again the next day.
 - Before the first missed question comes back, one page says Review mistakes over a stack of cards: the first miss on top with its words, and the rest as the edges of the cards under it. Each card lands with one light tap and no sound. Continue sits where Check was, and pressing it during the count stops the count. With reduced motion the whole stack is there at once.
 - The review page shows once a sitting. A question missed again comes back with no second page. A reload on the page opens it again with the cards already down. A reload on the first missed question opens it too, because nothing is saved between the two.
-- The cards are card gray, because ink on white is an answer tile and these take no tap. An ear or a keyboard says what kind of question it was. When two misses read the same, the card adds what was shown, but never the notes of a question heard by ear, which would give away its answer.
+- The cards are card gray, because ink on white is an answer tile and these take no tap. An ear or a keyboard says what kind of question it was. It names its question's key. When two misses read the same, the card adds what was shown, but never the notes of a question heard by ear, which would give away its answer.
 - A stack of up to six sits 9 px a card. A taller one closes up to stay within 45 px, and the count stays within 2 seconds.
 - A black key's tap zone reaches past the key: 16 percent of a white key's width at the top, 6 percent at the key's foot. A key shows the press while the finger is down and flashes once after a tap.
 - The lesson asks for touch feedback by name: a key, a right or wrong Check, a chord built, a chord fixed, the guide's ripple, a card landing on the review page, and a tap on a Continue that is waiting. The patterns belong to the iOS app. On the web every one does nothing.

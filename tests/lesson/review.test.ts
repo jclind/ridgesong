@@ -22,9 +22,9 @@ describe('the cards', () => {
     expect(cardTexts([inKey(keys('Tap the 6'), 'G'), inKey(keys('Tap the 6'), 'A minor'), inKey(shown('Which chord is this?', [62]), 'C'), inKey(shown('Which chord is this?', [64]), 'C')]).map((card) => card.more)).toEqual(['Key of G', 'Key of A minor', 'Key of C: D', 'Key of C: E']);
   });
 
-  it('leave the key out for a question that names two', () => {
-    const step = { want: [], label: 'in C', key: 'C', right: '', wrong: '' };
-    expect(cardTexts([{ form: 'keys', id: null, text: 'Build 5 in C, then in G', key: 'C', steps: [step, { ...step, label: 'in G', key: 'G' }] }])[0]?.more).toBeNull();
+  it('say both keys of a question in two', () => {
+    const step = { want: [], label: 'C', key: 'C', right: '', wrong: '' };
+    expect(cardTexts([{ form: 'keys', id: null, text: 'Build 5 in both keys', key: 'C', steps: [step, { ...step, label: 'G', key: 'G' }] }])[0]?.more).toBe('Keys of C and G');
   });
 
   it('are one for each miss, with only the first one\'s words drawn, and nothing that can be pressed but Continue', () => {

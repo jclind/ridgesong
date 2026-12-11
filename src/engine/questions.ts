@@ -160,7 +160,7 @@ export function createQuestion(spec: QuestionSpec): Question {
       return {
         kind: spec.kind, sourceKey: spec.sourceKey, targetKey: spec.targetKey, degree: spec.degree,
         id: questionId(spec.kind, spec.sourceKey, spec.targetKey, spec.degree),
-        prompt: `Build ${source.number} in ${spec.sourceKey}, then in ${spec.targetKey}`,
+        prompt: `Build ${source.number === target.number ? source.number : spec.degree} in both keys`,
         sourceChord: source.number, targetChord: target.number,
         sourceNotes: voiceChord(spec.sourceKey, source.number).midi, answer: target.pitchClasses,
       };

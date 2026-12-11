@@ -25,9 +25,8 @@ export interface KeyStep {
   readonly want: readonly number[];
   /** The step's label in a change, such as `4`. */
   readonly label: string;
-  /** The step's key and its chord, when the question changes key partway. */
+  /** The step's key, when the question changes key partway. */
   readonly key?: string;
-  readonly chord?: string;
   /** The sheet's line when the step was played right, and when it wasn't. */
   readonly right: string;
   readonly wrong: string;
@@ -131,8 +130,8 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       return {
         ...base, form: 'keys',
         steps: [
-          { want: onKeyboard(question.sourceNotes), label: question.sourceKey, key: keyName(question.sourceKey), chord: question.sourceChord, ...first },
-          { want: onKeyboard(question.answer), label: question.targetKey, key: keyName(question.targetKey), chord: question.targetChord, ...(words[1] ?? first) },
+          { want: onKeyboard(question.sourceNotes), label: question.sourceKey, key: keyName(question.sourceKey), ...first },
+          { want: onKeyboard(question.answer), label: question.targetKey, key: keyName(question.targetKey), ...(words[1] ?? first) },
         ],
       };
     case 'followChange':

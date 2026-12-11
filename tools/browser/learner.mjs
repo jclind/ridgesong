@@ -45,6 +45,8 @@ export async function learner(tab) {
   const keys = async (notes) => {
     for (const note of notes) await press(`#kb .hz[data-m="${note}"]`);
   };
+  /** Which chord of a change the screen is at, from 0. */
+  const at = async () => Math.max(0, await tab.evaluate('return [...document.querySelectorAll(".steps span, .one76")].findIndex((one) => one.classList.contains("now"))'));
   /** Answers the question on the screen, and stops at its sheet. Nothing is saved until the first answer, so the run has to have been started. */
   async function answer(right) {
     const ask = await now();
@@ -54,7 +56,7 @@ export async function learner(tab) {
         await keys(right ? step.want : wrong(step));
         await press('.go12 #go');
         if (!right) break;
-        if (i < ask.steps.length - 1) await until(() => tab.evaluate('return document.querySelectorAll(".steps .done:not(.pop)").length === args && Boolean(document.querySelector(".go12 #go:disabled"))', i + 1), 'the next chord');
+        if (i < ask.steps.length - 1) await until(async () => (await at()) === i + 1 && (await has('.go12 #go:disabled')), 'the next chord');
       }
     } else {
       await press(right ? `.tile[data-a="${ask.answer}"]` : `.tile:not([data-a="${ask.answer}"])`);
@@ -67,8 +69,7 @@ export async function learner(tab) {
   async function goOn(ask) {
     await sleep(600);
     if (await has('#sheet #go[aria-disabled="true"]')) {
-      const step = await tab.evaluate('return [...document.querySelectorAll(".steps span")].findIndex((s) => s.className.includes("now"))');
-      await keys(ask.steps[Math.max(0, step)].want);
+      await keys(ask.steps[await at()].want);
       await sleep(400);
     }
     await press('#sheet #go');
@@ -80,9 +81,8 @@ export async function learner(tab) {
     // A change answered right is over, and the question after it may be a change too.
     const same = (await tab.evaluate('return document.querySelector(".prompt")?.textContent ?? ""')) === ask.text;
     if (change > 1 && same) {
-      for (let left = change; left > 0 && (await has('.steps .now')) && !(await has('#sheet')); left -= 1) {
-        const at = await tab.evaluate('return [...document.querySelectorAll(".steps span")].findIndex((s) => s.className.includes("now"))');
-        await keys(ask.steps[at].want);
+      for (let left = change; left > 0 && (await has('.steps .now, .one76.now')) && !(await has('#sheet')); left -= 1) {
+        await keys(ask.steps[await at()].want);
         await press('.go12 #go');
         await sleep(900);
       }
