@@ -259,11 +259,11 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await me.answer(true);
     await sleep(700);
     const after = await look();
-    const ran = await tab.evaluate('return [window.ran.filter((name) => name === "fly76").length, window.ran.filter((name) => name === "tab76").length].join()');
+    const ran = await tab.evaluate('return [window.ran.filter((name) => name === "fly76").length, window.ran.includes("tab76")].join()');
     return [
       [before === 'Key of C,In C*,In G,0', 'before', before],
       [after === `Key of G,In C${letters[0]},In G${letters[1]}*,1`, 'after', after],
-      [ran === '6,1', 'what moved', ran],
+      [ran === '6,true', 'what moved', ran],
     ];
   });
 

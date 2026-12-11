@@ -1460,7 +1460,6 @@ a.sec60 { text-decoration: none; }
   .top53 { margin-top: 8px; }
   .rows53 { margin-top: 12px; }
   .go53 { margin-top: 10px; }
-  .prompt:has(+ .tune47, + .under73 + .tune47) { margin-top: 8px !important; }
   .tune47 { margin-top: 4px; }
   .tune47 .mini { width: 270px; }
   .play48 { margin-top: 2px; height: 36px; }
@@ -1622,6 +1621,10 @@ a.sec60 { text-decoration: none; }
 @media (max-height: 600px) {
   .over71 { margin-top: 4px; }
   .over71 + .prompt { margin-top: 4px; }
+  /* A question about a tune has no room over it, so the row goes beside the tune's play button. */
+  .screen:has(> .tune47) > :is(.ltop, .prompt, .tune47) { order: -1; }
+  .over71:has(~ .tune47) { margin: -34px 4px 2px; }
+  .over71 + .prompt:has(+ .tune47), .prompt:has(+ .tune47) { margin-top: 8px; }
 }
 /* A tab for each key of a question in two, and the piano on the one it's in, in the key's color. The tab slides from the first to the second. */
 .two76 { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; margin: 0 -12px; pointer-events: none; }

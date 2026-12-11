@@ -180,7 +180,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let started = options.started === true;
   /** Right answers since the last miss, and whether five in a row has had its moment. */
   let inRow = 0;
-  /** The key the last question was in, so the label can show it change. */
   let fived = false;
 
   const find = <T extends Element = HTMLElement>(selector: string): T | null => el.querySelector<T>(selector);
@@ -412,7 +411,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const chord = got ? step.want.map((m) => `<i>${letter(m)}</i>`).join('') : '';
       return `<div class="one76${k === st.step ? ' now' : ''}${got ? ' done' : ''}"><b>In ${esc(step.key ?? '')}</b><span>${chord}</span></div>`;
     });
-    return `<div class="two76${st.step > 0 ? ' second76' : ''}" id="two76" role="img" aria-label="Chord ${st.step + 1} of 2"><div class="strip76"><i></i></div>${ones.join('')}</div>`;
+    return `<div class="two76${st.step > 0 ? ' second76' : ''}" id="two76" role="img" aria-label="Chord ${st.step + 1} of 2, in ${esc(stepOf(Q).key ?? '')}"><div class="strip76"><i></i></div>${ones.join('')}</div>`;
   }
 
   /** Sends the letters of a chord just built up from its keys to their tab. */
@@ -553,6 +552,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function onStep() {
     st = nextStep();
     question();
+    const { ask } = entry();
+    const key = ask.form === 'keys' ? stepOf(ask).key : undefined;
+    if (key !== undefined) live.say(`Now in the key of ${key}.`);
   }
 
   // The next chord of a change. A report and its draft belong to the whole question.
