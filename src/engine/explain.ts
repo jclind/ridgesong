@@ -10,7 +10,7 @@ import { noteName } from './pitch';
 import type { Question } from './questions';
 import { nth } from './nth';
 
-/** One line for a right answer and one for a wrong one. The wrong one names the answer. */
+/** One line for a right answer and one for a wrong one. Both name the answer, and they are often the same line. */
 export interface SheetWords {
   readonly right: string;
   readonly wrong: string;
@@ -18,6 +18,7 @@ export interface SheetWords {
 
 const noteOf = (key: Key, degree: number): string => noteName(nth(scale(key), degree - 1));
 const homeOf = (key: Key): string => noteOf(key, 1);
+const same = (line: string): SheetWords => ({ right: line, wrong: line });
 
 /** A chord's letters in stacking order, such as `G, B, D`. */
 export function chordLetters(key: Key, chord: ChordNumber): string {
@@ -30,7 +31,20 @@ export function chordName(key: Key, chord: ChordNumber): string {
 }
 
 function counted(key: Key, degree: number): string {
-  return degree === 1 ? `${homeOf(key)} is home, the 1.` : `Count up from ${homeOf(key)}: ${noteOf(key, degree)} is ${degree}.`;
+  return degree === 1 ? `${homeOf(key)} is home, the 1.` : `Count up from ${homeOf(key)}. ${noteOf(key, degree)} is ${degree}.`;
+}
+
+function heard(key: Key, degree: number): string {
+  return degree === 1 ? `That was ${homeOf(key)}, home.` : `That was ${noteOf(key, degree)}, the ${degree}.`;
+}
+
+/** What a major key's three major chords do when heard after the key is set. No other chord has a line of its own. */
+const PULL: Partial<Record<ChordNumber, string>> = { '1': 'sounds like home', '4': 'leans away from home', '5': 'pulls back toward home' };
+
+/** Whose notes a chord is every other one of. A scale with a black key in it is named, because the white keys alone no longer give the chord. */
+function everyOther(key: Key): string {
+  const white = scale(key).every((pitch) => noteName(pitch).length === 1);
+  return white ? 'Every other note' : `Every other note of the ${key.endsWith('m') ? `${key.slice(0, -1)} minor` : key} scale`;
 }
 
 /**
@@ -39,27 +53,26 @@ function counted(key: Key, degree: number): string {
 export function sheetWords(question: Question): readonly SheetWords[] {
   switch (question.kind) {
     case 'findHome':
-      return [{ right: counted(question.key, 1), wrong: `It's ${homeOf(question.key)}. ${counted(question.key, 1)}` }];
+      return [same(counted(question.key, 1))];
     case 'findNote':
-      return [{ right: counted(question.key, question.degree), wrong: `It's ${noteOf(question.key, question.degree)}. ${counted(question.key, question.degree)}` }];
     case 'nameNote':
+      return [same(counted(question.key, question.degree))];
     case 'hearNote':
-      return [{ right: counted(question.key, question.degree), wrong: `It's ${question.degree}. ${counted(question.key, question.degree)}` }];
+      return [same(heard(question.key, question.degree))];
     case 'nameChord':
     case 'tuneChord': {
       const chord = question.answer;
-      const line = `${chordLetters(question.key, chord)} is the ${chord} chord, ${chordName(question.key, chord)}.`;
-      return [{ right: line, wrong: `It's ${chord}. ${line}` }];
+      const letters = chordLetters(question.key, chord);
+      const pull = question.kind === 'nameChord' && question.presentation === 'hear' && !question.key.endsWith('m') ? PULL[chord] : undefined;
+      return [pull ? { right: `${letters} ${pull}.`, wrong: `It's ${chord}. ${letters} ${pull}.` } : same(`${letters} is the ${chord} chord.`)];
     }
     case 'spellChord': {
       const root = noteName(nth(chordByNumber(question.key, question.chord).pitches, 0));
-      return [{ right: `Every other key, starting on ${root}.`, wrong: `It's ${chordLetters(question.key, question.chord)}: every other key from ${root}.` }];
+      const rule = everyOther(question.key);
+      return [{ right: `${rule}, starting on ${root}.`, wrong: `${chordLetters(question.key, question.chord)}. ${rule} from ${root}.` }];
     }
     case 'transposeChord': {
-      const pair = (key: Key, chord: ChordNumber): SheetWords => {
-        const letters = chordLetters(key, chord);
-        return { right: `In ${key} the ${chord} chord is ${letters}.`, wrong: `It's ${letters}: the ${chord} chord of ${key}.` };
-      };
+      const pair = (key: Key, chord: ChordNumber): SheetWords => same(`In ${key} the ${chord} chord is ${chordLetters(key, chord)}.`);
       return [pair(question.sourceKey, question.sourceChord), pair(question.targetKey, question.targetChord)];
     }
     case 'followChange':

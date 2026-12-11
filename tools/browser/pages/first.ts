@@ -183,7 +183,7 @@ window.proveFirst = async () => {
     wrong.push(is(it.woken() > 0 && it.sounds() === '66' && find('.cap2')?.textContent === "That was F sharp.", 'a key on hello', find('.cap2')?.textContent), ...(await misfit('hello, a key tapped')));
     tap('#go');
     // The tap that left hello must not press anything here: the first question is open and nothing is checked.
-    wrong.push(is(it.at().hash === '#/first?page=questions' && find('#sheet') === null && it.at().h1 === 'Find home: the 1' && find<HTMLButtonElement>('#go')?.disabled === true, 'Continue led to', [it.at(), find('#sheet')?.textContent]));
+    wrong.push(is(it.at().hash === '#/first?page=questions' && find('#sheet') === null && it.at().h1 === 'Tap home, the 1' && find<HTMLButtonElement>('#go')?.disabled === true, 'Continue led to', [it.at(), find('#sheet')?.textContent]));
     wrong.push(is(find('#close') === null && find('.hint12')?.textContent?.includes('home is C') === true, 'the first question', screen().textContent), ...(await misfit('question 1')));
     wrong.push(is(kinds(it.events()) === 'start', 'saved by Continue', kinds(it.events())));
     // Missed, so it comes back.

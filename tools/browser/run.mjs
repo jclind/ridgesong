@@ -695,7 +695,7 @@ try {
     await enter('keyUp');
     const held = await at();
     note(
-      opened.hash === '#/first' && opened.stamp === 'first' && opened.h1 === 'Ridgesong' && held.hash === '#/first?page=questions' && held.h1 === 'Find home: the 1' && !held.sheet && held.on === 0,
+      opened.hash === '#/first' && opened.stamp === 'first' && opened.h1 === 'Ridgesong' && held.hash === '#/first?page=questions' && held.h1 === 'Tap home, the 1' && !held.sheet && held.on === 0,
       'production build: a fresh browser opens on the first visit, and Enter held on Continue goes one page on and presses nothing there',
       [JSON.stringify(opened), JSON.stringify(held)],
     );

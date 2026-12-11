@@ -32,8 +32,8 @@ describe('askFor on every question a lesson can ask', () => {
         } else {
           expect(ask.choices.map((choice) => choice.value)).toContain(ask.answer);
           expect(ask.right).not.toBe('');
-          // A wrong answer's line names the answer first.
-          expect(ask.wrong.startsWith("It's")).toBe(true);
+          // A wrong answer's line names the answer, or calls the 1 home. The answer's tile is marked too.
+          expect(ask.wrong.includes(ask.answer) || ask.wrong.includes('home')).toBe(true);
           if (ask.form === 'shown') for (const midi of ask.shown) expect(midi >= LOW && midi <= HIGH).toBe(true);
           if (ask.form === 'listen') {
             expect(ask.cadence.length).toBe(ask.cadenceLabels.length);

@@ -96,7 +96,7 @@ const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: t
 const LESSONS: readonly LessonSpec[] = [
   {
     id: 'scale-numbers', title: 'The scale numbers', kind: 'lesson', teaches: ['scale'],
-    teach: { title: 'The scale numbers', text: 'Count the white keys up from home. C is 1, D is 2, and so on up to B, which is 7.', parts: [{ label: '1 to 7', notes: [60, 62, 64, 65, 67, 69, 71] }] },
+    teach: { title: 'The scale numbers', text: 'Count the white keys up from home. C is 1 and B is 7.', parts: [{ label: '1 to 7', notes: [60, 62, 64, 65, 67, 69, 71] }] },
     slots: [ask(find), ask(nameNote), ask(find), ask(nameNote), orReview(find), ask(nameNote), ask(find), orReview(nameNote), ask(find), orReview(HOME)],
     reviews: ['home'],
   },
@@ -120,7 +120,7 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'minor-2-6', title: 'Minor chords: 2 and 6', kind: 'lesson', teaches: [chordIdea('2m'), chordIdea('6m')],
-    teach: { title: 'Minor chords: 2 and 6', text: 'Stack every other note from 2, and from 6. Both come out minor, a darker sound.', parts: [part('1'), part('2m'), part('6m')] },
+    teach: { title: 'Minor chords: 2 and 6', text: "Stack every other note from 2, and from 6. Both sound darker. That's minor, the m in 2m and 6m.", parts: [part('1'), part('2m'), part('6m')] },
     slots: [ask(see('2m')), ask(build('2m')), ask(see('6m')), ask(build('6m')), ask(hear('1', '5')), orReview(build(...MAJORS)), orReview(see(...MAJORS)), ask(hear('1', '5')), orReview(MAJOR_CHANGES), ask(hearNote)],
     reviews: [chordIdea('1'), chordIdea('4'), chordIdea('5'), 'scale', 'home'],
   },
@@ -139,7 +139,7 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'move-to-g', title: 'Move it to G', kind: 'lesson', teaches: [keyIdea(BRIDGE)],
     teach: {
-      title: 'Move it to G', text: 'Make G home. The numbers move with it: 4 is now C, 5 is D, and 1 is G.',
+      title: 'Move it to G', text: 'Make G home and the numbers move with it. 4 is now C, 5 is D, and 1 is G.',
       parts: [{ label: '4', notes: [60, 64, 67], together: true }, { label: '5', notes: [62, 66, 69], together: true }, { label: '1', notes: [67, 71, 74], together: true }],
     },
     slots: [ask(buildInG), ask(moveToG), ask(buildInG), ask(moveToG), ask(hear(...MINORS)), ask(buildInG), orReview(hear(...MINORS)), orReview(moveToG), orReview(hear(...SIX)), ask(MIXED_CHANGES)],

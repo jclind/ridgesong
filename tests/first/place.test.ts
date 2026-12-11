@@ -75,8 +75,8 @@ describe("the first visit's questions", () => {
     const asks = warmupAsks(WARMUP);
     expect(asks.length).toBeGreaterThanOrEqual(3);
     expect(asks.length).toBeLessThanOrEqual(5);
-    expect(asks[0]).toMatchObject({ id: 'v1:findHome:C', text: 'Find home: the 1', form: 'keys' });
-    expect(asks[0]?.hint).toContain('home is C');
+    expect(asks[0]).toMatchObject({ id: 'v1:findHome:C', text: 'Tap home, the 1', form: 'keys' });
+    expect(asks[0]?.hint).toContain('Home is C');
     expect(asks.map((ask) => ask.id)).toEqual(ids);
   });
 });

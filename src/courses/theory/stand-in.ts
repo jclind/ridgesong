@@ -116,7 +116,7 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'stand-in-back', title: 'Move it back to C', kind: 'lesson', teaches: ['back'],
-    teach: { title: 'Move it back to C', text: 'Make C home again. The numbers move with it: 1 is C, 4 is F, and 5 is G.', parts: [partInC('1'), partInC('4'), partInC('5')] },
+    teach: { title: 'Move it back to C', text: 'Make C home again and the numbers move with it. 1 is C, 4 is F, and 5 is G.', parts: [partInC('1'), partInC('4'), partInC('5')] },
     slots: [ask(moveBack), ask(moveBack), ask(hear(...MINORS)), ask(moveBack), ask(hear(...MINORS)), orReview(build(...FIVE)), orReview(hear(...MAJORS)), orReview(build(...FIVE)), ask(MIXED_CHANGES), ask(hearNote(EVERY))],
     reviews: [...FIVE.map(chordIdea), 'seven', 'scale', 'home'],
   },
