@@ -763,7 +763,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     goEl.classList.remove('off56');
     find('.steps .now')?.classList.add('done', 'pop');
     // Played right, the sheet stops saying wrong: grey, "Got there", and what the chord is.
-    const now = `${letters(want)} is the ${step.label} chord.`;
+    const now = step.key === undefined ? `${letters(want)} is the ${step.label} chord.` : step.right;
     const sheetEl = must('#sheet');
     sheetEl.classList.replace('wrong', 'almost');
     // The full-bleed sheet's strip is swapped for a new one, since iOS reads its color only
@@ -898,6 +898,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const missed = sitting.waiting();
     const counting = arriving && !still();
     paint(reviewHTML(missed, counting, esc));
+    // The page is in no key, and each of its cards says its own.
+    bar.el.querySelector('.key71')?.remove();
     shownAt = clock.elapsed();
     handlers = {
       click: (event, target) => {

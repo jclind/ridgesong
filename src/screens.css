@@ -1643,6 +1643,7 @@ a.sec60 { text-decoration: none; }
 :is([data-keylook="corner"], [data-keylook="piano"]) .over71 > .key71 { display: none; }
 :is([data-keylook="corner"], [data-keylook="piano"]) .over71 { gap: 0; }
 :is([data-keylook="corner"], [data-keylook="piano"]) .turns71 + .review70 { animation: none; }
+[data-keylook="piano"] .screen:has(.tune47) .over71 > .key71 { display: inline-block; }
 [data-keylook="piano"] .board71 .key71 { transform-origin: 50% 50%; }
 [data-keylook="piano"] .kbwrap > .board71 { display: block; height: 28px; margin-bottom: 3px; border-radius: 9px 9px 0 0; background: var(--ink); font-size: 14px; font-weight: 500; line-height: 28px; text-align: center; letter-spacing: .02em; }
 [data-keylook="piano"] .kbwrap > .board71 .key71 { color: var(--paper); }
