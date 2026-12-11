@@ -9,6 +9,7 @@ import type { Mark, Week } from './weeks';
 export const KEY = { w: 50, h: 64, y: 1 } as const;
 const LETTERS = 'MTWTFSS';
 const BLACK_AFTER = [0, 1, 3, 4, 5];
+const round = (n: number) => Math.round(n * 1000) / 1000;
 /** How tall the freeze's mark stands on a key. */
 const MARK = 16;
 const FILL: Readonly<Record<Mark, string>> = { done: 'var(--butter)', freeze: '#B9B8AF', miss: '#FCFCF9', today: '#FCFCF9', blank: '#FCFCF9' };
@@ -41,9 +42,13 @@ export function octave(week: Week, { letters = false, today, open = false }: Oct
   if (today !== undefined) out += `<circle cx="${1 + today * w + w / 2}" cy="${y + h + 9}" r="3.5" fill="var(--ink)"/>`;
   for (const i of BLACK_AFTER) out += `<rect x="${1 + (i + 1) * w - bw / 2}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="var(--ink)"/>`;
   // A frozen day's key carries the freeze's mark. On a week with letters it takes the letter's place.
-  const wide = (REST_BOX[2] * MARK) / REST_BOX[3];
+  // It is a group, moved and scaled, and no inner svg: a rule that sizes the drawing's svg would size that too.
+  const [left, top, across, tall] = REST_BOX;
+  const scale = MARK / tall;
   week.forEach((mark, i) => {
-    if (mark === 'freeze') out += `<svg class="on80" x="${1 + i * w + (w - wide) / 2}" y="${y + h - 16 - MARK / 2}" width="${wide}" height="${MARK}" viewBox="${REST_BOX.join(' ')}">${REST}</svg>`;
+    const x = 1 + i * w + (w - across * scale) / 2 - left * scale;
+    const at = y + h - 16 - MARK / 2 - top * scale;
+    if (mark === 'freeze') out += `<g class="on80" transform="translate(${round(x)} ${round(at)}) scale(${round(scale)})">${REST}</g>`;
   });
   if (letters) [...LETTERS].forEach((letter, i) => (out += week[i] === 'freeze' ? '' : `<text x="${1 + i * w + w / 2}" y="${y + h - 10}" text-anchor="middle" font-size="13" font-weight="500" font-family="Onest" fill="var(--ink)">${letter}</text>`));
   return out;

@@ -58,13 +58,16 @@ describe('a week as an octave', () => {
   });
 
   it("puts the freeze's rest on each frozen day's key, in the middle of it, and in its letter's place", () => {
-    const marks = (drawing: string) => [...drawing.matchAll(/<svg class="on80" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="(\d+)"/g)].map(([, x, , wide]) => Number(x) + Number(wide) / 2);
+    // The rest is drawn from 6.5 to 17.5 across its own box, so its middle is at 12 times the scale past where it is moved to.
+    const marks = (drawing: string) => [...drawing.matchAll(/<g class="on80" transform="translate\(([\d.-]+) [\d.-]+\) scale\(([\d.]+)\)"/g)].map(([, x, scale]) => Math.round((Number(x) + 12 * Number(scale)) * 100) / 100);
     // Tuesday's key runs from 51 to 101.
     expect(marks(octave(week))).toEqual([76]);
     expect(marks(octave(['freeze', 'done', 'freeze', 'done', 'today', 'blank', 'blank']))).toEqual([26, 126]);
     expect(marks(octave(['done', 'done', 'miss', 'today', 'blank', 'blank', 'blank']))).toEqual([]);
     const letters = [...octave(week, { letters: true }).matchAll(/<text [^>]*>(\w)<\/text>/g)].map((match) => match[1]);
     expect(letters).toEqual(['M', 'W', 'T', 'F', 'S', 'S']);
+    // No inner svg, which the page's rule for a week's svg would size.
+    expect(octave(week)).not.toContain('<svg');
   });
 });
 

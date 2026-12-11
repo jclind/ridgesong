@@ -744,18 +744,18 @@ try {
     await a.evaluate('document.querySelector("#tab-course").click()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
     await a.evaluate('document.querySelector(".footlink").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
-    const onCredits = await at();
-    await a.evaluate('document.querySelector("a.back").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".saved79"))'), 'the About page');
+    const onAbout = await at();
+    await a.evaluate('document.querySelector("#back").click()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".soon57"))'), 'the course again');
     const backHome = await at();
     await a.evaluate('history.forward()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page after Forward');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".saved79"))'), 'the About page after Forward');
     const backAgain = await at();
     note(
-      onCredits.hash === '#/credits' && onCredits.stamp === 'credits' && onCredits.focus && !onCredits.tabs && backHome.hash === '#/course' && backHome.stamp === 'course' && backHome.focus && backHome.tabs && backAgain.stamp === 'credits',
-      "check build: the course's link opens Credits and moves focus to the new screen, its Back link returns to the course, and the browser's Forward button shows Credits again",
-      [JSON.stringify(onCredits), JSON.stringify(backHome)],
+      onAbout.hash === '#/about' && onAbout.stamp === 'about' && onAbout.focus && !onAbout.tabs && backHome.hash === '#/course' && backHome.stamp === 'course' && backHome.focus && backHome.tabs && backAgain.stamp === 'about',
+      "check build: the course's link opens About and moves focus to the new screen, its Back button returns to the course, and the browser's Forward button shows About again",
+      [JSON.stringify(onAbout), JSON.stringify(backHome)],
     );
     // Every tab reloaded comes back to itself, in the build that ships.
     const reloads = [];
@@ -1141,7 +1141,7 @@ try {
     );
     note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
     const links = await open('production/index.html#/course', '#start').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
-    note(links.length === 1 && links[0] === 'Credits', 'the course links only to Credits off a deploy preview', JSON.stringify(links));
+    note(links.length === 1 && links[0] === 'About', 'the course links only to About off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
     await a.send('Emulation.clearDeviceMetricsOverride');
   }
@@ -1348,6 +1348,8 @@ try {
   await started();
   await tap('#tab-course');
   await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
+  await tap('.footlink');
+  await until(() => a.evaluate('return Boolean(document.querySelector(\'a[href="#/credits"]\'))'), 'About, with its Credits row');
   await tap('a[href="#/credits"]');
   await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
   const credits = await a.evaluate('return { text: document.querySelector(".credits").textContent, links: [...document.querySelectorAll(".credits a")].map((el) => el.getAttribute("href")) }');

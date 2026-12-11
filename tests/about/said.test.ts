@@ -20,6 +20,11 @@ describe('what About says after a code is pasted', () => {
     expect(restoreSaid({ ok: false, reason: 'newer-build' }, saved)).toMatchObject({ good: false, text: expect.stringContaining('Reload this page') });
   });
 
+  it("says the browser couldn't save it when the code was read and the write failed", () => {
+    expect(restoreSaid({ ok: true, added: 40 }, saved, false)).toEqual({ good: false, text: "This browser couldn't save it. Free some storage space, then paste the code again." });
+    expect(restoreSaid({ ok: false, reason: 'unreadable' }, saved, false)).toMatchObject({ text: expect.stringContaining('whole code') });
+  });
+
   it('counts one of each in the singular', () => {
     expect(savedSaid({ lessons: 1, cards: 2, streak: 1 })).toBe('1 lesson, 2 cards, a 1 day streak');
   });

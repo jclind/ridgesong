@@ -62,7 +62,9 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export const savedSaid = ({ lessons, cards, streak }: Saved) => `${count(lessons, 'lesson')}, ${count(cards, 'card')}, a ${streak} day streak`;
 
 /** What the page says after a code is pasted. */
-export function restoreSaid(result: RestoreResult, saved: Saved): { readonly text: string; readonly good: boolean } {
+export function restoreSaid(result: RestoreResult, saved: Saved, kept = true): { readonly text: string; readonly good: boolean } {
+  // The code was read, and the browser would not keep it. Saying Restored would be untrue after a reload.
+  if (result.ok && !kept) return { good: false, text: "This browser couldn't save it. Free some storage space, then paste the code again." };
   if (!result.ok) {
     return result.reason === 'newer-build'
       ? { good: false, text: 'That code is from a newer Ridgesong. Reload this page, then paste it again.' }
@@ -89,6 +91,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     const startedEmpty = ctx.store.events(course.id).length === 0;
     let said: { readonly text: string; readonly good: boolean } | null = null;
     let restored = false;
+    let restoring = false;
     let copyFailed = false;
 
     const make$ = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -248,11 +251,21 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
 
     async function onRestore() {
       const text = el.querySelector<HTMLTextAreaElement>('#code')?.value.trim() ?? '';
-      if (!text) return;
-      const result = await ctx.store.restore(text);
+      const button = el.querySelector<HTMLButtonElement>('#restore');
+      // One at a time: a second tap while the first is still reading would answer Nothing new over it.
+      if (!text || restoring) return;
+      restoring = true;
+      if (button) button.disabled = true;
+      let result: RestoreResult;
+      try {
+        result = await ctx.store.restore(text);
+      } finally {
+        restoring = false;
+      }
       if (ctx.signal.aborted) return;
-      said = restoreSaid(result, savedOf(ctx, course));
-      restored = result.ok && result.added > 0;
+      const kept = ctx.store.problem() !== 'write-failed';
+      said = restoreSaid(result, savedOf(ctx, course), kept);
+      restored = result.ok && result.added > 0 && kept;
       draw();
       ctx.live.say(said.text, result.ok ? 'polite' : 'assertive');
       if (!restored) el.querySelector<HTMLTextAreaElement>('#code')?.focus({ preventScroll: true });
