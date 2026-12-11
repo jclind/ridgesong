@@ -47,14 +47,14 @@ const freezeLook = (doc: Document): FreezeLook => {
 const days = (count: number) => `${count} more ${count === 1 ? 'day' : 'days'} of lessons`;
 const left = (count: number) => (count === 0 ? 'No freezes left' : `${count} ${count === 1 ? 'freeze' : 'freezes'} left`);
 
-/** Legend: the legend's own Freeze swatch carries the count, and a second row says when the next comes. The row keeps its room when empty. */
+/** By the legend: the count at the end of the legend's row, and a second row for when the next comes. That row keeps its room when empty. */
 const legend79 = ({ freezes, nextIn }: View): string =>
-  `<p class="key"><i class="k grey"></i>${left(freezes)} <i class="k miss"></i>Missed</p>
-        <p class="next79">${nextIn === null ? '' : `Next freeze after ${days(nextIn)}`}</p>`;
+  `<p class="key key79"><i class="k grey"></i>Freeze <i class="k miss"></i>Missed <b>${left(freezes)}</b></p>
+        <p class="next79">${nextIn === null ? '' : `The next comes after ${days(nextIn)}`}</p>`;
 
 /** Spare keys: one key a freeze, beside the count. A held one is gray. The next one fills from the bottom, a seventh for each day with a lesson. */
 const keys79 = ({ freezes, nextIn }: View, most: number, toEarn: number): string => {
-  const said = `${left(freezes)}${nextIn === null ? '' : `. Next after ${days(nextIn)}`}`;
+  const said = `${left(freezes)}${nextIn === null ? '' : `. The next comes after ${days(nextIn)}`}`;
   const [w, h, gap] = [22, 52, 6];
   const key = (at: number): string => {
     const x = at * (w + gap) + 1;
@@ -66,12 +66,12 @@ const keys79 = ({ freezes, nextIn }: View, most: number, toEarn: number): string
   };
   const width = most * w + (most - 1) * gap + 2;
   return `<div class="spare79"><svg width="${width}" height="${h + 2}" viewBox="0 0 ${width} ${h + 2}" role="img" aria-label="${said}">${Array.from({ length: most }, (_, at) => key(at)).join('')}</svg>
-        <small>${nextIn === null ? left(freezes) : `Next in ${nextIn} ${nextIn === 1 ? 'day' : 'days'}`}</small></div>`;
+        <small><b>${left(freezes)}</b>${nextIn === null ? '' : `Next in ${nextIn} lesson ${nextIn === 1 ? 'day' : 'days'}`}</small></div>`;
 };
 
-/** Under the count: one line of plain words. */
+/** Under the count: plain words, on two lines' room whatever they say. */
 const line79 = ({ freezes, nextIn }: View): string =>
-  `<p class="sub79">${left(freezes)}. ${nextIn === null ? 'Each covers a missed day.' : `${freezes === 0 ? 'One comes back' : 'Another'} after ${days(nextIn)}.`}</p>`;
+  `<p class="sub79">${left(freezes)}. ${nextIn === null ? 'Each covers a missed day.' : `The next comes after ${days(nextIn)}.`}</p>`;
 
 export function streakMount({ course }: { readonly course: CourseSpec }): Mount<StreakRoute, AppRoute> {
   return (el, ctx) => {

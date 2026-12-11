@@ -1680,12 +1680,14 @@ a.sec60 { text-decoration: none; }
 }
 
 /* ---- round 79: freezes left, on the streak page ---- */
-.you .next79 { margin-top: 8px; min-height: 18px; font-size: 13px; line-height: 18px; color: var(--muted); }
-.head79 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.you .key79 b { margin-left: auto; font-weight: 500; color: var(--ink); }
+.you .next79 { margin-top: 6px; min-height: 18px; font-size: 13px; line-height: 18px; color: var(--muted); text-align: right; }
+.head79 { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .spare79 { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .spare79 svg { display: block; }
-.spare79 small { font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; }
-.you .sub79 { margin-top: 10px; font-size: 15px; line-height: 21px; color: var(--muted); text-wrap: balance; }
+.spare79 small { display: flex; flex-direction: column; align-items: flex-end; min-height: 36px; font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+.spare79 small b { font-weight: 500; color: var(--ink); }
+.you .sub79 { margin-top: 10px; min-height: 42px; font-size: 15px; line-height: 21px; color: var(--muted); text-wrap: pretty; }
 
 /* ---- round 79: About, and the backup code ---- */
 .have79 { position: absolute; top: 10px; right: 20px; z-index: 1; min-height: 44px; display: flex; align-items: center; font-size: 14px; line-height: 20px; color: var(--muted); text-underline-offset: 3px; }
@@ -1700,13 +1702,14 @@ a.sec60 { text-decoration: none; }
 .title79 + .load79 { margin-top: 20px; }
 .save79 .pill { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .save79 .pill.done79 { background: var(--butter); color: var(--ink); }
-.save79 > .pill + .pill, .save79 > .pill + .load79 { margin-top: 10px; }
-.note79 { margin: 10px 4px 0; min-height: 40px; font-size: 14px; line-height: 20px; color: var(--muted); text-wrap: pretty; }
+.save79 > * + .pill, .save79 > * + .load79 { margin-top: 10px; }
+.note79 { margin: 10px 4px 8px; font-size: 14px; line-height: 20px; color: var(--muted); text-wrap: pretty; }
 .code79 { display: block; width: 100%; height: 92px; margin: 0 0 12px; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 16px; background: #FCFCF9; color: var(--ink); font: inherit; font-size: 15px; line-height: 21px; resize: none; overflow-wrap: anywhere; }
 .code79::placeholder { color: var(--muted); opacity: 1; }
 .code79:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .save79 .code79 { margin: 4px 0 12px; }
-.said79 { margin: 10px 0 0; min-height: 60px; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 20px; color: var(--ink); }
+.said79 { margin: 10px 0 0; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 20px; color: var(--ink); text-wrap: pretty; }
+.said79.done79 { height: 92px; margin: 0 0 12px; border-radius: 16px; display: flex; align-items: center; font-size: 16px; line-height: 23px; }
 .said79.good { background: var(--butter); }
 .said79.bad { background: var(--blush); }
 .foot79 { margin: auto 4px 0; padding-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 14px; line-height: 20px; color: var(--muted); }
@@ -1724,12 +1727,13 @@ a.sec60 { text-decoration: none; }
 .row79 .go79 { flex: none; color: var(--muted); margin-right: 6px; }
 .row79:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 12px; }
 /* Your card */
-.card79 { padding-top: 26px; }
+.card79 .saved79 { margin-top: 18px; }
 .saved79 { background: var(--card); border-radius: 24px; padding: 18px 14px 14px; }
 .saved79 svg.mini { display: block; width: 100%; height: auto; }
 .saved79 .stats { margin-top: 12px; }
 .saved79 .stat { background: var(--paper); }
 .saved79.new79 .stat { animation: new79 1.2s ease-out; }
 @keyframes new79 { from { background: var(--butter); } }
-.where79 { margin: 12px 4px 22px; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; }
+.where79 { margin: 10px 4px 14px; min-height: 40px; display: flex; align-items: center; justify-content: center; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; text-wrap: balance; }
+.row79 .mail79 { text-decoration: underline; text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .saved79.new79 .stat { animation: none !important; } }

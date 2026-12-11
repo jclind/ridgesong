@@ -40,7 +40,9 @@ const TICK = '<svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"
 const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 const WHERE = 'Saved in this browser only';
-const KEEP = 'Keep it somewhere outside this browser, like your notes.';
+const NONE = 'Nothing is saved in this browser yet';
+const KEEP = 'Keep a backup code in your notes, and paste it here or on another device to bring your progress back.';
+const COPIED = 'Copied. Keep it outside this browser, like in your notes.';
 
 /** What is saved, in the three numbers a learner knows it by. */
 export interface Saved {
@@ -67,7 +69,7 @@ export function restoreSaid(result: RestoreResult, saved: Saved): { readonly tex
   if (!result.ok) {
     return result.reason === 'newer-build'
       ? { good: false, text: 'That code is from a newer Ridgesong. Reload this page, then paste it again.' }
-      : { good: false, text: "That isn't a whole backup code. Copy all of it, then paste again." };
+      : { good: false, text: "That isn't a backup code. Copy the whole code, then paste it again." };
   }
   if (result.added === 0) return { good: true, text: 'Nothing new in that code. This browser already has it.' };
   return { good: true, text: `Restored: ${savedSaid(saved)}.` };
@@ -88,11 +90,14 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     });
     /** True once a code has been pasted in, so the restore box stays open through the redraw that follows. */
     let pasting = page === 'restore';
+    /** True when the page opened with nothing saved. It keeps that layout after a restore, so nothing moves under the learner. */
+    const startedEmpty = ctx.store.events(course.id).length === 0;
+    let copied = false;
     let said: { readonly text: string; readonly good: boolean } | null = null;
     let restored = false;
     let copyFailed = false;
 
-    const empty = () => ctx.store.events(course.id).length === 0;
+    const empty = () => startedEmpty;
     const make$ = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
       const made = doc.createElement(tag);
       if (className) made.className = className;
@@ -100,47 +105,51 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       return made;
     };
 
-    /**
-     * Copy, whatever stands under it, and the line that says what to do with a copied code.
-     * The line keeps its room when empty, so nothing below moves.
-     */
+    /** Copy, and whatever stands under it. Where a copy is refused, the code itself, to select by hand. */
     const backup = (under?: HTMLElement): HTMLElement => {
       const box = make$('div', 'save79');
-      const button = pill(doc, { label: 'Copy backup code', wide: true, id: 'copy' });
-      const note = make$('p', 'note79');
-      note.id = 'copied';
-      box.append(button, ...(under ? [under] : []), note);
+      box.append(pill(doc, { label: 'Copy backup code', wide: true, id: 'copy' }));
       if (copyFailed && code !== null) {
-        note.textContent = "Copying didn't work here. Select all of this and copy it.";
         const text = make$('textarea', 'code79');
         text.id = 'code-out';
         text.readOnly = true;
         text.rows = 3;
         text.value = code;
         text.setAttribute('aria-label', 'Your backup code');
-        box.append(text);
+        box.append(make$('p', 'note79', "Copying didn't work here. Select all of this and copy it."), text);
       }
+      if (under) box.append(under);
       return box;
     };
 
-    /** The box a code is pasted into, its button, and what came of it. */
+    /**
+     * The box a code is pasted into, its button, and what came of it. A code that added
+     * something leaves its result where the box was, so the button under it stays put.
+     */
     const restore = (): HTMLElement => {
       const box = make$('div', 'load79');
+      if (restored && said) {
+        const done = make$('p', 'said79 good done79', said.text);
+        done.id = 'said';
+        box.append(done, pillLink(doc, { label: 'Go home', wide: true, id: 'home', href: ctx.nav.href({ name: 'home' }) }));
+        return box;
+      }
       const text = make$('textarea', 'code79');
       text.id = 'code';
       text.rows = 3;
-      text.placeholder = 'Paste a backup code';
+      // A code adds to what is here. With something saved, the box says so, since Restore can read as replace.
+      text.placeholder = startedEmpty ? 'Paste a backup code' : 'Paste a backup code. Nothing saved here is lost.';
       text.setAttribute('aria-label', 'Backup code');
       text.autocapitalize = 'off';
       text.spellcheck = false;
       text.setAttribute('autocomplete', 'off');
       text.setAttribute('autocorrect', 'off');
-      const line = make$('p', `said79${said ? (said.good ? ' good' : ' bad') : ''}`, said?.text ?? '');
-      line.id = 'said';
-      const button = restored
-        ? pillLink(doc, { label: 'Go home', wide: true, id: 'home', href: ctx.nav.href({ name: 'home' }) })
-        : pill(doc, { label: 'Restore', wide: true, id: 'restore', disabled: true });
-      box.append(text, button, line);
+      box.append(text, pill(doc, { label: 'Restore', wide: true, id: 'restore', disabled: true }));
+      if (said) {
+        const line = make$('p', `said79${said.good ? ' good' : ' bad'}`, said.text);
+        line.id = 'said';
+        box.append(line);
+      }
       return box;
     };
 
@@ -167,9 +176,9 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       progress.append(make$('h2', '', 'Your progress'));
       if (empty()) {
         pasting = true;
-        progress.append(make$('p', 'lead79', 'Nothing is saved in this browser yet. If you have a backup code, paste it here.'), restore());
+        progress.append(make$('p', 'lead79', `${restored ? WHERE : NONE}.`), restore());
       } else {
-        progress.append(make$('p', 'lead79', `${WHERE}. A backup code is a copy you keep, to bring it back here or on another device.`), backup(second('Paste a code')));
+        progress.append(make$('p', 'lead79', `${WHERE}. ${KEEP}`), backup(second('Paste a code')));
       }
       const credits = make$('section', 'part79 credits');
       credits.append(make$('h2', '', 'Credits'), creditsList());
@@ -180,7 +189,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     function rows(): HTMLElement[] {
       const body = make$('div', 'about79');
       if (page === 'backup') {
-        body.append(make$('h1', 'title79', 'Back up progress'), make$('p', 'lead79', `${WHERE}. A backup code is a copy you keep, to bring it back here or on another device.`), backup());
+        body.append(make$('h1', 'title79', 'Back up progress'), make$('p', 'lead79', KEEP), backup());
         return [top(), body];
       }
       if (page === 'restore') {
@@ -198,7 +207,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       };
       const mail = make$('a', 'row79');
       mail.href = `mailto:${contact}`;
-      mail.innerHTML = `<span><b>Contact</b><small>${esc(contact)}</small></span>`;
+      mail.innerHTML = `<span><b>Contact</b><small class="mail79">${esc(contact)}</small></span>`;
       list.append(
         ...(empty() ? [] : [row('Back up progress', { name: 'about', params: { page: 'backup' } }, WHERE)]),
         row('Restore from a code', { name: 'about', params: { page: 'restore' } }),
@@ -222,7 +231,10 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       const credits = make$('a', '', 'Credits');
       credits.href = ctx.nav.href({ name: 'credits' });
       if (empty()) pasting = true;
-      body.append(picture, make$('p', 'where79', empty() ? 'Nothing saved in this browser yet' : WHERE), empty() ? restore() : backup(second('I have a code')), foot([credits]));
+      // The line under the picture says where it is saved, and after a copy, what to do with the code.
+      const where = make$('p', 'where79', copied ? COPIED : empty() && !restored ? NONE : WHERE);
+      where.id = 'where';
+      body.append(make$('h1', 'title79', 'Your progress'), picture, where, empty() ? restore() : backup(second('I have a code')), foot([credits]));
       return [top(), body];
     }
 
@@ -250,11 +262,12 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
         return;
       }
       copyFailed = false;
+      copied = true;
       button.classList.add('done79');
       button.innerHTML = `${TICK}Copied`;
-      const note = el.querySelector<HTMLElement>('#copied');
-      if (note) note.textContent = KEEP;
-      ctx.live.say(`Backup code copied. ${KEEP}`);
+      const where = el.querySelector<HTMLElement>('#where');
+      if (where) where.textContent = COPIED;
+      ctx.live.say('Backup code copied. Keep it outside this browser, like in your notes.');
       timers.forEach((cancel) => cancel());
       timers = [ctx.clock.after(COPIED_FOR, () => {
         button.classList.remove('done79');

@@ -13,7 +13,7 @@ describe('what About says after a code is pasted', () => {
   });
 
   it('asks for the whole code when the text is no code', () => {
-    expect(restoreSaid({ ok: false, reason: 'unreadable' }, saved)).toMatchObject({ good: false, text: expect.stringContaining('whole backup code') });
+    expect(restoreSaid({ ok: false, reason: 'unreadable' }, saved)).toMatchObject({ good: false, text: expect.stringContaining('whole code') });
   });
 
   it('asks for a reload when a newer build made the code', () => {

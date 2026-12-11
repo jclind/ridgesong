@@ -546,9 +546,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       // A hint is gone by now, so the answers can move into the room it left.
       const hint = stageEl.querySelector<HTMLElement>('.hint12')?.offsetHeight ?? 0;
       // Round 79, two looks for a screen too short for the sheet. `rise` takes the answers up to 8 px
-      // under the material, through their own space above. `compact` has a shorter sheet and takes half that space.
+      // under the material, through their own space above. `compact` has a shorter sheet and takes that space, which leaves the sheet's 12 px over the keys.
       const short = doc.documentElement.dataset['short'];
-      const spare = short === 'rise' ? SPACE + 8 : short === 'compact' && shortScreen() ? SPACE / 2 : 0;
+      const spare = short === 'rise' ? SPACE + 8 : short === 'compact' && shortScreen() ? SPACE : 0;
       const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16 + spare;
       const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
       twoFrames(() => {
