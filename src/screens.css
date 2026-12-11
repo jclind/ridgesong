@@ -1653,5 +1653,5 @@ a.sec60 { text-decoration: none; }
 /* The letters of a chord just built go up from its keys, each on a dot. */
 .flies76 { animation: fly76 .5s var(--d76) cubic-bezier(.45, 0, .15, 1) backwards; border-radius: 8px; }
 @keyframes fly76 { from { translate: var(--x76) var(--y76); } from, 70% { background-color: var(--butter); box-shadow: 0 0 0 5px var(--butter); } to { background-color: transparent; box-shadow: 0 0 0 5px transparent; } }
-@media (prefers-reduced-motion: reduce) { .turns76, .turns76 * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .turns76, .turns76 *, .turns76 .strip76 i::before, .turns76 .strip76 i::after { animation: none !important; } }
 @media (max-height: 600px) { .one76 { height: 40px; } }
