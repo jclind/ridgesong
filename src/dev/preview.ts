@@ -14,7 +14,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson'; readonly look?: string }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -25,9 +25,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
   { label: 'Review label', state: 'review-question', opens: 'lesson' },
-  { label: 'Two keys, cards', state: 'move-to-g', word: 'two-cards', opens: 'lesson', look: 'clean' },
-  { label: 'Two keys, blanks', state: 'move-to-g', word: 'two-blanks', opens: 'lesson', look: 'blanks' },
-  { label: 'Two keys, tabs', state: 'move-to-g', word: 'two-tabs', opens: 'lesson', look: 'tabs' },
+  { label: 'Two keys', state: 'move-to-g', word: 'two-tabs', opens: 'lesson' },
   { label: 'Review lesson next', state: 'review-lesson-next' },
   { label: 'Nothing left, the review', state: 'course-done' },
   { label: 'Before the checkpoint', state: 'checkpoint-next' },
@@ -56,15 +54,9 @@ export const tryLinks = (): readonly { label: string; href: string }[] => TRIES.
 export async function applyTry(win: Window, course: CourseSpec): Promise<Finished | null> {
   const params = new URLSearchParams(win.location.search);
   const asked = params.get(WORD);
-  const showLook = () => (win.document.documentElement.dataset['keylook'] = params.get('key') ?? '');
-  if (asked === null) {
-    showLook();
-    return null;
-  }
+  if (asked === null) return null;
   const wanted = TRIES.find(({ state, word = state }) => word === asked);
   params.delete(WORD);
-  if (wanted?.look !== undefined) params.set('key', wanted.look);
-  showLook();
   const rest = params.toString();
   let hash = '';
   let note: Finished | null = null;

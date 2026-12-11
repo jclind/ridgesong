@@ -1623,34 +1623,35 @@ a.sec60 { text-decoration: none; }
   .over71 { margin-top: 6px; }
   .over71 + .prompt { margin-top: 4px; }
 }
-/* The two keys of a question in two, over the piano. Three looks, until one is picked. */
-.two76 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-.one76 { color: var(--muted); font-size: 17px; }
+/* A tab for each key of a question in two, and the piano on the one it's in, in the key's color. The tab slides from the first to the second. */
+.two76 { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1fr; margin: 0 -12px; pointer-events: none; }
+.one76 { position: relative; display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 20px; font-size: 17px; color: var(--muted); }
 .one76 b { font-weight: 400; }
-.one76.now, .one76.done { color: var(--ink); }
-.one76 span { display: flex; }
-.one76 i { font-style: normal; font-weight: 500; text-align: center; }
-/* One: a plain card, one line each. */
-.clean76 .one76 { display: flex; align-items: center; justify-content: space-between; height: 54px; padding: 0 18px; border-radius: 18px; box-shadow: inset 0 0 0 1.5px #C9C8BF; }
-.clean76 .one76.now { background: #FDFDFA; box-shadow: inset 0 0 0 2px var(--ink); }
-.clean76 .one76.done { background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); }
-.clean76 span { gap: 10px; }
-.clean76 i:empty { display: none; }
-/* Two: blanks to fill in, with no boxes. */
-.blanks76 { gap: 26px; margin: 0 4px 20px; }
-.blanks76 span { gap: 8px; margin-top: 4px; }
-.blanks76 i { flex: 1; height: 36px; border-bottom: 2px solid #C9C8BF; font-size: 22px; line-height: 34px; }
-.blanks76 :is(.now, .done) i { border-color: var(--ink); }
-/* Three: a tab for each key, and the piano on the one that's open. */
-.tabs76 { gap: 0; margin: 0 -12px; }
-.tabs76 .one76 { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 20px; border-radius: 20px 20px 0 0; }
-.tabs76 .one76.now { background: oklch(.9 .06 var(--hue72)); }
-.tabs76 span { gap: 9px; }
-.tabs76 i:empty { display: none; }
-#app .stage > .tabs76 + .kbwrap { margin: 0 -12px; padding: 12px; background: oklch(.9 .06 var(--hue72)); }
-#app .stage > .tabs76:has(> .now:first-child) + .kbwrap { border-radius: 0 20px 20px 20px; }
-#app .stage > .tabs76:has(> .now:last-child) + .kbwrap { border-radius: 20px 0 20px 20px; }
-.pop76:not(.tabs76 *) { animation: pop76 .45s ease-out; }
-@keyframes pop76 { 40% { scale: 1.03; } }
-@media (prefers-reduced-motion: reduce) { .pop76 { animation: none !important; } }
-@media (max-height: 600px) { .clean76 .one76, .tabs76 .one76 { height: 40px; } .two76:not(.tabs76) { margin-bottom: 10px; } }
+.one76:is(.now, .done) { color: var(--ink); }
+.one76 span { display: flex; gap: 9px; }
+.one76 span i { min-width: 12px; text-align: center; font-style: normal; font-weight: 500; }
+.strip76 { position: absolute; inset: 0; overflow: hidden; }
+.strip76 i { position: absolute; inset: 0 50% 0 0; border-radius: 20px 20px 0 0; background-color: oklch(.9 .06 var(--hue72)); }
+.second76 .strip76 i { translate: 100% 0; }
+.strip76 i::before, .strip76 i::after { content: ''; position: absolute; bottom: 0; width: 14px; height: 14px; background-color: inherit; }
+.strip76 i::before { right: 100%; -webkit-mask: radial-gradient(circle at 0 0, #0000 13.5px, #000 14px); mask: radial-gradient(circle at 0 0, #0000 13.5px, #000 14px); }
+.strip76 i::after { left: 100%; -webkit-mask: radial-gradient(circle at 100% 0, #0000 13.5px, #000 14px); mask: radial-gradient(circle at 100% 0, #0000 13.5px, #000 14px); }
+.stage > .two76 + .kbwrap { margin: 0 -12px; padding: 12px; border-radius: 0 20px 20px; background-color: oklch(.9 .06 var(--hue72)); }
+.stage > .second76 + .kbwrap { border-radius: 20px 0 20px 20px; }
+.turns76 .strip76 i { animation: tab76 .55s var(--at76) cubic-bezier(.6, 0, .2, 1) backwards, hue76 .55s var(--at76) linear backwards; }
+.stage.turns76 > .two76 + .kbwrap { animation: corners76 .55s var(--at76) linear backwards, hue76 .55s var(--at76) linear backwards; }
+.key72.turns76 { animation: hue76 .55s var(--at76) linear backwards; }
+.turns76 .one76.now { animation: ink76 .55s var(--at76) linear backwards; }
+@keyframes tab76 { from { translate: 0 0; } }
+@keyframes corners76 { from { border-radius: 0 20px 20px; } 26% { border-radius: 20px; } 65% { border-radius: 20px; animation-timing-function: cubic-bezier(.1, .6, .3, 1); } }
+.turns76 .strip76 i::before { animation: flare76 .55s var(--at76) backwards; transform-origin: 100% 100%; }
+.turns76 .strip76 i::after { animation: unflare76 .55s var(--at76) both; transform-origin: 0 100%; }
+@keyframes flare76 { from, 30% { scale: 0; } 42% { scale: 1; } }
+@keyframes unflare76 { from, 46% { scale: 1; } 57%, to { scale: 0; } }
+@keyframes hue76 { from { background-color: oklch(.9 .06 var(--was72)); } }
+@keyframes ink76 { from { color: var(--muted); } }
+/* The letters of a chord just built go up from its keys, each on a dot. */
+.flies76 { animation: fly76 .5s var(--d76) cubic-bezier(.45, 0, .15, 1) backwards; border-radius: 8px; }
+@keyframes fly76 { from { translate: var(--x76) var(--y76); } from, 70% { background-color: var(--butter); box-shadow: 0 0 0 5px var(--butter); } to { background-color: transparent; box-shadow: 0 0 0 5px transparent; } }
+@media (prefers-reduced-motion: reduce) { .turns76, .turns76 * { animation: none !important; } }
+@media (max-height: 600px) { .one76 { height: 40px; } }
