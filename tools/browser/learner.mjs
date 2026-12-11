@@ -77,7 +77,9 @@ export async function learner(tab) {
     const change = ask.form === 'keys' && !test ? ask.steps.length : 1;
     // The next page has slid in, and the picture of this one is gone.
     await sleep(500);
-    if (change > 1) {
+    // A change answered right is over, and the question after it may be a change too.
+    const same = (await tab.evaluate('return document.querySelector(".prompt")?.textContent ?? ""')) === ask.text;
+    if (change > 1 && same) {
       for (let left = change; left > 0 && (await has('.steps .now')) && !(await has('#sheet')); left -= 1) {
         const at = await tab.evaluate('return [...document.querySelectorAll(".steps span")].findIndex((s) => s.className.includes("now"))');
         await keys(ask.steps[at].want);
