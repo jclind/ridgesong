@@ -153,7 +153,7 @@ window.proveHome = async () => {
   });
 
   /** A drag of `dx` px by `dy`, from the middle of something, in 12 steps over 240 ms. Says whether the click that ends a mouse's drag got through. */
-  const drag = (clock: ReturnType<typeof createFakeClock>, on: string, dx: number, dy = 0) => {
+  const drag = (clock: ReturnType<typeof createFakeClock>, on: string, dx: number, dy = 0, held = () => {}) => {
     const el = find(on) as HTMLElement;
     const box = el.getBoundingClientRect();
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -163,6 +163,7 @@ window.proveHome = async () => {
       clock.advance(20);
       send('pointermove', i / 12);
     }
+    held();
     send('pointerup', 1);
     const click = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
     const stop = (event: Event) => event.preventDefault();
@@ -199,7 +200,10 @@ window.proveHome = async () => {
     wrong.push(is(!drag(clock, '#start', -60), 'a drag on Start pressed it', null));
     see(SECOND, 'a drag on Start');
     wrong.push(is(shell.current().name === 'home' && find('.ridge')?.getAttribute('aria-hidden') === 'true', 'left home', shell.current()), ...(await misfit()));
-    drag(clock, '.sky69', -300);
+    let land = NaN;
+    drag(clock, '.sky69', -900, 0, () => (land = (find('.sky69')?.getBoundingClientRect().left ?? 0) - (find('.land69')?.getBoundingClientRect().left ?? 0)));
+    const wide = ((find('.sky69')?.clientWidth ?? 0) * 540) / 390;
+    wrong.push(is(Math.abs(land - 2 * wide) < 1, 'the farthest one drag took it, in px', [land, wide]));
     see(THIRD, 'a long drag');
     drag(clock, '.dots69', 45);
     see(SECOND, 'a drag back');

@@ -79,7 +79,7 @@ export function slide({ el, range, clock, signal, still, may, apart, show, reste
     // A long way takes longer, so the sections can be seen going by.
     const pull = PULL / (1 + 0.1 * Math.max(0, Math.abs(off) - 1));
     // It leaves at the finger's own speed, unless that would carry it past.
-    const push = speed + pull * off;
+    const push = (speed * off < 0 ? speed : 0) + pull * off;
     const carry = push * off > 0 ? push : 0;
     let began = -1;
     const step = (now: number) => {
@@ -110,6 +110,8 @@ export function slide({ el, range, clock, signal, still, may, apart, show, reste
     draw(at);
   }
 
+  /** The section a hand takes it from: the one it's on its way to, or the nearest when that's far off. */
+  const taken = () => (Math.abs(at - along) > 1 ? Math.round(along) : at);
   const inRange = (event: Event) => event.target instanceof Element && event.target.closest(range) !== null;
   const doc = el.ownerDocument;
 
@@ -128,12 +130,13 @@ export function slide({ el, range, clock, signal, still, may, apart, show, reste
       if (Math.abs(y) >= Math.abs(x)) return void (grab = null);
       grab.moved = true;
       // It may have been on its way somewhere, and is caught where it is.
-      grab.began = along;
+      [grab.from, grab.began] = [taken(), along];
       halt();
     }
     const t = clock.elapsed();
     grab.trail = [...grab.trail.filter((point) => t - point.t < 90), { t, x }];
-    const to = grab.began - x / apart();
+    // One section a drag, so it stops at the next. Past the first or the last it gives a little.
+    const to = Math.max(grab.from - 1, Math.min(grab.from + 1, grab.began - x / apart()));
     draw(within(to) + (to - within(to)) * GIVE);
   }, { signal });
 
@@ -172,7 +175,7 @@ export function slide({ el, range, clock, signal, still, may, apart, show, reste
     if (grab || !may()) return;
     if (!swiped) {
       halt();
-      swiped = { from: at, began: along };
+      swiped = { from: taken(), began: along };
     }
     const { from, began } = swiped;
     // One swipe goes one section at most, however long it coasts.
