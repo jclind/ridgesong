@@ -202,8 +202,10 @@ window.proveHome = async () => {
     wrong.push(is(shell.current().name === 'home' && find('.ridge')?.getAttribute('aria-hidden') === 'true', 'left home', shell.current()), ...(await misfit()));
     let land = NaN;
     drag(clock, '.sky69', -900, 0, () => (land = (find('.sky69')?.getBoundingClientRect().left ?? 0) - (find('.land69')?.getBoundingClientRect().left ?? 0)));
-    const wide = ((find('.sky69')?.clientWidth ?? 0) * 540) / 390;
-    wrong.push(is(Math.abs(land - 2 * wide) < 1, 'the farthest one drag took it, in px', [land, wide]));
+    // On a short screen the land is narrower than the sky, and in the middle of it.
+    const [sky, own] = ['.sky69', '.land69'].map((one) => find(one)?.getBoundingClientRect().width ?? 0) as [number, number];
+    const far = (2 * own * 540) / 390 - (sky - own) / 2;
+    wrong.push(is(Math.abs(land - far) < 1, 'the farthest one drag took it, in px', [land, far]));
     see(THIRD, 'a long drag');
     drag(clock, '.dots69', 45);
     see(SECOND, 'a drag back');
