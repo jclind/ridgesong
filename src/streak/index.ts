@@ -40,7 +40,7 @@ interface View {
 }
 
 const days = (count: number) => `${count} more ${count === 1 ? 'day' : 'days'} of lessons`;
-const left = (count: number) => (count === 0 ? 'No freezes left' : `${count} ${count === 1 ? 'freeze' : 'freezes'} left`);
+const left = (count: number) => (count === 0 ? 'No rest days left' : `${count} ${count === 1 ? 'rest day' : 'rest days'} left`);
 /** What a screen reader hears for the slots, since they are drawn and say nothing. */
 const slotsSaid = (freezes: number, nextIn: number | null): string => `${left(freezes)}${nextIn === null ? '' : `. The next comes after ${days(nextIn)}`}`;
 
@@ -94,7 +94,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
       page.className = 'you you32 you39';
       page.innerHTML = `<div class="head80"><h1 class="big${view.todayDone ? ' on' : view.headStart ? ' begun63' : ''}"><span class="bigicon">${ICONS.streak}</span><b>${view.count}</b> day streak</h1>${slots(view.freezes, view.nextIn, POLICY.freezes.most)}</div>
         <div class="month32">${view.weeks.map((week, at) => weekRow(week, at, view.today)).join('')}</div>
-        <p class="key key80">${rest(16)}Freeze <i class="k miss"></i>Missed</p>`;
+        <p class="key key80">${rest(16)}Rest day <i class="k miss"></i>Missed</p>`;
       const go = doc.createElement('div');
       go.className = 'go39';
       if (!view.todayDone) go.append(pillLink(doc, { label: playLabel(view.up), wide: true, id: 'start', href: ctx.nav.href(view.up.route) }));

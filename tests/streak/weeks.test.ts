@@ -35,7 +35,7 @@ describe('the calendar of weeks', () => {
 
   it('says a week in words', () => {
     const [week] = weeksTo([...lessonsOn(0, 1), done.lesson(on(3))], on(4), 1);
-    expect(weekSaid(week ?? [], 0, 5)).toBe('This week: 3 of 5 days played, 1 freeze, today to go');
+    expect(weekSaid(week ?? [], 0, 5)).toBe('This week: 3 of 5 days played, 1 rest day, today to go');
     expect(weekSaid(week ?? [], 1)).toMatch(/^Last week: 3 of 7 days/);
   });
 });
@@ -82,8 +82,8 @@ describe('the freezes held', () => {
 
   it('says in words what the rests show, and when the next one comes', () => {
     const said = (drawing: string) => /aria-label="([^"]+)"/.exec(drawing)?.[1];
-    expect(said(slots(2, null, 2))).toBe('2 freezes left');
-    expect(said(slots(1, 6, 2))).toBe('1 freeze left. The next comes after 6 more days of lessons');
-    expect(said(slots(0, 1, 2))).toBe('No freezes left. The next comes after 1 more day of lessons');
+    expect(said(slots(2, null, 2))).toBe('2 rest days left');
+    expect(said(slots(1, 6, 2))).toBe('1 rest day left. The next comes after 6 more days of lessons');
+    expect(said(slots(0, 1, 2))).toBe('No rest days left. The next comes after 1 more day of lessons');
   });
 });

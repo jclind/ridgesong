@@ -904,7 +904,7 @@ try {
     note((after.hash === '#/' || after.hash === '') && after.streak === '3', 'Go home opens home with the restored streak', JSON.stringify(after));
 
     // The freezes held: a rest for each one there can be beside the count, and one on each frozen day's key.
-    for (const [seed, held, frozen, said] of [['freeze-used', 1, 1, '1 freeze left. The next comes after 6 more days of lessons'], ['freezes-gone', 0, 2, 'No freezes left. The next comes after 3 more days of lessons'], ['lesson-3-done', 2, 0, '2 freezes left']]) {
+    for (const [seed, held, frozen, said] of [['freeze-used', 1, 1, '1 rest day left. The next comes after 6 more days of lessons'], ['freezes-gone', 0, 2, 'No rest days left. The next comes after 3 more days of lessons'], ['lesson-3-done', 2, 0, '2 rest days left']]) {
       await open(seed, '#/streak', '.slots80');
       const page = await a.evaluate(`
         const box = (selector) => document.querySelector(selector).getBoundingClientRect();
@@ -918,7 +918,7 @@ try {
           offEdge: Math.abs(box('.slots80').right - box('.month32').right),
           legend: document.querySelector('.key80').textContent.replace(/\\s+/g, ' ').trim(),
         };`);
-      note(page.slots === 2 && page.held === held && page.frozen === frozen && page.said === said && page.offLine <= 1 && page.offEdge <= 1 && page.legend === 'Freeze Missed', `the streak page with ${held} of 2 freezes held: ${held} dark rests beside the count, on the icon's line and to the keys' right edge, and a rest on ${frozen} frozen ${frozen === 1 ? 'day' : 'days'}`, JSON.stringify(page));
+      note(page.slots === 2 && page.held === held && page.frozen === frozen && page.said === said && page.offLine <= 1 && page.offEdge <= 1 && page.legend === 'Rest day Missed', `the streak page with ${held} of 2 freezes held: ${held} dark rests beside the count, on the icon's line and to the keys' right edge, and a rest on ${frozen} frozen ${frozen === 1 ? 'day' : 'days'}`, JSON.stringify(page));
     }
 
     // A wrong chord's sheet stays clear of the keys it marks, on a tall phone and on two short ones.
