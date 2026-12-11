@@ -206,7 +206,7 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
     }
     function drawUnder() {
       const slot = slots[open];
-      if (slot?.kind === 'earned') under.innerHTML = slot.test ? wayOn(slot.test.section, slot.test.mastery) : '';
+      if (slot?.kind === 'earned') under.innerHTML = slot.test ? wayOn(slot.test.section, slot.test.mastery) : '<p class="got57c">Your first tune</p>';
       else under.innerHTML = `<p class="got57c">${slot?.kind === 'turning' ? `Finish section ${slot.section} to turn it over` : `You earn this one in section ${slot?.section ?? ''}`}</p>`;
     }
     function drawRing() {

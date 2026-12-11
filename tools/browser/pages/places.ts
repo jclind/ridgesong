@@ -421,6 +421,43 @@ window.provePlaces = async () => {
     return wrong;
   });
 
+  await check('a ring around the button fills as the tune plays, the card keeps still, and a lean never takes the button away', async () => {
+    const { shell, clock } = await open('warmed-up', { hash: '#/songbook' });
+    const wrong: (string | false)[] = [];
+    const tilt = () => find('.fly57c .tilt34');
+    const point = (type: string, x: number, y: number, pointerType: string, on: Element | null = find('.fly57c .songcard14')) => {
+      const box = (find('.fly57c') as HTMLElement).getBoundingClientRect();
+      on?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, pointerId: 1, clientX: box.left + box.width * x, clientY: box.top + box.height * y }));
+    };
+    const touch = (selector: string) => { const event = new Event('touchstart', { bubbles: true, cancelable: true }); find(selector)?.dispatchEvent(event); return event.defaultPrevented; };
+    for (const [x, y] of [[0.9, 0.3], [0.05, 0.05], [0.95, 0.95], [0.95, 0.05]] as const) {
+      point('pointermove', x, y, 'mouse');
+      await wait(350);
+      const box = (find('#play') as HTMLElement).getBoundingClientRect();
+      for (const [at, down] of [[0.5, 0.5], [0.2, 0.5], [0.8, 0.5], [0.5, 0.2], [0.5, 0.8]] as const) {
+        const under = document.elementFromPoint(box.left + box.width * at, box.top + box.height * down);
+        wrong.push(is(under?.closest('#play') !== null && under !== null, `leaned to ${x}, ${y}, pressed at ${at}, ${down}`, under?.getAttribute('class')));
+      }
+    }
+    wrong.push(is(tilt()?.classList.contains('live') === true, 'a mouse leans it', tilt()?.className));
+    tap('#play');
+    wrong.push(is(!tilt()?.classList.contains('live') && tilt()?.style.getPropertyValue('--ry') === '0.00deg', 'level as it plays', tilt()?.getAttribute('style')));
+    point('pointermove', 0.9, 0.9, 'mouse');
+    point('pointerdown', 0.1, 0.9, 'touch');
+    wrong.push(is(!tilt()?.classList.contains('live'), 'leaned while it played', tilt()?.className));
+    clock.advance(10);
+    const ring = find('#play .go67')?.getAnimations()[0]?.effect?.getComputedTiming().duration;
+    wrong.push(is(Math.abs(Number(ring) - LASTS - 400) < 5, "the ring's length", [ring, LASTS]));
+    tap('#play');
+    wrong.push(is(find('.ring67') === null && button() === 'Play it', 'stopped', find('#play')?.innerHTML));
+    point('pointerdown', 0.9, 0.3, 'touch', find('#play'));
+    wrong.push(is(!tilt()?.classList.contains('held') && !touch('#play') && touch('.fly57c .songcard14'), 'a finger on the button', tilt()?.className));
+    point('pointerdown', 0.1, 0.9, 'touch');
+    wrong.push(is(tilt()?.classList.contains('held') === true, 'a finger on the card', tilt()?.className));
+    shell.stop();
+    return wrong;
+  });
+
   await check('the tune stops at a tap on Stop, at another card, when the page is hidden, and when the learner leaves, and a held key starts it once', async () => {
     const wrong: (string | false)[] = [];
     const ways: [string, () => void | Promise<void>][] = [

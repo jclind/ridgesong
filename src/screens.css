@@ -1196,7 +1196,7 @@ button.thumb57c:active { transform: scale(.94); }
 @media (max-height: 720px) {
   .film57c { padding: 14px 0 12px; }
   .f-m { gap: 6px 8px; }
-  .f-m .thumb57c { height: 44px; }
+  .f-m .thumb57c { height: 42px; }
   .f-m .mini { height: 30px; }
 }
 @media (max-height: 650px) {
@@ -1263,9 +1263,9 @@ a.sec60 { text-decoration: none; }
 
 /* The songbook fits its phone: the card gives up height, down to what its faces need. */
 .prompt.first.count57c { flex: none; margin-top: 18px; }
-.stage57c { height: clamp(176px, var(--screen-room) - 524px, 262px); }
+.stage57c { height: clamp(176px, var(--screen-room) - 530px, 262px); }
 @media (max-height: 720px) {
-  .prompt.first.count57c { margin-top: 10px; }
+  .prompt.first.count57c { margin-top: 10px; margin-bottom: 8px; }
   .stage57c { height: clamp(176px, var(--screen-room) - 473px, 262px); }
 }
 @media (max-height: 650px) {
@@ -1554,7 +1554,7 @@ a.sec60 { text-decoration: none; }
 .fly57c :is(.act34, .tilt34, .flip, .face) { pointer-events: none; }
 .fly57c .round67 { pointer-events: auto; position: absolute; z-index: 3; right: 14px; top: 56px; width: 48px; height: 48px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; cursor: pointer; }
 .round67 > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.fly57c:has(.round67) .face > :is(h2, p) { padding-right: 46px; }
+.fly57c:has(.round67) .face > :is(h2, p) { margin-right: 46px; }
 /* The ring fills as the tune plays. On foil it is paper, which butter wouldn't show against. */
 .ring67 { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring67 circle { fill: none; stroke: rgba(255, 255, 255, .2); stroke-width: 3; }
