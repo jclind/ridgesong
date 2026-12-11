@@ -126,8 +126,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ### The way in
 
-- A section's card in the songbook gets a second button once the section is finished, an outlined one under Play it. It says Take the mastery test, Finish the mastery test for a try left partway today, and Practice once today's try is used or the card is mastered.
-- The card's top line says how it stands: nothing before the first try of the day, Question 6 of 20, Next try tomorrow, or a Mastered tag. Every earned card keeps the space of a second button once any card has one, so the strip doesn't move from card to card. On a short phone the two buttons share a row and Play it is its icon alone.
+- A section's card in the songbook gets a button under it once the section is finished, the one filled button on the screen. It says Take the mastery test, Finish the mastery test for a try left partway today with a butter star, and Practice once today's try is used or the card is mastered.
+- The card's corner says how it stands: turned up, with gold under it, before the first try of the day, Question 6 of 20, Next try tomorrow, or a Mastered tag. Every card has one line or one button under it, the same height, so the strip doesn't move from card to card. The first visit's tune has no test, and says Your first tune.
 - The page before a test shows the card, and three facts: 20 questions, 1 miss allowed, 1 try a day. Start begins it, and Practice first is a quiet link above Start. Opening this page uses nothing.
 
 ### The test
@@ -203,15 +203,15 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## The songbook
 
-- One big card, and under it a strip with a slot for each of the thirteen tunes: the first visit's, then one a section. A butter slot is a tune the learner has. The line over the card counts them. The newest one opens first.
+- One big card, and under it a strip with a slot for each of the thirteen tunes: the first visit's, then one a section. Four to a row. A slot with a butter ridge is a tune the learner has, one that can still be mastered has its corner turned up, and a mastered one is striped foil that a shine crosses every eight seconds. The line over the card counts them. The newest one opens first.
 - Everyone past the first visit has Hot Cross Buns, including a learner from before there was a first visit.
 - A section's card has the mastery test under it, and turns foil once it's passed. That is under The mastery test.
-- A tune that's earned has its name, its words, its ridge, and Play it. The first visit's plays at 0.42 seconds a beat and section 1's at 0.6 with its chords under it, both with the long ring, and each stop lights with its note. The button says Stop until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.
+- A tune that's earned has its name, its words, its ridge, and a round Play button at its right. The card keeps still while the tune plays. A ring inside the button fills over the tune's length, butter on a plain card and paper on foil. With reduced motion there is no ring. The first visit's plays at 0.42 seconds a beat and section 1's at 0.6 with its chords under it, both with the long ring, and each stop lights with its note. The button is a stop square until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.
 - The tune waits up to 1.5 seconds for a phone's sound to start, so its first notes aren't lost.
-- The tune being earned is face down: a question mark, its ridge inked as far as its section's lessons are done, and a line that says how to turn it over. Its slot fills with butter from the bottom by the same count. It has no button and no name, and its stops sound nothing.
+- The tune being earned is face down: a question mark, its ridge inked as far as its section's lessons are done, and a button that says Finish section 2 to turn it over, which goes to the next lesson. Its slot fills with butter from the bottom by the same count. It has no Play and no name, and its stops sound nothing.
 - An empty slot is a plain dashed box, with nothing written in it. A screen reader hears which section earns it. It opens on an outline: the section, its key, what it teaches, and the dashed shape of its tune.
 - The tapped card grows up out of its slot in 420 ms as the old one shrinks back into its own in 360. A second tap partway takes the old card from where it is. With reduced motion the card changes at once.
-- The card gives up height before a short phone has to scroll, and the strip's slots become squares, seven to a row.
+- The card gives up height before a short phone has to scroll, and then the slots do. On the shortest phones, under 650 px, the slots become squares, seven to a row.
 
 ## The streak page
 

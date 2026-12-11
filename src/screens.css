@@ -1166,23 +1166,21 @@ html:has(.tabs57), .screen:has(> .tabs57) { scroll-padding: 81px 0; }
 .fly57c .songcard14 { margin: 0; height: 100%; }
 .ghost57c .face { background: transparent; box-shadow: none; border: 1.5px dashed #B9B8AF; }
 .ghost57c .face h2 { color: var(--muted); }
-.ctl57c { flex: none; margin-top: 14px; }
-.ctl57c .pill { height: 52px; }
+.ctl57c { flex: none; margin-top: 14px; display: grid; min-height: 52px; }
+.ctl57c .pill { width: auto; height: 52px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .got57c { height: 52px; margin: 0; display: grid; place-items: center; font-size: 15px; line-height: 20px; color: var(--muted); }
-.film57c { flex: none; margin: auto 0; padding-bottom: 14px; display: grid; justify-content: space-between; }
-.thumb57c { padding: 0; background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); display: grid; place-items: center; font-size: 14px; font-weight: 500; color: var(--ink); }
+.film57c { flex: none; margin: auto 0; padding: 18px 0 14px; display: grid; justify-content: space-between; }
+.thumb57c { position: relative; padding: 0; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); display: grid; place-items: center; font-size: 14px; font-weight: 500; color: var(--ink); }
 .thumb57c .mini { display: block; }
-.thumb57c:not(.down57c) .mini path[fill]:not([fill="none"]) { fill: #FCFCF9; }
 .thumb57c b { font-size: 17px; font-weight: 500; }
-.thumb57c.down57c { background: #FCFCF9; }
 .thumb57c.fill57c { background: linear-gradient(to top, var(--butter) calc(var(--p, 0) * 100%), #FCFCF9 0); }
 .thumb57c.on57c { outline: 2px solid var(--ink); outline-offset: 2px; }
 .thumb57c.empty57c { background: transparent; box-shadow: none; border: 1.5px dashed #B9B8AF; }
 button.thumb57c { cursor: pointer; transition: transform .08s ease-out; }
 button.thumb57c:active { transform: scale(.94); }
-.f-m { grid-template-columns: repeat(5, minmax(0, 62px)); gap: 8px 6px; }
-.f-m .thumb57c { width: 100%; height: 46px; border-radius: 12px; font-size: 15px; }
-.f-m .mini { width: 50px; max-width: calc(100% - 10px); height: 30px; }
+.f-m { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.f-m .thumb57c { width: 100%; height: 54px; border-radius: 12px; font-size: 15px; }
+.f-m .mini { width: 60px; max-width: calc(100% - 10px); height: 36px; }
 .idle57c { position: relative; }
 .idle57c::after { content: ''; position: absolute; inset: 0; border-radius: 26px; box-shadow: 0 0 0 2px var(--ink); opacity: 0; pointer-events: none; }
 .idle57c.p-bouncel::after { box-shadow: 0 0 0 3px #77766E; opacity: .6; }
@@ -1194,8 +1192,14 @@ button.thumb57c:active { transform: scale(.94); }
   .idle57c::after { animation: none !important; inset: -5px; border-radius: 31px; box-shadow: 0 0 0 1.5px var(--ink); opacity: .45; }
   .idle57c.down57c::after { opacity: 0; }
 }
-/* On a short phone the slots are squares, seven to a row. A narrow one narrows them. */
+/* A shorter phone has shorter slots, and the shortest has squares, seven to a row. A narrow one narrows them. */
 @media (max-height: 720px) {
+  .film57c { padding: 14px 0 12px; }
+  .f-m { gap: 6px 8px; }
+  .f-m .thumb57c { height: 42px; }
+  .f-m .mini { height: 30px; }
+}
+@media (max-height: 650px) {
   .f-m { grid-template-columns: repeat(7, minmax(0, 44px)); gap: 7px 4px; }
   .f-m .thumb57c { height: 44px; font-size: 14px; }
   .f-m .mini { width: 34px; height: 22px; }
@@ -1259,7 +1263,14 @@ a.sec60 { text-decoration: none; }
 
 /* The songbook fits its phone: the card gives up height, down to what its faces need. */
 .prompt.first.count57c { flex: none; margin-top: 18px; }
-.stage57c { height: clamp(176px, var(--screen-room) - 407px, 262px); }
+.stage57c { height: clamp(176px, var(--screen-room) - 530px, 262px); }
+@media (max-height: 720px) {
+  .prompt.first.count57c { margin-top: 10px; margin-bottom: 8px; }
+  .stage57c { height: clamp(176px, var(--screen-room) - 473px, 262px); }
+}
+@media (max-height: 650px) {
+  .stage57c { height: clamp(176px, var(--screen-room) - 375px, 262px); }
+}
 :where([data-screen="songbook"]) .songcard14 .mini { min-height: 0; }
 @media (max-height: 580px) {
   .prompt.first.count57c { margin-top: 10px; font-size: 24px; }
@@ -1432,24 +1443,12 @@ a.sec60 { text-decoration: none; }
 .tune47 .mini { display: block; width: 100%; height: auto; overflow: visible; }
 .tune47 .ask47 { pointer-events: none; }
 
-/* The songbook: a finished section's card has a second button, and its slot turns foil with it. */
-.ctl57c.two62 { display: grid; align-content: start; gap: 10px; min-height: 114px; }
-.ctl57c.two62 a.pill { width: auto; }
-.stage57c.two62 { height: clamp(176px, var(--screen-room) - 469px, 262px); }
+/* The songbook: what a finished section's card and its slot say about the test. */
 .next62 { display: inline-flex; align-items: center; gap: 5px; }
 .next62 svg { flex: none; width: 14px; height: 14px; }
 .thumb57c.foil62 { background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0) 0 6px, rgba(255, 255, 255, .42) 6px 12px) var(--butter); }
-.thumb57c.foil62:not(.down57c) .mini path[fill]:not([fill="none"]) { fill: var(--ink); }
-/* On a short phone the two buttons share a row, and Play is its icon. */
-@media (max-height: 640px) {
-  .ctl57c.two62 { grid-template-columns: auto 1fr; min-height: 52px; }
-  .ctl57c.two62 > :only-child { grid-column: 1 / -1; }
-  .ctl57c.two62 .playpill:not(:only-child) { width: 52px; padding: 0; }
-  .ctl57c.two62 .playpill:not(:only-child) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .ctl57c.two62 a.pill { padding: 0 12px; }
-  .stage57c.two62 { height: clamp(176px, var(--screen-room) - 375px, 262px); }
-}
-
+.thumb57c.foil62 { box-shadow: inset 0 0 0 2.5px var(--ink); }
+.thumb57c.foil62 .mini path[fill]:not([fill="none"]) { fill: var(--ink); }
 /* The test's own pages fit a short phone. */
 .facts47 div { padding-left: 4px; padding-right: 4px; }
 .facts47 dd { white-space: nowrap; }
@@ -1549,3 +1548,30 @@ a.sec60 { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .five63 i { animation: none !important; }
 }
+
+/* ---- round 67 ---- */
+/* Play, on the songbook's card. The card leans under a mouse, and only the button takes a tap, so the lean never hides it. */
+.fly57c :is(.act34, .tilt34, .flip, .face) { pointer-events: none; }
+.fly57c .round67 { pointer-events: auto; position: absolute; z-index: 3; right: 14px; top: 56px; width: 48px; height: 48px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; cursor: pointer; }
+.round67 > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fly57c:has(.round67) .face > :is(h2, p) { margin-right: 46px; }
+/* The ring fills as the tune plays. On foil it is paper, which butter wouldn't show against. */
+.ring67 { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring67 circle { fill: none; stroke: rgba(255, 255, 255, .2); stroke-width: 3; }
+.ring67 .go67 { stroke: var(--butter); stroke-dasharray: 1; stroke-dashoffset: 1; }
+.foil40 .ring67 .go67 { stroke: #FCFCF9; }
+/* The test, with its star. */
+.star67 { flex: none; fill: var(--butter); stroke: var(--butter); stroke-width: 1.6; stroke-linejoin: round; animation: star67 5s 1.2s ease-in-out infinite; }
+@keyframes star67 { 0%, 12%, 100% { transform: none; } 3% { transform: scale(1.22) rotate(-14deg); } 7% { transform: scale(1.06) rotate(10deg); } }
+/* A card not mastered yet has its corner turned up, and a mastered one's slot shines now and then. */
+.fold65 { position: absolute; top: 0; right: 0; width: 24px; height: 24px; overflow: visible; }
+.fold65 path { stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
+.fold65 .gold { fill: var(--butter); }
+.fold65 .flap { fill: #FCFCF9; }
+@media (max-height: 650px) { .fold65 { width: 16px; height: 16px; } }
+.face .fold65 { width: 46px; height: 46px; }
+.face .fold65 path { stroke-width: .8; }
+.gleam65 { position: absolute; inset: 1.5px; border-radius: 10.5px; overflow: hidden; pointer-events: none; }
+.gleam65::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .7) 50%, transparent 65%); translate: -110% 0; animation: gleam65 8s calc(var(--at, 0) * .18s + .8s) ease-in-out infinite; }
+@keyframes gleam65 { 0% { translate: -110% 0; } 11%, 100% { translate: 110% 0; } }
+@media (prefers-reduced-motion: reduce) { .star67, .gleam65::after { animation: none; } }

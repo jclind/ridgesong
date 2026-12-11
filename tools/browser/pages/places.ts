@@ -364,7 +364,7 @@ window.provePlaces = async () => {
     for (const [state, done] of [['warmed-up', 0], ['lesson-3-next', 2], ['checkpoint-next', 8]] as const) {
       const { shell, heard, other, clock } = await open(state, { hash: '#/songbook' });
       tap('#slot-1');
-      wrong.push(is(card()?.querySelector('.qmark') !== null && card()?.querySelector('h2') === null && button() === null && find('.got57c')?.textContent === 'Finish section 1 to turn it over', `${state}, section 1`, card()?.textContent));
+      wrong.push(is(card()?.querySelector('.qmark') !== null && card()?.querySelector('h2') === null && button() === null && find('#way')?.textContent === 'Finish section 1 to turn it over' && find('#way')?.getAttribute('href') === '#/lesson', `${state}, section 1`, card()?.textContent));
       wrong.push(is(card()?.querySelectorAll('.st[fill="var(--ink)"]').length === done && find('#slot-1')?.style.getPropertyValue('--p') === (done / 9).toFixed(3) && find('#slot-1')?.getAttribute('aria-label') === `Section 1, face down, ${done} of 9 lessons done`, `${state}, lessons done`, find('#slot-1')?.outerHTML));
       wrong.push(...(await misfit(`${state}, section 1`, { scrolls: false })));
       for (const el of card()?.querySelectorAll('*') ?? []) el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
@@ -376,6 +376,23 @@ window.provePlaces = async () => {
       wrong.push(is(heard.length === 0 && other.length === 0, `${state}, heard`, [heard, other]), is(!SECRET.test(screen().innerHTML) && find('[data-m]') === null, `${state}, gave away`, screen().innerHTML.match(SECRET)));
       shell.stop();
     }
+    return wrong;
+  });
+
+  await check("a face-down card's button goes to the next lesson, or back to the one left partway, also one begun in another tab", async () => {
+    const wrong: (string | false)[] = [];
+    const { shell, store } = await open('lesson-3-next', { hash: '#/songbook' });
+    tap('#slot-1');
+    find('#way')?.focus();
+    const before = find('#way')?.getAttribute('href');
+    const run = { kind: 'lesson', id: 'begun elsewhere', section: 'c', lesson: 'chord-5' } as const;
+    void store.record(THEORY.id, { type: 'start', run, questions: [{ id: 'v1:x' }] });
+    void store.record(THEORY.id, { type: 'answer', run, questionId: 'v1:x', correct: true });
+    const after = find('#way')?.getAttribute('href') ?? '';
+    wrong.push(is(before === '#/lesson' && /run=begun/.test(after) && document.activeElement?.id === 'way', 'the link', [before, after, document.activeElement?.id]));
+    await follow('#way');
+    wrong.push(is(at().startsWith('lesson #/lesson?'), 'it went to', at()));
+    shell.stop();
     return wrong;
   });
 
@@ -417,6 +434,43 @@ window.provePlaces = async () => {
     const during = button();
     clock.advance(60);
     wrong.push(is(first === '0' && second === '1', 'stops lit', [first, second]), is(during === 'Stop' && button() === 'Play it' && lit() === '', 'at the end', [during, button(), lit()]), is(hushes() === before, 'the last note was cut off', hushes() - before));
+    shell.stop();
+    return wrong;
+  });
+
+  await check('a ring around the button fills as the tune plays, the card keeps still, and a lean never takes the button away', async () => {
+    const { shell, clock } = await open('warmed-up', { hash: '#/songbook' });
+    const wrong: (string | false)[] = [];
+    const tilt = () => find('.fly57c .tilt34');
+    const point = (type: string, x: number, y: number, pointerType: string, on: Element | null = find('.fly57c .songcard14')) => {
+      const box = (find('.fly57c') as HTMLElement).getBoundingClientRect();
+      on?.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, pointerId: 1, clientX: box.left + box.width * x, clientY: box.top + box.height * y }));
+    };
+    const touch = (selector: string) => { const event = new Event('touchstart', { bubbles: true, cancelable: true }); find(selector)?.dispatchEvent(event); return event.defaultPrevented; };
+    for (const [x, y] of [[0.9, 0.3], [0.05, 0.05], [0.95, 0.95], [0.95, 0.05]] as const) {
+      point('pointermove', x, y, 'mouse');
+      await wait(350);
+      const box = (find('#play') as HTMLElement).getBoundingClientRect();
+      for (const [at, down] of [[0.5, 0.5], [0.2, 0.5], [0.8, 0.5], [0.5, 0.2], [0.5, 0.8]] as const) {
+        const under = document.elementFromPoint(box.left + box.width * at, box.top + box.height * down);
+        wrong.push(is(under?.closest('#play') !== null && under !== null, `leaned to ${x}, ${y}, pressed at ${at}, ${down}`, under?.getAttribute('class')));
+      }
+    }
+    wrong.push(is(tilt()?.classList.contains('live') === true, 'a mouse leans it', tilt()?.className));
+    tap('#play');
+    wrong.push(is(!tilt()?.classList.contains('live') && tilt()?.style.getPropertyValue('--ry') === '0.00deg', 'level as it plays', tilt()?.getAttribute('style')));
+    point('pointermove', 0.9, 0.9, 'mouse');
+    point('pointerdown', 0.1, 0.9, 'touch');
+    wrong.push(is(!tilt()?.classList.contains('live'), 'leaned while it played', tilt()?.className));
+    clock.advance(10);
+    const ring = find('#play .go67')?.getAnimations()[0]?.effect?.getComputedTiming().duration;
+    wrong.push(is(Math.abs(Number(ring) - LASTS - 400) < 5, "the ring's length", [ring, LASTS]));
+    tap('#play');
+    wrong.push(is(find('.ring67') === null && button() === 'Play it', 'stopped', find('#play')?.innerHTML));
+    point('pointerdown', 0.9, 0.3, 'touch', find('#play'));
+    wrong.push(is(!tilt()?.classList.contains('held') && !touch('#play') && touch('.fly57c .songcard14'), 'a finger on the button', tilt()?.className));
+    point('pointerdown', 0.1, 0.9, 'touch');
+    wrong.push(is(tilt()?.classList.contains('held') === true, 'a finger on the card', tilt()?.className));
     shell.stop();
     return wrong;
   });

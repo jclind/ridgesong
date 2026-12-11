@@ -42,7 +42,8 @@ export interface PlayTune extends TuneStyle {
   end(): void;
 }
 
-export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): void {
+/** Plays it, and says how many seconds from now it counts as over. */
+export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): number {
   const late = sound.latency();
   if (arranged) {
     const from = sound.now();
@@ -50,8 +51,9 @@ export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sou
       sound.note(midi, { when: start, length, level, shape: release === undefined ? 'ring' : { release, at: 1 }, from });
       if (lights !== undefined) later(late + start, () => stop(lights));
     }
-    later(late + Math.max(0, ...arranged.map(({ start, length }) => start + length)) + tail, end);
-    return;
+    const lasts = late + Math.max(0, ...arranged.map(({ start, length }) => start + length)) + tail;
+    later(lasts, end);
+    return lasts;
   }
   let beats = 0;
   notes.forEach(([midi, length], i) => {
@@ -65,7 +67,9 @@ export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sou
     chord.notes.forEach((midi, k) => sound.note(midi, { when: chord.beat * beat + k * ROLL, length, level: CHORD_LEVEL, shape: 'ring' }));
   });
   // The last note is left to ring.
-  later(late + beats * beat + tail, end);
+  const lasts = late + beats * beat + tail;
+  later(lasts, end);
+  return lasts;
 }
 
 /** A tune waits this long for sound to start, in ms, then goes on without it. */

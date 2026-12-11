@@ -190,14 +190,14 @@ window.proveMastery = async () => {
       wrong.push(is(way?.textContent === label && way.hash === `#/${name}?section=${section.id}` && way.classList.contains('pill'), `${state}, the button`, way?.outerHTML));
       wrong.push(is((find('.fly57c .foil40') !== null) === (state === 'mastered') && (find('.thumb57c.foil62') !== null) === (state === 'mastered'), `${state}, foil`, find('.fly57c')?.innerHTML.slice(0, 80)));
       wrong.push(is(find('#play') !== null && find('.fly57c h2')?.textContent === 'Amazing Grace', `${state}, the tune`, words()));
-      wrong.push(...misfit(state, ['#play', '#way', '.fly57c .songcard14', '#slot-12'], [['#way', '#slot-0'], ['#play', '.fly57c .songcard14']]));
+      wrong.push(...misfit(state, ['#play', '#way', '.fly57c .songcard14', '#slot-12'], [['#way', '#slot-0'], ['#way', '.fly57c .songcard14'], ['#play', '.fly57c h2'], ['#play', '.fly57c .facetop'], ['#play', '.fly57c .mini']]));
       const ridge = find('.fly57c .mini')?.getBoundingClientRect();
       wrong.push(is((ridge?.height ?? 0) > 34, `${state}, the ridge's height`, ridge?.height));
       for (const slot of [0, 1, 2, 5]) {
         press(`#slot-${slot}`);
         clock.advance(600);
         tops.add(Math.round(find('#slot-12')?.getBoundingClientRect().top ?? 0));
-        wrong.push(is((find('#way') !== null) === (slot === 1), `${state}, a test button on slot ${slot}`, find('#way')?.textContent));
+        wrong.push(is(/mastery test|Practice/.test(find('#way')?.textContent ?? '') === (slot === 1), `${state}, a test button on slot ${slot}`, find('#way')?.textContent));
       }
       shell.stop();
     }
