@@ -174,8 +174,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let started = options.started === true;
   /** Right answers since the last miss, and whether five in a row has had its moment. */
   let inRow = 0;
-  /** The last question the Review label was drawn over. */
-  let labeled: Ask | null = null;
   let fived = false;
 
   const find = <T extends Element = HTMLElement>(selector: string): T | null => el.querySelector<T>(selector);
@@ -468,9 +466,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const active = doc.activeElement;
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
     // A missed question that comes back at the end has had a page to say so.
-    const label = Q.review && !entry().back ? `<p class="review70${labeled === Q ? ' still70' : ''}">${AGAIN}Review</p>` : '';
-    // Its arrow turns once, and not again when a pick redraws the screen.
-    labeled = Q;
+    const label = Q.review && !entry().back ? `<p class="review70">${AGAIN}Review</p>` : '';
     paint(`${label}<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });

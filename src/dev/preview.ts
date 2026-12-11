@@ -12,9 +12,9 @@ import { createDevTools } from './hook';
  * Each link: its words, and the saved progress it sets up. One that `arrives` opens home as
  * the last lesson leaves it, playing what it did. One that `opens` a place opens that one
  * for the section the saved progress last finished, or the streak after its last lesson. A
- * link goes by its state's name, or by `word` where two share one. `look` is one of the review label's looks.
+ * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson'; readonly look?: string }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -24,9 +24,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home, Resume', state: 'lesson-3-open' },
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
-  { label: 'Review label, words', state: 'review-question', word: 'review-words', opens: 'lesson', look: 'words' },
-  { label: 'Review label, tag', state: 'review-question', word: 'review-tag', opens: 'lesson', look: 'tag' },
-  { label: 'Review label, circle', state: 'review-question', word: 'review-circle', opens: 'lesson', look: 'circle' },
+  { label: 'Review label', state: 'review-question', opens: 'lesson' },
   { label: 'Review lesson next', state: 'review-lesson-next' },
   { label: 'Nothing left, the review', state: 'course-done' },
   { label: 'Before the checkpoint', state: 'checkpoint-next' },
@@ -44,8 +42,6 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
 
 /** The word in the address that asks for one. */
 const WORD = 'try';
-/** The word that picks a look for the review label, while there are three to choose from. */
-const LOOK = 'label';
 
 /** The links, for the row at the end of the course. Each is an address that loads the app again. */
 export const tryLinks = (): readonly { label: string; href: string }[] => TRIES.map(({ label, state, word = state }) => ({ label, href: `./?${WORD}=${word}` }));
@@ -57,15 +53,9 @@ export const tryLinks = (): readonly { label: string; href: string }[] => TRIES.
 export async function applyTry(win: Window, course: CourseSpec): Promise<Finished | null> {
   const params = new URLSearchParams(win.location.search);
   const asked = params.get(WORD);
-  const showLook = () => (win.document.documentElement.dataset['label'] = params.get(LOOK) ?? '');
-  if (asked === null) {
-    showLook();
-    return null;
-  }
+  if (asked === null) return null;
   const wanted = TRIES.find(({ state, word = state }) => word === asked);
   params.delete(WORD);
-  if (wanted?.look !== undefined) params.set(LOOK, wanted.look);
-  showLook();
   const rest = params.toString();
   let hash = '';
   let note: Finished | null = null;

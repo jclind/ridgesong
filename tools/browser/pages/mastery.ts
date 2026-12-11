@@ -636,15 +636,14 @@ window.proveMastery = async () => {
       // The fourth is missed. With the marked keys left unplayed, only a question on tiles can be.
       const miss = place === 3 && typeof asked(it)?.answer === 'string';
       wrong.push(is(place !== 3 || miss, 'the fourth is on tiles', asked(it)?.id));
-      if (place === 3) {
-        press('.tile');
-        wrong.push(is(find('.review70.still70') !== null, 'the arrow turns again at a tap', find('.review70')?.className));
-      }
       answer(it, !miss);
       goOn(it);
     }
     wrong.push(is(seen.join() === list.slice(3).join() && list.filter(Boolean).length === 3, 'labels', [seen, list]), is(tops.size === 1, 'the prompt moved', [...tops]));
     wrong.push(is(find('h1')?.textContent === 'Review mistakes', 'the mistakes', find('h1')?.textContent));
+    // The slide is over, so nothing of the page's own may start to move it again.
+    const moves = getComputedStyle(find('.body60b') as HTMLElement).animationName;
+    wrong.push(is(!screen().classList.contains('came62') && moves === 'none', 'the page moves twice', moves));
     it.clock.advance(2000);
     press('#go');
     it.clock.advance(900);
