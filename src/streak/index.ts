@@ -8,7 +8,7 @@ import type { LocalDate } from '../core/day';
 import type { CourseSpec } from '../engine/course';
 import { nextUp, playLabel } from '../lesson/next';
 import type { NextUp } from '../lesson/next';
-import { streakOn } from '../progress/streak';
+import { firstDay, streakOn } from '../progress/streak';
 import { ICONS, pillLink, round } from '../shell/parts';
 import type { AppRoute, StreakRoute } from '../shell/routes';
 import { octave } from './octave';
@@ -28,6 +28,8 @@ interface View {
   readonly today: LocalDate;
   readonly count: number;
   readonly todayDone: boolean;
+  /** True while the first visit's two keys wait for a first lesson. */
+  readonly headStart: boolean;
   readonly weeks: readonly Week[];
   readonly up: NextUp;
 }
@@ -43,7 +45,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();
       const streak = streakOn(events, today);
-      return { today, count: streak.current, todayDone: streak.todayDone, weeks: weeksTo(events, today, WEEKS), up: nextUp(events, course) };
+      return { today, count: streak.current, todayDone: streak.todayDone, headStart: course.warmup !== undefined && !streak.todayDone && firstDay(events, today), weeks: weeksTo(events, today, WEEKS), up: nextUp(events, course) };
     };
     const quiet = () => {
       timers.forEach((cancel) => cancel());
@@ -65,7 +67,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
 
     function refresh() {
       const view = read();
-      const key = JSON.stringify([view.today, view.count, view.todayDone, view.weeks, view.up.lesson.id, view.up.waitingFor, view.up.partway]);
+      const key = JSON.stringify([view.today, view.count, view.todayDone, view.headStart, view.weeks, view.up.lesson.id, view.up.waitingFor, view.up.partway]);
       if (key === drawn) return;
       const focused = doc.activeElement instanceof HTMLElement && el.contains(doc.activeElement) ? doc.activeElement.dataset['w'] : undefined;
       quiet();
@@ -76,7 +78,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
       top.append(round(doc, { label: 'Back', icon: 'back', id: 'back' }));
       const page = doc.createElement('div');
       page.className = 'you you32 you39';
-      page.innerHTML = `<h1 class="big${view.todayDone ? ' on' : ''}"><span class="bigicon">${ICONS.streak}</span><b>${view.count}</b> day streak</h1>
+      page.innerHTML = `<h1 class="big${view.todayDone ? ' on' : view.headStart ? ' begun63' : ''}"><span class="bigicon">${ICONS.streak}</span><b>${view.count}</b> day streak</h1>
         <div class="month32">${view.weeks.map((week, at) => weekRow(week, at, view.today)).join('')}</div>
         <p class="key"><i class="k grey"></i>Freeze <i class="k miss"></i>Missed</p>`;
       const go = doc.createElement('div');

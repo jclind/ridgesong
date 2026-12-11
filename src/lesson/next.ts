@@ -99,14 +99,15 @@ export function nextUp(events: readonly ProgressEvent[], course: CourseSpec): Ne
 
 /**
  * What the button that plays it says on home and on the course, where the lesson is named
- * beside it. `todayDone` is whether today has its lesson. Nothing here may depend on how a
+ * beside it. `todayDone` is whether today has its lesson, and `headStart` whether the
+ * first visit has lit two of the streak's keys. Nothing here may depend on how a
  * checkpoint went.
  */
-export function startWords(up: NextUp, todayDone: boolean): string {
+export function startWords(up: NextUp, { todayDone, headStart }: { readonly todayDone: boolean; readonly headStart: boolean }): string {
   if (up.waitingFor !== null) return 'Play it again';
   if (up.partway) return 'Resume';
   if (up.lesson.kind === 'checkpoint') return 'Take the checkpoint';
-  if (up.number === 1) return 'Start';
+  if (up.number === 1) return headStart && !todayDone ? 'Complete your streak' : 'Start';
   return todayDone ? 'Keep going' : 'Continue';
 }
 

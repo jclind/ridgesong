@@ -68,7 +68,7 @@ window.proveMastery = async () => {
     const sound = (): Sound => ({
       wake: () => {}, awake: true, now: () => 1, hush: () => void (hushes += 1), latency: () => latency,
       note: (midi, options) => void notes.push({ midi, at: Math.round(clock.elapsed() + (options?.when ?? 0) * 1000), level: options?.level ?? 0 }),
-      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name, timing) => void heard.push(`felt ${name} ${JSON.stringify(timing ?? null)}`), stop: () => {} };
     const [finished, tested] = [createHandoff<Finished>(), createHandoff<TestEnded>()];

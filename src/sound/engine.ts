@@ -430,6 +430,8 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
       card: (at, leap) => play((rig, now) => cue.card(rig, now, at, leap)),
       slot: (at) => play((rig, now) => cue.slot(rig, now, at)),
       chip: (at) => play((rig, now) => cue.chip(rig, now, at)),
+      headStart: (at) => play((rig, now) => cue.headStart(rig, now, at)),
+      five: (at) => play((rig, now) => cue.five(rig, now, at)),
       stats: (at) => play((rig, now) => cue.stats(rig, now, at)),
       streak: (at) => play((rig, now) => cue.streak(rig, now, at)),
       week: (days, at) => play((rig, now) => cue.week(rig, now, days, at)),

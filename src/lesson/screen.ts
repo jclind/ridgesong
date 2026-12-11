@@ -102,6 +102,9 @@ const GUIDE_FIRST = 650;
 const GUIDE_AGAIN = 3200;
 // The right-answer word changes a little from question to question.
 const PRAISE = ['Nice', 'Right', "That's it", 'Yes'] as const;
+/** Five right in a row has its own words, keys, and run of notes, which start this many seconds after Check. */
+const FIVE = 5;
+const FIVE_AT = 0.03;
 const COUNTS = ['one', 'two', 'three', 'four'] as const;
 const ORDINALS = ['first', 'second', 'third', 'fourth'] as const;
 /** How the tune of a tune question is played, in seconds. */
@@ -131,6 +134,10 @@ interface State {
   fixed?: boolean;
   guided?: boolean;
   grow?: boolean;
+  /** The answer has just been checked and is right, so it bounces. */
+  bounce?: boolean;
+  /** This answer was the fifth right in a row. */
+  five?: boolean;
   reported?: boolean;
   draft?: string;
   /** This answer was the miss that failed a checkpoint or a test. */
@@ -164,6 +171,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let shownAt = 0;
   let focusPrompt = false;
   let started = options.started === true;
+  /** Right answers since the last miss, and whether five in a row has had its moment. */
+  let inRow = 0;
+  let fived = false;
 
   const find = <T extends Element = HTMLElement>(selector: string): T | null => el.querySelector<T>(selector);
   const must = <T extends Element = HTMLElement>(selector: string): T => {
@@ -428,21 +438,25 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const won = look.win !== 'none' && st.checked === true && st.ok === true && midStep;
     const from = look.win !== 'none' && st.grow === true;
     st.grow = false;
+    // A right answer bounces, and the sheet comes up just after. Drawn again later, neither moves.
+    const bounces = st.bounce === true && sheetUp && !still();
+    st.bounce = false;
     const dress = won ? ` won56 w-${look.win}` : from ? ` from56 f-${look.win}` : '';
     const inner = won || from ? `<span class="lbl56">Check</span><span class="wash56"></span>${WIN_TICK}` : 'Check';
     // Check is always there. It's grey until there's something to check.
-    const go = `<div class="go12"><button class="pill wide${sheetUp ? ' under' : ''}${dress}" id="${sheetUp ? 'check' : 'go'}" data-h="own" ${ready && !st.checked ? '' : 'disabled'}>${inner}</button></div>`;
+    const go = `<div class="go12"><button class="pill wide${sheetUp ? ' under' : ''}${bounces ? ' stays63' : ''}${dress}" id="${sheetUp ? 'check' : 'go'}" data-h="own" ${ready && !st.checked ? '' : 'disabled'}>${inner}</button></div>`;
     // A change with a missed chord ends grey, even when its last chord is right.
     const good = st.ok === true && !(many && st.missed.length) && !st.slipped;
     const spare = test ? test.misses - 1 - misses() : 0;
     const left = st.out ? `${ORDINALS[misses() - 1] ?? 'last'} miss` : spare === 1 ? '1 miss left' : `${spare || 'no'} misses left`;
-    const head = good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? 'Not quite, third miss' : 'Not quite';
+    const head = good && st.five ? 'Five in a row' : good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? 'Not quite, third miss' : 'Not quite';
     const waiting = st.fixing === true && !st.fixed;
     // While a wrong chord waits to be played, the sheet's line is the instruction.
     const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);
     const flag = !options.report ? '' : `<button class="flag${st.reported ? ' sent' : ''}" id="flag" aria-label="${st.reported ? 'Reported. Thanks' : 'Report a problem with this question'}"${st.reported ? ' aria-disabled="true"' : ''}>${FLAG}${st.reported ? '<span class="sentnote">Reported</span>' : ''}</button>`;
-    const sheet = !sheetUp ? '' : `<div class="sheet12 ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet"><div class="bg12"></div><div class="edge12"></div>
-        <div class="shead">${good ? CHECK : ''}<b>${head}</b>
+    const five = st.five ? `<span class="five63" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i style="--d:${(FIVE_AT + sound.cues.times.five.run + i * sound.cues.times.five.step + sound.latency()).toFixed(3)}s"></i>`).join('')}</span>` : '';
+    const sheet = !sheetUp ? '' : `<div class="sheet12${bounces ? ' waits63' : ''} ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet"><div class="bg12"></div><div class="edge12"></div>
+        <div class="shead">${good ? CHECK : ''}<b>${head}</b>${five}
           ${flag}</div>
         ${line ? `<div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>` : ''}
         <button class="pill wide${waiting && look.guide !== 'none' ? ' off56' : ''}" id="go"${!waiting ? '' : look.guide === 'none' ? ' disabled' : ' aria-disabled="true"'}>${test && st.out ? 'See result' : 'Continue'}</button></div>`;
@@ -450,7 +464,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The screen is redrawn on every pick, so keep keyboard focus on the same tile or key.
     const active = doc.activeElement;
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
-    paint(`<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage" id="stage">${stage}</div>${go}${sheet}`);
+    paint(`<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (sheetUp) lift();
@@ -506,6 +520,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function score(ok: boolean) {
     options.onAnswer?.(entry().ask, ok);
     sitting.answer(ok);
+    inRow = ok ? inRow + 1 : 0;
+    // Once a lesson, and never on its last question, which has the bar's own ending. A test says nothing that isn't the verdict.
+    if (inRow === FIVE && !fived && !test && sitting.rights() < sitting.total) {
+      fived = true;
+      st.five = true;
+      sound.cues.five(FIVE_AT);
+      haptics.play('five');
+    }
     if (!ok) st.out = exam?.over() === 'failed';
     if (test) {
       bar.missed(misses());
@@ -519,6 +541,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function grade(Q: Ask) {
     st.checked = true;
     st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : st.a === Q.answer;
+    st.bounce = st.ok;
     stopTimers();
     cueAt = -1;
     playing = false;

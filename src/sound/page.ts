@@ -32,6 +32,10 @@ export const SOUNDS: readonly Group[] = [
     title: 'Answers',
     entries: [
       { id: 'right', label: 'Right', play: (s) => s.cues.right() },
+      { id: 'five', label: 'Five in a row', play: (s) => {
+          s.cues.right();
+          s.cues.five();
+        } },
       { id: 'wrong', label: 'Wrong', play: (s) => s.cues.wrong() },
     ],
   },
@@ -39,6 +43,7 @@ export const SOUNDS: readonly Group[] = [
     title: 'Home',
     entries: [
       { id: 'fill', label: 'Fill to the next stop', play: (s) => s.cues.fill(67) },
+      { id: 'head-start', label: 'Streak head start', play: (s) => s.cues.headStart() },
       { id: 'chip', label: 'Streak chip', play: (s) => s.cues.chip() },
     ],
   },

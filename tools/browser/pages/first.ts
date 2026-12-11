@@ -90,7 +90,7 @@ window.proveFirst = async () => {
       get awake() { return awake(); },
       now: () => (awake() ? 1 + clock.elapsed() / 1000 : 0), hush: () => void heard.push({ name: 'hush', at: 0 }), latency: () => latency,
       note: (midi, options = {}) => void heard.push({ name: `${midi}`, at: options.when ?? 0, options }),
-      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);
@@ -246,10 +246,16 @@ window.proveFirst = async () => {
     wrong.push(is(find('.face.back .st.lit')?.dataset['i'] === '0' && find('.face.front .lit') === null, 'played again, it lit', all('.lit').map((stop) => stop.dataset['i'])));
     it.sounds();
     tap('#go');
-    wrong.push(is(it.sounds() === 'fill' && find('.here') === null && find('.sweep')?.getAttribute('width') === '0', 'home as the butter sets off', find('.ridge')?.outerHTML.slice(0, 200)));
-    it.clock.advance(1700);
+    wrong.push(is(it.sounds() === 'slot,fill' && find('.here') === null && find('.sweep')?.getAttribute('width') === '0', 'home as the butter sets off', find('.ridge')?.outerHTML.slice(0, 200)));
+    // The card is on its way to the Songbook tab, and the page that left went without it.
+    wrong.push(is(all('.carried63 .face').length === 1 && all('.carried63 [id], .carried63:not([inert])').length === 0 && find('.left62 .songcard14')?.style.opacity === '0', 'the card on its way', find('.carried63')?.outerHTML.slice(0, 200)));
+    wrong.push(is(find('#streak')?.className === 'chip' && all('.chip .g.down15').length === 0, 'the streak before its head start', find('#streak')?.className));
+    it.clock.advance(1900);
     wrong.push(is(find('.here.plants62') !== null && find('.sweep')?.getAttribute('width') === '38' && find('#start.idle57c') === null, 'the flag planted', find('.sweep')?.outerHTML));
-    it.clock.advance(500);
+    it.clock.advance(450);
+    wrong.push(is(it.sounds() === 'headStart' && all('.chip .g.down15').length === 1, "the streak's head start", all('.chip .g').map((key) => key.getAttribute('class'))));
+    it.clock.advance(800);
+    wrong.push(is(find('#streak.begun63')?.getAttribute('aria-label') === '0 day streak, one lesson starts it. Open streak' && find('#streak.on') === null, 'the streak with two keys lit', find('#streak')?.outerHTML.slice(0, 160)));
     wrong.push(is(find('#start.idle57c') !== null, 'home at rest', find('#start')?.className));
     wrong.push(is(it.at().screen === 'home' && it.at().hash === '#/' && find('.card small')?.textContent === 'Lesson 1 of 9' && find('#start')?.getAttribute('href') === '#/lesson', 'Continue led to', [it.at(), find('.card small')?.textContent]));
     // Two events saved in one millisecond have no order between them, so the list is sorted.

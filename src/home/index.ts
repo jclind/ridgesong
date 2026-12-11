@@ -7,7 +7,8 @@
  * The lesson that finishes a section moves home on to the next: the last stop inks, and
  * after a pause the two ridges slide by on one ground line as the butter runs from the one
  * to the other. The streak chip lights after all of it. A tap skips to the end of it.
- * From the first visit, the butter runs in from the left to the first stop and plants the flag.
+ * From the first visit, the card it won drops into the Songbook tab, the butter runs in from
+ * the left to the first stop and plants the flag, and two of the streak's three keys light.
  * A reload, or coming home any other way, draws the same home with nothing playing.
  */
 import type { Cancel, Dispose, Mount } from '../core/controller';
@@ -18,6 +19,7 @@ import type { CourseSpec, SectionSpec } from '../engine/course';
 import { movedOnFrom, nextUp, startWords } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
+import { DROP } from '../shell/carry';
 import { esc, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
@@ -41,8 +43,11 @@ const SETTLE = 900;
 const POUR = 250;
 const SWEEP = 700;
 /** From the first visit: when the butter starts in from the left, and how long it takes to the first stop. */
-const FIRST = 750;
+const FIRST = 950;
 const COMES = 900;
+/** Then the streak's first two keys light, this long after the flag, and home is at rest this long after that. */
+const BEGINS = 450;
+const BEGUN = 500;
 /** When the chip starts, counted from home's arrival: half a second after the flag. Alone, it starts with the ink's place. */
 const CHIP = 2750;
 // The chip, in seconds from its cue's first sound: the keys press across the end of the whoosh, then it lights.
@@ -119,7 +124,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     /** Draws home. With `closing`, the section on it is finished, and the card keeps that section's name over what it will say next. */
     function paint(view: View, closing: SectionSpec | null = null) {
       const { up } = view;
-      const start = pillLink(doc, { label: startWords(up, view.streak.todayDone), wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
+      const start = pillLink(doc, { label: startWords(up, view.streak), wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
       const top = closing ?? up.section;
       el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="${esc(chipName(top))}">${CURVE}<span>Key of ${esc(top.key)}</span></a></h1>`)}
         ${ridgeSvg(closing ? finishedView(view, closing) : view)}
@@ -202,6 +207,9 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     function playFirst(view: View) {
       const { notes, lit, fill } = atRest(view);
       drawRidge(view, lit, null, 0);
+      find('#streak')?.classList.remove('begun63');
+      // The card the visit won drops into the Songbook tab.
+      sound.cues.slot(DROP / 1000);
       const flag = (FIRST + COMES) / 1000;
       sound.cues.fill(notes[0] ?? 72, 0, flag, false);
       haptics.play('homeRun', { from: FIRST / 1000, to: flag });
@@ -211,7 +219,18 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         drawRidgeAtRest(view);
         find('.here')?.classList.add('plants62');
       });
-      after(late + FIRST + COMES + FADE, () => rest(view));
+      after(FIRST + COMES + BEGINS, () => begin(view));
+    }
+    /** The first visit lights two of the streak's three keys, so the first lesson lights the last one. */
+    function begin(view: View) {
+      const late = sound.latency() * 1000;
+      const chip = find<HTMLElement>('#streak');
+      if (!chip || !view.streak.headStart) return rest(view);
+      sound.cues.headStart();
+      haptics.play('headStart');
+      const step = sound.cues.times.headStart.step * 1000;
+      [...chip.querySelectorAll('.ic .g')].slice(0, 2).forEach((key, i) => after(late + step * i, () => key.classList.add('down15')));
+      after(late + step + BEGUN, () => rest(view));
     }
     function ink(stop: number) {
       const group = find<SVGElement>(`.stop[data-i="${stop}"]`);

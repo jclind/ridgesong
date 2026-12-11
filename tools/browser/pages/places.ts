@@ -82,7 +82,7 @@ window.provePlaces = async () => {
       get awake() { return awake(); },
       now: () => (awake() ? 1 : 0), hush: () => void (hushes += 1), latency: () => 0,
       note: (midi, options) => void heard.push({ midi, at: clock.elapsed(), options }),
-      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);
@@ -241,7 +241,7 @@ window.provePlaces = async () => {
   await check('the course: lesson 1 to start, then the next one to go on with, then the checkpoint', async () => {
     const wrong: (string | false)[] = [];
     const cases = [
-      ['warmed-up', 'Lesson 1 of 9', 'Next', 'Start', '#/lesson', 0],
+      ['warmed-up', 'Lesson 1 of 9', 'Next', 'Complete your streak', '#/lesson', 0],
       ['lesson-3-next', 'Lesson 3 of 9', 'Next', 'Continue', '#/lesson', 2],
       ['checkpoint-next', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
       ['checkpoint-failed', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
@@ -261,7 +261,7 @@ window.provePlaces = async () => {
   await check("the button says where the learner is, in the same words and to the same place on home and the course, and home changes nothing else after a failed try", async () => {
     const wrong: (string | false)[] = [];
     const cases = [
-      ['warmed-up', 'Start'],
+      ['warmed-up', 'Complete your streak'],
       ['lesson-3-next', 'Continue'],
       ['lesson-3-open', 'Resume'],
       ['lesson-3-done', 'Keep going'],

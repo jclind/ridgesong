@@ -135,12 +135,24 @@ describe('the cues', () => {
     expect(wrong.startsAt(55)).toEqual([1.08]);
   });
 
+  it("the head start is the first two of the streak's notes, and five in a row is five notes going up", () => {
+    const start = bench();
+    cue.headStart(start.rig, NOW);
+    expect([72, 79].map((midi) => start.startsAt(midi)[0])).toEqual([0, CUE_TIMES.headStart.step]);
+    const five = bench();
+    cue.five(five.rig, NOW);
+    const { run, step } = CUE_TIMES.five;
+    expect([72, 76, 79, 84, 88].map((midi) => five.startsAt(midi)[0])).toEqual([0, 1, 2, 3, 4].map((k) => Number((run + k * step).toFixed(6))));
+  });
+
   it('every cue voice goes through the cue gain', () => {
     const { context, rig, cues } = bench(false);
     cue.right(rig, NOW);
     cue.card(rig, NOW);
     cue.chip(rig, NOW);
     cue.slot(rig, NOW);
+    cue.headStart(rig, NOW);
+    cue.five(rig, NOW);
     cue.stats(rig, NOW, [0.3, 0.63, 0.96]);
     cue.streak(rig, NOW, 0.55);
     cue.week(rig, NOW, ['played', 'freeze', 'played', 'played', 'played', 'played', 'played']);

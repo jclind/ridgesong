@@ -14,7 +14,7 @@ import type { Handoff } from '../core/handoff';
 import type { CourseSpec } from '../engine/course';
 import type { Finished } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
-import { streakOn } from '../progress/streak';
+import { firstDay, streakOn } from '../progress/streak';
 import { esc, pill, stillness } from '../shell/parts';
 import { HOME } from '../shell/routes';
 import type { AppRoute, LessonEndRoute } from '../shell/routes';
@@ -168,6 +168,8 @@ function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonS
   const { current: count } = streakOn(events, day);
   const week = weeksTo(events, day, 1)[0] ?? [];
   const dot = weekday(day);
+  // The first visit lit two of the three keys, and this is the lesson that lights the last.
+  const begun = course.warmup !== undefined && firstDay(events, day);
   // The week arrives with today still to fill.
   const arrives = week.map((mark, i) => (i === dot && page.plays ? 'today' : mark));
   const el = page.show(
@@ -181,6 +183,7 @@ function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonS
   const keys = [...el.querySelectorAll('.bigkeys .w')];
   const add = (selector: string, ...names: string[]) => el.querySelector(selector)?.classList.add(...names);
   const wrap = el.querySelector<HTMLElement>('.bigwrap');
+  if (begun && page.plays) add('.bigkeys', 'begun63');
   if (!page.plays || !wrap) {
     for (const key of keys) key.classList.add('down');
     for (const box of el.querySelectorAll('.wait22')) box.classList.add('in');

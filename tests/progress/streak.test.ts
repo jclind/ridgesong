@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent } from '../../src/core/events';
-import { POLICY, countsAsDayLesson, keepsTheDay, lessonDays, streakOn } from '../../src/progress';
+import { POLICY, countsAsDayLesson, keepsTheDay, lessonDays, firstDay, streakOn } from '../../src/progress';
 import type { ProgressPolicy } from '../../src/progress';
 import { day, done, end, lessonsOn, range, runs } from '../support/log';
 
@@ -75,6 +75,13 @@ describe('the streak', () => {
 
   it('is one a day, for each day in a row with a lesson', () => {
     expect(streakOn(lessonsOn(0, 1, 2), day(2))).toEqual({ current: 3, todayDone: true, freezes: 2, nextFreezeIn: null, frozenDays: [], coveredDays: [], best: 3 });
+  });
+
+  it("the first lesson's day is the first one, and no day after it is", () => {
+    expect(firstDay([], day(0))).toBe(true);
+    expect(firstDay(lessonsOn(0), day(0))).toBe(true);
+    expect(firstDay(lessonsOn(0), day(1))).toBe(false);
+    expect(firstDay(lessonsOn(0, 30), day(30))).toBe(false);
   });
 
   it('is nothing before the first lesson', () => {
