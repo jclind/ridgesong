@@ -25,7 +25,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
   { label: 'Review label', state: 'review-question', opens: 'lesson' },
-  { label: 'Two keys, cards', state: 'move-to-g', word: 'two-clean', opens: 'lesson', look: 'clean' },
+  { label: 'Two keys, cards', state: 'move-to-g', word: 'two-cards', opens: 'lesson', look: 'clean' },
   { label: 'Two keys, blanks', state: 'move-to-g', word: 'two-blanks', opens: 'lesson', look: 'blanks' },
   { label: 'Two keys, tabs', state: 'move-to-g', word: 'two-tabs', opens: 'lesson', look: 'tabs' },
   { label: 'Review lesson next', state: 'review-lesson-next' },
