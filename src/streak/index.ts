@@ -8,6 +8,7 @@ import type { LocalDate } from '../core/day';
 import type { CourseSpec } from '../engine/course';
 import { nextUp, playLabel } from '../lesson/next';
 import type { NextUp } from '../lesson/next';
+import { POLICY } from '../progress/policy';
 import { firstDay, streakOn } from '../progress/streak';
 import { ICONS, pillLink, round } from '../shell/parts';
 import type { AppRoute, StreakRoute } from '../shell/routes';
@@ -32,7 +33,45 @@ interface View {
   readonly headStart: boolean;
   readonly weeks: readonly Week[];
   readonly up: NextUp;
+  /** Freezes held now, and the days with a lesson until the next, or `null` while the most are held. */
+  readonly freezes: number;
+  readonly nextIn: number | null;
 }
+
+/** Round 79: three looks for the freezes left, until one is picked. With no look, the page is as it was. */
+type FreezeLook = 'legend' | 'keys' | 'line' | '';
+const freezeLook = (doc: Document): FreezeLook => {
+  const asked = doc.documentElement.dataset['freezes'];
+  return asked === 'legend' || asked === 'keys' || asked === 'line' ? asked : '';
+};
+const days = (count: number) => `${count} more ${count === 1 ? 'day' : 'days'} of lessons`;
+const left = (count: number) => (count === 0 ? 'No freezes left' : `${count} ${count === 1 ? 'freeze' : 'freezes'} left`);
+
+/** Legend: the legend's own Freeze swatch carries the count, and a second row says when the next comes. The row keeps its room when empty. */
+const legend79 = ({ freezes, nextIn }: View): string =>
+  `<p class="key"><i class="k grey"></i>${left(freezes)} <i class="k miss"></i>Missed</p>
+        <p class="next79">${nextIn === null ? '' : `Next freeze after ${days(nextIn)}`}</p>`;
+
+/** Spare keys: one key a freeze, beside the count. A held one is gray. The next one fills from the bottom, a seventh for each day with a lesson. */
+const keys79 = ({ freezes, nextIn }: View, most: number, toEarn: number): string => {
+  const said = `${left(freezes)}${nextIn === null ? '' : `. Next after ${days(nextIn)}`}`;
+  const [w, h, gap] = [22, 52, 6];
+  const key = (at: number): string => {
+    const x = at * (w + gap) + 1;
+    if (at < freezes) return `<rect x="${x}" y="1" width="${w}" height="${h}" rx="5" fill="#B9B8AF" stroke="var(--ink)" stroke-width="1.5"/>`;
+    const part = at === freezes && nextIn !== null ? (toEarn - nextIn) / toEarn : 0;
+    const fill = Math.round(part * (h - 3) * 10) / 10;
+    return `<rect x="${x}" y="1" width="${w}" height="${h}" rx="5" fill="#FCFCF9" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="3 3"/>`
+      + (fill > 0 ? `<path d="M${x + 1.5} ${h - 0.5 - fill}h${w - 3}v${fill - 3}a3.5 3.5 0 0 1 -3.5 3.5h${-(w - 10)}a3.5 3.5 0 0 1 -3.5 -3.5z" fill="#B9B8AF"/>` : '');
+  };
+  const width = most * w + (most - 1) * gap + 2;
+  return `<div class="spare79"><svg width="${width}" height="${h + 2}" viewBox="0 0 ${width} ${h + 2}" role="img" aria-label="${said}">${Array.from({ length: most }, (_, at) => key(at)).join('')}</svg>
+        <small>${nextIn === null ? left(freezes) : `Next in ${nextIn} ${nextIn === 1 ? 'day' : 'days'}`}</small></div>`;
+};
+
+/** Under the count: one line of plain words. */
+const line79 = ({ freezes, nextIn }: View): string =>
+  `<p class="sub79">${left(freezes)}. ${nextIn === null ? 'Each covers a missed day.' : `${freezes === 0 ? 'One comes back' : 'Another'} after ${days(nextIn)}.`}</p>`;
 
 export function streakMount({ course }: { readonly course: CourseSpec }): Mount<StreakRoute, AppRoute> {
   return (el, ctx) => {
@@ -45,7 +84,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();
       const streak = streakOn(events, today);
-      return { today, count: streak.current, todayDone: streak.todayDone, headStart: course.warmup !== undefined && !streak.todayDone && firstDay(events, today), weeks: weeksTo(events, today, WEEKS), up: nextUp(events, course) };
+      return { today, count: streak.current, todayDone: streak.todayDone, headStart: course.warmup !== undefined && !streak.todayDone && firstDay(events, today), weeks: weeksTo(events, today, WEEKS), up: nextUp(events, course), freezes: streak.freezes, nextIn: streak.nextFreezeIn };
     };
     const quiet = () => {
       timers.forEach((cancel) => cancel());
@@ -67,7 +106,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
 
     function refresh() {
       const view = read();
-      const key = JSON.stringify([view.today, view.count, view.todayDone, view.headStart, view.weeks, view.up.lesson?.id, view.up.waitingFor, view.up.partway]);
+      const key = JSON.stringify([view.today, view.count, view.todayDone, view.headStart, view.weeks, view.up.lesson?.id, view.up.waitingFor, view.up.partway, view.freezes, view.nextIn]);
       if (key === drawn) return;
       const focused = doc.activeElement instanceof HTMLElement && el.contains(doc.activeElement) ? doc.activeElement.dataset['w'] : undefined;
       quiet();
@@ -78,9 +117,11 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
       top.append(round(doc, { label: 'Back', icon: 'back', id: 'back' }));
       const page = doc.createElement('div');
       page.className = 'you you32 you39';
-      page.innerHTML = `<h1 class="big${view.todayDone ? ' on' : view.headStart ? ' begun63' : ''}"><span class="bigicon">${ICONS.streak}</span><b>${view.count}</b> day streak</h1>
+      const look = freezeLook(doc);
+      const heading = `<h1 class="big${view.todayDone ? ' on' : view.headStart ? ' begun63' : ''}"><span class="bigicon">${ICONS.streak}</span><b>${view.count}</b> day streak</h1>`;
+      page.innerHTML = `${look === 'keys' ? `<div class="head79">${heading}${keys79(view, POLICY.freezes.most, POLICY.freezes.lessonDaysToEarn)}</div>` : heading}${look === 'line' ? line79(view) : ''}
         <div class="month32">${view.weeks.map((week, at) => weekRow(week, at, view.today)).join('')}</div>
-        <p class="key"><i class="k grey"></i>Freeze <i class="k miss"></i>Missed</p>`;
+        ${look === 'legend' ? legend79(view) : '<p class="key"><i class="k grey"></i>Freeze <i class="k miss"></i>Missed</p>'}`;
       const go = doc.createElement('div');
       go.className = 'go39';
       if (!view.todayDone) go.append(pillLink(doc, { label: playLabel(view.up), wide: true, id: 'start', href: ctx.nav.href(view.up.route) }));

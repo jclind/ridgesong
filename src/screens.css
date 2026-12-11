@@ -1660,3 +1660,76 @@ a.sec60 { text-decoration: none; }
 @keyframes fly76 { from { translate: var(--x76) var(--y76); } from, 70% { background-color: var(--butter); box-shadow: 0 0 0 5px var(--butter); } to { background-color: transparent; box-shadow: 0 0 0 5px transparent; } }
 @media (prefers-reduced-motion: reduce) { .turns76, .turns76 *, .turns76 .strip76 i::before, .turns76 .strip76 i::after { animation: none !important; } }
 @media (max-height: 600px) { .one76 { height: 40px; } }
+
+/* ---- round 79: a screen too short for the sheet ---- */
+/* Compact: under 600 px tall, the play button stands beside the heading and its line, so the
+   sheet is 46 px shorter and the marked keys' letters show over it. */
+@media (max-height: 600px) {
+  html[data-short='compact'] .sheet12:has(.hearrow) { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+  html[data-short='compact'] .sheet12:has(.hearrow) > .shead { grid-column: 2; grid-row: 1; min-height: 28px; }
+  html[data-short='compact'] .sheet12:has(.hearrow) > .shead b { font-size: 22px; line-height: 28px; }
+  html[data-short='compact'] .sheet12:has(.hearrow) > .shead .tick { width: 24px; height: 24px; }
+  html[data-short='compact'] .sheet12:has(.hearrow) > .hearrow { display: contents; }
+  html[data-short='compact'] .sheet12:has(.hearrow) .hear24 { grid-column: 1; grid-row: 1 / span 2; animation: words12 .3s .16s ease-out both; }
+  html[data-short='compact'] .sheet12:has(.hearrow) .hearrow .why { grid-column: 2; grid-row: 2; font-size: 15px; line-height: 20px; animation: words12 .3s .16s ease-out both; }
+  html[data-short='compact'] .sheet12:has(.hearrow) > .pill { grid-column: 1 / -1; margin-top: 12px; }
+  html[data-short='compact'] .sheet12:has(.hearrow) .flag { height: 28px; }
+}
+@media (max-height: 600px) and (prefers-reduced-motion: reduce) {
+  html[data-short='compact'] .sheet12 .hear24, html[data-short='compact'] .sheet12 .hearrow .why { animation: none !important; }
+}
+
+/* ---- round 79: freezes left, on the streak page ---- */
+.you .next79 { margin-top: 8px; min-height: 18px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.head79 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.spare79 { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.spare79 svg { display: block; }
+.spare79 small { font-size: 13px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+.you .sub79 { margin-top: 10px; font-size: 15px; line-height: 21px; color: var(--muted); text-wrap: balance; }
+
+/* ---- round 79: About, and the backup code ---- */
+.have79 { position: absolute; top: 10px; right: 20px; z-index: 1; min-height: 44px; display: flex; align-items: center; font-size: 14px; line-height: 20px; color: var(--muted); text-underline-offset: 3px; }
+.about79 { display: flex; flex-direction: column; flex: 1; padding-bottom: 28px; }
+.title79 { margin: 22px 4px 0; font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -0.01em; }
+.part79 { margin-top: 30px; }
+.part79 h2 { margin: 0 4px 10px; font-size: 20px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; }
+.part79.credits h2 { margin-bottom: 14px; }
+.about79 .credits a { color: inherit; text-underline-offset: 3px; }
+.lead79 { margin: 0 4px 18px; font-size: 16px; line-height: 23px; color: var(--ink); text-wrap: pretty; }
+.title79 + .lead79 { margin-top: 12px; }
+.title79 + .load79 { margin-top: 20px; }
+.save79 .pill { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.save79 .pill.done79 { background: var(--butter); color: var(--ink); }
+.save79 > .pill + .pill, .save79 > .pill + .load79 { margin-top: 10px; }
+.note79 { margin: 10px 4px 0; min-height: 40px; font-size: 14px; line-height: 20px; color: var(--muted); text-wrap: pretty; }
+.code79 { display: block; width: 100%; height: 92px; margin: 0 0 12px; padding: 12px 14px; border: 1.5px solid var(--ink); border-radius: 16px; background: #FCFCF9; color: var(--ink); font: inherit; font-size: 15px; line-height: 21px; resize: none; overflow-wrap: anywhere; }
+.code79::placeholder { color: var(--muted); opacity: 1; }
+.code79:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.save79 .code79 { margin: 4px 0 12px; }
+.said79 { margin: 10px 0 0; min-height: 60px; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 20px; color: var(--ink); }
+.said79.good { background: var(--butter); }
+.said79.bad { background: var(--blush); }
+.foot79 { margin: auto 4px 0; padding-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.foot79 a { color: var(--muted); text-underline-offset: 3px; padding: 12px 0; }
+.foot79 .build79 { margin-left: auto; }
+.about79 .credits dl { margin: 0; }
+.about79 .credits dt { margin-left: 4px; }
+/* Rows */
+.rows79 { margin-top: 18px; display: flex; flex-direction: column; }
+.row79 { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px 4px; border-top: 1px solid #E2E2DC; color: var(--ink); text-decoration: none; }
+.row79:first-child { border-top: 0; }
+.row79 span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.row79 b { font-size: 17px; line-height: 24px; font-weight: 500; }
+.row79 small { font-size: 14px; line-height: 20px; color: var(--muted); }
+.row79 .go79 { flex: none; color: var(--muted); margin-right: 6px; }
+.row79:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 12px; }
+/* Your card */
+.card79 { padding-top: 26px; }
+.saved79 { background: var(--card); border-radius: 24px; padding: 18px 14px 14px; }
+.saved79 svg.mini { display: block; width: 100%; height: auto; }
+.saved79 .stats { margin-top: 12px; }
+.saved79 .stat { background: var(--paper); }
+.saved79.new79 .stat { animation: new79 1.2s ease-out; }
+@keyframes new79 { from { background: var(--butter); } }
+.where79 { margin: 12px 4px 22px; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; }
+@media (prefers-reduced-motion: reduce) { .saved79.new79 .stat { animation: none !important; } }

@@ -30,6 +30,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `review-due` | Section finished yesterday. Today open. |
 | `review-done` | Section finished yesterday, today's review lesson done. |
 | `freeze-used` | One missed day, covered by a freeze. One freeze left. |
+| `freezes-gone` | Two missed days, each covered. Streak 5, no freezes, the next in 3 days of lessons. |
 | `streak-lost` | Three lessons, then three missed days. Streak 0, no freezes. |
 | `test-ready` | Section finished yesterday, its mastery test not tried. |
 | `test-last` | On the mastery test's twentieth question, no misses. It passes on either answer. |

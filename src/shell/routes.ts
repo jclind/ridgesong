@@ -10,6 +10,8 @@ export type CourseRoute = { readonly name: 'course' };
 /** The songbook: a card for every tune. It opens on a section's card when `section` names one, and on the newest otherwise. */
 export type SongbookRoute = { readonly name: 'songbook'; readonly params?: { readonly section?: string } };
 export type CreditsRoute = { readonly name: 'credits' };
+/** About: where progress is saved, and the backup code. `page` is `backup` or `restore` where those have pages of their own. */
+export type AboutRoute = { readonly name: 'about'; readonly params?: { readonly page?: string } };
 /** The sound check page. Linked from nowhere; reached by its address. */
 export type SoundRoute = { readonly name: 'sound' };
 /** The shared parts on their own, for the checks that compare them with the designs. Not in a production build. */
@@ -52,14 +54,14 @@ export type StreakRoute = { readonly name: 'streak' };
  * what is saved, so an address that names another page is moved on to the right one.
  */
 export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };
-export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | ReviewRoute | StreakRoute | FirstRoute;
+export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | AboutRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | ReviewRoute | StreakRoute | FirstRoute;
 export type RouteName = AppRoute['name'];
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak', 'first'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'about', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak', 'first'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
@@ -76,6 +78,7 @@ export function appRoute(route: Route): AppRoute {
   if (route.name === 'test-end') return route.params ? { name: 'test-end', params: route.params } : { name: 'test-end' };
   if (route.name === 'practice') return route.params ? { name: 'practice', params: route.params } : { name: 'practice' };
   if (route.name === 'review') return route.params ? { name: 'review', params: route.params } : { name: 'review' };
+  if (route.name === 'about') return route.params ? { name: 'about', params: route.params } : { name: 'about' };
   if (route.name === 'first') return route.params ? { name: 'first', params: route.params } : { name: 'first' };
   return { name: route.name };
 }

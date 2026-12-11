@@ -51,14 +51,8 @@ const link = (href: string, text: string): HTMLAnchorElement => {
   return a;
 };
 
-/** The Credits page. */
-export function creditsPage(): HTMLElement {
-  const page = document.createElement('div');
-  page.className = 'page credits';
-  const back = link('#', 'Back');
-  back.className = 'back';
-  const title = document.createElement('h1');
-  title.textContent = 'Credits';
+/** Each credit, as a list. About holds it too. */
+export function creditsList(): HTMLElement {
   const list = document.createElement('dl');
   for (const credit of CREDITS) {
     const part = document.createElement('dt');
@@ -79,6 +73,17 @@ export function creditsPage(): HTMLElement {
     }
     list.append(part, what);
   }
-  page.append(back, title, list);
+  return list;
+}
+
+/** The Credits page. */
+export function creditsPage(): HTMLElement {
+  const page = document.createElement('div');
+  page.className = 'page credits';
+  const back = link('#', 'Back');
+  back.className = 'back';
+  const title = document.createElement('h1');
+  title.textContent = 'Credits';
+  page.append(back, title, creditsList());
   return page;
 }

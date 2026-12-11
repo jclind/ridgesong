@@ -3,10 +3,12 @@ import '@fontsource/onest/latin-500.css';
 import '@fontsource/onest/latin-700.css';
 import './screens.css';
 import './app.css';
+import { aboutMount } from './about';
 import { BUILD } from './build';
 import type { Haptics } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
+import { webCopy } from './core/web';
 import { THEORY } from './courses';
 import { checkpointEndMount } from './checkpoint';
 import { courseMount } from './course-page';
@@ -51,6 +53,12 @@ let course = THEORY;
 if (import.meta.env.MODE !== 'production') {
   const { withStandIn } = await import('./courses/theory/stand-in');
   course = withStandIn(THEORY);
+  // Round 79's looks, each until one is picked: `?about=`, `?freezes=`, and `?short=` in the address. Production has one look.
+  const asked = new URLSearchParams(window.location.search);
+  for (const name of ['about', 'freezes', 'short']) {
+    const look = asked.get(name);
+    if (look) document.documentElement.dataset[name] = look;
+  }
 }
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
 const onPreview = /^deploy-preview-\d+--/.test(window.location.hostname);
@@ -82,6 +90,7 @@ let screens: Screens = {
   songbook: songbookMount({ course }),
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
+  about: aboutMount({ course, build: BUILD, contact: 'apps@jesselind.com', copy: webCopy(window) }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
