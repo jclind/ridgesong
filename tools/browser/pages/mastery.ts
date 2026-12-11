@@ -636,6 +636,10 @@ window.proveMastery = async () => {
       // The fourth is missed. With the marked keys left unplayed, only a question on tiles can be.
       const miss = place === 3 && typeof asked(it)?.answer === 'string';
       wrong.push(is(place !== 3 || miss, 'the fourth is on tiles', asked(it)?.id));
+      if (place === 3) {
+        press('.tile');
+        wrong.push(is(find('.review70.still70') !== null, 'the arrow turns again at a tap'));
+      }
       answer(it, !miss);
       goOn(it);
     }
@@ -680,6 +684,7 @@ window.proveMastery = async () => {
     it.clock.advance(900);
     for (let place = 1; place < 10; place += 1) {
       wrong.push(is(asked(it)?.id === list[place] && find('.review70') === null, `question ${place + 1}`, [asked(it)?.id, list[place]]));
+      if (place === 9) wrong.push(is(find('h1')?.textContent?.endsWith(' in Amazing Grace?') === true, 'the tune by name', find('h1')?.textContent));
       answer(it, true);
       goOn(it);
     }

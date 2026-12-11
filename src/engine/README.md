@@ -64,7 +64,8 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
 - A checkpoint's mix is fixed and it takes no reviews.
-- A section's review lesson, marked `review`, gives every yielding place to review: what is due, then what was missed on the most days, then what was seen longest ago.
+- Every other place draws a question the learner has never had, if its pool has one.
+- A section's review lesson, marked `review`, gives every yielding place to questions seen rather than heard, since its other places are by ear: what is due, then what was missed on the most days, then what was seen longest ago. Its other places draw what is due first.
 - The daily review takes every due review, then fills from the section's pools with what was seen longest ago. Its last question is about a finished section's tune. It always has ten questions.
 - Both builders take a seed, the run's ID. The same seed, answers, and day give the same questions.
 - A run's own answers change what is due. So a run takes its answers and its day from `inputsForRun`: the whole log and today until its first answer, and after that the log as it stood at that first answer, on that answer's day. That is how a run reloaded at question six gets the same question six, even past midnight.

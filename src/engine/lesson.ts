@@ -7,7 +7,7 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
 import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, questionById } from './questions';
+import { answerMode, createQuestion, isListening, questionById } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -22,7 +22,7 @@ export interface LessonItem {
   readonly question: Question;
   /** The answer tiles for a label question, in the order to show them. Tap questions have none. */
   readonly choices?: readonly string[];
-  /** True when the question comes back from an earlier lesson: its review came due, or a review lesson picked it. */
+  /** True when the app brought the question back from an earlier lesson: its review came due, or a review lesson picked it. */
   readonly review: boolean;
 }
 
@@ -107,12 +107,14 @@ function metFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
  * One lesson's ten questions.
  *
  * Up to three due reviews take the places the lesson marks as yielding. Every other place
- * draws a question from its own pool that the lesson hasn't used yet. When that pool is
+ * draws a question from its own pool that the lesson hasn't used yet, one the learner has
+ * never had if there is one. When that pool is
  * used up, the place draws from the rest of the lesson's pools. A question repeats only
  * when the whole lesson has fewer than ten different questions to ask.
  *
- * A section's review lesson gives every yielding place to review: what is due, then what was
- * missed on the most days, then what was answered longest ago.
+ * A section's review lesson gives every yielding place to questions seen rather than heard,
+ * since its other places are by ear: what is due, then what was missed on the most days, then
+ * what was answered longest ago. Its other places draw what is due first.
  *
  * `seed` is the run's ID. `answers` and `today` come from `inputsForRun`, which gives a run
  * the same inputs after a reload as it had at its first answer, so it builds the same ten.
@@ -124,8 +126,16 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const random = seededRandom(`${seed}:${section.id}:${lessonId}`);
   const places = lesson.slots.filter((slot) => slot.yields).length;
   const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier);
-  const reviews = lesson.review ? [...due, ...metFor(section, lesson, at, answers, today, due)].slice(0, places) : due.slice(0, Math.min(LESSON_REVIEWS, places));
+  const reviews = lesson.review ? [...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)).slice(0, places) : due.slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
+  const dueIds = new Set<string>(reviewSchedule(answers, today).flatMap(({ questionId, dueDay }) => (dueDay <= today ? [questionId] : [])));
+  const met = new Set<string>(answers.map(({ questionId }) => questionId));
+  /** The questions of a pool to draw from first. */
+  const first = (pool: readonly Question[]) => {
+    const ahead = lesson.review ? pool.filter(({ id }) => dueIds.has(id)) : [];
+    const unmet = pool.filter(({ id }) => !met.has(id));
+    return ahead.length ? ahead : unmet.length ? unmet : pool;
+  };
   const uses = new Map<string, number>(reviews.map(({ question }) => [question.id, 1]));
   const fresh = (pool: readonly Question[]) => pool.filter((question) => !uses.has(question.id));
 
@@ -139,7 +149,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
       const apart = rested.filter((question) => question.id !== previous?.id);
       candidates = apart.length ? apart : rested;
     }
-    const chosen = pick(candidates, random);
+    const chosen = pick(lesson.kind === 'checkpoint' ? candidates : first(candidates), random);
     uses.set(chosen.id, (uses.get(chosen.id) ?? 0) + 1);
     return chosen;
   };

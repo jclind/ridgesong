@@ -1620,6 +1620,7 @@ a.sec60 { text-decoration: none; }
 .review70 path { transform-origin: 7px 7px; animation: again70 .7s .35s cubic-bezier(.3, .7, .2, 1) backwards; }
 .review70 + .prompt { margin-top: 4px; }
 @keyframes again70 { from { transform: rotate(-360deg); } }
+.review70.still70 path { animation: none; }
 @media (prefers-reduced-motion: reduce) { .review70 path { animation: none; } }
 /* The two other looks, on a preview, until one is picked. */
 :is([data-label="words"], [data-label="tag"]) .review70 { gap: 6px; font-size: 14px; }

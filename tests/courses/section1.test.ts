@@ -256,7 +256,7 @@ describe('the review lesson', () => {
     for (const seed of SEEDS) {
       const { items } = buildLesson(section, lesson.id, allMissed, NEXT, seed);
       expect(items.map((item) => item.review)).toEqual([false, true, false, true, false, true, false, true, false, true]);
-      for (const item of items) if (!item.review) expect(isListening(item.question)).toBe(true);
+      for (const item of items) expect(isListening(item.question)).toBe(!item.review);
       for (const item of items) expect(mayAsk(section, 7, item.question)).toBe(true);
     }
   });
@@ -282,8 +282,24 @@ describe('the review lesson', () => {
     expect(reviewsOf([])).toEqual([]);
   });
 
+  it('by ear, asks what is due first', () => {
+    const missed = ['v1:hearNote:C:2', 'v1:hearNote:C:6'];
+    for (const seed of SEEDS) expect(ids(buildLesson(section, lesson.id, missed.map((id) => answer(id, false, DAY)), NEXT, seed))).toEqual(expect.arrayContaining(missed));
+  });
+
   it('leaves out what it may not ask yet', () => {
     expect(reviewsOf([answer('v1:nameChord:C:3m:hear', false, DAY), answer('v1:spellChord:G:1', false, DAY)])).toEqual([]);
+  });
+});
+
+describe('a lesson\'s own questions', () => {
+  it('are ones the learner has never had, while its pools have any', () => {
+    // Lesson 2 asks four notes by ear, and three of the seven have been heard.
+    const heard = ['v1:hearNote:C:1', 'v1:hearNote:C:2', 'v1:hearNote:C:3'];
+    for (const seed of SEEDS) {
+      const asked = ids(buildLesson(section, 'chord-1', heard.map((id) => answer(id, true, DAY)), DAY, seed));
+      expect(asked.filter((id) => heard.includes(id))).toEqual([]);
+    }
   });
 });
 

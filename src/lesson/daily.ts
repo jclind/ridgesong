@@ -55,7 +55,9 @@ export function reviewMount({ course, finished, report }: ReviewOptions): Mount<
     const asked = (item: LessonItem) => {
       const { question } = item;
       const about = question.kind === 'tuneChord' ? course.sections.find(({ tune }) => tune.id === question.tune) : undefined;
-      return askFor({ ...item, review: false }, { sayKey: saysKey(course, section), ...(about ? { section: about } : {}) });
+      const ask = askFor({ ...item, review: false }, { sayKey: saysKey(course, section), ...(about ? { section: about } : {}) });
+      // The section is finished, so its tune is no secret, and nothing else here says which one this is.
+      return about ? { ...ask, text: ask.text.replace(/\?$/, ` in ${about.tune.title}?`) } : ask;
     };
     lessonScreen(el, ctx, {
       asks: opened.items.map(asked), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started,
