@@ -21,6 +21,9 @@
  * 8. The shell: a route change made each way disposes the old screen with nothing left on
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
+ * 9. About, the freezes held, and a short screen, on the built app: a backup code copied
+ *    out and pasted into a browser with nothing saved, a rest for each freeze, and a wrong
+ *    chord's sheet clear of the keys it marks.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -845,6 +848,98 @@ try {
     note(still.low === still.high && still.rest === 1, "asked for less motion, the streak's icon stands still", JSON.stringify(still));
   }
   await a.send('Emulation.clearDeviceMetricsOverride');
+
+  // ---- About, the freezes held, and the sheet on a short screen ----
+  {
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    const open = async (seed, place, waitFor) => {
+      await a.goto('about:blank');
+      await a.goto(`${site.url}/check/index.html?seed=${seed}${place}`);
+      await until(() => a.evaluate(`return Boolean(document.querySelector(${JSON.stringify(waitFor)}))`), `${waitFor} at ${place}`);
+    };
+
+    // About draws what is saved over its rows, and the code copied on one page restores it in a browser with nothing saved.
+    await open('lesson-3-done', '#/about', '.saved79');
+    const about = await a.evaluate(`return { stats: [...document.querySelectorAll('.saved79 .stat')].map((stat) => stat.textContent).join(), rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join(), mail: document.querySelector('.row79[href^="mailto:"] .mail80')?.textContent };`);
+    note(about.stats === '3lessons,1card,3day streak' && about.rows === 'Back up progress,Restore from a code,Credits,Contact' && about.mail === 'apps@jesselind.com', 'About shows the lessons, cards, and streak saved, over rows for the backup, a restore, the credits, and the address', JSON.stringify(about));
+    await a.evaluate(`document.querySelector('.row79').click();`);
+    await until(() => a.evaluate('return Boolean(document.querySelector("#copy"))'), 'the Copy button');
+    // The code is made ahead of the tap. Give it a moment, as a learner reading the page does.
+    await sleep(300);
+    const copied = await a.evaluate(`
+      let code = '';
+      navigator.clipboard.writeText = (text) => { code = text; return Promise.resolve(); };
+      document.querySelector('#copy').click();
+      await new Promise((done) => setTimeout(done, 200));
+      return { code, button: document.querySelector('#copy').textContent, hash: location.hash };`);
+    note(copied.code.startsWith('rs1.') && copied.button === 'Copied' && copied.hash === '#/about?page=backup', 'Back up progress copies a backup code, and the button says Copied', JSON.stringify({ ...copied, code: `${copied.code.length} characters` }));
+    const refused = await a.evaluate(`
+      navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+      document.querySelector('#copy').click();
+      await new Promise((done) => setTimeout(done, 200));
+      const box = document.querySelector('#code-out');
+      return { shown: box?.value.startsWith('rs1.') === true, selected: box ? box.selectionEnd - box.selectionStart === box.value.length : false };`);
+    note(refused.shown && refused.selected, 'where the browser refuses a copy, the code is shown and selected', JSON.stringify(refused));
+
+    await open('fresh', '#/about', '.saved79');
+    const bare = await a.evaluate(`return { none: document.querySelector('.saved79 .none80')?.textContent, stats: document.querySelectorAll('.saved79 .stat').length, rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join() };`);
+    note(bare.none === 'Nothing is saved in this browser yet' && bare.stats === 0 && bare.rows === 'Restore from a code,Credits,Contact', 'with nothing saved, About says so where the numbers go and has no backup row', JSON.stringify(bare));
+    await a.evaluate(`document.querySelector('.row79').click();`);
+    await until(() => a.evaluate('return Boolean(document.querySelector("#code"))'), 'the box for a code');
+    const paste = (text) => a.evaluate(`
+      const box = document.querySelector('#code');
+      box.value = args;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#restore').click();
+      await new Promise((done) => setTimeout(done, 400));
+      const said = document.querySelector('#said');
+      return { said: said?.textContent, kind: said?.className, home: Boolean(document.querySelector('#home')), box: Boolean(document.querySelector('#code')) };`, text);
+    const bad = await paste('not a code');
+    note(bad.said === "That isn't a backup code. Copy the whole code, then paste it again." && bad.kind.includes('bad') && bad.box && !bad.home, 'a pasted text that is no code is refused, and the box stays', JSON.stringify(bad));
+    const good = await paste(`${copied.code.slice(0, 600)}\n${copied.code.slice(600)}`);
+    note(good.said === 'Restored: 3 lessons, 1 card, a 3 day streak.' && good.kind.includes('good') && good.home, 'the code restores the lessons, the card, and the streak in a browser with nothing saved, with a line break in the code', JSON.stringify(good));
+    await a.evaluate(`document.querySelector('#home').click();`);
+    await until(() => a.evaluate('return Boolean(document.querySelector(".hdr60"))'), 'home after a restore');
+    const after = await a.evaluate(`return { hash: location.hash, streak: document.querySelector('.hdr60 .chip')?.textContent.trim() };`);
+    note((after.hash === '#/' || after.hash === '') && after.streak === '3', 'Go home opens home with the restored streak', JSON.stringify(after));
+
+    // The freezes held: a rest for each one there can be beside the count, and one on each frozen day's key.
+    for (const [seed, held, frozen, said] of [['freeze-used', 1, 1, '1 freeze left. The next comes after 6 more days of lessons'], ['freezes-gone', 0, 2, 'No freezes left. The next comes after 3 more days of lessons'], ['lesson-3-done', 2, 0, '2 freezes left']]) {
+      await open(seed, '#/streak', '.slots80');
+      const page = await a.evaluate(`
+        const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const middle = (at) => at.top + at.height / 2;
+        return {
+          slots: document.querySelectorAll('.slots80 svg').length,
+          held: document.querySelectorAll('.slots80 .held80').length,
+          said: document.querySelector('.slots80').getAttribute('aria-label'),
+          frozen: document.querySelectorAll('.month32 .on80').length,
+          offLine: Math.abs(middle(box('.slots80')) - middle(box('.bigicon svg'))),
+          offEdge: Math.abs(box('.slots80').right - box('.month32').right),
+          legend: document.querySelector('.key80').textContent.replace(/\\s+/g, ' ').trim(),
+        };`);
+      note(page.slots === 2 && page.held === held && page.frozen === frozen && page.said === said && page.offLine <= 1 && page.offEdge <= 1 && page.legend === 'Freeze Missed', `the streak page with ${held} of 2 freezes held: ${held} dark rests beside the count, on the icon's line and to the keys' right edge, and a rest on ${frozen} frozen ${frozen === 1 ? 'day' : 'days'}`, JSON.stringify(page));
+    }
+
+    // A wrong chord's sheet stays clear of the keys it marks, on a tall phone and on two short ones.
+    for (const [width, height] of [[390, 844], [375, 553], [320, 568]]) {
+      await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+      await open('move-to-g', '#/', '#start');
+      // Home takes a moment to settle after a seed, and a tap before then goes nowhere.
+      await until(() => a.evaluate(`if (!location.hash.startsWith('#/lesson')) document.querySelector('#start')?.click(); return Boolean(document.querySelector('#kb g[data-m]'));`), 'the keys of a lesson');
+      const sheet = await a.evaluate(`
+        const tap = (selector) => document.querySelector(selector).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        for (const m of [60, 62, 64]) tap('#kb g[data-m="' + m + '"]');
+        await new Promise((done) => setTimeout(done, 400));
+        tap('#go');
+        await new Promise((done) => setTimeout(done, 1800));
+        const keys = document.querySelector('#kb').getBoundingClientRect();
+        const up = document.querySelector('.sheet12').getBoundingClientRect();
+        return { said: document.querySelector('.sheet12 .shead')?.textContent.trim(), keysEnd: Math.round(keys.bottom), sheetTop: Math.round(up.top), sheetEnd: Math.round(up.bottom), tall: window.innerHeight, prompt: Math.round(document.querySelector('.prompt')?.getBoundingClientRect().bottom ?? -1), keysTop: Math.round(keys.top) };`);
+      note(sheet.said === 'Not quite' && sheet.sheetTop >= sheet.keysEnd && sheet.sheetEnd <= sheet.tall && sheet.keysTop >= sheet.prompt, `a wrong chord at ${width} by ${height}: the sheet starts under the marked keys, and the keys stay under the question`, JSON.stringify(sheet));
+    }
+    await a.send('Emulation.clearDeviceMetricsOverride');
+  }
 
   // ---- the top of the screen, opened from the Home Screen ----
   // An iPhone blurs the top of a Home Screen web app, past the safe area. No desktop Chrome

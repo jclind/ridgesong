@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
+import { slots } from '../../src/streak';
 import { octave } from '../../src/streak/octave';
 import { weekSaid, weekday, weeksTo } from '../../src/streak/weeks';
 import { done, lessonsOn } from '../support/log';
@@ -54,5 +55,32 @@ describe('a week as an octave', () => {
     expect(octave(week, { open: true, today: 3 })).toMatch(/class="open39".*<circle cx="176"/);
     // Played, the key needs no outline, and the dot stays.
     expect(octave(['done', 'blank', 'blank', 'blank', 'blank', 'blank', 'blank'], { open: true, today: 0 })).not.toContain('open39');
+  });
+
+  it("puts the freeze's rest on each frozen day's key, in the middle of it, and in its letter's place", () => {
+    const marks = (drawing: string) => [...drawing.matchAll(/<svg class="on80" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="(\d+)"/g)].map(([, x, , wide]) => Number(x) + Number(wide) / 2);
+    // Tuesday's key runs from 51 to 101.
+    expect(marks(octave(week))).toEqual([76]);
+    expect(marks(octave(['freeze', 'done', 'freeze', 'done', 'today', 'blank', 'blank']))).toEqual([26, 126]);
+    expect(marks(octave(['done', 'done', 'miss', 'today', 'blank', 'blank', 'blank']))).toEqual([]);
+    const letters = [...octave(week, { letters: true }).matchAll(/<text [^>]*>(\w)<\/text>/g)].map((match) => match[1]);
+    expect(letters).toEqual(['M', 'W', 'T', 'F', 'S', 'S']);
+  });
+});
+
+describe('the freezes held', () => {
+  const held = (drawing: string) => [...drawing.matchAll(/class="(held80|open80)"/g)].map((match) => match[1]);
+
+  it('draws a rest for each freeze there can be, dark for one held and pale for one not', () => {
+    expect(held(slots(2, null, 2))).toEqual(['held80', 'held80']);
+    expect(held(slots(1, 6, 2))).toEqual(['held80', 'open80']);
+    expect(held(slots(0, 3, 2))).toEqual(['open80', 'open80']);
+  });
+
+  it('says in words what the rests show, and when the next one comes', () => {
+    const said = (drawing: string) => /aria-label="([^"]+)"/.exec(drawing)?.[1];
+    expect(said(slots(2, null, 2))).toBe('2 freezes left');
+    expect(said(slots(1, 6, 2))).toBe('1 freeze left. The next comes after 6 more days of lessons');
+    expect(said(slots(0, 1, 2))).toBe('No freezes left. The next comes after 1 more day of lessons');
   });
 });

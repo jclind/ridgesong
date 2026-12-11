@@ -1,13 +1,16 @@
 /**
  * A week drawn as an octave of piano keys, Monday on C. A day played is a butter key, a
- * freeze a gray one, a missed day a white one. A day that can't be missed yet is dashed.
+ * freeze a gray one with the freeze's mark on it, a missed day a white one. A day that can't be missed yet is dashed.
  * The first seven rects are the white keys, in order, for code that plays them.
  */
+import { REST, REST_BOX } from './rest';
 import type { Mark, Week } from './weeks';
 
 export const KEY = { w: 50, h: 64, y: 1 } as const;
 const LETTERS = 'MTWTFSS';
 const BLACK_AFTER = [0, 1, 3, 4, 5];
+/** How tall the freeze's mark stands on a key. */
+const MARK = 16;
 const FILL: Readonly<Record<Mark, string>> = { done: 'var(--butter)', freeze: '#B9B8AF', miss: '#FCFCF9', today: '#FCFCF9', blank: '#FCFCF9' };
 
 export interface OctaveOptions {
@@ -17,12 +20,10 @@ export interface OctaveOptions {
   readonly today?: number;
   /** Outlines today's key heavily while its lesson is still to play. */
   readonly open?: boolean;
-  /** A mark for a frozen day's key: its drawing, the box it is drawn in, and its width and height on the key. On a week with letters it takes the letter's place. */
-  readonly frozen?: { readonly drawing: string; readonly box: readonly [number, number, number, number]; readonly size: readonly [number, number] };
 }
 
 /** The inside of a drawing 352 wide, and 66 tall or 84 with the dot. */
-export function octave(week: Week, { letters = false, today, open = false, frozen }: OctaveOptions = {}): string {
+export function octave(week: Week, { letters = false, today, open = false }: OctaveOptions = {}): string {
   const { w, h, y } = KEY;
   const bw = w * 0.6;
   const bh = h * 0.6;
@@ -39,10 +40,11 @@ export function octave(week: Week, { letters = false, today, open = false, froze
   }
   if (today !== undefined) out += `<circle cx="${1 + today * w + w / 2}" cy="${y + h + 9}" r="3.5" fill="var(--ink)"/>`;
   for (const i of BLACK_AFTER) out += `<rect x="${1 + (i + 1) * w - bw / 2}" y="${y}" width="${bw}" height="${bh}" rx="3" fill="var(--ink)"/>`;
-  if (frozen !== undefined) week.forEach((mark, i) => {
-    const [mw, mh] = frozen.size;
-    if (mark === 'freeze') out += `<svg class="on80" x="${1 + i * w + (w - mw) / 2}" y="${y + h - 16 - mh / 2}" width="${mw}" height="${mh}" viewBox="${frozen.box.join(' ')}">${frozen.drawing}</svg>`;
+  // A frozen day's key carries the freeze's mark. On a week with letters it takes the letter's place.
+  const wide = (REST_BOX[2] * MARK) / REST_BOX[3];
+  week.forEach((mark, i) => {
+    if (mark === 'freeze') out += `<svg class="on80" x="${1 + i * w + (w - wide) / 2}" y="${y + h - 16 - MARK / 2}" width="${wide}" height="${MARK}" viewBox="${REST_BOX.join(' ')}">${REST}</svg>`;
   });
-  if (letters) [...LETTERS].forEach((letter, i) => (out += frozen !== undefined && week[i] === 'freeze' ? '' : `<text x="${1 + i * w + w / 2}" y="${y + h - 10}" text-anchor="middle" font-size="13" font-weight="500" font-family="Onest" fill="var(--ink)">${letter}</text>`));
+  if (letters) [...LETTERS].forEach((letter, i) => (out += week[i] === 'freeze' ? '' : `<text x="${1 + i * w + w / 2}" y="${y + h - 10}" text-anchor="middle" font-size="13" font-weight="500" font-family="Onest" fill="var(--ink)">${letter}</text>`));
   return out;
 }

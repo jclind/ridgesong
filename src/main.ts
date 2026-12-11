@@ -53,12 +53,6 @@ let course = THEORY;
 if (import.meta.env.MODE !== 'production') {
   const { withStandIn } = await import('./courses/theory/stand-in');
   course = withStandIn(THEORY);
-  // Rounds 79 and 80's looks, each until one is picked: `?about=`, `?freezes=`, `?ice=`, and `?short=` in the address. Production has one look.
-  const asked = new URLSearchParams(window.location.search);
-  for (const name of ['about', 'freezes', 'ice', 'short']) {
-    const look = asked.get(name);
-    if (look) document.documentElement.dataset[name] = look;
-  }
 }
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
 const onPreview = /^deploy-preview-\d+--/.test(window.location.hostname);

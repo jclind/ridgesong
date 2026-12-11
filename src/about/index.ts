@@ -3,15 +3,12 @@
  * address to write to. Progress lives in one browser, so this is the page that says so and
  * gives the way to carry it to another.
  *
- * Round 79 has three looks, until one is picked. `scroll` is one page with everything on
- * it. `rows` is a short list, each row opening a page of its own. `card` draws what is
- * saved and puts the two buttons under it. Round 80 adds two that put the card over the
- * rows: `stack`, where every row opens a page, and `quick`, where Copy is on the page itself.
+ * The page is a picture of what is saved over a short list. Each row opens a page with one
+ * job: the code out, a code in, the credits. The address to write to is the last row.
  */
 import { cardRidge } from '../cards/ridge';
 import type { Cancel, Ctx, Mount } from '../core/controller';
 import type { RestoreResult } from '../core/storage';
-import { creditsList } from '../credits';
 import type { CourseSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
 import { sectionNow } from '../lesson/next';
@@ -31,7 +28,6 @@ export interface AboutOptions {
   readonly copy: (text: string) => Promise<boolean>;
 }
 
-type Look = 'scroll' | 'rows' | 'card' | 'stack' | 'quick';
 type AboutCtx = Ctx<AboutRoute, AppRoute>;
 
 /** How long the button says Copied, in ms. */
@@ -42,10 +38,8 @@ const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria
 
 const WHERE = 'Saved in this browser only';
 const NONE = 'Nothing is saved in this browser yet';
-const KEEP = 'Keep a backup code in your notes, and paste it here or on another device to bring your progress back.';
-const COPIED = 'Keep the code outside this browser, like in your notes.';
-/** On the page that only copies: where the code goes back in is another page, so it is named. */
-const KEEP_HERE = 'Keep this code in your notes. To bring your progress back, paste it under Restore from a code, in any browser.';
+/** Over the Copy button. Where the code goes back in is another page, so it is named. */
+const KEEP = 'Keep this code in your notes. To bring your progress back, paste it under Restore from a code, in any browser.';
 
 /** What is saved, in the three numbers a learner knows it by. */
 export interface Saved {
@@ -82,8 +76,6 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
   const { course, build, contact } = options;
   return (el, ctx) => {
     const doc = el.ownerDocument;
-    const asked = doc.documentElement.dataset['about'];
-    const look: Look = asked === 'rows' || asked === 'card' || asked === 'stack' || asked === 'quick' ? asked : 'scroll';
     const page = ctx.route.params?.page;
     let timers: Cancel[] = [];
     // The code is made ahead of the tap. A copy that waits on anything is refused by Safari.
@@ -91,16 +83,14 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     const make = () => void ctx.store.backupCode().then((made) => {
       if (!ctx.signal.aborted) code = made;
     });
-    /** True once a code has been pasted in, so the restore box stays open through the redraw that follows. */
-    let pasting = page === 'restore';
+    /** True on the page a code is pasted into, so a change to what is saved doesn't redraw the box being typed in. */
+    const pasting = page === 'restore';
     /** True when the page opened with nothing saved. It keeps that layout after a restore, so nothing moves under the learner. */
     const startedEmpty = ctx.store.events(course.id).length === 0;
-    let copied = false;
     let said: { readonly text: string; readonly good: boolean } | null = null;
     let restored = false;
     let copyFailed = false;
 
-    const empty = () => startedEmpty;
     const make$ = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
       const made = doc.createElement(tag);
       if (className) made.className = className;
@@ -108,8 +98,8 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       return made;
     };
 
-    /** Copy, and whatever stands under it. Where a copy is refused, the code itself, to select by hand. */
-    const backup = (under?: HTMLElement): HTMLElement => {
+    /** Copy. Where a copy is refused, the code itself, to select by hand. */
+    const backup = (): HTMLElement => {
       const box = make$('div', 'save79');
       box.append(pill(doc, { label: 'Copy backup code', wide: true, id: 'copy' }));
       if (copyFailed && code !== null) {
@@ -121,7 +111,6 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
         text.setAttribute('aria-label', 'Your backup code');
         box.append(make$('p', 'note79', "Copying didn't work here. Select all of this and copy it."), text);
       }
-      if (under) box.append(under);
       return box;
     };
 
@@ -156,48 +145,20 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       return box;
     };
 
-    const foot = (links: readonly HTMLElement[]): HTMLElement => {
-      const nav = make$('p', 'foot79');
-      const mail = make$('a', '', contact);
-      mail.href = `mailto:${contact}`;
-      nav.append(...links, mail, make$('span', 'build79', `Build ${build}`));
-      return nav;
-    };
-
     const top = (): HTMLElement => {
       const row = make$('div', 'ltop');
       row.append(round(doc, { label: 'Back', icon: 'back', id: 'back' }));
       return row;
     };
 
-    /** The second button of a page that holds both: it opens the restore box where it stands. */
-    const second = (label: string): HTMLElement => (pasting ? restore() : pill(doc, { label, wide: true, ghost: true, id: 'paste' }));
-
-    function scroll(): HTMLElement[] {
-      const body = make$('div', 'about79');
-      const progress = make$('section', 'part79');
-      progress.append(make$('h2', '', 'Your progress'));
-      if (empty()) {
-        pasting = true;
-        progress.append(make$('p', 'lead79', `${restored ? WHERE : NONE}.`), restore());
-      } else {
-        progress.append(make$('p', 'lead79', `${WHERE}. ${KEEP}`), backup(second('Paste a code')));
-      }
-      const credits = make$('section', 'part79 credits');
-      credits.append(make$('h2', '', 'Credits'), creditsList());
-      body.append(make$('h1', 'title79', 'About'), progress, credits, foot([]));
-      return [top(), body];
-    }
-
     /** A page with one job, opened from a row: the code out, or a code in. */
     function subpage(): HTMLElement[] | null {
       const body = make$('div', 'about79');
       if (page === 'backup') {
-        body.append(make$('h1', 'title79', 'Back up progress'), make$('p', 'lead79', KEEP_HERE), backup());
+        body.append(make$('h1', 'title79', 'Back up progress'), make$('p', 'lead79', KEEP), backup());
         return [top(), body];
       }
       if (page === 'restore') {
-        pasting = true;
         body.append(make$('h1', 'title79', 'Restore from a code'), restore());
         return [top(), body];
       }
@@ -210,10 +171,11 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       link.innerHTML = `<span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${CHEVRON}`;
       return link;
     };
+    /** The address to write to: its name where a row's name goes, and the address where a row's arrow goes. */
     const mailRow = (): HTMLElement => {
       const mail = make$('a', 'row79');
       mail.href = `mailto:${contact}`;
-      mail.innerHTML = `<span><b>Contact</b><small class="mail79">${esc(contact)}</small></span>`;
+      mail.innerHTML = `<span><b>Contact</b></span><small class="mail80">${esc(contact)}</small>`;
       return mail;
     };
     const list = (links: readonly HTMLElement[]): HTMLElement => {
@@ -225,24 +187,12 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     const toBackup: AppRoute = { name: 'about', params: { page: 'backup' } };
     const toRestore: AppRoute = { name: 'about', params: { page: 'restore' } };
 
-    function rows(): HTMLElement[] {
-      const sub = subpage();
-      if (sub) return sub;
-      const body = make$('div', 'about79');
-      body.append(
-        make$('h1', 'title79', 'About'),
-        list([...(empty() ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), row('Credits', { name: 'credits' }), mailRow()]),
-        make$('p', 'foot79', `Build ${build}`),
-      );
-      return [top(), body];
-    }
-
     /** What is saved, drawn: the section's ridge and three numbers. With nothing saved, one line holds the numbers' place. */
     const picture = (bare: boolean): HTMLElement => {
       const events = ctx.store.events(course.id);
       const saved = savedOf(ctx, course);
       const section = sectionNow(events, course);
-      const box = make$('div', `saved79${restored ? ' new79' : ''}`);
+      const box = make$('div', 'saved79');
       box.setAttribute('role', 'img');
       box.setAttribute('aria-label', bare ? NONE : `Saved: ${savedSaid(saved)}`);
       box.innerHTML = `${cardRidge(stopNotes(section), { width: 310, height: 96, state: lessonsDone(events, section).size })}
@@ -250,42 +200,21 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       return box;
     };
 
-    function card(): HTMLElement[] {
-      const body = make$('div', 'about79 card79');
-      const credits = make$('a', '', 'Credits');
-      credits.href = ctx.nav.href({ name: 'credits' });
-      if (empty()) pasting = true;
-      // The line under the picture says where it is saved, and after a copy, what to do with the code.
-      const where = make$('p', 'where79', copied ? COPIED : empty() && !restored ? NONE : WHERE);
-      where.id = 'where';
-      body.append(make$('h1', 'title79', 'Your progress'), picture(false), where, empty() ? restore() : backup(second('I have a code')), foot([credits]));
-      return [top(), body];
-    }
-
-    /** Round 80: the card over the rows. `quick` keeps Copy on this page, and `stack` gives it a row. */
-    function stack(quick: boolean): HTMLElement[] {
-      const sub = subpage();
-      if (sub) return sub;
-      const body = make$('div', 'about79 card79 stack80');
-      const bare = empty();
-      const parts: HTMLElement[] = [make$('h1', 'title79', 'About'), picture(bare)];
-      // With Copy on the page, a line over it says where progress is, and after a copy, what to do with the code. Without, the row says it.
-      if (!bare && quick) {
-        const where = make$('p', 'where79', copied ? COPIED : WHERE);
-        where.id = 'where';
-        parts.push(where, backup());
-      }
-      parts.push(
-        list([...(bare || quick ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), row('Credits', { name: 'credits' }), mailRow()]),
+    function about(): HTMLElement[] {
+      const body = make$('div', 'about79');
+      const bare = ctx.store.events(course.id).length === 0;
+      body.append(
+        make$('h1', 'title79', 'About'),
+        picture(bare),
+        list([...(bare ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), row('Credits', { name: 'credits' }), mailRow()]),
         make$('p', 'foot79', `Build ${build}`),
       );
-      body.append(...parts);
       return [top(), body];
     }
 
     function draw() {
       const typed = el.querySelector<HTMLTextAreaElement>('#code')?.value ?? '';
-      el.replaceChildren(...(look === 'rows' ? rows() : look === 'card' ? card() : look === 'stack' || look === 'quick' ? stack(look === 'quick') : scroll()));
+      el.replaceChildren(...(subpage() ?? about()));
       const text = el.querySelector<HTMLTextAreaElement>('#code');
       if (text && typed && !restored) {
         text.value = typed;
@@ -307,11 +236,8 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
         return;
       }
       copyFailed = false;
-      copied = true;
       button.classList.add('done79');
       button.innerHTML = `${TICK}Copied`;
-      const where = el.querySelector<HTMLElement>('#where');
-      if (where) where.textContent = COPIED;
       ctx.live.say('Backup code copied. Keep it outside this browser, like in your notes.');
       timers.forEach((cancel) => cancel());
       timers = [ctx.clock.after(COPIED_FOR, () => {
@@ -337,11 +263,6 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       if (target?.closest('#back')) return ctx.nav.back();
       const copy = target?.closest<HTMLButtonElement>('#copy');
       if (copy) return void onCopy(copy);
-      if (target?.closest('#paste')) {
-        pasting = true;
-        draw();
-        return el.querySelector<HTMLTextAreaElement>('#code')?.focus();
-      }
       if (target?.closest('#restore')) return void onRestore();
     }, { signal: ctx.signal });
     el.addEventListener('input', (event) => {
