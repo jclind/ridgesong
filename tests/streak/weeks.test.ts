@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
+import { slots } from '../../src/streak';
 import { octave } from '../../src/streak/octave';
 import { weekSaid, weekday, weeksTo } from '../../src/streak/weeks';
 import { done, lessonsOn } from '../support/log';
@@ -34,7 +35,7 @@ describe('the calendar of weeks', () => {
 
   it('says a week in words', () => {
     const [week] = weeksTo([...lessonsOn(0, 1), done.lesson(on(3))], on(4), 1);
-    expect(weekSaid(week ?? [], 0, 5)).toBe('This week: 3 of 5 days played, 1 freeze, today to go');
+    expect(weekSaid(week ?? [], 0, 5)).toBe('This week: 3 of 5 days played, 1 rest day, today to go');
     expect(weekSaid(week ?? [], 1)).toMatch(/^Last week: 3 of 7 days/);
   });
 });
@@ -54,5 +55,35 @@ describe('a week as an octave', () => {
     expect(octave(week, { open: true, today: 3 })).toMatch(/class="open39".*<circle cx="176"/);
     // Played, the key needs no outline, and the dot stays.
     expect(octave(['done', 'blank', 'blank', 'blank', 'blank', 'blank', 'blank'], { open: true, today: 0 })).not.toContain('open39');
+  });
+
+  it("puts the freeze's rest on each frozen day's key, in the middle of it, and in its letter's place", () => {
+    // The rest is drawn from 6.5 to 17.5 across its own box, so its middle is at 12 times the scale past where it is moved to.
+    const marks = (drawing: string) => [...drawing.matchAll(/<g class="on80" transform="translate\(([\d.-]+) [\d.-]+\) scale\(([\d.]+)\)"/g)].map(([, x, scale]) => Math.round((Number(x) + 12 * Number(scale)) * 100) / 100);
+    // Tuesday's key runs from 51 to 101.
+    expect(marks(octave(week))).toEqual([76]);
+    expect(marks(octave(['freeze', 'done', 'freeze', 'done', 'today', 'blank', 'blank']))).toEqual([26, 126]);
+    expect(marks(octave(['done', 'done', 'miss', 'today', 'blank', 'blank', 'blank']))).toEqual([]);
+    const letters = [...octave(week, { letters: true }).matchAll(/<text [^>]*>(\w)<\/text>/g)].map((match) => match[1]);
+    expect(letters).toEqual(['M', 'W', 'T', 'F', 'S', 'S']);
+    // No inner svg, which the page's rule for a week's svg would size.
+    expect(octave(week)).not.toContain('<svg');
+  });
+});
+
+describe('the freezes held', () => {
+  const held = (drawing: string) => [...drawing.matchAll(/class="(held80|open80)"/g)].map((match) => match[1]);
+
+  it('draws a rest for each freeze there can be, dark for one held and pale for one not', () => {
+    expect(held(slots(2, null, 2))).toEqual(['held80', 'held80']);
+    expect(held(slots(1, 6, 2))).toEqual(['held80', 'open80']);
+    expect(held(slots(0, 3, 2))).toEqual(['open80', 'open80']);
+  });
+
+  it('says in words what the rests show, and when the next one comes', () => {
+    const said = (drawing: string) => /aria-label="([^"]+)"/.exec(drawing)?.[1];
+    expect(said(slots(2, null, 2))).toBe('2 rest days left');
+    expect(said(slots(1, 6, 2))).toBe('1 rest day left. The next comes after 6 more days of lessons');
+    expect(said(slots(0, 1, 2))).toBe('No rest days left. The next comes after 1 more day of lessons');
   });
 });

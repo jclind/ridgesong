@@ -8,10 +8,12 @@ import type { LocalDate } from '../core/day';
 import type { CourseSpec } from '../engine/course';
 import { nextUp, playLabel } from '../lesson/next';
 import type { NextUp } from '../lesson/next';
+import { POLICY } from '../progress/policy';
 import { firstDay, streakOn } from '../progress/streak';
 import { ICONS, pillLink, round } from '../shell/parts';
 import type { AppRoute, StreakRoute } from '../shell/routes';
 import { octave } from './octave';
+import { rest } from './rest';
 import { playedIn, weekName, weekSaid, weekday, weeksTo } from './weeks';
 import type { Mark, Week } from './weeks';
 
@@ -32,7 +34,19 @@ interface View {
   readonly headStart: boolean;
   readonly weeks: readonly Week[];
   readonly up: NextUp;
+  /** Freezes held now, and the days with a lesson until the next, or `null` while the most are held. */
+  readonly freezes: number;
+  readonly nextIn: number | null;
 }
+
+const days = (count: number) => `${count} more ${count === 1 ? 'day' : 'days'} of lessons`;
+const left = (count: number) => (count === 0 ? 'No rest days left' : `${count} ${count === 1 ? 'rest day' : 'rest days'} left`);
+/** What a screen reader hears for the slots, since they are drawn and say nothing. */
+const slotsSaid = (freezes: number, nextIn: number | null): string => `${left(freezes)}${nextIn === null ? '' : `. The next comes after ${days(nextIn)}`}`;
+
+/** Beside the count: a rest for each freeze there can be, dark when held and pale when not. */
+export const slots = (freezes: number, nextIn: number | null, most: number): string =>
+  `<div class="slots80" role="img" aria-label="${slotsSaid(freezes, nextIn)}">${Array.from({ length: most }, (_, at) => rest(30, at < freezes ? 'held80' : 'open80')).join('')}</div>`;
 
 export function streakMount({ course }: { readonly course: CourseSpec }): Mount<StreakRoute, AppRoute> {
   return (el, ctx) => {
@@ -45,7 +59,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();
       const streak = streakOn(events, today);
-      return { today, count: streak.current, todayDone: streak.todayDone, headStart: course.warmup !== undefined && !streak.todayDone && firstDay(events, today), weeks: weeksTo(events, today, WEEKS), up: nextUp(events, course) };
+      return { today, count: streak.current, todayDone: streak.todayDone, headStart: course.warmup !== undefined && !streak.todayDone && firstDay(events, today), weeks: weeksTo(events, today, WEEKS), up: nextUp(events, course), freezes: streak.freezes, nextIn: streak.nextFreezeIn };
     };
     const quiet = () => {
       timers.forEach((cancel) => cancel());
@@ -67,7 +81,7 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
 
     function refresh() {
       const view = read();
-      const key = JSON.stringify([view.today, view.count, view.todayDone, view.headStart, view.weeks, view.up.lesson?.id, view.up.waitingFor, view.up.partway]);
+      const key = JSON.stringify([view.today, view.count, view.todayDone, view.headStart, view.weeks, view.up.lesson?.id, view.up.waitingFor, view.up.partway, view.freezes, view.nextIn]);
       if (key === drawn) return;
       const focused = doc.activeElement instanceof HTMLElement && el.contains(doc.activeElement) ? doc.activeElement.dataset['w'] : undefined;
       quiet();
@@ -78,9 +92,9 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
       top.append(round(doc, { label: 'Back', icon: 'back', id: 'back' }));
       const page = doc.createElement('div');
       page.className = 'you you32 you39';
-      page.innerHTML = `<h1 class="big${view.todayDone ? ' on' : view.headStart ? ' begun63' : ''}"><span class="bigicon">${ICONS.streak}</span><b>${view.count}</b> day streak</h1>
+      page.innerHTML = `<div class="head80"><h1 class="big${view.todayDone ? ' on' : view.headStart ? ' begun63' : ''}"><span class="bigicon">${ICONS.streak}</span><b>${view.count}</b> day streak</h1>${slots(view.freezes, view.nextIn, POLICY.freezes.most)}</div>
         <div class="month32">${view.weeks.map((week, at) => weekRow(week, at, view.today)).join('')}</div>
-        <p class="key"><i class="k grey"></i>Freeze <i class="k miss"></i>Missed</p>`;
+        <p class="key key80">${rest(16)}Rest day <i class="k miss"></i>Missed</p>`;
       const go = doc.createElement('div');
       go.className = 'go39';
       if (!view.todayDone) go.append(pillLink(doc, { label: playLabel(view.up), wide: true, id: 'start', href: ctx.nav.href(view.up.route) }));

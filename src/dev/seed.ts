@@ -411,6 +411,19 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   {
+    name: 'freezes-gone',
+    about: 'Two days were missed, apart, and a freeze covered each. None is left, the streak held at 5, and four days with a lesson have gone toward the next freeze.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(1, 1);
+      learner.sleep();
+      learner.lessonADay(1, 1);
+      learner.sleep();
+      learner.lessonADay(2, 1);
+      learner.lesson(1);
+    },
+  },
+  {
     name: 'streak-lost',
     about: 'Three lessons, then three missed days. Both freezes went and the streak ended.',
     play: (learner) => {

@@ -48,7 +48,8 @@ export const weekName = (back: number): string => WHEN[back] ?? `${back} weeks a
 export function weekSaid(week: Week, back: number, days = 7): string {
   const freezes = week.filter((mark) => mark === 'freeze').length;
   const parts = [`${weekName(back)}: ${playedIn(week)} of ${days} ${days === 1 ? 'day' : 'days'} played`];
-  if (freezes) parts.push(`${freezes} ${freezes === 1 ? 'freeze' : 'freezes'}`);
+  // A learner knows a freeze as a rest day: the legend's words beside the rest.
+  if (freezes) parts.push(`${freezes} ${freezes === 1 ? 'rest day' : 'rest days'}`);
   if (week.includes('today')) parts.push('today to go');
   return parts.join(', ');
 }

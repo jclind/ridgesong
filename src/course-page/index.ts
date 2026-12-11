@@ -3,7 +3,7 @@
  * its ridge and the button that plays its next lesson. A section that's finished is one
  * row, which unfolds to its ridge, its tune, and its lessons to play again. A section not
  * reached yet is a quiet row. The sections nobody has written yet are quiet rows at the end, and the first of them is the open card once everything before it
- * is finished. Under the list is a row of small links, Credits among them.
+ * is finished. Under the list is a row of small links, About among them.
  */
 import { cardRidge } from '../cards/ridge';
 import { sectionTune } from '../cards/section';
@@ -23,7 +23,7 @@ export type PageLink = { readonly label: string } & ({ readonly to: AppRoute } |
 
 export interface CourseOptions {
   readonly course: CourseSpec;
-  /** Links beside Credits, which is how a deploy preview reaches its check pages from the Home Screen, where no address can be typed. */
+  /** Links beside About, which is how a deploy preview reaches its check pages from the Home Screen, where no address can be typed. */
   readonly links?: readonly PageLink[];
 }
 
@@ -139,7 +139,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
         if (!waiting) rows.push(openRow(up, numberOf(up.section)));
         for (const section of course.sections) if (section !== up.section && !finished.includes(section)) rows.push(plannedRow(numberOf(section), section.key, section.teaches));
         const planned = course.planned.map(({ key: name, teaches, shape }, i) => (waiting && i === 0 ? waitingRow(course.sections.length + 1, name, teaches, shape) : plannedRow(course.sections.length + i + 1, name, teaches)));
-        const small: readonly PageLink[] = [{ label: 'Credits', to: { name: 'credits' } }, ...links];
+        const small: readonly PageLink[] = [{ label: 'About', to: { name: 'about' } }, ...links];
         el.innerHTML = `${topRow('<h1 class="title60">The course</h1>')}
           <ol class="list list16 list29 list36">${rows.join('')}${planned.length ? `<li class="label57">Being written</li>${planned.join('')}` : ''}</ol>
           <nav class="foot60" aria-label="More">${small.map((link) => `<a class="footlink" ${'to' in link ? `id="to-${link.to.name}" href="${esc(ctx.nav.href(link.to))}"` : `href="${esc(link.href)}"`}>${esc(link.label)}</a>`).join('')}</nav>`;

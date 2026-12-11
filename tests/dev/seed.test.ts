@@ -189,6 +189,11 @@ describe('the seeded states', () => {
     expect(streak(seeded)).toMatchObject({ current: 3, freezes: 1, frozenDays: [day(-2)], todayDone: false });
   });
 
+  it('freezes-gone: two missed days, each covered, and four days toward the next freeze', async () => {
+    const seeded = await make('freezes-gone');
+    expect(streak(seeded)).toMatchObject({ current: 5, freezes: 0, nextFreezeIn: 3, frozenDays: [day(-5), day(-3)], todayDone: true });
+  });
+
   it('streak-lost: both freezes went and the streak ended', async () => {
     const seeded = await make('streak-lost');
     expect(streak(seeded)).toMatchObject({ current: 0, freezes: 0, best: 3, todayDone: false });
@@ -235,7 +240,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'move-to-g', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'move-to-g', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

@@ -295,7 +295,7 @@ window.proveHome = async () => {
     const grays = all('.week32 rect[fill="#B9B8AF"]').length;
     const wrong = await misfit();
     shell.stop();
-    return [is(home.count === '3' && home.on === false, 'the chip', home), is(grays === 1 && week.includes('1 freeze'), 'the week', [grays, week]), ...wrong];
+    return [is(home.count === '3' && home.on === false, 'the chip', home), is(grays === 1 && week.includes('1 rest day'), 'the week', [grays, week]), ...wrong];
   });
 
   await check('a lost streak is 0, with the card still there to start again', async () => {

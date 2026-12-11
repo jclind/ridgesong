@@ -3,10 +3,12 @@ import '@fontsource/onest/latin-500.css';
 import '@fontsource/onest/latin-700.css';
 import './screens.css';
 import './app.css';
+import { aboutMount } from './about';
 import { BUILD } from './build';
 import type { Haptics } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
+import { webCopy } from './core/web';
 import { THEORY } from './courses';
 import { checkpointEndMount } from './checkpoint';
 import { courseMount } from './course-page';
@@ -82,6 +84,7 @@ let screens: Screens = {
   songbook: songbookMount({ course }),
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
+  about: aboutMount({ course, build: BUILD, contact: 'apps@jesselind.com', copy: webCopy(window) }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),

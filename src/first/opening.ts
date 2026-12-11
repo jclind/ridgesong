@@ -21,7 +21,7 @@ const RIDGE = `<svg viewBox="0 96 512 344" preserveAspectRatio="none" aria-hidde
 
 export function openingPage(el: HTMLElement, ctx: FirstCtx, next: () => void): void {
   const { sound, clock, signal } = ctx;
-  el.innerHTML = `<h1 class="name61">Ridgesong</h1>
+  el.innerHTML = `<a class="have79" id="have-code" href="${ctx.nav.href({ name: 'about', params: { page: 'restore' } })}">I have a backup code</a><h1 class="name61">Ridgesong</h1>
     <div class="hill61">${RIDGE}</div>
     <p class="prompt first lead61">Learn to hear and name chords</p>
     <p class="sub">Short lessons on a keyboard. Each section ends with a song you'll know.</p>

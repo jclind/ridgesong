@@ -72,6 +72,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A right answer moves where it was given: its tile hops, or its keys dip, and the sheet comes up two tenths of a second later. Check stays where it is until then. A wrong answer's sheet comes at once, since there is nothing to enjoy. With reduced motion neither waits.
 - Five right in a row, once a lesson, has a sheet of its own. It says Five in a row, and five small keys in it press one after another under a quick run up a C chord. A miss starts the count again. It never lands on the lesson's last question, where the bar rings, and a mastery test has none.
 - The answers slide up by the part of the sheet above the Check button, never past what the question shows.
+- On a screen at most 600 px tall, a sheet with a play button is shorter: the button stands beside the heading and its line. The answers also move up through their own 24 px of space, so a wrong chord's sheet starts 12 px under the keys it marks.
 - The sheet is a card that floats over the bottom of the screen: 8 px in from the screen's sides and bottom, above Safari's toolbar and the home indicator, with 38 px corners on all four sides. Its Continue button lands exactly where the Check button was, so the button never moves when the sheet comes up. Nothing fixed lies across the bottom of the page, so iOS paints the strip around Safari's toolbar in the page's paper whatever the sheet shows. A sheet whose color ran to the edge left that strip in a stale color: WebKit reads it only when a fixed element comes or goes. `?sheet=edge` shows that version, with a fix for the stale color, to compare on a phone until one is picked.
 - A right chord between the chords of a change gets the Press look on the Check button, and the next chord's button starts where that one ended.
 - A wrong chord is played on its marked keys before Continue. The wrong keys show alone for a moment, then the keys to play take a pale fill and a ring leaves each dot, twice, and again every few seconds while nothing is played. The question still counts as missed.
@@ -196,7 +197,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## The tabs
 
 - Home, Course, and Songbook sit in a bar at the bottom of those three screens, and on no other. It is fixed to the bottom of the page in paper, with its tabs over the home indicator.
-- Each tab is a link, so each is a step in the browser's history, and Back undoes it. The streak page and Credits go back to the tab they were opened from.
+- Each tab is a link, so each is a step in the browser's history, and Back undoes it. The streak page and About go back to the tab they were opened from.
 - A tab keeps its scroll place while the app is open. A screen the app itself leads to, such as home after a lesson, starts at its top.
 - A tap on the tab that's already open goes to its top and adds no step. In the first 450 ms it does nothing, because it is the second half of a double tap.
 - A learner whose first visit isn't over gets that in place of any of the three.
@@ -207,7 +208,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
 - A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag and, until it's written, no button.
 - A section that's written and not reached yet is a quiet row above Being written.
-- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, and more ways in, to home's button, the streak page, review, the checkpoint, section 2, and the mastery test.
+- The page ends with one quiet row of small links: About, and on a deploy preview the two check pages, and more ways in, to home's button, the streak page, review, the checkpoint, section 2, and the mastery test.
 
 ## The songbook
 
@@ -223,14 +224,17 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## The streak page
 
-- Behind the streak in the tabs' top row: the count, and the last four weeks as octaves of piano keys, Monday on C. A day with a lesson is butter, a freeze gray, a missed day white. A day still to come, or before the first lesson ever, is dashed, because it can't be missed. A dot sits under today.
+- Behind the streak in the tabs' top row: the count, and the last four weeks as octaves of piano keys, Monday on C. A day with a lesson is butter, a freeze gray with a quarter rest on it, a missed day white. A day still to come, or before the first lesson ever, is dashed, because it can't be missed. A dot sits under today.
 - Tapping a week plays it: a note a day up the scale, a wood tap for a freeze, nothing for a day without a lesson, and the C above after a full week. A week with nothing to hear is a picture and no button.
+- The freezes held are beside the count: a quarter rest for each of the two there can be, dark for one held and pale for one not, on the icon's line and ending at the keys' right edge. The rest is the freeze's mark, a beat with no note that the tune still counts. A frozen day's key carries it, in the day's letter's place on this week's row, and so does the legend, which calls it a Rest day. That is the learner's word for a freeze, here and to a screen reader. No sentence says how many are left or when the next comes. A screen reader hears both.
 - While today's lesson is still to play, its key has a heavy outline and the foot has a button for it. With today done, the button's place stays empty.
 
 ## Saved progress
 
 - No accounts in the first release. Progress is saved in the browser as an append-only log of answers, keyed by course. The streak, the freezes, and test attempts are worked out from that log.
-- The About page says where progress is saved. A backup code copies it out and back in.
+- The About page is behind the small About link at the end of the course. It draws what is saved, the section's ridge and the lessons, cards, and streak as three numbers, over four rows: Back up progress, Restore from a code, Credits, and Contact, with the address at that row's right end. With nothing saved, one line stands where the numbers go and there is no backup row.
+- Back up progress copies a backup code, about 1,100 characters after three lessons. The code is made before the tap, since Safari refuses a copy that waited on anything. Where a browser refuses the copy, the page shows the code, selected.
+- Restore from a code adds a code's events to what is saved and never replaces any. A code that added something leaves its result where the box was, with a button home. The opening page has an "I have a backup code" link to it.
 
 ## The look
 

@@ -527,6 +527,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     wire(Q, midStep);
   }
 
+  /** The answers' own space above them, in px: the stage's top padding. */
+  const SPACE = 24;
+  /** True on a screen at most 600 px tall, where the sheet is shorter. The stylesheet has the same number. */
+  const shortScreen = () => (doc.defaultView?.matchMedia('(max-height: 600px)').matches ?? false);
+
   // The answers slide up by the part of the sheet that sits above the Check button, and 12 px
   // more, never past the material above them. The sheet rises at the same time.
   function lift() {
@@ -540,7 +545,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       if (ctx.signal.aborted || !stageEl.isConnected) return;
       // A hint is gone by now, so the answers can move into the room it left.
       const hint = stageEl.querySelector<HTMLElement>('.hint12')?.offsetHeight ?? 0;
-      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16;
+      // A short screen has a shorter sheet, and the answers also move up through their own space above. That leaves the sheet's 12 px over the keys.
+      const spare = shortScreen() ? SPACE : 0;
+      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16 + spare;
       const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
       twoFrames(() => {
         if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;
