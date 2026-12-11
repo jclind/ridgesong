@@ -1612,52 +1612,30 @@ a.sec60 { text-decoration: none; }
   .now69 { animation: none; }
 }
 
-/* The label over a question that comes back from an earlier lesson. It stands in the room over the prompt, so the prompt and the keys stay where they are. */
-.over71 { display: flex; align-items: center; gap: 14px; height: 24px; margin: 20px 4px 0; font-size: 14px; line-height: 24px; color: var(--muted); }
-.over71 + .prompt { margin-top: 4px; }
-.review70 { display: flex; align-items: center; gap: 6px; }
+/* The row over a question: the key it's in, in the key's own color, and at the end whether it comes back from an earlier lesson. */
+.over71 { display: flex; align-items: center; justify-content: space-between; height: 32px; margin: 16px 4px 0; }
+.over71 + .prompt { margin-top: 8px; }
+.key72 { height: 32px; padding: 0 14px; border-radius: 16px; background: oklch(.9 .06 var(--hue72)); font-size: 16px; line-height: 32px; white-space: nowrap; }
+.key72 b { font-weight: 500; }
+.review70 { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .review70 svg { flex: none; width: 14px; height: 14px; }
-/* The key the question is in, under it. A question in two keys has a chip for each, under it too. */
-.where72 { align-items: center; gap: 10px; }
-.where72 .steps { margin: 0; }
-.key72 { align-items: center; white-space: pre; color: var(--muted); }
-.key72 b { font-weight: 500; color: var(--ink); }
-.dot72 { display: none; }
-/* Under the question, in the size of something to read with it. */
-.under73 { display: flex; margin: 6px 4px 0; font-size: 18px; line-height: 26px; }
-div.under73 { margin-top: 12px; }
 @media (max-height: 600px) {
-  .over71 { margin-top: 8px; }
-  .prompt:has(+ .under73):not(.over71 + *) { margin-top: 26px; }
-  .under73 { margin-top: 2px; }
-  .under73 + :is(.kbwrap.shown, .listen) { margin-top: 14px; }
+  .over71 { margin-top: 6px; }
+  .over71 + .prompt { margin-top: 4px; }
 }
-.rolls72 { display: inline-grid; clip-path: inset(2px -2px); }
-.rolls72 i { grid-area: 1 / 1; font-style: normal; animation: rollin72 .35s var(--at72) cubic-bezier(.3, 0, .2, 1) backwards; }
-.rolls72 i:first-child { visibility: hidden; animation-name: rollout72; }
-@keyframes rollout72 { from { visibility: visible; } to { visibility: visible; translate: 0 -80%; } }
-@keyframes rollin72 { from { translate: 0 80%; } }
-/* Four looks, all with a color for each key, on a preview, until one is picked. */
-.rolls72 i { animation: none !important; }
-html[data-keylook] .key72 { color: var(--ink); }
-html[data-keylook] .key72 b { font-weight: 400; }
-html[data-keylook] .where72 .now:not(.done, .missed, .fixed) { background: oklch(.86 .085 var(--hue72)); }
-@keyframes hue72 { from { background-color: oklch(.86 .085 var(--was72)); } }
-[data-keylook~="color"] .dot72 { display: block; width: 14px; height: 14px; margin-right: 7px; border-radius: 50%; background: oklch(.8 .11 var(--hue72)); box-shadow: inset 0 0 0 1.5px var(--ink); }
-:is([data-keylook~="pill"], [data-keylook~="outline"]) p.under73 { width: fit-content; height: 32px; margin-top: 10px; padding: 0 14px; border-radius: 16px; background: oklch(.9 .06 var(--hue72)); font-size: 16px; }
-[data-keylook~="outline"] p.under73 { background: oklch(.86 .085 var(--hue72)); box-shadow: inset 0 0 0 1.5px var(--ink); }
-:is([data-keylook~="pill"], [data-keylook~="outline"]) .key72.under73 b { font-weight: 500; }
-[data-keylook~="box"] p.under73 { margin-top: 10px; line-height: 32px; }
-html[data-keylook] div.under73 { margin-top: 10px; }
-html[data-keylook] .where72 .steps { gap: 6px; }
-html[data-keylook] .where72 .steps span { width: auto; min-width: 40px; height: 32px; padding: 0 9px; border-radius: 11px; font-size: 16px; }
-html[data-keylook~="pill"] .where72 .steps span { border-radius: 16px; }
-html[data-keylook~="pill"] .where72 .steps :is(.now, .done) { box-shadow: none; }
-html[data-keylook~="pill"] .where72 .now:not(.done, .missed, .fixed) { background: oklch(.9 .06 var(--hue72)); }
-[data-keylook~="box"] p.under73 > b { display: grid; place-items: center; min-width: 40px; height: 32px; margin-left: 6px; clip-path: none; padding: 0 9px; border-radius: 11px; background: oklch(.86 .085 var(--hue72)); box-shadow: inset 0 0 0 1.5px var(--ink); font-weight: 500; font-size: 16px; }
-[data-keylook~="color"] .turns72 .dot72, :is([data-keylook~="pill"], [data-keylook~="outline"]) .turns72, [data-keylook~="box"] .turns72 > b { animation: hue72 .5s var(--at72) backwards; }
-html[data-keylook] .key74 { justify-content: space-between; height: 32px; margin-top: 16px; }
-html[data-keylook] .key74 + .prompt { margin-top: 8px; }
-html[data-keylook] .key74 .under73 { margin: 0; }
-@media (max-height: 600px) { html[data-keylook] .key74 { margin-top: 6px; } html[data-keylook] .key74 + .prompt { margin-top: 4px; } }
-@media (prefers-reduced-motion: reduce) { .key72, .key72 b, .dot72 { animation: none !important; } }
+/* A card for each key of a question in two. A look being tried. */
+.two75 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
+.one75 { padding: 12px; border-radius: 22px; box-shadow: inset 0 0 0 1.5px #C9C8BF; color: var(--muted); }
+.one75 > div { display: flex; align-items: center; justify-content: space-between; }
+.one75 > div > b { margin-right: 6px; font-size: 28px; font-weight: 500; line-height: 32px; }
+.one75 p { display: flex; gap: 6px; margin: 12px 0 0; }
+.one75 i { flex: 1; display: grid; place-items: center; height: 40px; border-radius: 12px; background: #E6E5DE; font-style: normal; font-size: 18px; font-weight: 500; }
+.one75:not(.now, .done) .key72 { background: none; box-shadow: inset 0 0 0 1.5px #C9C8BF; }
+.one75:is(.now, .done) { color: var(--ink); background: #FDFDFA; box-shadow: inset 0 0 0 2px var(--ink); }
+.one75.done { background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.one75.done i { background: #FDFDFA; }
+.one75.fixed { background: #F8EDC4; }
+.one75.pop { animation: pop75 .45s ease-out; }
+@keyframes pop75 { 40% { scale: 1.03; } }
+@media (prefers-reduced-motion: reduce) { .one75.pop { animation: none; } }
+@media (max-height: 600px) { .two75 { margin-top: 12px; } .one75 i { height: 28px; } }
