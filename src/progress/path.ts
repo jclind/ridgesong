@@ -51,7 +51,7 @@ export function sectionDone(events: readonly ProgressEvent[], section: SectionOu
   return section.lessons.length > 0 && nextLesson(events, section, policy) === null;
 }
 
-/** The daily review lesson is offered on home once a section has no lesson left. */
+/** The daily review is offered on home once the course has no lesson left. Until then its lessons hold the review. */
 export function reviewOffered(events: readonly ProgressEvent[], sections: readonly SectionOutline[], policy: ProgressPolicy = POLICY): boolean {
-  return sections.some((section) => sectionDone(events, section, policy));
+  return sections.length > 0 && sections.every((section) => sectionDone(events, section, policy));
 }

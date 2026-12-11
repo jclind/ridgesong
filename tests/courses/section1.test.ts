@@ -6,7 +6,7 @@ import { COURSES, THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import {
   CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, createQuestion, dueQuestionIds,
-  inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, taughtIn,
+  inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, seededRandom, taughtIn,
 } from '../../src/engine';
 import type { BuiltLesson, LessonSpec, Question, ReviewAnswer } from '../../src/engine';
 
@@ -66,7 +66,7 @@ describe('section 1 as data', () => {
     for (const slot of lesson.slots) expect(slot.pool.length).toBeGreaterThan(0);
     for (const idea of lesson.reviews) expect(taughtIn(section, idea)).toBeLessThan(at);
     expect(new Set(lesson.reviews).size).toBe(lesson.reviews.length);
-    expect(lesson.slots.filter((slot) => slot.yields).length).toBe(lesson.kind === 'checkpoint' ? 0 : LESSON_REVIEWS);
+    expect(lesson.slots.filter((slot) => slot.yields).length).toBe(lesson.kind === 'checkpoint' ? 0 : lesson.review ? 5 : LESSON_REVIEWS);
   });
 
   it('knows which of its questions it is about, and that others are not its own', () => {
@@ -190,7 +190,7 @@ describe('reviews never exceed three and never include an idea still inside its 
 
   const reviewsOf = (lesson: LessonSpec, history: readonly ReviewAnswer[], seed: string) => buildLesson(section, lesson.id, history, NEXT, seed).items.filter((item) => item.review);
 
-  it.each(numbered)('lesson $at: at most three, each one due, allowed here, and past its delay', ({ lesson, at }) => {
+  it.each(numbered.filter(({ lesson }) => !lesson.review))('lesson $at: at most three, each one due, allowed here, and past its delay', ({ lesson, at }) => {
     const due = new Set(dueQuestionIds(allMissed, NEXT));
     for (const seed of SEEDS) {
       const reviews = reviewsOf(lesson, allMissed, seed);
@@ -241,6 +241,49 @@ describe('reviews never exceed three and never include an idea still inside its 
 
   it('takes no reviews at the checkpoint, whose mix is fixed', () => {
     for (const seed of SEEDS) expect(reviewsOf(section.lessons[8] as LessonSpec, allMissed, seed)).toHaveLength(0);
+  });
+});
+
+describe('the review lesson', () => {
+  const lesson = section.lessons.find((item) => item.review) as LessonSpec;
+  const reviewsOf = (history: readonly ReviewAnswer[], seed = 'a') => buildLesson(section, lesson.id, history, NEXT, seed).items.filter((item) => item.review).map((item) => item.question.id);
+
+  it('is the seventh, and the only one', () => {
+    expect(section.lessons.filter((item) => item.review)).toEqual([section.lessons[6]]);
+  });
+
+  it('is half by ear, and half questions from before', () => {
+    for (const seed of SEEDS) {
+      const { items } = buildLesson(section, lesson.id, allMissed, NEXT, seed);
+      expect(items.map((item) => item.review)).toEqual([false, true, false, true, false, true, false, true, false, true]);
+      for (const item of items) if (!item.review) expect(isListening(item.question)).toBe(true);
+      for (const item of items) expect(mayAsk(section, 7, item.question)).toBe(true);
+    }
+  });
+
+  it('takes what is due, then what was missed most, then what was seen longest ago, and asks nothing twice', () => {
+    const history = [
+      answer('v1:findNote:C:2', false, DAY),
+      // Not due: missed on one day, on two days, and never, and right since.
+      answer('v1:spellChord:C:5', false, addDays(DAY, -9)), answer('v1:spellChord:C:5', true, DAY),
+      answer('v1:spellChord:C:4', false, addDays(DAY, -9)), answer('v1:spellChord:C:4', false, addDays(DAY, -8)), answer('v1:spellChord:C:4', true, DAY),
+      answer('v1:nameNote:C:3', true, addDays(DAY, -1)), answer('v1:nameNote:C:3', true, DAY), answer('v1:nameNote:C:6', true, DAY),
+      answer('v1:nameNote:C:5', true, addDays(DAY, -1)), answer('v1:nameNote:C:5', true, addDays(DAY, 0)),
+      answer('v1:findNote:C:7', true, DAY),
+    ].filter(({ questionId }) => questionId !== 'v1:nameNote:C:5');
+    const got = reviewsOf(history);
+    expect(got.slice(0, 3)).toEqual(['v1:findNote:C:2', 'v1:nameNote:C:3', 'v1:spellChord:C:4']);
+    expect(got[3]).toBe('v1:spellChord:C:5');
+    expect(got).toHaveLength(5);
+    for (const seed of SEEDS) expect(new Set(ids(buildLesson(section, lesson.id, history, NEXT, seed))).size).toBe(LESSON_LENGTH);
+  });
+
+  it('asks its own questions, with none said to be from before, for a learner with nothing to review', () => {
+    expect(reviewsOf([])).toEqual([]);
+  });
+
+  it('leaves out what it may not ask yet', () => {
+    expect(reviewsOf([answer('v1:nameChord:C:3m:hear', false, DAY), answer('v1:spellChord:G:1', false, DAY)])).toEqual([]);
   });
 });
 
@@ -315,34 +358,44 @@ describe('the daily review lesson', () => {
     expect(new Set(ids(built)).size).toBe(LESSON_LENGTH);
   });
 
-  it('is all reviews when ten or more are due, the most overdue first', () => {
+  it('is all reviews but the last when ten or more are due, the most overdue first', () => {
     const pool = sectionPool(section);
     const old = pool.slice(0, 6).map((question) => answer(question, false, addDays(DAY, -3)));
     const recent = pool.slice(6, 20).map((question) => answer(question, false, DAY));
     const built = buildDailyReview(section, [...recent, ...old], NEXT, 'a');
-    expect(reviews(built)).toHaveLength(LESSON_LENGTH);
+    expect(reviews(built)).toHaveLength(LESSON_LENGTH - 1);
     for (const question of pool.slice(0, 6)) expect(ids(built)).toContain(question.id);
   });
 
-  it('fills the rest with the questions missed on the most days', () => {
+  it('fills the rest with what was never met, then with what was seen longest ago, and not with the same old misses', () => {
     const pool = sectionPool(section);
-    const [twice, once, ...others] = pool as [Question, Question, ...Question[]];
+    const [twice, ...others] = pool as [Question, ...Question[]];
     const history = [
-      // Missed on two days and on one day, then answered right yesterday, so neither is due today.
+      // Missed on two days, then answered right yesterday, so it isn't due today.
       answer(twice, false, addDays(DAY, -9)), answer(twice, false, addDays(DAY, -8)), answer(twice, true, DAY),
-      answer(once, false, addDays(DAY, -9)), answer(once, true, DAY),
       // Ten questions were never met. The rest were answered right yesterday.
       ...others.slice(10).map((question) => answer(question, true, DAY)),
     ];
     expect(dueQuestionIds(history, NEXT)).toEqual([]);
-    for (const seed of SEEDS) {
-      const built = buildDailyReview(section, history, NEXT, seed);
-      expect(ids(built)).toContain(twice.id);
-      expect(ids(built)).toContain(once.id);
-      // A question never met counts as seen longest ago, so eight of those ten fill the other places.
-      const unmet = new Set(others.slice(0, 10).map((question) => question.id));
-      expect(ids(built).filter((id) => unmet.has(id))).toHaveLength(8);
+    const unmet = new Set(others.slice(0, 10).map((question) => question.id));
+    for (const seed of SEEDS) expect(ids(buildDailyReview(section, history, NEXT, seed)).filter((id) => unmet.has(id))).toHaveLength(9);
+  });
+
+  it('day after day, for a month, asks what is due and shows few of the questions it asked the day before', () => {
+    const random = seededRandom('month');
+    const log: ReviewAnswer[] = everything.map((question) => answer(question, random() > 0.15, DAY));
+    let before = new Set<string>();
+    let repeats = 0;
+    for (let on = 1; on <= 30; on++) {
+      const today = addDays(DAY, on);
+      const asked = ids(buildDailyReview(section, log, today, `day-${on}`));
+      expect(new Set(asked).size).toBe(LESSON_LENGTH);
+      const due = new Set(dueQuestionIds(log, today));
+      repeats += asked.filter((id) => before.has(id) && !due.has(id)).length;
+      before = new Set(asked);
+      for (const id of asked) log.push(answer(id, random() > 0.15, today));
     }
+    expect(repeats).toBe(0);
   });
 
   it('then fills with the questions seen longest ago', () => {
@@ -354,13 +407,26 @@ describe('the daily review lesson', () => {
       answer(question, true, stale.includes(question) ? addDays(DAY, -2) : DAY),
     ]);
     expect(dueQuestionIds(history, NEXT)).toEqual([]);
-    for (const seed of SEEDS) expect(ids(buildDailyReview(section, history, NEXT, seed)).sort()).toEqual(stale.map((question) => question.id).sort());
+    const old = new Set<string>(stale.map((question) => question.id));
+    for (const seed of SEEDS) expect(ids(buildDailyReview(section, history, NEXT, seed)).filter((id) => old.has(id))).toHaveLength(9);
   });
 
-  it('takes a due tune question once the section is over, and never fills with one', () => {
-    const tune = 'v1:tuneChord:C:amazing-grace:6';
-    expect(ids(buildDailyReview(section, [answer(tune, false, DAY)], NEXT, 'a'))).toContain(tune);
-    for (const seed of SEEDS) expect(buildDailyReview(section, [], NEXT, seed).items.every((item) => item.question.kind !== 'tuneChord')).toBe(true);
+  it('ends on the tune, with the question about it that is due, or the one seen longest ago', () => {
+    const tune = (stop: number) => `v1:tuneChord:C:amazing-grace:${stop}`;
+    for (const seed of SEEDS) {
+      const kinds = buildDailyReview(section, allMissed, NEXT, seed).items.map((item) => item.question.kind);
+      expect(kinds.filter((kind) => kind === 'tuneChord')).toHaveLength(1);
+      expect(kinds.at(-1)).toBe('tuneChord');
+    }
+    expect(ids(buildDailyReview(section, [answer(tune(6), false, DAY)], NEXT, 'a')).at(-1)).toBe(tune(6));
+    const seen = section.testOnly.map(createQuestion).map((question) => answer(question, true, question.id === tune(4) ? addDays(DAY, -1) : DAY));
+    expect(ids(buildDailyReview(section, seen, DAY, 'a')).at(-1)).toBe(tune(4));
+  });
+
+  it('ends on an earlier section\'s tune when its own has no questions', () => {
+    const second = { ...section, id: 'second', testOnly: [] };
+    expect(buildDailyReview(second, [], NEXT, 'a', [section]).items.at(-1)?.question.kind).toBe('tuneChord');
+    expect(buildDailyReview(second, [], NEXT, 'a').items).toHaveLength(LESSON_LENGTH);
   });
 
   it('skips due questions it cannot rebuild or that belong to another section', () => {

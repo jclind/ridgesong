@@ -40,7 +40,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |
-| The daily review lesson is offered once a section has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
+| The daily review is offered once the course has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
 
 `tests/progress/flow.test.ts` runs one learner through all of it with the real store and the real engine.
 

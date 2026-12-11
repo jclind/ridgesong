@@ -142,11 +142,13 @@ function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
 }
 
 function statsPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {
-  const section = course.sections.find((item) => item.id === stats.section);
-  // A practice lesson goes by its section's tune.
-  const practice = stats.lesson === null;
-  const title = (practice ? section?.tune.title : section?.lessons.find((item) => item.id === stats.lesson)?.title) ?? '';
-  const heading = practice ? 'Practice done' : 'Lesson done';
+  const review = stats.section === null;
+  const section = review ? course.sections.at(-1) : course.sections.find((item) => item.id === stats.section);
+  // A practice lesson goes by its section's tune, and a review by the sections it is about.
+  const practice = !review && stats.lesson === null;
+  const all = course.sections.length > 1 ? `Sections 1 to ${course.sections.length}` : section?.title;
+  const title = (review ? all : practice ? section?.tune.title : section?.lessons.find((item) => item.id === stats.lesson)?.title) ?? '';
+  const heading = review ? 'Review done' : practice ? 'Practice done' : 'Lesson done';
   const total = section?.lessons.length ?? 0;
   const found = section ? lessonsDone(ctx.store.events(course.id), section).size : 0;
   const tile = (value: string, label: string, lands: number, said = '') =>

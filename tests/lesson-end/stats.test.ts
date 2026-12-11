@@ -41,8 +41,13 @@ describe("a finished lesson's numbers", () => {
   it('is nothing for a sitting that was never finished, that was not a lesson, or that is not there', () => {
     const run = runs.lesson('chord-1');
     expect(statsOf([start(run, ['a'], 0), answer(run, day(0), true, 'a')], run.id)).toBeNull();
-    for (const other of [runs.review(), runs.test(), runs.warmup()]) expect(statsOf([end(other, day(0))], other.id)).toBeNull();
+    for (const other of [runs.test(), runs.warmup()]) expect(statsOf([end(other, day(0))], other.id)).toBeNull();
     expect(statsOf([], '')).toBeNull();
+  });
+
+  it('counts a review, which belongs to no section', () => {
+    const run = runs.review();
+    expect(statsOf([start(run, ['a', 'b'], 0), answer(run, day(0), true, 'a'), answer(run, day(0), false, 'b'), answer(run, day(0), true, 'b'), end(run, day(0))], run.id)).toMatchObject({ passed: true, section: null, lesson: null, right: 1, total: 2 });
   });
 
   it('counts a checkpoint the same way, and says whether it passed', () => {

@@ -126,8 +126,9 @@ describe('replay', () => {
       Object.freeze(answer('q', true, '2026-12-03')),
       Object.freeze(answer('q', false, '2026-12-01')),
       Object.freeze(answer('q', true, '2026-12-02')),
+      Object.freeze(answer('q', true, '2026-12-04')),
     ]);
-    expect(standing(history, '2026-12-03')).toEqual([{ questionId: 'q', box: 2, dueDay: '2026-12-07' }]);
+    expect(standing(history, '2026-12-04')).toEqual([{ questionId: 'q', box: 2, dueDay: '2026-12-08' }]);
     expect(history[0]?.day).toBe('2026-12-03');
   });
 
@@ -138,9 +139,18 @@ describe('replay', () => {
     expect(dueQuestionIds(history, '2026-12-06')).toEqual(['q']);
   });
 
-  it('counts an early answer, and schedules from the day it was given', () => {
+  it('a right answer before the question is due changes nothing but the day it was last seen', () => {
     const history = [answer('q', true, '2026-12-01'), answer('q', true, '2026-12-02')];
-    expect(standing(history, '2026-12-02')).toEqual([{ questionId: 'q', box: 2, dueDay: '2026-12-06' }]);
+    expect(standing(history, '2026-12-02')).toEqual([{ questionId: 'q', box: 1, dueDay: '2026-12-03' }]);
+    expect(reviewSchedule(history, '2026-12-02')[0]?.lastDay).toBe('2026-12-02');
+    // Right every day for four days, it has been due twice.
+    const daily = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04'].map((day) => answer('q', true, day as LocalDate));
+    expect(standing(daily, '2026-12-04')).toEqual([{ questionId: 'q', box: 2, dueDay: '2026-12-07' }]);
+  });
+
+  it('a miss before the question is due brings it back the next day', () => {
+    const history = [answer('q', true, '2026-12-01'), answer('q', true, '2026-12-03'), answer('q', false, '2026-12-04')];
+    expect(standing(history, '2026-12-04')).toEqual([{ questionId: 'q', box: 0, dueDay: '2026-12-05' }]);
   });
 
   it('sorts by due day, then by ID', () => {

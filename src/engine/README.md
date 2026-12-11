@@ -52,7 +52,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 - Boxes are 1, 2, 4, 8, and 16 days. A first right day puts a question in the 2-day box.
 - The unit is the learner's local day as stored on each answer. Review never reads a clock time.
 - If any answer to a question on a day was a miss, that day is a miss day and the question is due the next day. The order of the day's answers doesn't matter, and neither does which lesson they were in.
-- A day with only right answers moves the question up one box, however many times it was asked that day.
+- A day with only right answers moves the question up one box, however many times it was asked that day, and only if it was due. A right answer before that changes nothing.
 - An answer counts whatever kind of run it came from.
 
 ## Lessons
@@ -64,7 +64,8 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
 - A checkpoint's mix is fixed and it takes no reviews.
-- The daily review lesson takes every due review, up to its ten places, then fills from the section's pools: missed on the most days first, then seen longest ago. It always has ten questions.
+- A section's review lesson, marked `review`, gives every yielding place to review: what is due, then what was missed on the most days, then what was seen longest ago.
+- The daily review takes every due review, then fills from the section's pools with what was seen longest ago. Its last question is about a finished section's tune. It always has ten questions.
 - Both builders take a seed, the run's ID. The same seed, answers, and day give the same questions.
 - A run's own answers change what is due. So a run takes its answers and its day from `inputsForRun`: the whole log and today until its first answer, and after that the log as it stood at that first answer, on that answer's day. That is how a run reloaded at question six gets the same question six, even past midnight.
 

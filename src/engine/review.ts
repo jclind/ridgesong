@@ -5,7 +5,9 @@
  * The unit is a day, the learner's local day as stored on each answer. If any answer to a
  * question on a day was a miss, that day is a miss day for the question, and the question
  * is due the next day. It doesn't matter whether the miss came first or last, or which
- * lesson it was in. A day with only right answers moves the question up one box, once.
+ * lesson it was in. A day with only right answers moves the question up one box, once, and
+ * only when the question was due. A right answer before that changes nothing, so asking a
+ * question early can't put off its review.
  */
 import { addDays, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
@@ -97,15 +99,19 @@ export function reviewSchedule(answers: readonly ReviewAnswer[], today: LocalDat
   const items: ReviewItem[] = [];
   for (const [questionId, byDay] of days) {
     let box: ReviewBox = 0;
+    let dueDay: LocalDate | null = null;
     let lastDay: LocalDate | null = null;
     let missDays = 0;
     for (const day of [...byDay.keys()].sort()) {
       const missed = byDay.get(day) === true;
       if (missed) missDays += 1;
-      box = (missed ? 0 : Math.min(box + 1, REVIEW_DAYS.length - 1)) as ReviewBox;
+      if (missed || dueDay === null || day >= dueDay) {
+        box = (missed ? 0 : Math.min(box + 1, REVIEW_DAYS.length - 1)) as ReviewBox;
+        dueDay = addDays(day, REVIEW_DAYS[box]);
+      }
       lastDay = day;
     }
-    if (lastDay) items.push({ questionId, box, dueDay: addDays(lastDay, REVIEW_DAYS[box]), lastDay, missDays });
+    if (lastDay && dueDay) items.push({ questionId, box, dueDay, lastDay, missDays });
   }
   return items.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.questionId < b.questionId ? -1 : a.questionId > b.questionId ? 1 : 0));
 }

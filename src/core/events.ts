@@ -87,6 +87,8 @@ export interface RunEndEvent extends EventStamp {
 export interface ListedQuestion {
   readonly id: QuestionId;
   readonly choices?: readonly string[];
+  /** True for one that comes back from an earlier lesson. */
+  readonly review?: boolean;
 }
 
 /**

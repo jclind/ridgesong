@@ -110,8 +110,8 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: [...MAJORS.map(chordIdea), 'seven', 'scale', 'home'],
   },
   {
-    id: 'stand-in-hear', title: 'Hear 1, 4 and 5 in G', kind: 'lesson', teaches: [],
-    slots: [ask(hear(...MAJORS)), ask(build(...FIVE)), ask(hear(...MAJORS)), ask(MIXED_CHANGES), ask(hear(...MAJORS)), orReview(build(...FIVE)), orReview(hearNote(EVERY)), orReview(build(...FIVE)), ask(MAJOR_CHANGES), ask(hearNote(EVERY))],
+    id: 'stand-in-hear', title: 'Hear 1, 4 and 5 in G', kind: 'lesson', review: true, teaches: [],
+    slots: [ask(hear(...MAJORS)), orReview(build(...FIVE)), ask(hear(...MAJORS)), orReview(see(...FIVE)), ask(hearNote(EVERY)), orReview(MIXED_CHANGES), ask(hear(...MAJORS)), orReview(build(...FIVE)), ask(hearNote(EVERY)), orReview(MAJOR_CHANGES)],
     reviews: [...FIVE.map(chordIdea), 'seven', 'scale', 'home'],
   },
   {

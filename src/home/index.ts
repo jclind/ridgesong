@@ -88,7 +88,7 @@ interface View {
 
 /** What the card says over the lesson's name. */
 function cardSays(up: NextUp, course: CourseSpec): string {
-  if (up.waitingFor === null) return `Lesson ${up.number} of ${up.section.lessons.length}`;
+  if (up.waitingFor === null) return `Lesson ${up.number} of ${up.section.lessons.length}${up.lesson?.review ? ', review' : ''}`;
   return `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
 }
 
@@ -107,7 +107,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     const read = (): View => {
       return { today: ctx.store.today(), up: nextUp(ctx.store.events(course.id), course), streak: streakNow(ctx, course) };
     };
-    const keyOf = ({ today, up, streak }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson.id, up.waitingFor, up.partway, streak]);
+    const keyOf = ({ today, up, streak }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson?.id, up.waitingFor, up.partway, streak]);
     const stopOf = (view: View, lesson: string) => view.up.section.lessons.findIndex((item) => item.id === lesson);
     const litIn = (view: View) => new Set([...view.up.done].map((id) => stopOf(view, id)));
     const find = <T extends Element>(selector: string): T | null => el.querySelector<T>(selector);
@@ -136,7 +136,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         <div class="range69">
           <div class="sky69"><div class="land69"></div></div>
           <div class="dots69" role="group" aria-label="Sections"></div>
-          <div class="cards"><div class="track69"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson.title)}</h2></div></div></div>
+          <div class="cards"><div class="track69"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson?.title ?? 'Review')}</h2></div></div></div>
         </div>`;
       const card = find<HTMLElement>('.card');
       card?.append(start);

@@ -1613,3 +1613,17 @@ a.sec60 { text-decoration: none; }
   .dots69 i { transition: none; }
   .now69 { animation: none; }
 }
+
+/* The label over a question that comes back from an earlier lesson. It stands in the room over the prompt, so the prompt and the keys stay where they are. */
+.review70 { display: flex; align-items: center; gap: 8px; width: max-content; height: 24px; margin: 20px 4px 0; font-size: 15px; line-height: 24px; font-weight: 500; color: var(--ink); }
+.review70 svg { flex: none; width: 24px; height: 24px; padding: 5px; border-radius: 12px; background: var(--ink); color: var(--paper); }
+.review70 path { transform-origin: 7px 7px; animation: again70 .7s .35s cubic-bezier(.3, .7, .2, 1) backwards; }
+.review70 + .prompt { margin-top: 4px; }
+@keyframes again70 { from { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) { .review70 path { animation: none; } }
+/* The two other looks, on a preview, until one is picked. */
+:is([data-label="words"], [data-label="tag"]) .review70 { gap: 6px; font-size: 14px; }
+:is([data-label="words"], [data-label="tag"]) .review70 svg { width: 14px; height: 14px; padding: 0; border-radius: 0; background: none; color: inherit; }
+:is([data-label="words"], [data-label="tag"]) .review70 path { animation: none; }
+[data-label="words"] .review70 { font-weight: 400; color: var(--muted); }
+[data-label="tag"] .review70 { padding: 0 10px 0 8px; border-radius: 12px; background: var(--card); font-size: 13px; }

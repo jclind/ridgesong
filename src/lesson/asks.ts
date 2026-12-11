@@ -33,6 +33,8 @@ interface AskBase {
   /** The question's ID, or `null` for a sample question that is never saved. */
   readonly id: QuestionId | null;
   readonly text: string;
+  /** True when it comes back from an earlier lesson, which a label says. */
+  readonly review?: boolean;
   /** A line over the keys until the answer is checked, for a question that can't count on a lesson before it. */
   readonly hint?: string;
 }
@@ -125,7 +127,7 @@ export function askFor(item: LessonItem, { sayKey = false, section }: { readonly
   const [first] = words;
   if (!first) throw new Error(`No words for ${question.id}`);
   const choices = (item.choices ?? []).map((value) => ({ value, name: choiceName(question, value) }));
-  const base = { id: question.id, text: promptOf(question, sayKey) };
+  const base = { id: question.id, text: promptOf(question, sayKey), ...(item.review ? { review: true } : {}) };
   switch (question.kind) {
     case 'findHome':
     case 'findNote':
