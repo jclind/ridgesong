@@ -1594,8 +1594,7 @@ a.sec60 { text-decoration: none; }
 .step69:focus-visible { outline: 2px solid var(--ink); outline-offset: -6px; border-radius: 16px; }
 .range69 > .cards { flex: 2 0 auto; display: flex; flex-direction: column; justify-content: center; margin: 0; padding: 0 0 14px; }
 .track69 { display: grid; }
-.track69 > .card { grid-area: 1 / 1; display: flex; flex-direction: column; margin: 0 20px; }
-.track69 > .card > .pill { margin-top: auto; }
+.track69 > .card { grid-area: 1 / 1; margin: 0 20px; }
 .now69 { animation: arrive .25s ease-out backwards; }
 @media (max-width: 350px) { .away69 h2 { font-size: 18px; line-height: 27px; } }
 /* A short phone gives up the empty sky over the highest stop. */
