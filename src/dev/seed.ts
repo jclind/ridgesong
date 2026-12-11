@@ -313,11 +313,11 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'move-to-g',
-    about: 'Seven lessons done, one a day with a miss in each. The lesson that moves to G is open today on its second question, which changes key partway.',
+    about: 'Seven lessons done, one a day with a miss in each. The lesson that moves to G is open today on its fourth question, which changes key partway. The next two each change it too.',
     play: (learner) => {
       learner.warmup();
       learner.lessonADay(7, 1);
-      learner.lessonOpen(1);
+      learner.lessonOpen(3);
     },
   },
   { name: 'checkpoint-next', about: 'Every lesson done, the last one yesterday. The checkpoint is next.', play: toCheckpoint },

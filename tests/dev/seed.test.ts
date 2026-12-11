@@ -126,7 +126,7 @@ describe('the seeded states', () => {
     const seeded = await make('move-to-g');
     const start = seeded.events.filter((event) => event.type === 'start').at(-1);
     expect(start?.run).toMatchObject({ kind: 'lesson', lesson: 'move-to-g' });
-    expect(start?.type === 'start' && start.questions[1]?.id).toMatch(/^v1:transposeChord:C:G:/);
+    expect(start?.type === 'start' && start.questions.slice(3, 6).map(({ id }) => id)).toEqual([expect.stringMatching(/^v1:transposeChord:C:G:/), expect.stringMatching(/^v1:nameChord:C:/), expect.stringMatching(/^v1:spellChord:G:/)]);
   });
 
   it('course-done: every section there is was finished yesterday, and only the review is left', async () => {

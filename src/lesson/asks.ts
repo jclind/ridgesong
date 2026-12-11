@@ -130,8 +130,8 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       return {
         ...base, form: 'keys',
         steps: [
-          { want: onKeyboard(question.sourceNotes), label: `in ${question.sourceKey}`, key: keyName(question.sourceKey), ...first },
-          { want: onKeyboard(question.answer), label: `in ${question.targetKey}`, key: keyName(question.targetKey), ...(words[1] ?? first) },
+          { want: onKeyboard(question.sourceNotes), label: question.sourceKey, key: keyName(question.sourceKey), ...first },
+          { want: onKeyboard(question.answer), label: question.targetKey, key: keyName(question.targetKey), ...(words[1] ?? first) },
         ],
       };
     case 'followChange':
