@@ -7,7 +7,7 @@ import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
 import type { SectionSpec, TeachSpec } from '../engine/course';
-import { choiceName, sheetWords } from '../engine/explain';
+import { changeWords, choiceName, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
 import type { Key } from '../engine/keys';
 import type { VoicedChord } from '../engine/progressions';
@@ -136,7 +136,7 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       };
     case 'followChange':
       return {
-        ...base, form: 'keys', done: `That's ${question.steps.join(', ')}.`,
+        ...base, form: 'keys', done: changeWords(question),
         steps: question.answer.map((pcs, index) => ({ want: onKeyboard(pcs), label: question.steps[index] ?? '', ...(words[index] ?? first) })),
       };
     case 'nameNote':

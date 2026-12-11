@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_KEYS, DEGREES, createQuestion, diatonicChords, sheetWords } from '../../src/engine';
+import { ALL_KEYS, DEGREES, changeWords, createQuestion, diatonicChords, lessonPool, sheetWords } from '../../src/engine';
 import type { QuestionSpec } from '../../src/engine';
 import { SECTION_1 } from '../../src/courses/theory';
 
@@ -49,6 +49,28 @@ describe('the sheet says what a chord is', () => {
   });
   it('a change has a line for each chord', () => {
     expect(words({ kind: 'followChange', key: 'C', steps: ['1', '4'] })).toEqual([{ right: 'C, E, G is the 1 chord.', wrong: "It's C, E, G." }, { right: 'F, A, C is the 4 chord.', wrong: "It's F, A, C." }]);
+  });
+});
+
+describe('the line that ends a change', () => {
+  const change = (...steps: ('1' | '4' | '5' | '2m' | '6m')[]) => changeWords(createQuestion({ kind: 'followChange', key: 'C', steps }));
+  it('says what the change did, in the cards\' words', () => {
+    expect(change('1', '4', '5')).toBe('Home, away, then the pull back.');
+    expect(change('1', '5', '4')).toBe('Home, the pull, then away. It ends up in the air.');
+    expect(change('4', '5', '1')).toBe('Away, the pull back, then home.');
+    expect(change('5', '4', '1')).toBe('The pull, away, then home.');
+    expect(change('1', '6m', '4')).toBe('Home, a darker turn, then away.');
+    expect(change('6m', '4', '5')).toBe('Dark, away, then the pull back.');
+    expect(change('2m', '5', '1')).toBe('Dark, the pull, then home.');
+    expect(change('6m', '2m', '5')).toBe('Two dark chords, then the pull back.');
+  });
+  it('names a change with no line of its own by its numbers', () => {
+    expect(change('5', '1')).toBe("That's 5, 1.");
+  });
+  it('has a line of its own for every change section 1 asks', () => {
+    const changes = SECTION_1.lessons.flatMap((lesson) => lessonPool(lesson)).filter((question) => question.kind === 'followChange');
+    expect(changes.length).toBeGreaterThan(0);
+    for (const question of changes) expect(changeWords(question), question.id).not.toMatch(/^That's/);
   });
 });
 

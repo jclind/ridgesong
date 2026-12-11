@@ -1,6 +1,6 @@
 /**
  * Questions. A question is plain data built from a short spec, and its ID is enough to
- * build it again. The prompts here are working text; the course's words replace them.
+ * build it again. The prompts are the words a learner reads, so one changes only with the course's copy.
  */
 import { questionId, parseQuestionId, QUESTION_ID_VERSION } from '../core/question-id';
 import type { QuestionId } from '../core/question-id';

@@ -1,13 +1,13 @@
 /**
  * The words around a question: the line the answer sheet shows, and the small name on an
- * answer tile. Working text, like the prompts. The course's own words replace them.
+ * answer tile. `tests/engine/explain.test.ts` names each line.
  */
 import { chordByNumber } from './chords';
 import type { ChordNumber } from './chords';
 import { scale } from './keys';
 import type { Key } from './keys';
 import { noteName } from './pitch';
-import type { Question } from './questions';
+import type { FollowChangeQuestion, Question } from './questions';
 import { nth } from './nth';
 
 /** One line for a right answer and one for a wrong one. Both name the answer, and they are often the same line. */
@@ -78,6 +78,27 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     case 'followChange':
       return question.steps.map((step) => ({ right: `${chordLetters(question.key, step)} is the ${step} chord.`, wrong: `It's ${chordLetters(question.key, step)}.` }));
   }
+}
+
+/**
+ * What a change does from its first chord to its last, in the words the cards teach: the 1 is
+ * home, the 4 leans away, the 5 pulls back, and a minor chord is dark.
+ */
+const CHANGES: Readonly<Record<string, string>> = {
+  '1 4 5': 'Home, away, then the pull back.',
+  '1 5 4': 'Home, the pull, then away. It ends up in the air.',
+  '4 5 1': 'Away, the pull back, then home.',
+  '5 4 1': 'The pull, away, then home.',
+  '1 6m 4': 'Home, a darker turn, then away.',
+  '6m 4 5': 'Dark, away, then the pull back.',
+  '2m 5 1': 'Dark, the pull, then home.',
+  '6m 2m 5': 'Two dark chords, then the pull back.',
+};
+
+/** The sheet's line for a change with every chord right. A change with no line of its own is named by its numbers. */
+export function changeWords(question: FollowChangeQuestion): string {
+  const own = question.key.endsWith('m') ? undefined : CHANGES[question.steps.join(' ')];
+  return own ?? `That's ${question.steps.join(', ')}.`;
 }
 
 /** The small name under an answer tile's number: a note's letter, or a chord's name. */

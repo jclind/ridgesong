@@ -60,7 +60,6 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - It isn't the day's lesson and starts no streak. A missed question in it does come due for review.
 - A held Enter or Space presses a button once, never the one on the next step too.
 - The card gives up height before a short phone has to scroll.
-- Its words are working text.
 
 ## The lesson
 
@@ -90,7 +89,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Closing a lesson goes home. If a question was answered, home's button says Resume and picks the same sitting back up at the question it reached, on that day or a later one. A reload does too.
 - A sitting saves its questions when the first one shows, so a reload asks the same ones.
 - The report flag on the sheet sends a few lines about a question to Netlify Forms. It stays hidden in a production build until the site's form detection is turned on.
-- The words on the sheets are working text, written from the question. Section 1's own words replace them.
+- The words on the sheets are written from the question, and each says a thing once. A wrong answer's line doesn't lead with the answer, because its key or tile is already marked. A note heard is named as heard, not counted. A chord built in a key with a black key names that key's scale, since every other white key no longer gives the chord.
+- A major key's three major chords have a word each: the 1 sounds like home, the 4 leans away from home, and the 5 pulls back toward home. Each chord's teaching card says so, the sheet says it when the chord is heard, and the line that ends a change is made of them: Home, away, then the pull back. A minor chord is dark.
 
 ## The end of a lesson
 

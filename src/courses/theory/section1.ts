@@ -102,19 +102,19 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'chord-1', title: 'The 1 chord', kind: 'lesson', teaches: [chordIdea('1')],
-    teach: { title: 'The 1 chord', text: 'Start on home, C. Stack every other note from there.', parts: [part('1')] },
+    teach: { title: 'The 1 chord', text: 'Start on home, C. Stack every other note from there. This chord sounds like home.', parts: [part('1')] },
     slots: [ask(see('1')), ask(build('1')), ask(hearNote), orReview(find), ask(hearNote), orReview(nameNote), ask(hearNote), orReview(find), ask(hearNote), ask(nameNote)],
     reviews: ['scale', 'home'],
   },
   {
     id: 'chord-5', title: 'The 5 chord', kind: 'lesson', teaches: [chordIdea('5')],
-    teach: { title: 'The 5 chord', text: 'Count up to 5 from home, C to G. Stack every other note from there.', parts: [part('1'), part('5')] },
+    teach: { title: 'The 5 chord', text: 'Count up to 5 from home, C to G. Stack every other note from there. It pulls back toward home.', parts: [part('1'), part('5')] },
     slots: [ask(see('5')), ask(build('5')), ask(hearNote), orReview(see('1')), orReview(build('1')), ask(hearNote), orReview(nameNote), ask(find), ask(hearNote), ask(find)],
     reviews: ['scale', chordIdea('1'), 'home'],
   },
   {
     id: 'chord-4', title: 'The 4 chord', kind: 'lesson', teaches: [chordIdea('4')],
-    teach: { title: 'The 4 chord', text: 'Count up to 4 from home, C to F. Stack every other note from there.', parts: [part('1'), part('4')] },
+    teach: { title: 'The 4 chord', text: 'Count up to 4 from home, C to F. Stack every other note from there. It leans away from home.', parts: [part('1'), part('4')] },
     slots: [ask(see('4')), ask(build('4')), ask(hear('1')), orReview(see('1', '5')), orReview(build('1', '5')), ask(hearNote), ask(MAJOR_CHANGES), orReview(hearNote), ask(MAJOR_CHANGES), ask(find)],
     reviews: [chordIdea('1'), chordIdea('5'), 'scale', 'home'],
   },

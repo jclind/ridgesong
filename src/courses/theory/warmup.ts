@@ -1,6 +1,6 @@
 /**
  * The first visit. Four questions about the numbers of a key, then a tune whose first three
- * notes are the 3, the 2, and the 1. The words here are working text.
+ * notes are the 3, the 2, and the 1.
  */
 import type { WarmupSpec } from '../../engine/course';
 
