@@ -503,7 +503,7 @@ try {
       const seen = {};
       await until(() => a.evaluate('return Boolean(document.querySelector("#kb g[data-m=\\"69\\"]"))'), 'the first question');
       seen.before = await look();
-      // "Tap 6 in C": A is right.
+      // "Tap the 6": A is right.
       await press('#kb g[data-m="69"]');
       seen.right = await sheetUp();
       await onward();
@@ -697,12 +697,12 @@ try {
       [JSON.stringify(opened), JSON.stringify(held)],
     );
     await answer('#kb g[data-m="60"]');
-    await heading('Tap 2 in C');
+    await heading('Tap the 2');
     await answer('#kb g[data-m="62"]');
     await heading('E is which number?');
     const reloaded = await load('production/index.html');
     await answer('[data-a="3"]');
-    await heading('Tap 5 in C');
+    await heading('Tap the 5');
     await answer('#kb g[data-m="67"]');
     await heading('Tap the key with the dot');
     for (const key of [64, 62, 60]) await press(`#kb g[data-m="${key}"]`);

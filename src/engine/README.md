@@ -38,7 +38,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `nameChord` | `v1:nameChord:C:5:see` | sees a chord and picks its number | a label |
 | `nameChord` | `v1:nameChord:C:5:hear` | hears a chord after the cadence and picks its number | a label |
 | `followChange` | `v1:followChange:C:1:4:5` | builds two to four chords in order | three taps per chord |
-| `transposeChord` | `v1:transposeChord:C:G:5` | moves a chord to another key and builds it | three taps |
+| `transposeChord` | `v1:transposeChord:C:G:5` | builds a chord in one key, then in another | three taps each |
 | `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
 
 - A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.

@@ -34,7 +34,7 @@ function counted(key: Key, degree: number): string {
 }
 
 /**
- * The sheet's lines for a question: one pair, or one pair per chord of a named change.
+ * The sheet's lines for a question: one pair, or one pair for each chord it builds.
  */
 export function sheetWords(question: Question): readonly SheetWords[] {
   switch (question.kind) {
@@ -56,8 +56,11 @@ export function sheetWords(question: Question): readonly SheetWords[] {
       return [{ right: `Every other key, starting on ${root}.`, wrong: `It's ${chordLetters(question.key, question.chord)}: every other key from ${root}.` }];
     }
     case 'transposeChord': {
-      const letters = chordLetters(question.targetKey, question.targetChord);
-      return [{ right: `In ${question.targetKey} the ${question.targetChord} chord is ${letters}.`, wrong: `It's ${letters}: the ${question.targetChord} chord of ${question.targetKey}.` }];
+      const pair = (key: Key, chord: ChordNumber): SheetWords => {
+        const letters = chordLetters(key, chord);
+        return { right: `In ${key} the ${chord} chord is ${letters}.`, wrong: `It's ${letters}: the ${chord} chord of ${key}.` };
+      };
+      return [pair(question.sourceKey, question.sourceChord), pair(question.targetKey, question.targetChord)];
     }
     case 'followChange':
       return question.steps.map((step) => ({ right: `${chordLetters(question.key, step)} is the ${step} chord.`, wrong: `It's ${chordLetters(question.key, step)}.` }));

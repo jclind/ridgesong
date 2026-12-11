@@ -269,7 +269,7 @@ window.proveFirst = async () => {
 
   await check('a reload opens the same page, silent, whatever page the address names', async () => {
     const wrong: (string | false)[] = [];
-    const pages = [['fresh', '#/first', 'Ridgesong'], ['first-question', '#/first?page=questions', 'Tap 2 in C'], ['first-tune', '#/first?page=tune', 'Tap the key with the dot'], ['first-card', '#/first?page=card', 'Know this tune?']] as const;
+    const pages = [['fresh', '#/first', 'Ridgesong'], ['first-question', '#/first?page=questions', 'Tap the 2'], ['first-tune', '#/first?page=tune', 'Tap the key with the dot'], ['first-card', '#/first?page=card', 'Know this tune?']] as const;
     for (const [state, hash, h1] of pages) {
       for (const from of ['#/', ...pages.map(([, address]) => address), '#/first?page=hello', '#/first?page=nowhere']) {
         const it = await open(state, { hash: from });
@@ -287,7 +287,7 @@ window.proveFirst = async () => {
     settle(it, 1, false);
     settle(it, 2);
     it.reload();
-    wrong.push(is(it.at().h1 === 'Tap 5 in C', 'reloaded with one left', it.at().h1));
+    wrong.push(is(it.at().h1 === 'Tap the 5', 'reloaded with one left', it.at().h1));
     settle(it, 3);
     it.reload();
     wrong.push(is(it.at().h1 === 'Review mistakes', 'reloaded with a miss to come back', it.at().h1));
@@ -366,7 +366,7 @@ window.proveFirst = async () => {
     hello.store.record(THEORY.id, { type: 'answer', run, questionId: 'v1:findHome:C', correct: true });
     tap('#kb [data-m="60"]');
     tap('#go');
-    wrong.push(is(hello.events().filter((event) => event.type === 'start').length === 1 && hello.at().h1 === 'Tap 2 in C', 'started in another tab', [kinds(hello.events()), hello.at().h1]));
+    wrong.push(is(hello.events().filter((event) => event.type === 'start').length === 1 && hello.at().h1 === 'Tap the 2', 'started in another tab', [kinds(hello.events()), hello.at().h1]));
     settle(hello, 1);
     wrong.push(is(hello.events().at(-1)?.run.id === 'other', 'the run an answer went to', hello.events().at(-1)));
     hello.stop();

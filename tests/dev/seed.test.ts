@@ -122,6 +122,13 @@ describe('the seeded states', () => {
     expect(lessons.find((lesson) => lesson.id === next(seeded))?.review).toBe(true);
   });
 
+  it('move-to-g: the lesson that moves to G is open on the question that changes key partway', async () => {
+    const seeded = await make('move-to-g');
+    const start = seeded.events.filter((event) => event.type === 'start').at(-1);
+    expect(start?.run).toMatchObject({ kind: 'lesson', lesson: 'move-to-g' });
+    expect(start?.type === 'start' && start.questions[1]?.id).toMatch(/^v1:transposeChord:C:G:/);
+  });
+
   it('course-done: every section there is was finished yesterday, and only the review is left', async () => {
     const two = withStandIn(THEORY);
     const seeded = await seed('course-done', { course: two, now: NOW, timeZone: ZONE });
@@ -228,7 +235,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'move-to-g', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

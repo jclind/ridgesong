@@ -17,7 +17,7 @@ import { reviewOffered } from '../progress/path';
 import { keepsTheDay } from '../progress/streak';
 import { HOME } from '../shell/routes';
 import type { AppRoute, ReviewRoute } from '../shell/routes';
-import { PICKED_LOOK, askFor, saysKey } from './asks';
+import { PICKED_LOOK, askFor } from './asks';
 import type { Ask } from './asks';
 import { sectionNow } from './next';
 import type { Finished } from './next';
@@ -55,7 +55,7 @@ export function reviewMount({ course, finished, report }: ReviewOptions): Mount<
     const asked = (item: LessonItem) => {
       const { question } = item;
       const about = question.kind === 'tuneChord' ? course.sections.find(({ tune }) => tune.id === question.tune) : undefined;
-      const ask = askFor({ ...item, review: false }, { sayKey: saysKey(course, section), ...(about ? { section: about } : {}) });
+      const ask = askFor({ ...item, review: false }, about ? { section: about } : {});
       // The section is finished, so its tune is no secret, and nothing else here says which one this is.
       return about ? { ...ask, text: ask.text.replace(/\?$/, ` in ${about.tune.title}?`) } : ask;
     };

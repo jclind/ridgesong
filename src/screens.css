@@ -1613,6 +1613,24 @@ a.sec60 { text-decoration: none; }
 }
 
 /* The label over a question that comes back from an earlier lesson. It stands in the room over the prompt, so the prompt and the keys stay where they are. */
-.review70 { display: flex; align-items: center; gap: 6px; width: max-content; height: 24px; margin: 20px 4px 0; font-size: 14px; line-height: 24px; color: var(--muted); }
+.over71 { display: flex; align-items: center; gap: 14px; height: 24px; margin: 20px 4px 0; font-size: 14px; line-height: 24px; color: var(--muted); }
+.over71 + .prompt { margin-top: 4px; }
+.review70 { display: flex; align-items: center; gap: 6px; }
 .review70 svg { flex: none; width: 14px; height: 14px; }
-.review70 + .prompt { margin-top: 4px; }
+/* The key the question is in. When it isn't the last one's, the old letter rolls up and the new one follows it. */
+.key71 { color: var(--ink); white-space: nowrap; }
+.key71 b { font-weight: 500; }
+.rolls71 { display: inline-grid; overflow: hidden; vertical-align: bottom; }
+.rolls71 i { grid-area: 1 / 1; font-style: normal; animation: rollin71 .45s .5s cubic-bezier(.3, 0, .2, 1) backwards; }
+.rolls71 i:first-child { visibility: hidden; animation-name: rollout71; }
+@keyframes rollout71 { from { visibility: visible; } to { visibility: visible; translate: 0 -100%; } }
+@keyframes rollin71 { from { translate: 0 100%; } }
+@media (prefers-reduced-motion: reduce) { .rolls71 i { animation: none; } }
+/* Three looks, on a preview, until one is picked. */
+.ltop > .key71 { display: none; }
+[data-keylook="corner"] .ltop > .key71 { display: block; flex: none; margin-left: -2px; font-size: 15px; line-height: 24px; }
+:is([data-keylook="corner"], [data-keylook="piano"]) .over71 > .key71 { display: none; }
+:is([data-keylook="corner"], [data-keylook="piano"]) .over71 { gap: 0; }
+[data-keylook="piano"] .kbwrap[data-key]::before { content: attr(data-key); display: block; height: 28px; margin-bottom: 3px; border-radius: 9px 9px 0 0; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 500; line-height: 28px; text-align: center; letter-spacing: .02em; }
+[data-keylook="piano"] .cuekey small { font-size: 0; }
+[data-keylook="piano"] .cuekey small::before { content: attr(data-key); font-size: 14px; font-weight: 500; color: var(--ink); }

@@ -174,6 +174,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let started = options.started === true;
   /** Right answers since the last miss, and whether five in a row has had its moment. */
   let inRow = 0;
+  /** The key the last question was in, so the label can show it change. */
+  let keyWas: string | undefined;
   let fived = false;
 
   const find = <T extends Element = HTMLElement>(selector: string): T | null => el.querySelector<T>(selector);
@@ -297,7 +299,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const chip = (k: number, n: string) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}">${esc(n)}</span>`;
     const target = Q.cadence.length;
     return `<div class="cue" aria-hidden="true">
-      <div class="cuekey"><div>${Q.cadenceLabels.map((n, k) => chip(k, n)).join('')}</div><small>Sets the key</small></div>
+      <div class="cuekey"><div>${Q.cadenceLabels.map((n, k) => chip(k, n)).join('')}</div><small data-key="Key of ${esc(Q.key ?? '')}">Sets the key</small></div>
       <div class="cuewhat"><div>${chip(target, '?')}</div><small>The ${Q.what}</small></div></div>`;
   }
   function listen(Q: ListenAsk) {
@@ -419,9 +421,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const dots = st.fixing ? want : wrong ? want.filter((w) => !st.picked.some((m) => pc(m) === pc(w))) : [];
       const chips = !many ? '' : `<div class="steps" role="img" aria-label="Chord ${st.step + 1} of ${Q.steps.length}">${Q.steps.map((step, k) => `<span class="${k < st.step ? 'done' : k === st.step ? 'now' : ''}${st.missed.includes(k) ? (look.fix === 'none' ? ' missed' : ' fixed') : ''}${k === st.step && st.checked && st.ok ? (midStep ? ' done pop' : ' done') : ''}">${esc(step.label)}</span>`).join('')}</div>`;
       stage = `${chips}
-        <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
+        <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb" data-key="Key of ${esc(stepOf(Q).key ?? Q.key ?? '')}">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
     } else if (Q.form === 'shown') {
-      material = `<div class="kbwrap shown" id="kb">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
+      material = `<div class="kbwrap shown" id="kb" data-key="Key of ${esc(Q.key ?? '')}">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
       stage = tiles(Q);
     } else if (Q.form === 'tune') {
       material = tuneHTML(Q);
@@ -466,8 +468,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const active = doc.activeElement;
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
     // A missed question that comes back at the end has had a page to say so.
-    const label = Q.review && !entry().back ? `<p class="review70">${AGAIN}Review</p>` : '';
-    paint(`${label}<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
+    const review = Q.review && !entry().back ? `<span class="review70">${AGAIN}Review</span>` : '';
+    const inKey = (keys ? stepOf(Q).key : undefined) ?? Q.key;
+    const key = inKey === undefined ? '' : `<span class="key71">Key of ${keyWas === undefined || keyWas === inKey ? `<b>${esc(inKey)}</b>` : `<b class="rolls71"><i aria-hidden="true">${esc(keyWas)}</i><i>${esc(inKey)}</i></b>`}</span>`;
+    keyWas = inKey;
+    const label = key || review ? `<p class="over71" id="over">${key}${review}</p>` : '';
+    bar.el.querySelector('.key71')?.remove();
+    bar.el.insertAdjacentHTML('beforeend', key.replace('<span', '<span aria-hidden="true"'));
+    paint(`${label}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (sheetUp) lift();

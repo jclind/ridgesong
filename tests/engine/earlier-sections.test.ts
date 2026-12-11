@@ -6,7 +6,7 @@ import { SECTION_1 } from '../../src/courses/theory';
 import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
 import { buildDailyReview, buildLesson, courseProblems, questionById, sectionsBefore } from '../../src/engine';
 import type { CourseSpec, ReviewAnswer, SectionSpec } from '../../src/engine';
-import { askFor, saysKey } from '../../src/lesson/asks';
+import { askFor } from '../../src/lesson/asks';
 
 const course = withStandIn(THEORY);
 const DAY: LocalDate = '2026-12-07';
@@ -54,21 +54,24 @@ describe('what a finished section taught, in the section after it', () => {
 });
 
 describe('a question past the first section', () => {
-  const text = (id: string, sayKey: boolean) => {
+  const asked = (id: string) => {
     const question = questionById(id);
     if (!question) throw new Error(id);
-    return askFor({ question, review: false, choices: ['1', '4', '5'] }, { sayKey }).text;
+    return askFor({ question, review: false, choices: ['1', '4', '5'] });
   };
 
-  it('names its key, and one in the first section reads as it always has', () => {
-    expect(saysKey(course, SECTION_1)).toBe(false);
-    expect(saysKey(course, STAND_IN)).toBe(true);
-    expect(text('v1:nameChord:G:1:see', true)).toBe('Which chord is this in G?');
-    expect(text('v1:nameNote:C:3', true)).toBe('E is which number in C?');
-    expect(text('v1:hearNote:G:7', true)).toBe('Which number is this note in G?');
-    expect(text('v1:followChange:G:1:4:5', true)).toBe('Build 1, then 4, then 5 in G');
-    expect(text('v1:spellChord:G:5', true)).toBe('Build the 5 chord in G');
-    expect(text('v1:nameChord:C:1:see', false)).toBe('Which chord is this?');
+  it('carries its key beside its words, whichever section it is from', () => {
+    for (const [id, text, key] of [
+      ['v1:nameChord:G:1:see', 'Which chord is this?', 'G'], ['v1:nameNote:C:3', 'E is which number?', 'C'], ['v1:findNote:G:7', 'Tap the 7', 'G'], ['v1:findHome:C', 'Tap the 1', 'C'],
+      ['v1:followChange:G:1:4:5', 'Build 1, then 4, then 5', 'G'], ['v1:spellChord:G:5', 'Build the 5 chord', 'G'], ['v1:spellChord:Am:4m', 'Build the 4m chord', 'A minor'],
+    ] as const) expect(asked(id), id).toMatchObject({ text, key });
+  });
+
+  it('that moves a chord builds it in the key it knows, then in the new one', () => {
+    expect(asked('v1:transposeChord:C:G:5')).toMatchObject({
+      text: 'Build 5 in C, then in G', key: 'C',
+      steps: [{ want: [67, 71, 74], label: 'in C', key: 'C', right: 'In C the 5 chord is G, B, D.' }, { want: [62, 66, 69], label: 'in G', key: 'G', right: 'In G the 5 chord is D, F#, A.' }],
+    });
   });
 
   it('sounds a note the lesson keyboard has', () => {

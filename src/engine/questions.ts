@@ -140,7 +140,7 @@ export function createQuestion(spec: QuestionSpec): Question {
   switch (spec.kind) {
     case 'spellChord': {
       const chord = triad(spec.key, spec.chord);
-      return { kind: spec.kind, key: spec.key, chord: spec.chord, id: questionId(spec.kind, spec.key, spec.chord), prompt: `Build the ${spec.chord} chord in ${spec.key}`, answer: chord.pitchClasses };
+      return { kind: spec.kind, key: spec.key, chord: spec.chord, id: questionId(spec.kind, spec.key, spec.chord), prompt: `Build the ${spec.chord} chord`, answer: chord.pitchClasses };
     }
     case 'nameChord': {
       if (spec.presentation !== 'hear' && spec.presentation !== 'see') throw new Error('Invalid presentation');
@@ -152,7 +152,7 @@ export function createQuestion(spec: QuestionSpec): Question {
       };
     }
     case 'findHome':
-      return { kind: spec.kind, key: spec.key, id: questionId(spec.kind, spec.key), prompt: `Tap 1 in ${spec.key}`, cadence: cadence(spec.key), answer: [pitchClass(nth(scale(spec.key), 0))] };
+      return { kind: spec.kind, key: spec.key, id: questionId(spec.kind, spec.key), prompt: 'Tap the 1', cadence: cadence(spec.key), answer: [pitchClass(nth(scale(spec.key), 0))] };
     case 'transposeChord': {
       if (!isKey(spec.targetKey)) throw new Error('Unknown key');
       const source = diatonicChord(spec.sourceKey, spec.degree);
@@ -160,14 +160,14 @@ export function createQuestion(spec: QuestionSpec): Question {
       return {
         kind: spec.kind, sourceKey: spec.sourceKey, targetKey: spec.targetKey, degree: spec.degree,
         id: questionId(spec.kind, spec.sourceKey, spec.targetKey, spec.degree),
-        prompt: `Move the ${source.number} chord from ${spec.sourceKey} to ${spec.targetKey}`,
+        prompt: `Build ${source.number} in ${spec.sourceKey}, then in ${spec.targetKey}`,
         sourceChord: source.number, targetChord: target.number,
         sourceNotes: voiceChord(spec.sourceKey, source.number).midi, answer: target.pitchClasses,
       };
     }
     case 'findNote': {
       const degree = degreeOf(spec.degree);
-      return { kind: spec.kind, key: spec.key, degree, id: questionId(spec.kind, spec.key, degree), prompt: `Tap ${degree} in ${spec.key}`, answer: [pitchClass(nth(scale(spec.key), degree - 1))] };
+      return { kind: spec.kind, key: spec.key, degree, id: questionId(spec.kind, spec.key, degree), prompt: `Tap the ${degree}`, answer: [pitchClass(nth(scale(spec.key), degree - 1))] };
     }
     case 'nameNote': {
       const degree = degreeOf(spec.degree);
