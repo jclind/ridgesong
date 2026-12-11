@@ -90,9 +90,9 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     if (left && run.kind === 'checkpoint') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
     if (left && run.kind === 'lesson' && wanted.opens === 'lesson') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
     if (left && run.kind === 'test') hash = to('test', { run: run.id, section: run.section });
-    if (wanted.opens === 'about') hash = '#/about';
-    if (wanted.opens === 'streak-page') hash = '#/streak';
     if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
+    else if (wanted.opens === 'about') hash = '#/about';
+    else if (wanted.opens === 'streak-page') hash = '#/streak';
     else if (wanted.opens && wanted.opens !== 'lesson' && ended && 'section' in ended.run) hash = to(wanted.opens, { section: ended.run.section });
   }
   win.history.replaceState(null, '', `${win.location.pathname}${rest ? `?${rest}` : ''}${hash}`);
