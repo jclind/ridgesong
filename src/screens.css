@@ -1618,19 +1618,33 @@ a.sec60 { text-decoration: none; }
 .review70 { display: flex; align-items: center; gap: 6px; }
 .review70 svg { flex: none; width: 14px; height: 14px; }
 /* The key the question is in. When it isn't the last one's, the old letter rolls up and the new one follows it. */
-.key71 { color: var(--ink); white-space: nowrap; }
+.key71 { display: inline-block; color: var(--ink); white-space: nowrap; transform-origin: 0 50%; }
 .key71 b { font-weight: 500; }
-.rolls71 { display: inline-grid; overflow: hidden; vertical-align: bottom; }
-.rolls71 i { grid-area: 1 / 1; font-style: normal; animation: rollin71 .45s .5s cubic-bezier(.3, 0, .2, 1) backwards; }
+.turns71 { animation: swell71 1s var(--at71) both; }
+.turns71 + .review70 { animation: aside71 1s var(--at71) both; }
+@keyframes swell71 { 0% { scale: 1; animation-timing-function: cubic-bezier(.3, 0, .2, 1); } 30%, 72% { scale: 1.5; animation-timing-function: cubic-bezier(.4, 0, .2, 1); } 100% { scale: 1; } }
+@keyframes aside71 { 0% { translate: 0 0; animation-timing-function: cubic-bezier(.3, 0, .2, 1); } 30%, 72% { translate: 30px 0; animation-timing-function: cubic-bezier(.4, 0, .2, 1); } 100% { translate: 0 0; } }
+.rolls71 { display: inline-grid; clip-path: inset(4px -2px); vertical-align: bottom; }
+.rolls71 i { grid-area: 1 / 1; font-style: normal; animation: rollin71 .3s calc(var(--at71) + .3s) cubic-bezier(.3, 0, .2, 1) backwards; }
 .rolls71 i:first-child { visibility: hidden; animation-name: rollout71; }
-@keyframes rollout71 { from { visibility: visible; } to { visibility: visible; translate: 0 -100%; } }
-@keyframes rollin71 { from { translate: 0 100%; } }
-@media (prefers-reduced-motion: reduce) { .rolls71 i { animation: none; } }
+@keyframes rollout71 { from { visibility: visible; } to { visibility: visible; translate: 0 -70%; } }
+@keyframes rollin71 { from { translate: 0 70%; } }
+.part71.off71 { color: #85847C; }
+.turning71 .part71 { animation: inks71 .3s calc(var(--at71) + .3s) backwards; }
+.turning71 .off71 { animation-name: grays71; }
+@keyframes inks71 { from { color: #85847C; } }
+@keyframes grays71 { from { color: var(--ink); } }
+@media (prefers-reduced-motion: reduce) { .turns71, .turns71 + .review70, .rolls71 i, .turning71 .part71 { animation: none; } }
 /* Three looks, on a preview, until one is picked. */
-.ltop > .key71 { display: none; }
+.ltop > .key71, .board71 { display: none; }
 [data-keylook="corner"] .ltop > .key71 { display: block; flex: none; margin-left: -2px; font-size: 15px; line-height: 24px; }
+[data-keylook="corner"] .ltop > .turns71 { animation-name: grows71; }
+@keyframes grows71 { 0%, 100% { font-size: 15px; } 30%, 72% { font-size: 22px; } }
 :is([data-keylook="corner"], [data-keylook="piano"]) .over71 > .key71 { display: none; }
 :is([data-keylook="corner"], [data-keylook="piano"]) .over71 { gap: 0; }
-[data-keylook="piano"] .kbwrap[data-key]::before { content: attr(data-key); display: block; height: 28px; margin-bottom: 3px; border-radius: 9px 9px 0 0; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 500; line-height: 28px; text-align: center; letter-spacing: .02em; }
-[data-keylook="piano"] .cuekey small { font-size: 0; }
-[data-keylook="piano"] .cuekey small::before { content: attr(data-key); font-size: 14px; font-weight: 500; color: var(--ink); }
+:is([data-keylook="corner"], [data-keylook="piano"]) .turns71 + .review70 { animation: none; }
+[data-keylook="piano"] .board71 .key71 { transform-origin: 50% 50%; }
+[data-keylook="piano"] .kbwrap > .board71 { display: block; height: 28px; margin-bottom: 3px; border-radius: 9px 9px 0 0; background: var(--ink); font-size: 14px; font-weight: 500; line-height: 28px; text-align: center; letter-spacing: .02em; }
+[data-keylook="piano"] .kbwrap > .board71 .key71 { color: var(--paper); }
+[data-keylook="piano"] .cuekey small:not(.board71) { display: none; }
+[data-keylook="piano"] .cuekey small.board71 { display: block; font-size: 14px; font-weight: 500; }

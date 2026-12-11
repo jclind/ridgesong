@@ -98,6 +98,11 @@ const BETWEEN = 0.9;
 const STRUM_AFTER = 380;
 /** Seconds a question is on the screen before it's heard. The slide that brings it in is over by then. */
 const HEARD = 0.7;
+/** When the key's label starts to change, once the page has slid in, and when its new letter lands after that. */
+const KEY_WAITS = 0.5;
+const KEY_LANDS = 0.55;
+/** How long the change takes. */
+const KEY_TAKES = 1;
 const GUIDE_FIRST = 650;
 const GUIDE_AGAIN = 3200;
 // The right-answer word changes a little from question to question.
@@ -176,6 +181,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let inRow = 0;
   /** The key the last question was in, so the label can show it change. */
   let keyWas: string | undefined;
+  /** The key changing: the one it was, and when it starts, in ms. */
+  let turn: { readonly from: string; readonly at: number } | null = null;
   let fived = false;
 
   const find = <T extends Element = HTMLElement>(selector: string): T | null => el.querySelector<T>(selector);
@@ -295,11 +302,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   // ---- A hearing question: four chords set the key, then the note or chord to name.
   // cueAt and playing live outside the page, so tapping a tile mid-cadence keeps them.
-  function cue(Q: ListenAsk): string {
+  function cue(Q: ListenAsk, key: string): string {
     const chip = (k: number, n: string) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}">${esc(n)}</span>`;
     const target = Q.cadence.length;
     return `<div class="cue" aria-hidden="true">
-      <div class="cuekey"><div>${Q.cadenceLabels.map((n, k) => chip(k, n)).join('')}</div><small data-key="Key of ${esc(Q.key ?? '')}">Sets the key</small></div>
+      <div class="cuekey"><div>${Q.cadenceLabels.map((n, k) => chip(k, n)).join('')}</div><small>Sets the key</small><small class="board71">${key}</small></div>
       <div class="cuewhat"><div>${chip(target, '?')}</div><small>The ${Q.what}</small></div></div>`;
   }
   function listen(Q: ListenAsk) {
@@ -400,7 +407,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }
   }
 
-  function question() {
+  /** Draws the question. `turnAt` is how long its key waits before it changes, in seconds, when it isn't the last one's. */
+  function question(turnAt = KEY_WAITS) {
     const { ask: Q } = entry();
     // material: what the question shows, under the prompt. stage: what you answer with, low.
     let material = '';
@@ -409,6 +417,21 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const many = keys && Q.steps.length > 1;
     const midStep = keys && many && st.checked === true && st.ok === true && !lastStep(Q);
     const sheetUp = st.checked === true && !midStep;
+
+    const inKey = (keys ? stepOf(Q).key : undefined) ?? Q.key;
+    if (keyWas !== undefined && inKey !== undefined && keyWas !== inKey) {
+      turn = { from: keyWas, at: clock.elapsed() + turnAt * 1000 };
+      later(() => {
+        sound.cues.slot();
+        haptics.tap('light');
+      }, turnAt + KEY_LANDS);
+    }
+    keyWas = inKey;
+    // A pick draws the screen again, and a key partway through changing goes on from there.
+    if (turn && clock.elapsed() > turn.at + KEY_TAKES * 1000) turn = null;
+    const at71 = turn ? ` style="--at71:${((turn.at - clock.elapsed()) / 1000).toFixed(2)}s"` : '';
+    const letterOf = turn ? `<b class="rolls71"><i aria-hidden="true">${esc(turn.from)}</i><i>${esc(inKey ?? '')}</i></b>` : `<b>${esc(inKey ?? '')}</b>`;
+    const key = inKey === undefined ? '' : `<span class="key71${turn ? ' turns71' : ''}"${at71}>Key of ${letterOf}</span>`;
 
     if (keys) {
       const want = stepOf(Q).want;
@@ -421,15 +444,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const dots = st.fixing ? want : wrong ? want.filter((w) => !st.picked.some((m) => pc(m) === pc(w))) : [];
       const chips = !many ? '' : `<div class="steps" role="img" aria-label="Chord ${st.step + 1} of ${Q.steps.length}">${Q.steps.map((step, k) => `<span class="${k < st.step ? 'done' : k === st.step ? 'now' : ''}${st.missed.includes(k) ? (look.fix === 'none' ? ' missed' : ' fixed') : ''}${k === st.step && st.checked && st.ok ? (midStep ? ' done pop' : ' done') : ''}">${esc(step.label)}</span>`).join('')}</div>`;
       stage = `${chips}
-        <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb" data-key="Key of ${esc(stepOf(Q).key ?? Q.key ?? '')}">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
+        <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb"><div class="board71" aria-hidden="true">${key}</div>${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
     } else if (Q.form === 'shown') {
-      material = `<div class="kbwrap shown" id="kb" data-key="Key of ${esc(Q.key ?? '')}">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
+      material = `<div class="kbwrap shown" id="kb"><div class="board71" aria-hidden="true">${key}</div>${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
       stage = tiles(Q);
     } else if (Q.form === 'tune') {
       material = tuneHTML(Q);
       stage = tiles(Q);
     } else {
-      material = `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q)}</div>`;
+      material = `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q, key)}</div>`;
       stage = tiles(Q);
     }
 
@@ -469,13 +492,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
     // A missed question that comes back at the end has had a page to say so.
     const review = Q.review && !entry().back ? `<span class="review70">${AGAIN}Review</span>` : '';
-    const inKey = (keys ? stepOf(Q).key : undefined) ?? Q.key;
-    const key = inKey === undefined ? '' : `<span class="key71">Key of ${keyWas === undefined || keyWas === inKey ? `<b>${esc(inKey)}</b>` : `<b class="rolls71"><i aria-hidden="true">${esc(keyWas)}</i><i>${esc(inKey)}</i></b>`}</span>`;
-    keyWas = inKey;
     const label = key || review ? `<p class="over71" id="over">${key}${review}</p>` : '';
     bar.el.querySelector('.key71')?.remove();
     bar.el.insertAdjacentHTML('beforeend', key.replace('<span', '<span aria-hidden="true"'));
-    paint(`${label}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
+    // A question in two keys is black for the one it's in, and gray for the other.
+    const words = (keys ? Q.steps : []).reduce((text, step, k) => (step.key === undefined ? text : text.replace(step.label, `<span class="part71${k === st.step ? '' : ' off71'}">${step.label}</span>`)), esc(Q.text));
+    paint(`${label}<h1 class="prompt${turn ? ' turning71' : ''}"${at71}${label ? ' aria-describedby="over"' : ''}>${words}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (sheetUp) lift();
@@ -585,7 +607,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // A right chord in the middle of the change moves on by itself.
     if (mid) later(() => {
       st = nextStep();
-      question();
+      question(0.15);
     }, BETWEEN);
   }
 
@@ -722,7 +744,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     fixpick.push(m);
     const kb = must('#kb');
     const focused = kb.contains(doc.activeElement);
-    kb.innerHTML = keyboard({ w: 348, h: 180, on: fixpick, gap: 3, r: 7, labels: true, dots: want.filter((w) => !fixpick.includes(w)), focus: true, label: 'Keyboard' });
+    kb.querySelector('svg')?.remove();
+    kb.insertAdjacentHTML('beforeend', keyboard({ w: 348, h: 180, on: fixpick, gap: 3, r: 7, labels: true, dots: want.filter((w) => !fixpick.includes(w)), focus: true, label: 'Keyboard' }));
     nameDots(want);
     armGuide(Q);
     if (focused) kb.querySelector<SVGGElement>(`g[data-m="${m}"]`)?.focus({ preventScroll: true });
@@ -855,13 +878,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         h.focus({ preventScroll: true });
       }
     }
-    if (Q.form === 'listen' || Q.form === 'tune') later(() => replay(Q), HEARD);
+    // A key that changes is seen to change before anything sounds in it.
+    const heard = turn ? KEY_WAITS + KEY_TAKES + 0.1 : HEARD;
+    if (Q.form === 'listen' || Q.form === 'tune') later(() => replay(Q), heard);
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;
       if (Q.shown.length === 1 && only !== undefined) note(only);
       else chord(Q.shown);
-    }, HEARD);
+    }, heard);
   }
 
   // ---- The review page. It shows once, when the questions are done and before the first
