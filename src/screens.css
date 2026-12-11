@@ -1623,7 +1623,9 @@ a.sec60 { text-decoration: none; }
   .over71 + .prompt { margin-top: 4px; }
   /* A question about a tune has no room over it, so the row goes beside the tune's play button. */
   .screen:has(> .tune47) > :is(.ltop, .prompt, .tune47) { order: -1; }
-  .over71:has(~ .tune47) { margin: -34px 4px 2px; }
+  .over71:has(~ .tune47) { width: fit-content; margin: -34px 4px 2px; }
+  .over71:has(~ .tune47) .review70 { display: none; }
+  .over71 ~ .tune47 .play48 { align-self: flex-end; }
   .over71 + .prompt:has(+ .tune47), .prompt:has(+ .tune47) { margin-top: 8px; }
 }
 /* A tab for each key of a question in two, and the piano on the one it's in, in the key's color. The tab slides from the first to the second. */
