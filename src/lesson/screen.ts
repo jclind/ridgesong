@@ -431,8 +431,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (turn && clock.elapsed() > turn.at + KEY_TAKES * 1000) turn = null;
     const at72 = `--at72:${turn ? ((turn.at - clock.elapsed()) / 1000).toFixed(2) : 0}s;--was72:${HUES[turn?.from ?? ''] ?? 0};--hue72:${HUES[inKey ?? ''] ?? 0}`;
     const twoKeys = keys && Q.steps.some((step) => step.key !== undefined);
-    const letterOf = twoKeys ? '' : turn ? `<b class="rolls72"><i aria-hidden="true">${esc(turn.from)}</i><i>${esc(inKey ?? '')}</i></b>` : `<b>${esc(inKey ?? '')}</b>`;
-    const key = inKey === undefined ? '' : `<span class="key72${turn ? ' turns72' : ''}${newIn === Q && !twoKeys ? ' new72' : ''}" id="keyof" style="${at72}"><i class="dot72"></i>Key of ${letterOf}</span>`;
+    const letterOf = turn ? `<b class="rolls72"><i aria-hidden="true">${esc(turn.from)}</i><i>${esc(inKey ?? '')}</i></b>` : `<b>${esc(inKey ?? '')}</b>`;
+    let key = inKey === undefined || twoKeys ? '' : `<p class="key72 under73${turn ? ' turns72' : ''}${newIn === Q ? ' new72' : ''}" id="keyof" style="${at72}"><i class="dot72"></i>Key of ${letterOf}</p>`;
 
     if (keys) {
       const want = stepOf(Q).want;
@@ -444,17 +444,18 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const miss = wrong ? st.picked.filter((m) => !inWant(m)) : [];
       const dots = st.fixing ? want : wrong ? want.filter((w) => !st.picked.some((m) => pc(m) === pc(w))) : [];
       const chips = !many ? '' : `<div class="steps" role="img" aria-label="Chord ${st.step + 1} of ${Q.steps.length}">${Q.steps.map((step, k) => `<span class="${k < st.step ? 'done' : k === st.step ? 'now' : ''}${st.missed.includes(k) ? (look.fix === 'none' ? ' missed' : ' fixed') : ''}${k === st.step && st.checked && st.ok ? (midStep ? ' done pop' : ' done') : ''}">${esc(step.label)}</span>`).join('')}</div>`;
-      stage = `<div class="where72">${key}${chips}</div>
+      if (twoKeys) key = `<div class="where72 under73" id="keyof"><span class="key72">Key of</span>${chips}</div>`;
+      stage = `${twoKeys ? '' : chips}
         <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
     } else if (Q.form === 'shown') {
       material = `<div class="kbwrap shown" id="kb">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
-      stage = `<div class="where72">${key}</div>${tiles(Q)}`;
+      stage = `${tiles(Q)}`;
     } else if (Q.form === 'tune') {
       material = tuneHTML(Q);
-      stage = `<div class="where72">${key}</div>${tiles(Q)}`;
+      stage = `${tiles(Q)}`;
     } else {
       material = `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q)}</div>`;
-      stage = `<div class="where72">${key}</div>${tiles(Q)}`;
+      stage = `${tiles(Q)}`;
     }
 
     // The hint goes with Check, and leaves its room behind so the keys stay where they are.
@@ -494,7 +495,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // A missed question that comes back at the end has had a page to say so.
     const review = Q.review && !entry().back ? `<span class="review70">${AGAIN}Review</span>` : '';
     const label = review ? `<p class="over71" id="over">${review}</p>` : '';
-    paint(`${label}<h1 class="prompt" aria-describedby="keyof${label ? ' over' : ''}">${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
+    paint(`${label}<h1 class="prompt${material ? '' : ' alone73'}" aria-describedby="keyof${label ? ' over' : ''}">${esc(Q.text)}</h1>${key}${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (sheetUp) lift();
@@ -518,15 +519,18 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const goEl = must('.go12');
     const above = stageEl.previousElementSibling;
     if (!(above instanceof HTMLElement)) return;
+    // The look with the question by the piano lifts the question too. Temporary.
+    const near = doc.documentElement.dataset['keylook']?.includes('near') && find('.alone73') ? [...el.querySelectorAll<HTMLElement>('.over71, .alone73, .under73')] : [];
+    const roof = near[0] ? bar.el : above;
     // Measured once the fonts are in, since a line set in a fallback font has another height.
     void doc.fonts.ready.then(() => {
       if (ctx.signal.aborted || !stageEl.isConnected) return;
       // A hint is gone by now, so the answers can move into the room it left.
       const hint = stageEl.querySelector<HTMLElement>('.hint12')?.offsetHeight ?? 0;
-      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16;
+      const room = stageEl.offsetTop + hint - (near[0] ? stageEl.offsetTop - near[0].offsetTop : 0) - (roof.offsetTop + roof.offsetHeight) - 16;
       const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
       twoFrames(() => {
-        if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;
+        if (stageEl.isConnected) for (const part of [stageEl, ...near]) part.style.transform = `translateY(-${by}px)`;
       });
     });
   }

@@ -1460,7 +1460,7 @@ a.sec60 { text-decoration: none; }
   .top53 { margin-top: 8px; }
   .rows53 { margin-top: 12px; }
   .go53 { margin-top: 10px; }
-  .prompt:has(+ .tune47) { margin-top: 8px; }
+  .prompt:has(+ .tune47, + .under73 + .tune47) { margin-top: 8px !important; }
   .tune47 { margin-top: 4px; }
   .tune47 .mini { width: 270px; }
   .play48 { margin-top: 2px; height: 36px; }
@@ -1617,32 +1617,34 @@ a.sec60 { text-decoration: none; }
 .over71 + .prompt { margin-top: 4px; }
 .review70 { display: flex; align-items: center; gap: 6px; }
 .review70 svg { flex: none; width: 14px; height: 14px; }
-/* The key the question is in, over the top left of what answers it. */
-.where72 { display: flex; align-items: center; gap: 10px; min-height: 20px; margin: -8px 4px 10px; }
+/* The key the question is in, under it. A question in two keys has a chip for each, under it too. */
+.where72 { align-items: center; gap: 10px; }
 .where72 .steps { margin: 0; }
-.where72:has(.steps) { margin-top: 0; margin-bottom: 14px; }
-.where72 + .kbwrap, .where72 + .tiles { margin-top: 0; padding-top: 0; }
-.where72 + .tiles { margin-top: 0; }
-.key72 { display: inline-flex; align-items: center; white-space: pre; font-size: 15px; line-height: 20px; color: var(--muted); }
+.key72 { align-items: center; white-space: pre; color: var(--muted); }
 .key72 b { font-weight: 500; color: var(--ink); }
 .dot72 { display: none; }
+/* Under the question, in the size of something to read with it. */
+.under73 { display: flex; margin: 6px 4px 0; font-size: 18px; line-height: 26px; }
+div.under73 { margin-top: 12px; }
+@media (max-height: 600px) {
+  .over71 { margin-top: 8px; }
+  h1:is(.prompt, .alone73):has(+ .under73):not(.over71 + *) { margin-top: 26px; }
+  .under73 { margin-top: 2px; }
+  .under73 + :is(.kbwrap.shown, .listen) { margin-top: 14px; }
+}
 .rolls72 { display: inline-grid; clip-path: inset(2px -2px); }
 .rolls72 i { grid-area: 1 / 1; font-style: normal; animation: rollin72 .35s var(--at72) cubic-bezier(.3, 0, .2, 1) backwards; }
 .rolls72 i:first-child { visibility: hidden; animation-name: rollout72; }
 @keyframes rollout72 { from { visibility: visible; } to { visibility: visible; translate: 0 -80%; } }
 @keyframes rollin72 { from { translate: 0 80%; } }
-@media (max-height: 600px) { .where72:not(:has(.steps)) { margin-top: -20px; margin-bottom: 6px; } }
-/* Four looks, on a preview, until one is picked. */
-[data-keylook="bold"] .key72:not(.new72) b { font-weight: 400; color: inherit; }
-[data-keylook="bold"] .key72.new72, [data-keylook="bold"] .key72.new72 b { color: var(--ink); font-weight: 600; }
-:is([data-keylook="bold"], [data-keylook="color"]) .rolls72 i { animation: none; }
+/* Three looks, on a preview, until one is picked. */
+[data-keylook="color"] .rolls72 i { animation: none; }
 [data-keylook="color"] .dot72 { display: block; width: 14px; height: 14px; margin-right: 7px; border-radius: 50%; background: oklch(.8 .11 var(--hue72)); box-shadow: inset 0 0 0 1.5px var(--ink); }
 [data-keylook="color"] .key72 { color: var(--ink); }
 [data-keylook="color"] .key72 b { font-weight: 400; }
 [data-keylook="color"] .turns72 .dot72 { animation: hue72 .5s var(--at72) backwards; }
 @keyframes hue72 { from { background: oklch(.8 .11 var(--was72)); } }
-[data-keylook="chip"] .key72 { color: var(--ink); }
-[data-keylook="chip"] .key72 > b { display: grid; place-items: center; min-width: 28px; height: 28px; margin-left: 5px; padding: 0 7px; border-radius: 9px; box-shadow: inset 0 0 0 1.5px #C9C8BF; }
-[data-keylook="chip"] .new72 > b { background: var(--ink); box-shadow: none; color: var(--paper); }
-[data-keylook="chip"] .rolls72 { clip-path: none; overflow: hidden; }
+[data-keylook="near"] .screen:has(> .alone73) > :is(.over71, .alone73:not(.over71 + *)) { margin-top: auto; }
+[data-keylook="near"] .alone73 ~ .stage { margin-top: 0; padding-top: 18px; }
+[data-keylook="near"] .lift :is(.over71, .alone73, .under73) { transition: transform .45s cubic-bezier(.3, 1.3, .55, 1); }
 @media (prefers-reduced-motion: reduce) { .rolls72 i, .dot72 { animation: none !important; } }
