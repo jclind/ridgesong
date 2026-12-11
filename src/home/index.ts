@@ -124,7 +124,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     /** Draws home. With `closing`, the section on it is finished, and the card keeps that section's name over what it will say next. */
     function paint(view: View, closing: SectionSpec | null = null) {
       const { up } = view;
-      const start = pillLink(doc, { label: startWords(up, view.streak.todayDone), wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
+      const start = pillLink(doc, { label: startWords(up, view.streak), wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
       const top = closing ?? up.section;
       el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="${esc(chipName(top))}">${CURVE}<span>Key of ${esc(top.key)}</span></a></h1>`)}
         ${ridgeSvg(closing ? finishedView(view, closing) : view)}

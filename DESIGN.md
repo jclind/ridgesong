@@ -170,6 +170,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 | Nothing left to do | Play it again, and no button on the course |
 | The lesson or the checkpoint was left partway | Resume |
 | The checkpoint is next, before any try or after one that failed | Take the checkpoint |
+| The course's first lesson is next, with the streak's head start lit | Complete your streak |
 | A section's first lesson is next | Start |
 | Today has its lesson | Keep going |
 | Any other lesson | Continue |

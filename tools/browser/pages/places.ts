@@ -241,7 +241,7 @@ window.provePlaces = async () => {
   await check('the course: lesson 1 to start, then the next one to go on with, then the checkpoint', async () => {
     const wrong: (string | false)[] = [];
     const cases = [
-      ['warmed-up', 'Lesson 1 of 9', 'Next', 'Start', '#/lesson', 0],
+      ['warmed-up', 'Lesson 1 of 9', 'Next', 'Complete your streak', '#/lesson', 0],
       ['lesson-3-next', 'Lesson 3 of 9', 'Next', 'Continue', '#/lesson', 2],
       ['checkpoint-next', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
       ['checkpoint-failed', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
@@ -261,7 +261,7 @@ window.provePlaces = async () => {
   await check("the button says where the learner is, in the same words and to the same place on home and the course, and home changes nothing else after a failed try", async () => {
     const wrong: (string | false)[] = [];
     const cases = [
-      ['warmed-up', 'Start'],
+      ['warmed-up', 'Complete your streak'],
       ['lesson-3-next', 'Continue'],
       ['lesson-3-open', 'Resume'],
       ['lesson-3-done', 'Keep going'],

@@ -37,7 +37,7 @@ describe('what the learner plays next', () => {
 
 describe("a lesson left partway, and what home's and the course's button says", () => {
   const two = withStandIn(THEORY);
-  const says = (events: readonly ProgressEvent[], course = two) => [false, true].map((todayDone) => startWords(nextUp(events, course), todayDone));
+  const says = (events: readonly ProgressEvent[], course = two) => [false, true].map((todayDone) => startWords(nextUp(events, course), { todayDone, headStart: false }));
   const passed = [...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(9), 'passed')];
   const failed = end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed');
 
@@ -45,6 +45,14 @@ describe("a lesson left partway, and what home's and the course's button says", 
     expect(says([])).toEqual(['Start', 'Start']);
     expect(nextUp(passed, two)).toMatchObject({ section: { id: STAND_IN.id }, number: 1 });
     expect(says(passed)).toEqual(['Start', 'Start']);
+  });
+
+  it("the very first says Complete your streak, until it's left partway or today has its lesson", () => {
+    const says1 = (events: readonly ProgressEvent[], todayDone = false) => startWords(nextUp(events, two), { todayDone, headStart: true });
+    expect(says1([])).toBe('Complete your streak');
+    expect(says1([], true)).toBe('Start');
+    expect(says1([answer(runs.lesson(lessons[0], SECTION_1.id), day(0))])).toBe('Resume');
+    expect(says1(first(1), true)).toBe('Keep going');
   });
 
   it('a later one says Continue, and Keep going once today has its lesson', () => {
