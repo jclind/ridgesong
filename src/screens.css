@@ -1297,6 +1297,14 @@ a.sec60 { text-decoration: none; }
   .you39 .key { margin-top: 10px; }
 }
 
+/* A teaching card on a short phone closes the gaps over its buttons, so its text can run to four lines and Got it stays on the page. */
+@media (max-height: 640px) {
+  :where([data-screen="lesson"]) .ltop:has(+ .newidea) { padding-top: 10px; }
+  :where([data-screen="lesson"]) .newidea { margin-top: 10px; }
+  :where([data-screen="lesson"]) .seg { margin-top: 20px; }
+  :where([data-screen="lesson"]) .seg button { height: 56px; }
+}
+
 /* The first visit fits a short phone. Its card gives up height first, down to what its faces
    need, and then the spacing over it goes. The ridge on the card narrows before it's cut. */
 :where([data-screen="first"]) .songcard14 { height: clamp(206px, var(--screen-room) - var(--around, 390px), 262px); }
