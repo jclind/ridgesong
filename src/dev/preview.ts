@@ -14,7 +14,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -24,6 +24,9 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home, Resume', state: 'lesson-3-open' },
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
+  { label: 'Review label', state: 'review-question', opens: 'lesson' },
+  { label: 'Review lesson next', state: 'review-lesson-next' },
+  { label: 'Nothing left, the review', state: 'course-done' },
   { label: 'Before the checkpoint', state: 'checkpoint-next' },
   { label: 'Last question, 8 right', state: 'checkpoint-last' },
   { label: 'Last question, 2 misses', state: 'checkpoint-edge' },
@@ -66,9 +69,10 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     const run = events.filter((event) => event.type === 'start').at(-1)?.run;
     const left = run && !events.some((event) => event.type === 'end' && event.run.id === run.id);
     if (left && run.kind === 'checkpoint') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
+    if (left && run.kind === 'lesson' && wanted.opens === 'lesson') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
     if (left && run.kind === 'test') hash = to('test', { run: run.id, section: run.section });
     if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
-    else if (wanted.opens && ended && 'section' in ended.run) hash = to(wanted.opens, { section: ended.run.section });
+    else if (wanted.opens && wanted.opens !== 'lesson' && ended && 'section' in ended.run) hash = to(wanted.opens, { section: ended.run.section });
   }
   win.history.replaceState(null, '', `${win.location.pathname}${rest ? `?${rest}` : ''}${hash}`);
   return note;

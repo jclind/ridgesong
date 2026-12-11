@@ -283,7 +283,7 @@ window.provePlaces = async () => {
     const { shell } = await open('section-done');
     const home = find('#start')?.textContent;
     shell.nav.go({ name: 'course' });
-    wrong.push(is(home === 'Play it again' && find('#start') === null, 'with nothing left', [home, find('#start')?.textContent]));
+    wrong.push(is(home === 'Keep going' && find('#start') === null, 'with nothing left', [home, find('#start')?.textContent]));
     shell.stop();
     return wrong;
   });

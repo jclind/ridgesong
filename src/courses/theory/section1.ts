@@ -131,8 +131,9 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: [chordIdea('1'), chordIdea('4'), chordIdea('5'), chordIdea('2m'), chordIdea('6m'), 'scale', 'home'],
   },
   {
-    id: 'hear-1-4-5', title: 'Hear 1, 4 and 5', kind: 'lesson', teaches: [],
-    slots: [ask(hear(...MAJORS)), ask(build(...SIX)), ask(hear(...MAJORS)), ask(MIXED_CHANGES), ask(hear(...MAJORS)), orReview(build(...SIX)), orReview(hearNote), orReview(build(...SIX)), ask(MAJOR_CHANGES), ask(hearNote)],
+    // Half by ear, half review.
+    id: 'hear-1-4-5', title: 'Hear 1, 4 and 5', kind: 'lesson', review: true, teaches: [],
+    slots: [ask(hear(...MAJORS)), orReview(build(...SIX)), ask(hear(...MAJORS)), orReview(see(...SIX)), ask(hearNote), orReview(MIXED_CHANGES), ask(hear(...MAJORS)), orReview(build(...SIX)), ask(hearNote), orReview(MAJOR_CHANGES)],
     reviews: ['scale', ...SIX.map(chordIdea), 'home'],
   },
   {

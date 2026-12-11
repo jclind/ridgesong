@@ -52,6 +52,20 @@ describe('a run with no saved list', () => {
   });
 });
 
+describe('a question that comes back from an earlier lesson', () => {
+  it('is marked on the saved list, so a reload says so too', () => {
+    const run = lessonRun('run-r');
+    const log = missedAll(DAY);
+    const next = addDays(DAY, 1);
+    const opened = openRun(log, section, 'chord-5', 'run-r', next);
+    const back = opened.items.map((item) => item.review);
+    expect(back.filter(Boolean)).toHaveLength(3);
+    expect(opened.toSave?.map((item) => item.review === true)).toEqual(back);
+    const again = openRun([...log, start(run, next, opened.toSave ?? [])], section, 'chord-5', 'run-r', next);
+    expect(again.items.map((item) => item.review)).toEqual(back);
+  });
+});
+
 describe('a run with a saved list', () => {
   const run = lessonRun('run-s');
   const first = openRun(missedAll(DAY), section, 'chord-5', 'run-s', DAY);

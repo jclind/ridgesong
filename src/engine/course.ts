@@ -30,7 +30,7 @@ export interface SlotSpec {
 }
 
 export const LESSON_LENGTH = 10;
-/** The most due reviews an ordinary lesson takes. The daily review lesson has no such cap. */
+/** The most due reviews an ordinary lesson takes. A section's review lesson and the daily review have no such cap. */
 export const LESSON_REVIEWS = 3;
 
 /** One thing a teaching screen lets the learner hear: a chord, or a run of notes. */
@@ -53,6 +53,8 @@ export interface LessonSpec {
   readonly title: string;
   /** A checkpoint is the section's last lesson. Its mix is fixed and it takes no reviews. */
   readonly kind: 'lesson' | 'checkpoint';
+  /** True for a section's review lesson, which teaches nothing new. Every place it marks as yielding asks something from before. */
+  readonly review?: boolean;
   /** The screen shown before the first question. A lesson that teaches nothing new has none. */
   readonly teach?: TeachSpec;
   /** The ideas this lesson introduces. */

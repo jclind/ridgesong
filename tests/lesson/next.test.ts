@@ -28,10 +28,11 @@ describe('what the learner plays next', () => {
     expect(nextUp([...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed')], THEORY)).toEqual(up);
   });
 
-  it('with every stop done, has no flag and offers the last lesson again', () => {
+  it('with every stop done, has no flag and offers the review', () => {
     const up = nextUp([...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'passed')], THEORY);
-    expect(up).toMatchObject({ stop: null, number: 8, waitingFor: 'section' });
+    expect(up).toMatchObject({ stop: null, lesson: null, number: 9, waitingFor: 'section', partway: false, route: { name: 'review' } });
     expect(up.done.size).toBe(9);
+    expect(playLabel(up)).toBe('Start the review');
   });
 });
 
@@ -65,8 +66,17 @@ describe("a lesson left partway, and what home's and the course's button says", 
     expect(says([...first(8), failed])).toEqual(says(first(8)));
   });
 
-  it('with nothing left it offers the last lesson again', () => {
-    expect(says(passed, THEORY)).toEqual(['Play it again', 'Play it again']);
+  it('with nothing left it starts the review, and picks one left partway back up', () => {
+    expect(says(passed, THEORY)).toEqual(['Start', 'Keep going']);
+    const [done, left] = [runs.review(), runs.review()];
+    const log = [...passed, answer(done, day(10)), end(done, day(10))];
+    expect(says(log, THEORY)).toEqual(['Start', 'Keep going']);
+    const open = [...log, answer(left, day(11))];
+    expect(says(open, THEORY)).toEqual(['Resume', 'Resume']);
+    expect(nextUp(open, THEORY)).toMatchObject({ partway: true, route: { name: 'review', params: { run: left.id } } });
+    expect(playLabel(nextUp(open, THEORY))).toBe('Resume the review');
+    // With another section to play, a lesson is next, and the review left open waits.
+    expect(nextUp(open, two)).toMatchObject({ partway: false, route: { name: 'lesson' } });
   });
 
   it('a lesson or a checkpoint left partway says Resume, and goes back to that sitting', () => {

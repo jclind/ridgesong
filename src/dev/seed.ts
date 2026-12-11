@@ -143,7 +143,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
   };
   /** Saves a list as a run's own, as a screen does when the first question shows, and answers its first `most` questions. */
   const answerList = (run: Run, items: readonly LessonItem[], misses: Misses, most: number) => {
-    record({ type: 'start', run, questions: items.map(({ question, choices }) => (choices ? { id: question.id, choices } : { id: question.id })) });
+    record({ type: 'start', run, questions: items.map(({ question, choices, review }) => ({ id: question.id, ...(choices ? { choices } : {}), ...(review ? { review } : {}) })) });
     items.slice(0, most).forEach((item, index) => record({ type: 'answer', run, questionId: item.question.id, correct: !missed(misses, index) }));
   };
   const nextOf = (kind: 'lesson' | 'checkpoint') => {
@@ -294,6 +294,23 @@ export const SEED_STATES: readonly SeedState[] = [
       learner.lessonOpen(4);
     },
   },
+  {
+    name: 'review-question',
+    about: 'Three lessons done, one a day with a miss in each. Lesson 4 is open today on its fourth question, which is one of those misses.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(3, 1);
+      learner.lessonOpen(3);
+    },
+  },
+  {
+    name: 'review-lesson-next',
+    about: 'Six lessons done, one a day with a miss in each. The section\'s review lesson is next.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(6, 1);
+    },
+  },
   { name: 'checkpoint-next', about: 'Every lesson done, the last one yesterday. The checkpoint is next.', play: toCheckpoint },
   {
     name: 'checkpoint-last',
@@ -352,6 +369,16 @@ export const SEED_STATES: readonly SeedState[] = [
       sectionDoneYesterday(learner);
       throughLessons(learner);
       learner.checkpoint(true);
+    },
+  },
+  {
+    name: 'course-done',
+    about: 'Both sections were finished, the second yesterday. Today has no lesson yet, and the review is what there is to play. Needs a course with two sections.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      throughLessons(learner);
+      learner.checkpoint(true);
+      learner.sleep();
     },
   },
   { name: 'review-due', about: 'The section was finished yesterday. Today has no lesson yet, and a review lesson would keep the streak.', play: sectionDoneYesterday },

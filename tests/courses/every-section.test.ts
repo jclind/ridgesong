@@ -16,6 +16,10 @@ describe('every section of every course', () => {
     for (const course of Object.values(COURSES)) expect(courseProblems(course)).toEqual([]);
   });
 
+  it('has one review lesson in each section', () => {
+    for (const course of Object.values(COURSES)) for (const section of course.sections) expect(section.lessons.filter((lesson) => lesson.review)).toHaveLength(1);
+  });
+
   it('is filed under its own ID', () => {
     for (const [id, course] of Object.entries(COURSES)) expect(course.id).toBe(id);
   });
@@ -39,6 +43,8 @@ describe('the data check names what is wrong', () => {
     ['an idea the section does not list', withFirst({ reviews: ['no-such-idea'] }), /reviews names the idea no-such-idea/],
     ['an idea taught twice', withLessons([first, { ...(lessons[1] as LessonSpec), teaches: first.teaches }, ...lessons.slice(2)]), /more than once/],
     ['two lessons with one ID', withLessons([first, { ...(lessons[1] as LessonSpec), id: first.id }, ...lessons.slice(2)]), /two lessons called/],
+    ['a review lesson that teaches something', withFirst({ review: true }), /is a review lesson and can't be a checkpoint or teach anything/],
+    ['a review lesson with no place for a review', withLessons(lessons.map((lesson) => (lesson.review ? { ...lesson, slots: lesson.slots.map(({ pool }) => ({ pool })) } : lesson))), /is a review lesson with no place for a review/],
     ['a checkpoint that is not last', withLessons([{ ...first, kind: 'checkpoint' }, ...lessons.slice(1)]), /is a checkpoint and isn't the last lesson/],
     ['no lessons', withLessons([]), /has no lessons/],
     ['a question that cannot be built', withFirst({ slots: [{ pool: [{ kind: 'spellChord', key: 'C', chord: 'not-a-chord' } as never] }, ...first.slots.slice(1)] }), /can't be built/],

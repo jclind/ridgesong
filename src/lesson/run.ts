@@ -35,7 +35,8 @@ function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
   for (const listed of start.questions) {
     const question = questionById(listed.id);
     if (!question) return null;
-    items.push(listed.choices ? { question, choices: listed.choices, review: false } : { question, review: false });
+    const review = listed.review === true;
+    items.push(listed.choices ? { question, choices: listed.choices, review } : { question, review });
   }
   return items.length ? items : null;
 }
@@ -61,7 +62,7 @@ export function openList(events: readonly ProgressEvent[], runId: string, build:
   const saved = start ? fromSaved(start) : null;
   if (saved) return { items: saved, toSave: null, answers, started: true, ended };
   const items = build();
-  const toSave = items.map((item): ListedQuestion => (item.choices ? { id: item.question.id, choices: item.choices } : { id: item.question.id }));
+  const toSave = items.map((item): ListedQuestion => ({ id: item.question.id, ...(item.choices ? { choices: item.choices } : {}), ...(item.review ? { review: true } : {}) }));
   // A run that has answers and no readable list was started by an older build. It keeps going unsaved.
   return { items, toSave: start ? null : toSave, answers, started: answers.size > 0, ended };
 }

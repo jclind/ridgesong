@@ -47,12 +47,12 @@ describe('the path', () => {
 });
 
 describe('the daily review lesson', () => {
-  it('is offered on home once a section has no lesson left, and not before', () => {
+  it('is offered on home once the course has no lesson left, and not before', () => {
     expect(reviewOffered([], [section])).toBe(false);
     expect(reviewOffered(finished('a', 'b'), [section])).toBe(false);
     expect(reviewOffered(finished('a', 'b', 'c'), [section])).toBe(true);
     const second = { id: '2', lessons: [{ id: 'd' }] };
-    expect(reviewOffered(finished('a', 'b', 'c'), [section, second])).toBe(true);
+    expect(reviewOffered(finished('a', 'b', 'c'), [section, second])).toBe(false);
     expect(reviewOffered([], [])).toBe(false);
   });
 

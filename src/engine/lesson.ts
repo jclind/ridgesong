@@ -7,7 +7,7 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
 import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, questionById } from './questions';
+import { answerMode, createQuestion, isListening, questionById } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -22,7 +22,7 @@ export interface LessonItem {
   readonly question: Question;
   /** The answer tiles for a label question, in the order to show them. Tap questions have none. */
   readonly choices?: readonly string[];
-  /** True when the question is here because its review came due. */
+  /** True when the app brought the question back from an earlier lesson: its review came due, or a review lesson picked it. */
   readonly review: boolean;
 }
 
@@ -92,13 +92,29 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
   return due.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.rank - b.rank));
 }
 
+/** What a review lesson may ask once nothing else is due: the questions already met, the ones to take first listed first. */
+function metFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, due: readonly Due[]): Due[] {
+  const taken = new Set<string>(due.map(({ question }) => question.id));
+  const met = reviewSchedule(answers, today).filter(({ questionId }) => !taken.has(questionId)).sort((a, b) => b.missDays - a.missDays || (a.lastDay < b.lastDay ? -1 : a.lastDay > b.lastDay ? 1 : 0));
+  return met.flatMap(({ questionId }) => {
+    const question = questionById(questionId);
+    const ideas = (question && section.ideasOf(question)) ?? [];
+    return question && ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question) ? [{ question, section, at }] : [];
+  });
+}
+
 /**
  * One lesson's ten questions.
  *
  * Up to three due reviews take the places the lesson marks as yielding. Every other place
- * draws a question from its own pool that the lesson hasn't used yet. When that pool is
+ * draws a question from its own pool that the lesson hasn't used yet, one the learner has
+ * never had if there is one. When that pool is
  * used up, the place draws from the rest of the lesson's pools. A question repeats only
  * when the whole lesson has fewer than ten different questions to ask.
+ *
+ * A section's review lesson gives every yielding place to questions seen rather than heard,
+ * since its other places are by ear: what is due, then what was missed on the most days, then
+ * what was answered longest ago. Its other places draw what is due first.
  *
  * `seed` is the run's ID. `answers` and `today` come from `inputsForRun`, which gives a run
  * the same inputs after a reload as it had at its first answer, so it builds the same ten.
@@ -109,8 +125,17 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const lesson = nth(section.lessons, at - 1);
   const random = seededRandom(`${seed}:${section.id}:${lessonId}`);
   const places = lesson.slots.filter((slot) => slot.yields).length;
-  const reviews = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier).slice(0, Math.min(LESSON_REVIEWS, places));
+  const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier);
+  const reviews = lesson.review ? [...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)).slice(0, places) : due.slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
+  const dueIds = new Set<string>(reviewSchedule(answers, today).flatMap(({ questionId, dueDay }) => (dueDay <= today ? [questionId] : [])));
+  const met = new Set<string>(answers.map(({ questionId }) => questionId));
+  /** The questions of a pool to draw from first. */
+  const first = (pool: readonly Question[]) => {
+    const ahead = lesson.review ? pool.filter(({ id }) => dueIds.has(id)) : [];
+    const unmet = pool.filter(({ id }) => !met.has(id));
+    return ahead.length ? ahead : unmet.length ? unmet : pool;
+  };
   const uses = new Map<string, number>(reviews.map(({ question }) => [question.id, 1]));
   const fresh = (pool: readonly Question[]) => pool.filter((question) => !uses.has(question.id));
 
@@ -124,7 +149,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
       const apart = rested.filter((question) => question.id !== previous?.id);
       candidates = apart.length ? apart : rested;
     }
-    const chosen = pick(candidates, random);
+    const chosen = pick(lesson.kind === 'checkpoint' ? candidates : first(candidates), random);
     uses.set(chosen.id, (uses.get(chosen.id) ?? 0) + 1);
     return chosen;
   };
@@ -141,13 +166,13 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
 }
 
 /**
- * The daily review lesson, offered once a section has no lesson left. Ten questions.
+ * The daily review, offered once the course has no lesson left. Ten questions.
  *
  * Every due review goes in first, most overdue first, with no cap of three. The rest come
- * from the section's lesson pools: the questions missed on the most days first, then the
- * ones answered longest ago, a question never met counting as longest ago. It is never
- * empty, even on a day with nothing due. Like a lesson, it takes its inputs from
- * `inputsForRun`. `earlier` is the sections finished before this one, whose due reviews count too.
+ * from the section's lesson pools, the ones answered longest ago first, a question never met
+ * counting as longest ago. The last question is about the tune of a finished section. It is
+ * never empty, even on a day with nothing due. Like a lesson, it takes its inputs from
+ * `inputsForRun`. `earlier` is the sections finished before this one, whose due reviews and tunes count too.
  */
 export function buildDailyReview(section: SectionSpec, answers: readonly ReviewAnswer[], today: LocalDate, seed: string, earlier: readonly SectionSpec[] = []): BuiltLesson {
   const random = seededRandom(`${seed}:${section.id}:review`);
@@ -155,31 +180,38 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const at = Infinity;
   const schedule = reviewSchedule(answers, today);
   const standing = new Map<string, ReviewItem>(schedule.map((entry) => [entry.questionId, entry]));
+  /** Due first, then never met, then answered longest ago. Ties go to the one missed on more days. */
+  const bySeen = (a: Question, b: Question) => {
+    const [x, y] = [standing.get(a.id), standing.get(b.id)];
+    const [seenX, seenY] = [x?.lastDay ?? '', y?.lastDay ?? ''];
+    return seenX < seenY ? -1 : seenX > seenY ? 1 : (y?.missDays ?? 0) - (x?.missDays ?? 0);
+  };
+  const isDue = (question: Question) => (standing.get(question.id)?.dueDay ?? '9') <= today;
+
+  // Which finished section's tune the review ends on, and what it asks about it.
+  const tunes = shuffled([section, ...earlier].flatMap((from) => from.testOnly.map((spec) => ({ from, question: createQuestion(spec) })).filter(({ question }) => question.kind === 'tuneChord')), random)
+    .sort((a, b) => Number(isDue(b.question)) - Number(isDue(a.question)) || bySeen(a.question, b.question));
+  const [tune] = tunes;
+  const length = LESSON_LENGTH - (tune ? 1 : 0);
 
   const chosen = new Map<string, { question: Question; review: boolean; section: SectionSpec }>();
   for (const entry of schedule) {
-    if (chosen.size >= LESSON_LENGTH || entry.dueDay > today) continue;
+    if (chosen.size >= length || entry.dueDay > today) continue;
     const question = questionById(entry.questionId);
-    if (!question) continue;
+    if (!question || question.kind === 'tuneChord') continue;
     const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
     if (from) chosen.set(question.id, { question, review: true, section: from });
   }
 
   const pool = sectionPool(section);
-  const rest = shuffled(pool.filter((question) => !chosen.has(question.id)), random).sort((a, b) => {
-    const [x, y] = [standing.get(a.id), standing.get(b.id)];
-    const missed = (y?.missDays ?? 0) - (x?.missDays ?? 0);
-    if (missed) return missed;
-    const [seenX, seenY] = [x?.lastDay ?? '', y?.lastDay ?? ''];
-    return seenX < seenY ? -1 : seenX > seenY ? 1 : 0;
-  });
-  for (const question of rest) {
-    if (chosen.size >= LESSON_LENGTH) break;
+  for (const question of shuffled(pool.filter(({ id }) => !chosen.has(id)), random).sort(bySeen)) {
+    if (chosen.size >= length) break;
     chosen.set(question.id, { question, review: false, section });
   }
 
   const picked = shuffled([...chosen.values()], random);
-  // A section with fewer than ten questions in all still gets a full lesson, by going around again.
-  for (let index = 0; picked.length < LESSON_LENGTH && pool.length; index++) picked.push({ question: nth(pool, index % pool.length), review: false, section });
+  // A section with too few questions still gets a full lesson, by going around again.
+  for (let index = 0; picked.length < length && pool.length; index++) picked.push({ question: nth(pool, index % pool.length), review: false, section });
+  if (tune) picked.push({ question: tune.question, review: isDue(tune.question), section: tune.from });
   return { section: section.id, lesson: null, items: picked.map((entry) => item(entry.section, at, entry.question, entry.review, random)) };
 }

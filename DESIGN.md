@@ -30,7 +30,10 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## Rules
 
 - A lesson is ten questions. A missed question comes back at the end of the lesson.
-- Review follows boxes of 1, 2, 4, 8, and 16 days. If any answer to a question on a given day was a miss, that question is due the next day.
+- Review is in the lessons, so a learner only ever has one button to press. A lesson takes up to three questions that are due from earlier ones, and each has a label over it that says Review.
+- Each section has one review lesson, which teaches nothing new. Half of it is by ear. The other half is what is due, then what was missed most, then what was seen longest ago. It is one of the section's stops, so a review never takes the place of a lesson and leaves the learner where they were.
+- Once the course has no lesson left, home offers a review each day: what is due, then what was seen longest ago, with one question about a finished section's tune at the end. It has no labels, and it is never refused.
+- Review follows boxes of 1, 2, 4, 8, and 16 days. If any answer to a question on a given day was a miss, that question is due the next day. A right answer moves it on only when it was due. No screen says when a question comes back.
 - A day is the learner's local day, stored at the moment of the answer.
 - One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.
 - The checkpoint passes at 8 right of 10, and nothing else counts. The third miss ends the try at once, and no miss comes back in it. It can be taken again right away, as often as the learner likes. A try that failed still counts as the day's lesson, and its misses come due in review as any miss does. No screen mentions that.
@@ -167,8 +170,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 | Where the learner is | The button |
 |---|---|
-| Nothing left to do | Play it again, and no button on the course |
-| The lesson or the checkpoint was left partway | Resume |
+| The lesson, the checkpoint, or the review was left partway | Resume |
+| No lesson is left | Start, or Keep going once today has its lesson. No button on the course |
 | The checkpoint is next, before any try or after one that failed | Take the checkpoint |
 | The course's first lesson is next, with the streak's head start lit | Complete your streak |
 | A section's first lesson is next | Start |
@@ -181,7 +184,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The butter makes the same trip in one go. It runs from the last stop down the finished ridge's far side, along the low ground, and up to the next ridge's first stop, with its front edge always on the screen. It sets off a quarter second before the ridges slide, and gets there just after they come to rest.
 - Halfway, the key in the header and the words on the card become the next section's. The flag lands as the butter arrives, and a third of a second later Start comes in. The streak lights last, after the day's first lesson: until then it shows yesterday's number, and Start can be pressed while it fills. Start comes about six seconds after home opened and the streak is done at about seven.
 - Neither ridge changes shape or height as it goes, and neither bounces. A tap, Enter, or Space skips to the end and presses nothing else. With reduced motion the last stop inks, and then the next section is there. It plays once: a reload, Back, and a second tab all show the next section at rest.
-- The checkpoint is a section's last lesson, and home starts it like any other. After a try that failed, home is as it was before it. With every stop done the card offers the last lesson again until the next section is ready, so today can still have its lesson.
+- The checkpoint is a section's last lesson, and home starts it like any other. After a try that failed, home is as it was before it. With every stop done the card offers the review until the next section is ready, so today can still have its lesson.
 - Home can be dragged sideways through every section of the course, by a finger or a mouse on the ridge or the card, a trackpad, the arrow keys, or a tap on either half of the row of dots. The ridges are one range on one ground line, and each section's card slides under its ridge. A drag goes one section, as little as 36 px of it is enough, and it never bounces. Home opens on the learner's own section, and can't be dragged while a lesson plays.
 - A finished section's ridge is inked and full of butter, its stops sound their notes, and its card has the tune's name. A section to come is a dashed outline with no stops. Its card says what it teaches and not the tune's name, which is still a surprise. Both cards have a button back to the lesson.
 - The sky behind the ridge has a color for each section, and one blends into the next as the range goes by. The twelve go once around the color wheel, blue to green to peach to pink to violet, all equally light and soft, skipping yellow, which is the butter's. The land is the page's paper. The range slides the same sky from one section to the next when a section is finished.
@@ -202,7 +205,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
 - A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag and, until it's written, no button.
 - A section that's written and not reached yet is a quiet row above Being written.
-- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, and sixteen ways in: four to home's button, one to the streak page, three to the checkpoint, three to section 2, and five to the mastery test.
+- The page ends with one quiet row of small links: Credits, and on a deploy preview the two check pages, and more ways in, to home's button, the streak page, review, the checkpoint, section 2, and the mastery test.
 
 ## The songbook
 

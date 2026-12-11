@@ -18,6 +18,8 @@ import type { CourseSpec, Skill } from '../../../src/engine';
 import { homeMount } from '../../../src/home';
 import type { Finished } from '../../../src/lesson/next';
 import { lessonEndMount } from '../../../src/lesson-end';
+import { lessonMount } from '../../../src/lesson';
+import { reviewMount } from '../../../src/lesson/daily';
 import { practiceMount, testEndMount, testMount } from '../../../src/mastery';
 import type { TestEnded } from '../../../src/mastery';
 import { mastered, streakOn, testStatus } from '../../../src/progress';
@@ -75,7 +77,7 @@ window.proveMastery = async () => {
     history.replaceState(null, '', hash);
     const toy = (el: HTMLElement) => { el.innerHTML = '<p>toy</p>'; return () => {}; };
     const mastery = { course, finished, tested };
-    const shell = startShell({ win: window, app, sound, store, clock, haptics, screens: { credits: toy, songbook: songbookMount({ course }), home: homeMount({ course, finished }), 'lesson-end': lessonEndMount({ course, finished }), test: testMount(mastery), 'test-end': testEndMount(mastery), practice: practiceMount(mastery) } });
+    const shell = startShell({ win: window, app, sound, store, clock, haptics, screens: { credits: toy, songbook: songbookMount({ course }), home: homeMount({ course, finished }), 'lesson-end': lessonEndMount({ course, finished }), test: testMount(mastery), 'test-end': testEndMount(mastery), practice: practiceMount(mastery), lesson: lessonMount({ course, finished }), review: reviewMount({ course, finished }) } });
     const events = () => store.events(course.id);
     /** The last run that was started. */
     const run = () => events().filter((event) => event.type === 'start').at(-1)?.run.id ?? '';
@@ -604,6 +606,102 @@ window.proveMastery = async () => {
       early.go({ name, params: { section: 'nowhere' } });
       wrong.push(is(at() === 'home #/', `${name} of no section`, at()));
     }
+    early.shell.stop();
+    return wrong;
+  });
+
+  // ---- review ----
+  await check('a question from an earlier lesson has a label over it, and nothing else on the screen moves for it; missed, it comes back without one', async () => {
+    const it = await open('review-question');
+    const spot = it.events().filter((event) => event.type === 'start').at(-1)?.run;
+    if (spot?.kind !== 'lesson') throw new Error('no lesson open');
+    const here = () => it.go({ name: 'lesson', params: { section: spot.section, lesson: spot.lesson, run: spot.id } });
+    here();
+    it.clock.advance(900);
+    const label = () => find('.review70')?.textContent ?? null;
+    const top = () => Math.round(find('.prompt')?.getBoundingClientRect().top ?? -1);
+    const wrong: (string | false)[] = [];
+    const marked = [label(), top(), Math.round(find('.review70')?.getBoundingClientRect().bottom ?? 0) <= top()];
+    it.go({ name: 'credits' });
+    here();
+    it.clock.advance(900);
+    wrong.push(is(marked[0] === 'Review' && marked[2] === true && label() === 'Review', 'the label, and after a reload', [marked, label()]));
+    const start = it.events().filter((event) => event.type === 'start').at(-1);
+    const list = start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [];
+    const seen: boolean[] = [];
+    const tops = new Set<number>();
+    for (let place = 3; place < 10; place += 1) {
+      seen.push(label() !== null);
+      tops.add(top());
+      // The fourth is missed. With the marked keys left unplayed, only a question on tiles can be.
+      const miss = place === 3 && typeof asked(it)?.answer === 'string';
+      wrong.push(is(place !== 3 || miss, 'the fourth is on tiles', asked(it)?.id));
+      answer(it, !miss);
+      goOn(it);
+    }
+    wrong.push(is(seen.join() === list.slice(3).join() && list.filter(Boolean).length === 3, 'labels', [seen, list]), is(tops.size === 1, 'the prompt moved', [...tops]));
+    wrong.push(is(find('h1')?.textContent === 'Review mistakes', 'the mistakes', find('h1')?.textContent));
+    // The slide is over, so nothing of the page's own may start to move it again.
+    const moves = getComputedStyle(find('.body60b') as HTMLElement).animationName;
+    wrong.push(is(!screen().classList.contains('came62') && moves === 'none', 'the page moves twice', moves));
+    it.clock.advance(2000);
+    press('#go');
+    it.clock.advance(900);
+    wrong.push(is(find('#kb, #again') !== null && label() === null, 'the missed one back', [label(), find('h1')?.textContent]));
+    it.shell.stop();
+    return wrong;
+  });
+
+  await check("a section's review lesson says so on home, and half of it comes from before", async () => {
+    const it = await open('review-lesson-next', { hash: '#/' });
+    it.clock.advance(600);
+    const card = [find('.card small')?.textContent, find('.card h2')?.textContent];
+    it.go({ name: 'lesson' });
+    it.clock.advance(900);
+    const start = it.events().filter((event) => event.type === 'start').at(-1);
+    const list = start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [];
+    it.shell.stop();
+    return [is(card.join() === 'Lesson 7 of 9, review,Hear 1, 4 and 5', 'the card', card), is(list.join() === [0, 1, 0, 1, 0, 1, 0, 1, 0, 1].map(Boolean).join(), 'its questions', list)];
+  });
+
+  await check("with no lesson left, home starts a review: ten questions that end on the tune, picked back up where it was left, and the day's lesson", async () => {
+    const it = await open('review-due', { hash: '#/' });
+    it.clock.advance(600);
+    const home = () => [find('.card small')?.textContent, find('.card h2')?.textContent, find('#start')?.textContent, find('#start')?.classList.contains('ghost')].join();
+    const wrong = [is(home() === 'Until section 2 is ready,Review,Start,false', 'home', home())];
+    it.go({ name: 'review' });
+    it.clock.advance(900);
+    const run = it.run();
+    const start = it.events().filter((event) => event.type === 'start').at(-1);
+    const list = start?.type === 'start' ? start.questions.map(({ id }) => id) : [];
+    wrong.push(is(start?.run.kind === 'review' && list.length === 10 && new Set(list).size === 10 && list.filter((id) => id.includes(':tuneChord:')).length === 1 && list[9]?.includes(':tuneChord:') === true, 'the list', list));
+    answer(it, true);
+    press('#close');
+    it.clock.advance(600);
+    wrong.push(is(home() === 'Until section 2 is ready,Review,Resume,false' && find<HTMLAnchorElement>('#start')?.hash === `#/review?run=${encodeURIComponent(run)}`, 'home, left partway', [home(), find<HTMLAnchorElement>('#start')?.hash]));
+    it.go({ name: 'review', params: { run } });
+    it.clock.advance(900);
+    for (let place = 1; place < 10; place += 1) {
+      wrong.push(is(asked(it)?.id === list[place] && find('.review70') === null, `question ${place + 1}`, [asked(it)?.id, list[place]]));
+      if (place === 9) wrong.push(is(find('h1')?.textContent?.endsWith(' in Amazing Grace?') === true, 'the tune by name', find('h1')?.textContent));
+      answer(it, true);
+      goOn(it);
+    }
+    it.clock.advance(3000);
+    const stats = [find('h1')?.textContent, find('.ldsub')?.textContent, ...all('.stat b').map((one) => one.textContent)];
+    wrong.push(is(stats[0] === 'Review done' && stats[1] === 'The key of C' && stats[2] === '10/10' && stats[4] === '9 of 9', 'the stats', stats));
+    press('#ldgo');
+    it.clock.advance(7000);
+    wrong.push(is(at().includes('page=streak'), 'the streak', at()));
+    press('#ldgo');
+    it.clock.advance(7000);
+    wrong.push(is(home() === 'Until section 2 is ready,Review,Keep going,true', 'home after', home()));
+    it.go({ name: 'review', params: { run } });
+    wrong.push(is(at() === 'home #/', 'the same one again', at()));
+    it.shell.stop();
+    const early = await open('lesson-3-done');
+    early.go({ name: 'review' });
+    wrong.push(is(at() === 'home #/', 'with lessons left', at()));
     early.shell.stop();
     return wrong;
   });

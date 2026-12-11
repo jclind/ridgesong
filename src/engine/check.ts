@@ -58,6 +58,8 @@ export function sectionProblems(section: SectionSpec): string[] {
     const here = `${where}, lesson ${lesson.id}`;
     const last = index === section.lessons.length - 1;
     if (lesson.kind === 'checkpoint' && !last) problems.push(`${here} is a checkpoint and isn't the last lesson.`);
+    if (lesson.review && (lesson.kind === 'checkpoint' || lesson.teaches.length > 0)) problems.push(`${here} is a review lesson and can't be a checkpoint or teach anything.`);
+    if (lesson.review && !lesson.slots.some((slot) => slot.yields)) problems.push(`${here} is a review lesson with no place for a review.`);
     if (lesson.slots.length !== LESSON_LENGTH) problems.push(`${here} has ${lesson.slots.length} places, not ${LESSON_LENGTH}.`);
     for (const part of lesson.teach?.parts ?? []) {
       if (!part.notes.length || part.notes.some((midi) => midi < KEYBOARD[0] || midi > KEYBOARD[1])) problems.push(`${here} teaches ${part.label} on keys the lesson keyboard doesn't have.`);

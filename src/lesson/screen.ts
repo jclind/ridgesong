@@ -113,6 +113,7 @@ const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 const playIcon = (s = 12) => `<svg width="${s}" height="${s}" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>`;
 const CHECK = '<svg class="tick" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="var(--ink)"/><path d="M6.5 11.5l3 3 6-7" fill="none" stroke="var(--butter)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FLAG = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5V2.5M3.5 2.5h8.2l-1.8 3.2 1.8 3.2H3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const AGAIN = '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M11.6 9A5 5 0 1 1 11.1 4.3M11.4 1.2V4.5H8.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const WIN_TICK = '<svg class="tick56" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.5 4.5 8.5-10" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/></svg>';
 
 const pc = (midi: number) => ((midi % 12) + 12) % 12;
@@ -380,7 +381,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (!st.ok) return step.wrong;
     if (!st.missed.length) return Q.done ?? step.right;
     const n = st.missed.length === Q.steps.length ? `all ${COUNTS[st.missed.length - 1] ?? st.missed.length}` : (COUNTS[st.missed.length - 1] ?? `${st.missed.length}`);
-    return `You ${look.fix === 'none' ? 'missed' : 'fixed'} ${n}${checkpoint ? '' : ', so this comes back tomorrow'}.`;
+    return `You ${look.fix === 'none' ? 'missed' : 'fixed'} ${n}.`;
   }
 
   // Fixing: each marked key also carries its letter, so the sheet's letters can be matched to the keys before they are played.
@@ -464,7 +465,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The screen is redrawn on every pick, so keep keyboard focus on the same tile or key.
     const active = doc.activeElement;
     const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m') } : { a: null, m: null };
-    paint(`<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
+    // A missed question that comes back at the end has had a page to say so.
+    const label = Q.review && !entry().back ? `<p class="review70">${AGAIN}Review</p>` : '';
+    paint(`${label}<h1 class="prompt">${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}" id="stage">${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (sheetUp) lift();
@@ -729,8 +732,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     goEl.classList.remove('off56');
     find('.steps .now')?.classList.add('done', 'pop');
     // Played right, the sheet stops saying wrong: grey, "Got there", and what the chord is.
-    const many = Q.steps.length > 1;
-    const now = many && lastStep(Q) && !checkpoint ? 'This question comes back tomorrow.' : `${letters(want)} is the ${step.label} chord.`;
+    const now = `${letters(want)} is the ${step.label} chord.`;
     const sheetEl = must('#sheet');
     sheetEl.classList.replace('wrong', 'almost');
     // The full-bleed sheet's strip is swapped for a new one, since iOS reads its color only

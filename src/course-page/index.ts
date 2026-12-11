@@ -128,7 +128,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
       const events = ctx.store.events(course.id);
       const up = nextUp(events, course);
       const streak = streakNow(ctx, course);
-      const key = JSON.stringify([up.section.id, up.done.size, up.lesson.id, up.waitingFor, up.partway, streak]);
+      const key = JSON.stringify([up.section.id, up.done.size, up.lesson?.id, up.waitingFor, up.partway, streak]);
       if (key === drawn) return;
       drawn = key;
       quiet();

@@ -23,6 +23,7 @@ import { courseMount } from '../../../src/course-page';
 import { firstMount } from '../../../src/first';
 import { homeMount } from '../../../src/home';
 import { lessonEndMount } from '../../../src/lesson-end';
+import { reviewMount } from '../../../src/lesson/daily';
 import { practiceMount, testEndMount, testMount } from '../../../src/mastery';
 import { startShell } from '../../../src/shell';
 import { pageClock, webClockPage } from '../../../src/shell/clock';
@@ -231,7 +232,7 @@ window.proveShell = async () => {
     readonly state: string;
     /** Arrived from a lesson, so the page plays. */
     readonly plays?: boolean;
-    readonly screen: 'home' | 'course' | 'songbook' | 'stats' | 'streak-build' | 'streak' | 'opening' | 'hello' | 'questions' | 'tune' | 'card' | 'checkpoint-end' | 'test' | 'test-run' | 'test-end' | 'practice';
+    readonly screen: 'home' | 'course' | 'songbook' | 'stats' | 'streak-build' | 'streak' | 'opening' | 'hello' | 'questions' | 'tune' | 'card' | 'checkpoint-end' | 'test' | 'test-run' | 'test-end' | 'practice' | 'review';
     readonly length: number;
     readonly points: readonly [number, number, number];
     readonly steps?: readonly Step[];
@@ -267,6 +268,7 @@ window.proveShell = async () => {
     { name: 'a mastery test passed: the reveal, the tune, played again, and on', state: 'mastered', plays: true, screen: 'test-end', length: 14_000, points: [1500, 2900, 7000], steps: [[10_000, click('#again')], [13_500, click('#go')]] },
     { name: 'a mastery test passed and the reveal skipped', state: 'mastered', plays: true, screen: 'test-end', length: 3000, points: [600, 1100, 2000], steps: [[1000, (el) => el.dispatchEvent(new Event('pointerdown', { bubbles: true }))]] },
     { name: 'a practice lesson', state: 'test-failed', screen: 'practice', length: 2400, points: [300, 900, 1500], steps: [[500, click('.tile, #kb .hz[data-m]')], [700, click('#go')]] },
+    { name: 'the review', state: 'review-due', screen: 'review', length: 2400, points: [300, 900, 1500], steps: [[500, click('.tile, #kb .hz[data-m]')], [700, click('#go')]] },
     { name: 'the streak page with today to go, Back', state: 'freeze-used', screen: 'streak', length: 900, points: [100, 300, 600], steps: [[500, click('#back')]] },
   ];
   for (const { name, state, plays = false, screen: which, length, points, steps = [] } of cases) {
@@ -276,8 +278,8 @@ window.proveShell = async () => {
     const mastery = { course: THEORY, finished, tested: { leave: () => {}, take: () => (plays ? { run } : null) } };
     const params = { run, day: 'first', ...(which === 'streak-build' ? { page: 'streak' } : {}) };
     const first = which === 'opening' || which === 'hello' || which === 'questions' || which === 'tune' || which === 'card';
-    const route: AppRoute = first ? (which === 'opening' ? { name: 'first' } : { name: 'first', params: { page: which } }) : which === 'home' || which === 'course' || which === 'songbook' ? { name: which } : which === 'streak' ? { name: 'streak' } : which === 'checkpoint-end' ? { name: 'checkpoint-end', params: { run, streak: run } } : which === 'test' ? { name: 'test', params: { section } } : which === 'test-run' ? { name: 'test', params: { section, run: open } } : which === 'test-end' ? { name: 'test-end', params: { run } } : which === 'practice' ? { name: 'practice', params: { section, run: 'a-practice' } } : { name: 'lesson-end', params };
-    const mount = first ? firstMount({ course: THEORY, finished: { leave: () => {}, take: () => plays || null }, begun: { leave: () => {}, take: () => (which === 'hello' ? true : null) } }) : which === 'home' ? homeMount({ course: THEORY, finished }) : which === 'course' ? courseMount({ course: THEORY }) : which === 'songbook' ? songbookMount({ course: THEORY }) : which === 'streak' ? streakMount({ course: THEORY }) : which === 'checkpoint-end' ? checkpointEndMount({ course: THEORY, finished, tried: { leave: () => {}, take: () => (plays ? { run, bar: { x: 78, y: 33, width: 286 }, question: document.createElement('div') } : null) } }) : which === 'test' || which === 'test-run' ? testMount(mastery) : which === 'test-end' ? testEndMount(mastery) : which === 'practice' ? practiceMount(mastery) : lessonEndMount({ course: THEORY, finished });
+    const route: AppRoute = first ? (which === 'opening' ? { name: 'first' } : { name: 'first', params: { page: which } }) : which === 'home' || which === 'course' || which === 'songbook' ? { name: which } : which === 'streak' ? { name: 'streak' } : which === 'checkpoint-end' ? { name: 'checkpoint-end', params: { run, streak: run } } : which === 'test' ? { name: 'test', params: { section } } : which === 'test-run' ? { name: 'test', params: { section, run: open } } : which === 'test-end' ? { name: 'test-end', params: { run } } : which === 'practice' ? { name: 'practice', params: { section, run: 'a-practice' } } : which === 'review' ? { name: 'review', params: { run: 'review' } } : { name: 'lesson-end', params };
+    const mount = first ? firstMount({ course: THEORY, finished: { leave: () => {}, take: () => plays || null }, begun: { leave: () => {}, take: () => (which === 'hello' ? true : null) } }) : which === 'home' ? homeMount({ course: THEORY, finished }) : which === 'course' ? courseMount({ course: THEORY }) : which === 'songbook' ? songbookMount({ course: THEORY }) : which === 'streak' ? streakMount({ course: THEORY }) : which === 'checkpoint-end' ? checkpointEndMount({ course: THEORY, finished, tried: { leave: () => {}, take: () => (plays ? { run, bar: { x: 78, y: 33, width: 286 }, question: document.createElement('div') } : null) } }) : which === 'test' || which === 'test-run' ? testMount(mastery) : which === 'test-end' ? testEndMount(mastery) : which === 'practice' ? practiceMount(mastery) : which === 'review' ? reviewMount(mastery) : lessonEndMount({ course: THEORY, finished });
     const report = await checkRemount<AppRoute, Route>({
       mount: mount as unknown as Mount<AppRoute, Route>,
       route,

@@ -142,13 +142,16 @@ function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
 }
 
 function statsPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {
-  const section = course.sections.find((item) => item.id === stats.section);
-  // A practice lesson goes by its section's tune.
-  const practice = stats.lesson === null;
-  const title = (practice ? section?.tune.title : section?.lessons.find((item) => item.id === stats.lesson)?.title) ?? '';
-  const heading = practice ? 'Practice done' : 'Lesson done';
-  const total = section?.lessons.length ?? 0;
-  const found = section ? lessonsDone(ctx.store.events(course.id), section).size : 0;
+  const review = stats.section === null;
+  const section = review ? course.sections.at(-1) : course.sections.find((item) => item.id === stats.section);
+  // A practice lesson goes by its section's tune, and a review by the sections it is about.
+  const practice = !review && stats.lesson === null;
+  const all = course.sections.length > 1 ? `Sections 1 ${course.sections.length === 2 ? 'and' : 'to'} ${course.sections.length}` : section?.title;
+  const title = (review ? all : practice ? section?.tune.title : section?.lessons.find((item) => item.id === stats.lesson)?.title) ?? '';
+  const heading = review ? 'Review done' : practice ? 'Practice done' : 'Lesson done';
+  const about = review ? course.sections : section ? [section] : [];
+  const total = about.reduce((sum, item) => sum + item.lessons.length, 0);
+  const found = about.reduce((sum, item) => sum + lessonsDone(ctx.store.events(course.id), item).size, 0);
   const tile = (value: string, label: string, lands: number, said = '') =>
     `<div class="stat flow rise41" style="--d:${Math.max(0, lands - RISE + page.late)}s"><b${said ? ' aria-hidden="true"' : ''}>${value}</b>${said ? `<span class="sr">${said}</span>` : ''}<small>${label}</small></div>`;
   const inside = `<h1 class="prompt first flow" style="--d:0s">${heading}</h1><p class="ldsub flow" style="--d:.08s">${esc(title)}</p>

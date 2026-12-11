@@ -8,8 +8,9 @@ import type { LessonId, ProgressEvent, RunId, SectionId } from '../core/events';
 export interface LessonStats {
   /** False for a failed checkpoint. */
   readonly passed: boolean;
-  readonly section: SectionId;
-  /** `null` for a practice lesson, which is no one lesson of its section. */
+  /** `null` for a review, which is about every section. */
+  readonly section: SectionId | null;
+  /** `null` for a practice lesson or a review, which is no one lesson of a section. */
   readonly lesson: LessonId | null;
   /** The day the lesson was finished on. */
   readonly day: LocalDate;
@@ -23,11 +24,11 @@ export interface LessonStats {
 /** The longest one question can count for, in ms. A lesson left open over lunch, or picked up the next day, isn't timed by the gap. */
 export const LONGEST = 120_000;
 
-/** The numbers for a run that finished a lesson, a checkpoint, or a practice lesson, or `null` for one that didn't. */
+/** The numbers for a run that finished a lesson, a checkpoint, a practice lesson, or a review, or `null` for one that didn't. */
 export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonStats | null {
   const own = events.filter((event) => event.run.id === runId);
   const ended = own.find((event) => event.type === 'end');
-  if (!ended || ended.run.kind === 'warmup' || ended.run.kind === 'review' || ended.run.kind === 'test') return null;
+  if (!ended || ended.run.kind === 'warmup' || ended.run.kind === 'test') return null;
   const tried = new Set<string>();
   const missed = new Set<string>();
   const listed = new Set<string>();
@@ -45,7 +46,7 @@ export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonS
   const times = own.filter((event) => event.type !== 'answer' || asked.includes(event.questionId)).map((event) => event.at).sort((a, b) => a - b);
   let spent = 0;
   for (let i = 1; i < times.length; i++) spent += Math.min(LONGEST, (times[i] ?? 0) - (times[i - 1] ?? 0));
-  return { passed: ended.type === 'end' && ended.result !== 'failed', section: ended.run.section, lesson: 'lesson' in ended.run ? ended.run.lesson : null, day: ended.day, right, total: asked.length, seconds: Math.round(spent / 1000) };
+  return { passed: ended.type === 'end' && ended.result !== 'failed', section: 'section' in ended.run ? ended.run.section : null, lesson: 'lesson' in ended.run ? ended.run.lesson : null, day: ended.day, right, total: asked.length, seconds: Math.round(spent / 1000) };
 }
 
 /** Seconds as a clock shows them: `2:05`. */

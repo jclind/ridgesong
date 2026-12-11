@@ -14,6 +14,7 @@ import type { PageLink } from './course-page';
 import { firstMount } from './first';
 import { homeMount } from './home';
 import { lessonMount } from './lesson';
+import { reviewMount } from './lesson/daily';
 import type { LessonMountOptions } from './lesson';
 import type { Finished, TryEnded } from './lesson/next';
 import { lessonEndMount } from './lesson-end';
@@ -89,6 +90,7 @@ let screens: Screens = {
   test: testMount(mastery),
   'test-end': testEndMount(mastery),
   practice: practiceMount(mastery),
+  review: reviewMount({ course, finished, ...(REPORTS_ON ? { report } : {}) }),
   streak: streakMount({ course }),
 };
 

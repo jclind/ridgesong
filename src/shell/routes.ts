@@ -43,6 +43,8 @@ export type TestRoute = { readonly name: 'test'; readonly params?: { readonly se
 export type TestEndRoute = { readonly name: 'test-end'; readonly params?: { readonly run?: string } };
 /** The practice lesson of a section's card. `run` names the sitting. */
 export type PracticeRoute = { readonly name: 'practice'; readonly params?: { readonly section?: string; readonly run?: string } };
+/** The review, which home offers once the course has no lesson left. `run` names the sitting. */
+export type ReviewRoute = { readonly name: 'review'; readonly params?: { readonly run?: string } };
 /** The streak page, behind home's streak chip. */
 export type StreakRoute = { readonly name: 'streak' };
 /**
@@ -50,14 +52,14 @@ export type StreakRoute = { readonly name: 'streak' };
  * what is saved, so an address that names another page is moved on to the right one.
  */
 export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };
-export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | StreakRoute | FirstRoute;
+export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | ReviewRoute | StreakRoute | FirstRoute;
 export type RouteName = AppRoute['name'];
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'streak', 'first'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak', 'first'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
@@ -73,6 +75,7 @@ export function appRoute(route: Route): AppRoute {
   if (route.name === 'test') return route.params ? { name: 'test', params: route.params } : { name: 'test' };
   if (route.name === 'test-end') return route.params ? { name: 'test-end', params: route.params } : { name: 'test-end' };
   if (route.name === 'practice') return route.params ? { name: 'practice', params: route.params } : { name: 'practice' };
+  if (route.name === 'review') return route.params ? { name: 'review', params: route.params } : { name: 'review' };
   if (route.name === 'first') return route.params ? { name: 'first', params: route.params } : { name: 'first' };
   return { name: route.name };
 }
