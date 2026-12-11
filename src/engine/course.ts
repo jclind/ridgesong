@@ -75,6 +75,8 @@ export interface ArrangedNote {
   readonly length: number;
   /** How loud, where a single lesson note is 0.22. */
   readonly level: number;
+  /** How slowly it fades once its key is up: the time constant of the fall, in seconds. Left out, it rings as a card's tune does, its key up at eight tenths of its length. */
+  readonly release?: number;
   /** The stop of the ridge that lights with it, counting from 0. Left out, it lights none. */
   readonly stop?: number;
 }

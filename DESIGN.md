@@ -152,7 +152,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The pass is saved before any of this starts. It plays once: a reload partway, Back, and a second tab all show the foil card in the songbook.
 - Open your songbook carries the card there: it moves from where it was to its place on the songbook's page as the rest fades in, and its slot in the strip answers. A card won at a checkpoint doesn't travel, because the stats come next and have no tab bar.
 - A tap, Enter, or Space skips to the foil card and presses nothing else. A key held down skips nothing. With reduced motion the card doesn't turn, and the hit and the tune come when they always do.
-- The tune is the card's own for now. The mastered card has an arrangement of its own coming, and it goes in the section's course data, under `card.mastered`. Both the reveal and the songbook's Play it play it once it's there.
+- A mastered card plays its tune arranged, at the reveal and from the songbook's Play it. Section 1's is a slow gospel "Amazing Grace" in 9/8, about 15 seconds long, with a run up two octaves to close it. It was written for the app. It lives in the section's course data, under `card.mastered`.
 
 ### The practice lesson
 
@@ -256,7 +256,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Picking an answer makes no sound.
 - Cues sit under the piano, at 0.3 of its level.
 - A phone can stop a page's sound and not give it back. Any tap brings it back, and nothing on a screen says sound is off. A slow start is waited for, and an audio context that's really stuck is thrown away for a new one. A sound that would be heard more than 400 ms late is dropped. `src/core/CONTRACTS.md` has the rules.
-- The mastered card's reveal has its build and its hit, and after them the card's own plain tune, until the arrangement for a mastered card is written.
+- The mastered card's reveal has its build and its hit, and after them the arrangement.
 
 ## Code
 
