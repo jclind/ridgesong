@@ -62,9 +62,9 @@ describe('the range', () => {
   });
 
   it("lets the butter past the learner's own ridge only once that section is finished", () => {
-    const climbed = (over: boolean) => /id="climbed"><path d="([^"]+)"/.exec(rangeDrawing(peaks, over))?.[1] ?? '';
-    expect(climbed(false).match(/M/g)).toHaveLength(1);
-    expect(climbed(true).match(/M/g)).toHaveLength(2);
+    const climbed = (over: boolean) => /id="climbed">(.+?)<\/clipPath>/.exec(rangeDrawing(peaks, over))?.[1] ?? '';
+    expect(climbed(false).match(/<path/g)).toHaveLength(1);
+    expect(climbed(true).match(/<path/g)).toHaveLength(2);
   });
 });
 

@@ -8,6 +8,8 @@ import type { Cancel, Clock } from '../core/controller';
 
 /** A press that has gone this far, in px, is a drag. */
 const DRAG = 6;
+/** It has to go this far sideways for each px up or down. */
+const SLANT = 0.6;
 /** A drag that ends this far from where it began goes on to the next section. */
 const ENOUGH = 36;
 /** A finger thrown back faster than this as it lets go, in px a ms, has changed its mind. */
@@ -125,9 +127,8 @@ export function slide({ el, range, clock, signal, still, may, apart, show, reste
     if (!grab || event.pointerId !== grab.id) return;
     const [x, y] = [event.clientX - grab.x, event.clientY - grab.y];
     if (!grab.moved) {
-      if (Math.hypot(x, y) < DRAG) return;
-      // Up or down is the page's to scroll.
-      if (Math.abs(y) >= Math.abs(x)) return void (grab = null);
+      // A slanted swipe is still a swipe. One up or down is the page's, and the browser takes it.
+      if (Math.abs(x) < DRAG || Math.abs(x) < Math.abs(y) * SLANT) return;
       grab.moved = true;
       // It may have been on its way somewhere, and is caught where it is.
       [grab.from, grab.began] = [taken(), along];

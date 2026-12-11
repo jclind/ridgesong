@@ -15,6 +15,8 @@ export const LOW = RIDGE.base - 12;
 const FOOT = 42;
 /** A line that would take longer than this to reach the low ground isn't steep enough to run straight down to it. */
 const STEEP = 60;
+/** How much low ground is drawn past the two ends, for a screen too short to be filled from side to side, and for a finger that pulls past them. */
+export const SPARE = 200;
 /** This far past the screen's side a ridge's line leaves the shape it has at rest and heads for the low ground. */
 export const PAST = 2;
 
@@ -62,23 +64,26 @@ export const pen = (points: readonly Point[]) => points.flat().map(tenth).join('
 export const turned = ([p, q, r, s]: Curve): Curve => [s, r, q, p];
 export const draw = (pieces: readonly Curve[]) => pieces.map(([, ...to]) => ` C${pen(to)}`).join('');
 
-/** Both ridges' line, as one: down the first one's far side, along the low ground, and up the second. Where a ridge can be seen at rest, its line is the one it has there. */
+/** Both ridges' line, as one: up the first from low ground, down its far side, along the low ground, up the second, and down again. Where a ridge can be seen at rest, its line is the one it has there. */
 function landLine(a: readonly Point[], b: readonly Point[]): string {
-  const first = curves([LEFT, ...a, RIGHT]);
-  const second = curves([LEFT, ...b, RIGHT].map(([x, y]): Point => [x + APART, y]));
-  const [off, on] = [first.at(-1), second[0]];
-  if (!off || !on) throw new Error('a ridge has no stop');
-  const [last] = cut(off, RIDGE.width + PAST);
-  const [, start] = cut(on, APART - PAST);
-  const [down, up] = [foot(last[3], last[2], 1), foot(start[0], start[1], -1)];
-  return `M${pen([LEFT])}${draw([...first.slice(0, -1), last, down])} H${tenth(up[3][0])}${draw([turned(up), start, ...second.slice(1)])}`;
+  const pieces = [0, APART].flatMap((x0, i) => {
+    const own = curves([LEFT, ...(i === 0 ? a : b), RIGHT].map(([x, y]): Point => [x + x0, y]));
+    const [on, off] = [own[0], own.at(-1)];
+    if (!on || !off) throw new Error('a ridge has no stop');
+    const [, start] = cut(on, x0 - PAST);
+    const [end] = cut(off, x0 + RIDGE.width + PAST);
+    const up = foot(start[0], start[1], -1);
+    return [`H${tenth(up[3][0])}${draw([turned(up), start, ...own.slice(1, -1), end, foot(end[3], end[2], 1)])}`];
+  });
+  return `M${-SPARE} ${LOW} ${pieces.join(' ')} H${WIDE + SPARE}`;
 }
 
 /** Both ridges, in one drawing. */
 export function moveDrawing(from: RidgeState, next: RidgeState): string {
   const [a, b] = [stopPoints(from.notes), stopPoints(next.notes)];
   const line = landLine(a, b);
-  return `<svg viewBox="0 0 ${WIDE} ${RIDGE.height}" aria-hidden="true">${landUnder(line, RIGHT[0] + APART)}${butterUnder(line, RIGHT[0] + APART, from.fill)}${inked(line, WIDE)}`
+  const [left, right] = [-SPARE, WIDE + SPARE];
+  return `<svg viewBox="0 0 ${WIDE} ${RIDGE.height}" aria-hidden="true">${landUnder(line, right, left)}${butterUnder(line, right, from.fill, left)}${inked(line, right, left)}`
     + `<g class="from-ridge">${strands(a, from.lit)}${stops(a, from)}</g>`
     + `<g class="next-ridge" transform="translate(${APART} 0)">${strands(b, next.lit)}${stops(b, next)}</g></svg>`;
 }

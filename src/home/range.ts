@@ -6,7 +6,7 @@
  */
 import type { CourseSpec } from '../engine/course';
 import type { NextUp } from '../lesson/next';
-import { APART, LOW, PAST, cut, draw, foot, turned } from './move';
+import { APART, LOW, PAST, SPARE, cut, draw, foot, turned } from './move';
 import { LEFT, RIDGE, RIGHT, curves, stopNotes, stopPoints, stops, strands, tenth } from './ridge';
 import type { Curve } from './ridge';
 
@@ -35,9 +35,6 @@ export function peaksOf(course: CourseSpec, up: NextUp): readonly Peak[] {
 
 /** How far one ridge stands from the next, in screens. */
 export const STRIDE = APART / RIDGE.width;
-
-/** What shows past the two ends when a finger pulls on them. */
-const SPARE = 200;
 
 interface Piece {
   /** The line from low ground to low ground, with the ridge's own left side at x 0. */
@@ -73,7 +70,7 @@ export function rangeDrawing(peaks: readonly Peak[], over: boolean): string {
     const own = kind === 'here';
     const before = `M${from} 0H1V${height}H${from}Z`;
     const after = `M${width - 1} 0H${to}V${height}H${width - 1}Z`;
-    const defs = own ? `<defs><clipPath id="sides"><path d="${before}${after}"/></clipPath><clipPath id="climbed"><path d="${before}${over ? after : ''}"/></clipPath></defs>` : '';
+    const defs = own ? `<defs><clipPath id="sides"><path d="${before}${after}"/></clipPath><clipPath id="climbed"><path d="${before}"/>${over ? `<path class="last69" d="${after}"/>` : ''}</clipPath></defs>` : '';
     const clip = (id: string) => (own ? ` clip-path="url(#${id})"` : '');
     const ink = kind === 'ahead' ? 'stroke="#A3A299" stroke-dasharray="3 6"' : 'stroke="var(--ink)"';
     const points = stopPoints(notes);

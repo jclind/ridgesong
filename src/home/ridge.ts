@@ -73,18 +73,18 @@ export interface RidgeState {
 /** A ridge's line through its stops, from past the drawing's one side to past the other. */
 export const ridgeLine = (stops: readonly Point[]) => smooth([LEFT, ...stops, RIGHT]);
 
-/** The land under a line, which the sky stops at. */
-export const landUnder = (line: string, to: number) => `<path d="${line} L${to} ${RIDGE.base} L${LEFT[0]} ${RIDGE.base}Z" fill="var(--paper)"/>`;
+/** The land under a line, which the sky stops at. The line runs from one x to the other. */
+export const landUnder = (line: string, to: number, from = LEFT[0]) => `<path d="${line} L${to} ${RIDGE.base} L${from} ${RIDGE.base}Z" fill="var(--paper)"/>`;
 
-/** The butter under a line, as far as `fill`. `to` is where the line ends. */
-export function butterUnder(line: string, to: number, fill: number): string {
+/** The butter under a line, as far as `fill`. `to` is where the line ends. What it has of itself left of the drawing is always full. */
+export function butterUnder(line: string, to: number, fill: number, from = LEFT[0]): string {
   const { base } = RIDGE;
-  return `<defs><clipPath id="butter"><rect class="sweep" width="${fill}" height="${base}"/></clipPath></defs>`
-    + `<path d="${line} L${to} ${base} L${LEFT[0]} ${base}Z" fill="var(--butter)" clip-path="url(#butter)"/>`;
+  return `<defs><clipPath id="butter"><rect class="sweep" width="${fill}" height="${base}"/><rect x="${from}" width="${0.5 - from}" height="${base}"/></clipPath></defs>`
+    + `<path d="${line} L${to} ${base} L${from} ${base}Z" fill="var(--butter)" clip-path="url(#butter)"/>`;
 }
 /** The ink of a ridge's line, and of the ground under it. */
-export const inked = (line: string, width: number) => `<path class="land" d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`
-  + `<line x1="0" x2="${width}" y1="${RIDGE.base}" y2="${RIDGE.base}" stroke="var(--ink)" stroke-width="1.2"/>`;
+export const inked = (line: string, to: number, from = 0) => `<path class="land" d="${line}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/>`
+  + `<line x1="${from}" x2="${to}" y1="${RIDGE.base}" y2="${RIDGE.base}" stroke="var(--ink)" stroke-width="1.2"/>`;
 
 /** The strings the stops hang by. */
 export function strands(points: readonly Point[], lit: ReadonlySet<number>): string {

@@ -290,6 +290,8 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     /** The stop inks and pops with its note, the butter runs on, and the flag lands. With `leave`, the butter waits, and that says what happens next. */
     function playStop(view: View, stop: number, leave: (() => void) | null) {
       const points = stopPoints(stopNotes(view.up.section));
+      // Past the last stop there's no butter until it has run there.
+      find('.range69')?.classList.add('pours69');
       const before = litIn(view);
       before.delete(stop);
       // Where the flag was: the first stop not done before this lesson.
@@ -311,7 +313,10 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
           if (!leave) sweep(from, to);
         });
         if (leave) after(late + LEAVE, leave);
-        else after(late + SETTLE + POUR + SWEEP, () => drawRidgeAtRest(view));
+        else after(late + SETTLE + POUR + SWEEP, () => {
+          drawRidgeAtRest(view);
+          find('.range69')?.classList.remove('pours69');
+        });
       });
     }
     /** The first visit is over: the butter comes in from past the screen's left side, and plants the flag on the first stop. */

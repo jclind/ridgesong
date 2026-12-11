@@ -1406,7 +1406,10 @@ a.sec60 { text-decoration: none; }
 
 /* Home moving on to the next section. Both ridges are one drawing, and it slides under the screen. */
 .pan { aspect-ratio: 390 / 356; overflow: hidden; }
-.pan > svg { display: block; height: 100%; max-width: none; will-change: transform; }
+.pan > svg { display: block; height: 100%; max-width: none; will-change: transform; overflow: visible; }
+.land69 > .pan { overflow: visible; }
+.pours69 .last69 { display: none; }
+.land69:has(> .pan) > .peak69 { visibility: hidden; }
 .sec60 > span { transition: opacity .25s; }
 .sec60.turning > span { opacity: 0; }
 .card.closing > :not(.closed) { opacity: 0; }
@@ -1575,11 +1578,12 @@ a.sec60 { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .star67, .gleam65::after { animation: none; } }
 
 /* Home's range: every section's ridge side by side, under a sky of its own color, and its card under it. They slide together, and the dots stay. Room to spare is shared over the ridge, over the card, and under it. */
-.range69 { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -20px; overflow-x: clip; touch-action: pan-y pinch-zoom; }
+.range69 { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -20px; overflow-x: clip; touch-action: pan-y pinch-zoom; --wide: min(100%, (var(--screen-room) - 356px) * 390 / 356); }
 .sky69 { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; position: relative; padding-top: 6px; background: var(--sky); }
 /* The sky ends at the ground. */
-.sky69::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; padding-top: calc(100% * 8 / 390); background: var(--paper); }
-.land69 { position: relative; aspect-ratio: 390 / 356; }
+.sky69::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; padding-top: calc(var(--wide) * 8 / 390); background: var(--paper); }
+/* As wide as the screen, or as tall as the screen has room for. Then the low ground shows at both sides. */
+.land69 { position: relative; width: var(--wide); margin: 0 auto; aspect-ratio: 390 / 356; }
 .land69 > * { position: absolute; top: 0; height: 100%; margin: 0; }
 .land69 > .ridge { width: 100%; }
 .peak69 { display: block; max-width: none; }
@@ -1598,7 +1602,13 @@ a.sec60 { text-decoration: none; }
 .now69 { animation: arrive .25s ease-out backwards; }
 @media (max-width: 350px) { .away69 h2 { font-size: 18px; line-height: 27px; } }
 /* A short phone gives up the empty sky over the highest stop. */
-@media (max-height: 720px) { .land69 { margin-top: -24px; } .dots69 { height: 28px; } }
+@media (max-height: 720px) {
+  .range69 { --wide: min(100%, max(60%, (var(--screen-room) - 326px) * 390 / 356)); }
+  .land69 { margin-top: -24px; }
+  .dots69 { height: 28px; }
+}
+/* With all of it in view there's nothing to scroll, and a finger that slants as it swipes must not bounce the page instead. */
+@media (min-height: 545px) { .range69 { touch-action: pinch-zoom; } }
 @media (prefers-reduced-motion: reduce) {
   .dots69 i { transition: none; }
   .now69 { animation: none; }
