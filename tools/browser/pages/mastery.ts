@@ -638,7 +638,7 @@ window.proveMastery = async () => {
       wrong.push(is(place !== 3 || miss, 'the fourth is on tiles', asked(it)?.id));
       if (place === 3) {
         press('.tile');
-        wrong.push(is(find('.review70.still70') !== null, 'the arrow turns again at a tap'));
+        wrong.push(is(find('.review70.still70') !== null, 'the arrow turns again at a tap', find('.review70')?.className));
       }
       answer(it, !miss);
       goOn(it);
