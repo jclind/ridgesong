@@ -15,7 +15,7 @@ import { POLICY } from '../progress/policy';
 import { keepsTheDay } from '../progress/streak';
 import { stillness } from '../shell/parts';
 import type { AppRoute, LessonRoute } from '../shell/routes';
-import { PICKED_LOOK, askFor } from './asks';
+import { PICKED_LOOK, askFor, keyName } from './asks';
 import type { Ask, LessonLook, TeachSpec } from './asks';
 import type { Finished, TryEnded } from './next';
 import { openRun } from './run';
@@ -99,7 +99,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
     const asks = opened.items.map((item) => askFor(item, { section }));
     const basics = {
       ...(spec.teach ? { teach: spec.teach } : {}),
-      asks, look: PICKED_LOOK, resume: opened.answers, started: opened.started,
+      asks, look: PICKED_LOOK, resume: opened.answers, started: opened.started, from: keyName(section.key),
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },

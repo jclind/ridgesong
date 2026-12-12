@@ -99,22 +99,22 @@ describe('every line the sheet can show', () => {
 describe('a chord or note played in another key', () => {
   const slips = (spec: QuestionSpec, others: readonly ('C' | 'G' | 'F' | 'Am')[]) => keySlips(createQuestion(spec), others);
   it('is the same chord there, with a line that names both keys', () => {
-    expect(slips({ kind: 'spellChord', key: 'G', chord: '4' }, ['C', 'G'])).toEqual([[{ answer: [5, 9, 0], line: "That's the 4 chord in C. This one is in G." }]]);
-    expect(slips({ kind: 'spellChord', key: 'C', chord: '5' }, ['C', 'G'])).toEqual([[{ answer: [2, 6, 9], line: "That's the 5 chord in G. This one is in C." }]]);
+    expect(slips({ kind: 'spellChord', key: 'G', chord: '4' }, ['C', 'G'])).toEqual([[{ key: 'C', answer: [5, 9, 0], line: "That's the 4 chord in C. This one is in G." }]]);
+    expect(slips({ kind: 'spellChord', key: 'C', chord: '5' }, ['C', 'G'])).toEqual([[{ key: 'G', answer: [2, 6, 9], line: "That's the 5 chord in G. This one is in C." }]]);
   });
   it('is the same note there, and home is called home', () => {
-    expect(slips({ kind: 'findNote', key: 'G', degree: 5 }, ['C'])).toEqual([[{ answer: [7], line: "That's the 5 in C. This one is in G." }]]);
-    expect(slips({ kind: 'findHome', key: 'G' }, ['C'])).toEqual([[{ answer: [0], line: "That's home in C. This one is in G." }]]);
+    expect(slips({ kind: 'findNote', key: 'G', degree: 5 }, ['C'])).toEqual([[{ key: 'C', answer: [7], line: "That's the 5 in C. This one is in G." }]]);
+    expect(slips({ kind: 'findHome', key: 'G' }, ['C'])).toEqual([[{ key: 'C', answer: [0], line: "That's home in C. This one is in G." }]]);
   });
   it('has one list for each chord of a change', () => {
     const [first, second] = slips({ kind: 'followChange', key: 'G', steps: ['1', '5'] }, ['C']);
-    expect(first).toEqual([{ answer: [0, 4, 7], line: "That's the 1 chord in C. This one is in G." }]);
-    expect(second).toEqual([{ answer: [7, 11, 2], line: "That's the 5 chord in C. This one is in G." }]);
+    expect(first).toEqual([{ key: 'C', answer: [0, 4, 7], line: "That's the 1 chord in C. This one is in G." }]);
+    expect(second).toEqual([{ key: 'C', answer: [7, 11, 2], line: "That's the 5 chord in C. This one is in G." }]);
   });
   it('knows both keys of a question in two, whatever else is asked in', () => {
     const [inC, inG] = slips({ kind: 'transposeChord', sourceKey: 'C', targetKey: 'G', degree: 5 }, []);
-    expect(inC).toEqual([{ answer: [2, 6, 9], line: "That's the 5 chord in G. This one is in C." }]);
-    expect(inG).toEqual([{ answer: [7, 11, 2], line: "That's the 5 chord in C. This one is in G." }]);
+    expect(inC).toEqual([{ key: 'G', answer: [2, 6, 9], line: "That's the 5 chord in G. This one is in C." }]);
+    expect(inG).toEqual([{ key: 'C', answer: [7, 11, 2], line: "That's the 5 chord in C. This one is in G." }]);
   });
   it('has one for each other key, and none for the question\'s own', () => {
     expect(slips({ kind: 'spellChord', key: 'C', chord: '1' }, ['C', 'G', 'F'])[0]?.map(({ line }) => line)).toEqual(["That's the 1 chord in G. This one is in C.", "That's the 1 chord in F. This one is in C."]);

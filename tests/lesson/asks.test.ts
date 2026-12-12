@@ -124,8 +124,8 @@ describe('a question played on the keys knows the same answer in the section\'s 
     return made.form === 'keys' ? made.steps.map((step) => step.slips ?? []) : [];
   };
   it('a chord in G carries the chord in C, on the keyboard, and a chord in C the one in G', () => {
-    expect(slipsOf(createQuestion({ kind: 'spellChord', key: 'G', chord: '4' }))).toEqual([[{ want: onKeyboard([5, 9, 0]), line: "That's the 4 chord in C. This one is in G." }]]);
-    expect(slipsOf(createQuestion({ kind: 'spellChord', key: 'C', chord: '1' }))).toEqual([[{ want: onKeyboard([7, 11, 2]), line: "That's the 1 chord in G. This one is in C." }]]);
+    expect(slipsOf(createQuestion({ kind: 'spellChord', key: 'G', chord: '4' }))).toEqual([[{ key: 'C', want: onKeyboard([5, 9, 0]), line: "That's the 4 chord in C. This one is in G." }]]);
+    expect(slipsOf(createQuestion({ kind: 'spellChord', key: 'C', chord: '1' }))).toEqual([[{ key: 'G', want: onKeyboard([7, 11, 2]), line: "That's the 1 chord in G. This one is in C." }]]);
   });
   it('each key of a question in two carries the other', () => {
     const lines = slipsOf(createQuestion({ kind: 'transposeChord', sourceKey: 'C', targetKey: 'G', degree: 4 })).map((list) => list.map(({ line }) => line));

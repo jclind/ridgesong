@@ -20,24 +20,27 @@ const noteOf = (key: Key, degree: number): string => noteName(nth(scale(key), de
 const homeOf = (key: Key): string => noteOf(key, 1);
 const same = (line: string): SheetWords => ({ right: line, wrong: line });
 
-/** A chord or a note as it is in another key: its pitch classes there, and the line for a learner who played it. */
+/** A chord or a note as it is in another key: the key, its pitch classes there, and the line for a learner who played it. */
 export interface KeySlip {
+  readonly key: Key;
   readonly answer: readonly number[];
   readonly line: string;
 }
 
 /**
  * For each chord or note a question has played on the keys, the same one in each of
- * `others`. A learner who plays one knows it and has read the wrong key, so the screen can
- * say that. Major keys only: in a minor key a chord's number means another chord.
+ * `others`. Most of them are also some other chord or note of the question's own key, so
+ * one says a learner read the wrong key only when that learner has just been in the other
+ * key. The screen knows that, and this doesn't. Major keys only: in a minor key a chord's
+ * number means another chord.
  */
 export function keySlips(question: Question, others: readonly Key[]): readonly (readonly KeySlip[])[] {
   const major = (key: Key) => !key.endsWith('m');
   const elsewhere = (key: Key, extra: readonly Key[] = []) => (major(key) ? [...new Set([...others, ...extra])].filter((other) => other !== key && major(other)) : []);
   const note = (key: Key, degree: number, called: string): readonly KeySlip[] =>
-    elsewhere(key).map((other) => ({ answer: [pitchClass(nth(scale(other), degree - 1))], line: `That's ${called} in ${other}. This one is in ${key}.` }));
+    elsewhere(key).map((other) => ({ key: other, answer: [pitchClass(nth(scale(other), degree - 1))], line: `That's ${called} in ${other}. This one is in ${key}.` }));
   const chord = (key: Key, number: ChordNumber, extra: readonly Key[] = []): readonly KeySlip[] =>
-    elsewhere(key, extra).map((other) => ({ answer: chordByNumber(other, number).pitchClasses, line: `That's the ${number} chord in ${other}. This one is in ${key}.` }));
+    elsewhere(key, extra).map((other) => ({ key: other, answer: chordByNumber(other, number).pitchClasses, line: `That's the ${number} chord in ${other}. This one is in ${key}.` }));
   switch (question.kind) {
     case 'findHome':
       return [note(question.key, 1, 'home')];

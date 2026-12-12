@@ -27,8 +27,8 @@ export interface KeyStep {
   readonly label: string;
   /** The step's key, when the question changes key partway. */
   readonly key?: string;
-  /** The same chord or note in the section's other keys, each with the line that says so. A learner who plays one has read the wrong key. */
-  readonly slips?: readonly { readonly want: readonly number[]; readonly line: string }[];
+  /** The same chord or note in the section's other keys: the key as the screen says it, the keys to press, and the line that says so. A learner who was just in that key and plays it has read the wrong key. */
+  readonly slips?: readonly { readonly key: string; readonly want: readonly number[]; readonly line: string }[];
   /** The sheet's line when the step was played right, and when it wasn't. */
   readonly right: string;
   readonly wrong: string;
@@ -112,7 +112,7 @@ const midiOf = (chords: readonly VoicedChord[]): readonly (readonly number[])[] 
 const numbersOf = (chords: readonly VoicedChord[]): readonly string[] => chords.map((chord) => chord.number.replace(/\D.*$/, ''));
 
 /** A key as the screen says it: `G`, or `A minor` for `Am`. */
-const keyName = (key: Key): string => (key.endsWith('m') ? `${key.slice(0, -1)} minor` : key);
+export const keyName = (key: Key): string => (key.endsWith('m') ? `${key.slice(0, -1)} minor` : key);
 
 const KEYS_OF = new WeakMap<SectionSpec, readonly Key[]>();
 /** Every key a section asks in: its own, and any its lessons or its test bring. */
@@ -134,7 +134,7 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
   const choices = (item.choices ?? []).map((value) => ({ value, name: choiceName(question, value) }));
   const others = keySlips(question, section ? keysOf(section) : []);
   const slips = (step: number) => {
-    const list = (others[step] ?? []).map(({ answer, line }) => ({ want: onKeyboard(answer), line }));
+    const list = (others[step] ?? []).map(({ key, answer, line }) => ({ key: keyName(key), want: onKeyboard(answer), line }));
     return list.length ? { slips: list } : {};
   };
   const base = { id: question.id, text: question.prompt, key: keyName(question.kind === 'transposeChord' ? question.sourceKey : question.key), ...(item.review ? { review: true } : {}) };

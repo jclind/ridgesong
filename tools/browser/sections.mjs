@@ -270,32 +270,52 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     ];
   });
 
-  await check('a chord that is right for the other key: the key is pointed out, nothing is marked or saved, and the same chord again is marked', async () => {
+  await check('a chord that is right for the key just played in: the key is pointed out, nothing is marked or saved, and the same chord again is marked', async () => {
     await open('move-to-g');
     await me.press('#start');
     await until(() => me.has('#two76'), 'the tabs');
     await sleep(600);
     const ask = await me.now();
-    const [slip] = ask.steps[0].slips ?? [];
-    if (!slip) return [[false, 'the chord in the other key', ask.steps[0]]];
-    const answers = async () => (await me.events()).filter((event) => event.type === 'answer').length;
-    const play = async () => {
-      for (const note of slip.want) await me.press(`#kb .hz[data-m="${note}"]`);
+    const keys = async (notes) => {
+      for (const note of notes) await me.press(`#kb .hz[data-m="${note}"]`);
       await me.press('.go12 #go');
-      await sleep(500);
     };
+    const answers = async () => (await me.events()).filter((event) => event.type === 'answer').length;
+    // The first tab is in C, and so is everything before it. The chord in C on the second tab, in G, is the one that was just played.
+    const slip = (ask.steps[1].slips ?? []).find((other) => other.key === ask.steps[0].key);
+    if (!slip) return [[false, 'the chord in the key before', ask.steps[1]]];
+    await keys(ask.steps[0].want);
+    await until(() => tab.evaluate('return Boolean(document.querySelectorAll(".one76")[1]?.classList.contains("now") && document.querySelector(".go12 #go")?.disabled)'), 'the second tab');
+    await sleep(700);
     const before = await answers();
-    await play();
+    await keys(slip.want);
+    await sleep(500);
     const nudged = await tab.evaluate('return [Boolean(document.querySelector("#sheet")), Boolean(document.querySelector(".key72.look81")), document.querySelector(".slip81")?.textContent ?? null, document.querySelectorAll("#kb .on").length, document.querySelector(".go12 #go").disabled]');
     const kept = await answers();
-    await play();
+    await keys(slip.want);
     await until(() => me.has('#sheet'), 'the sheet');
     const marked = await tab.evaluate('return [document.querySelector(".sheet12 .shead b")?.textContent.trim(), Boolean(document.querySelector(".slip81")), Boolean(document.querySelector(".key72.look81"))]');
     return [
-      [nudged.join('|') === `false|true|${slip.line}|0|true` && /^That's the \d chord in G\. This one is in C\.$/.test(slip.line), 'after the first', nudged],
+      [nudged.join('|') === `false|true|${slip.line}|0|true` && /^That's the \d chord in C\. This one is in G\.$/.test(slip.line), 'after the first', nudged],
       [kept === before, 'answers saved by then', [before, kept]],
       [marked.join() === 'Not quite,false,false', 'after the second', marked],
     ];
+  });
+
+  await check('a chord that is right for a key the learner has not just been in is a miss like any other', async () => {
+    await open('move-to-g');
+    await me.press('#start');
+    await until(() => me.has('#two76'), 'the tabs');
+    await sleep(600);
+    const ask = await me.now();
+    // The first tab is in C, with nothing in G before it. The chord in G is also a chord of C, so it says nothing about the key.
+    const [other] = ask.steps[0].slips ?? [];
+    if (!other) return [[false, 'the chord in the other key', ask.steps[0]]];
+    for (const note of other.want) await me.press(`#kb .hz[data-m="${note}"]`);
+    await me.press('.go12 #go');
+    await until(() => me.has('#sheet'), 'the sheet');
+    const marked = await tab.evaluate('return [document.querySelector(".sheet12 .shead b")?.textContent.trim(), Boolean(document.querySelector(".slip81")), Boolean(document.querySelector(".key72.look81"))]');
+    return [[other.key === 'G' && marked.join() === 'Not quite,false,false', 'the sheet', [other.key, marked]]];
   });
 
   await check('from section 1\'s last question to section 2\'s first lesson, every page in order', async () => {

@@ -58,6 +58,8 @@ export interface LessonOptions {
   readonly look: LessonLook;
   /** True when a missed question comes back at the end until it is right. */
   readonly again: boolean;
+  /** The key the learner was in before the first question, as the screen says it: the section's own. Left out, the first question has none. */
+  readonly from?: string;
   /** Set for a checkpoint. */
   readonly checkpoint?: CheckpointTry;
   /** Set for a mastery test. */
@@ -174,6 +176,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   bar.missed(misses());
   const still = stillness(doc);
   let st: State = { picked: [], step: 0, missed: [] };
+  /** The key of the last answer that was marked, which is the key a learner may still be reading the next question in. */
+  let lastKey = options.from;
   let timers: Cancel[] = [];
   let strum: Cancel | null = null;
   let guideT: Cancel | null = null;
@@ -610,19 +614,26 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   function grade(Q: Ask) {
-    // A chord or note that is right for another key isn't marked, once a question. The key's
-    // label is pointed out, the keys clear, and nothing is scored. A checkpoint and a test mark it.
-    const slip = Q.form === 'keys' && !exam && !st.nudged ? stepOf(Q).slips?.find((other) => sameSet(st.picked, other.want)) : undefined;
+    // A chord or note that is right for the key the learner was just in isn't marked, once a
+    // question. The key's label is pointed out, the keys clear, and nothing is scored. Only
+    // that key counts: the same notes are often another chord of this key, and then the miss
+    // is a wrong number. A checkpoint and a test mark it.
+    const slip = Q.form === 'keys' && !exam && !st.nudged ? stepOf(Q).slips?.find((other) => other.key === lastKey && sameSet(st.picked, other.want)) : undefined;
     if (slip) {
+      const typing = doc.activeElement instanceof Element && el.contains(doc.activeElement);
       st.nudged = true;
       st.nudge = { line: slip.line, at: clock.elapsed() };
       st.picked = [];
       sound.hush();
       question();
+      // Check is off again, so a learner on a keyboard is put back on the keys.
+      if (typing) find('#kb [tabindex="0"]')?.focus({ preventScroll: true });
       live.say(slip.line);
       return;
     }
     delete st.nudge;
+    if (Q.form === 'keys') lastKey = stepOf(Q).key ?? Q.key ?? lastKey;
+    else lastKey = Q.key ?? lastKey;
     st.checked = true;
     st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : st.a === Q.answer;
     st.bounce = st.ok;
