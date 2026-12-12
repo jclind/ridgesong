@@ -1,6 +1,6 @@
 /**
  * The first visit. Four questions about the numbers of a key, then a tune whose first three
- * notes are the 3, the 2, and the 1. The words here are working text.
+ * notes are the 3, the 2, and the 1.
  */
 import type { WarmupSpec } from '../../engine/course';
 
@@ -8,7 +8,7 @@ const KEY = 'C';
 
 export const WARMUP: WarmupSpec = {
   questions: [
-    { spec: { kind: 'findHome', key: KEY }, text: 'Find home: the 1', hint: 'In the key of C, home is C. It sits just left of the two black keys.' },
+    { spec: { kind: 'findHome', key: KEY }, text: 'Tap home, the 1', hint: 'Home is C, the white key left of the two black keys.' },
     { spec: { kind: 'findNote', key: KEY, degree: 2 }, hint: 'Count up the white keys from home. C is 1.' },
     { spec: { kind: 'nameNote', key: KEY, degree: 3 }, choices: ['1', '2', '3', '4'] },
     { spec: { kind: 'findNote', key: KEY, degree: 5 }, hint: 'Keep counting up from C.' },

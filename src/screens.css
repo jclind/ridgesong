@@ -1297,6 +1297,14 @@ a.sec60 { text-decoration: none; }
   .you39 .key { margin-top: 10px; }
 }
 
+/* A teaching card on a short phone closes the gaps over its buttons, so its text can run to four lines and Got it stays on the page. */
+@media (max-height: 640px) {
+  :where([data-screen="lesson"]) .ltop:has(+ .newidea) { padding-top: 10px; }
+  :where([data-screen="lesson"]) .newidea { margin-top: 10px; }
+  :where([data-screen="lesson"]) .seg { margin-top: 20px; }
+  :where([data-screen="lesson"]) .seg button { height: 56px; }
+}
+
 /* The first visit fits a short phone. Its card gives up height first, down to what its faces
    need, and then the spacing over it goes. The ridge on the card narrows before it's cut. */
 :where([data-screen="first"]) .songcard14 { height: clamp(206px, var(--screen-room) - var(--around, 390px), 262px); }
@@ -1479,6 +1487,8 @@ a.sec60 { text-decoration: none; }
 #app .left62 > .go12 { animation: fade62 .15s linear both !important; }
 #app .left62 > .sheet12 { animation: drop62 .26s cubic-bezier(.4, 0, 1, .7) both !important; }
 .came62 > :not(.ltop, .go12, .sheet12, .tabs57, .left62, .carried63) { animation: came62 .46s cubic-bezier(.4, .1, .15, 1) backwards; }
+/* A page's parts leave by their own width, so one that is narrow is as wide as the rest in the picture and leaves with them. */
+#app .left62 > .have79 { left: 20px; justify-content: flex-end; }
 @keyframes left62 { to { translate: calc(-100% - 60px) 0; } }
 @keyframes came62 { from { translate: calc(100% + 60px) 0; } }
 @keyframes drop62 { to { translate: 0 calc(100% + 24px); } }
@@ -1660,6 +1670,8 @@ a.sec60 { text-decoration: none; }
 @keyframes fly76 { from { translate: var(--x76) var(--y76); } from, 70% { background-color: var(--butter); box-shadow: 0 0 0 5px var(--butter); } to { background-color: transparent; box-shadow: 0 0 0 5px transparent; } }
 @media (prefers-reduced-motion: reduce) { .turns76, .turns76 *, .turns76 .strip76 i::before, .turns76 .strip76 i::after { animation: none !important; } }
 @media (max-height: 600px) { .one76 { height: 40px; } }
+/* On a narrow phone a tab's name and three letters, one with a sharp, need the room. */
+@media (max-width: 340px) { .one76 { padding: 0 14px; } }
 
 /* ---- round 79: a screen too short for the sheet ---- */
 /* Under 600 px tall, the play button stands beside the heading and its line, so the

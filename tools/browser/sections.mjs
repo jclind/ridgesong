@@ -91,6 +91,8 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       await watch();
       const since = await tab.evaluate('return performance.now()') - (Date.now() - t0);
       await until(() => me.has('#start.idle57c'), 'it to be over', 15_000);
+      // The frame that sees Start at rest comes up to 16 ms after this does, and the watch stops only once it has.
+      await until(() => tab.evaluate('return window.__beats.rest !== undefined'), 'the frame that sees Start at rest');
       const [frames, beats, after, [arrived, flag]] = [await tab.evaluate('window.__stop = true; return window.__move'), await tab.evaluate('return window.__beats'), await restBoxes(), await edge()];
       const ms = (name) => Math.round(beats[name] - since);
       const sizes = frames.map(({ from, next }) => Math.max(far(shape(from), shape(before)), far(shape(next), shape(after))));
@@ -254,6 +256,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const look = () => tab.evaluate('return [document.querySelector(".key72").textContent, ...[...document.querySelectorAll(".one76")].map((one) => one.textContent + (one.classList.contains("now") ? "*" : "")), Math.round((document.querySelector(".strip76 i").getBoundingClientRect().left - document.querySelector("#two76").getBoundingClientRect().left) / document.querySelector(".one76").offsetWidth)].join()');
     const ask = await me.now();
     const letters = ask.steps.map((step) => /is (.*)\.$/.exec(step.right)[1].replaceAll(', ', ''));
+    const names = ask.steps.map((step) => /^In (\S+) the (\S+) chord/.exec(step.right)).map(([, key, chord]) => `${chord} in ${key}`);
     const before = await look();
     await tab.evaluate('window.ran = []; document.addEventListener("animationstart", (event) => window.ran.push(event.animationName))');
     await me.answer(true);
@@ -261,8 +264,8 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const after = await look();
     const ran = await tab.evaluate('return [window.ran.filter((name) => name === "fly76").length, window.ran.includes("tab76")].join()');
     return [
-      [before === 'Key of C,In C*,In G,0', 'before', before],
-      [after === `Key of G,In C${letters[0]},In G${letters[1]}*,1`, 'after', after],
+      [before === `Key of C,${names[0]}*,${names[1]},0` && /^\d in C,\d in G$/.test(names.join()), 'before', before],
+      [after === `Key of G,${names[0]}${letters[0]},${names[1]}${letters[1]}*,1`, 'after', after],
       [ran === '6,true', 'what moved', ran],
     ];
   });

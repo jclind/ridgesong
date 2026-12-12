@@ -60,14 +60,13 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - It isn't the day's lesson and starts no streak. A missed question in it does come due for review.
 - A held Enter or Space presses a button once, never the one on the next step too.
 - The card gives up height before a short phone has to scroll.
-- Its words are working text.
 
 ## The lesson
 
 - A lesson opens on a teaching screen when it brings a new idea: the idea in a line or two, a row of buttons that each stack a chord or a run of notes on the keys, and Got it, which turns solid once the new idea has been heard.
 - Each question has the piano before Check and the verdict after it. A tap plays and selects, a chord plays whole once its last key is down, and a chord the question shows plays as it arrives. Check damps the piano and plays the right or wrong cue alone. The sheet that rises has a button that plays the answer.
 - The key a question is in is a soft pill over it, Key of C, so the question's own words leave it out: Tap the 1. Each key has its own color, and none is the butter or the blush, which say right and wrong. A pill comes in with its question and doesn't move or sound when the key is a new one, because it's there on every question.
-- A question in two keys, Build 5 in both keys, has a tab for each key on top of the piano. The open tab and the piano's surround are the key's color. A right chord's letters fly up from its keys to the tab, then the tab slides to the next key and everything in the first key's color turns to the second's, in about half a second and with no sound. A tap during the slide counts. With reduced motion nothing flies or slides.
+- A question in two keys, Build the 5 in both keys, has a tab for each key on top of the piano, named for the chord and its key, 5 in C and 5 in G. The open tab and the piano's surround are the key's color. A right chord's letters fly up from its keys to the tab, then the tab slides to the next key and everything in the first key's color turns to the second's, in about half a second and with no sound. A tap during the slide counts. With reduced motion nothing flies or slides.
 - A question slides in from the right as the one before it leaves to the left, in just under half a second. The bar and the button at the foot stay where they are, and the sheet drops. The new question is there at once, so a tap during the slide counts. A question that plays something waits for the slide. A change's chords are one question, so nothing slides between them. With reduced motion there is no slide.
 - A right answer moves where it was given: its tile hops, or its keys dip, and the sheet comes up two tenths of a second later. Check stays where it is until then. A wrong answer's sheet comes at once, since there is nothing to enjoy. With reduced motion neither waits.
 - Five right in a row, once a lesson, has a sheet of its own. It says Five in a row, and five small keys in it press one after another under a quick run up a C chord. A miss starts the count again. It never lands on the lesson's last question, where the bar rings, and a mastery test has none.
@@ -90,7 +89,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Closing a lesson goes home. If a question was answered, home's button says Resume and picks the same sitting back up at the question it reached, on that day or a later one. A reload does too.
 - A sitting saves its questions when the first one shows, so a reload asks the same ones.
 - The report flag on the sheet sends a few lines about a question to Netlify Forms. It stays hidden in a production build until the site's form detection is turned on.
-- The words on the sheets are working text, written from the question. Section 1's own words replace them.
+- The words on the sheets are written from the question, and each says a thing once. A wrong answer's line doesn't lead with the answer, because its key or tile is already marked. A note heard is named as heard, not counted. A chord built in a key with a black key names that key's scale, since every other white key no longer gives the chord.
+- A major key's three major chords have a word each: the 1 sounds like home, the 4 leans away from home, and the 5 pulls back toward home. Each chord's teaching card says so, the sheet says it when the chord is heard, and the line that ends a change is made of them: Home, away, then the pull back. A minor chord is dark.
 
 ## The end of a lesson
 

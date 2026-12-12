@@ -7,7 +7,7 @@ import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
 import type { SectionSpec, TeachSpec } from '../engine/course';
-import { choiceName, sheetWords } from '../engine/explain';
+import { changeWords, choiceName, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
 import type { Key } from '../engine/keys';
 import type { VoicedChord } from '../engine/progressions';
@@ -23,7 +23,7 @@ export interface Choice {
 export interface KeyStep {
   /** The keys to press, as notes on the lesson keyboard. Any octave of each counts. */
   readonly want: readonly number[];
-  /** The step's label in a change, such as `4`. */
+  /** The chord's number, such as `4`. A change's chips say it, and so do the tabs of a question in two keys. */
   readonly label: string;
   /** The step's key, when the question changes key partway. */
   readonly key?: string;
@@ -130,13 +130,13 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       return {
         ...base, form: 'keys',
         steps: [
-          { want: onKeyboard(question.sourceNotes), label: question.sourceKey, key: keyName(question.sourceKey), ...first },
-          { want: onKeyboard(question.answer), label: question.targetKey, key: keyName(question.targetKey), ...(words[1] ?? first) },
+          { want: onKeyboard(question.sourceNotes), label: question.sourceChord, key: keyName(question.sourceKey), ...first },
+          { want: onKeyboard(question.answer), label: question.targetChord, key: keyName(question.targetKey), ...(words[1] ?? first) },
         ],
       };
     case 'followChange':
       return {
-        ...base, form: 'keys', done: `That's ${question.steps.join(', ')}.`,
+        ...base, form: 'keys', done: changeWords(question),
         steps: question.answer.map((pcs, index) => ({ want: onKeyboard(pcs), label: question.steps[index] ?? '', ...(words[index] ?? first) })),
       };
     case 'nameNote':

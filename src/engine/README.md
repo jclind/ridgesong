@@ -21,7 +21,7 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `course.ts` | The shape of course data, and when a lesson may ask a question |
 | `lesson.ts` | The lesson builder and the daily review builder |
 | `check.ts` | What is wrong with a section's data, in plain sentences |
-| `explain.ts` | The answer sheet's line for a right and a wrong answer, and the small name on an answer tile. Working text until a section's own words replace it |
+| `explain.ts` | The answer sheet's line for a right and a wrong answer, the line that ends a change, and the small name on an answer tile |
 | `random.ts` | A seeded source of picks |
 
 ## Question kinds
@@ -45,7 +45,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 - `questionById` returns `null` for an ID it can't rebuild. It never throws.
 - Hearing a chord and seeing it are separate IDs, so review tracks them apart.
 - The answer tiles of a label question are not part of the question. The builder picks them for the lesson the question is asked in.
-- The prompts are working text. The course's words replace them.
+- The prompts and the sheet's lines are the words a learner reads. One changes only with the course's copy, and `tests/engine/explain.test.ts` names each sheet line.
 
 ## Review
 
