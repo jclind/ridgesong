@@ -287,7 +287,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## Hosting
 
 - Netlify builds `main`, and each pull request gets a deploy preview.
-- The site sends `X-Robots-Tag: noindex` until release.
+- The site sent `X-Robots-Tag: noindex` until release and sends no such header since. Netlify adds its own to deploy previews.
 
 ## After the first release
 

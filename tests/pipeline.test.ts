@@ -147,8 +147,8 @@ describe('the dev hook, which replaces saved progress', () => {
 describe('netlify.toml', () => {
   const toml = readFileSync(path.join(root, 'netlify.toml'), 'utf8');
 
-  it('keeps the site out of search engines until release', () => {
-    expect(toml).toMatch(/X-Robots-Tag\s*=\s*"noindex"/);
+  it('lets search engines list the site, now that it is released', () => {
+    expect(toml).not.toMatch(/X-Robots-Tag|noindex/);
   });
 
   it('opens the app from any path', () => {
