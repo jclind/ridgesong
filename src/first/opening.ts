@@ -24,7 +24,7 @@ export function openingPage(el: HTMLElement, ctx: FirstCtx, next: () => void): v
   el.innerHTML = `<a class="have79" id="have-code" href="${ctx.nav.href({ name: 'about', params: { page: 'restore' } })}">I have a backup code</a><h1 class="name61">Ridgesong</h1>
     <div class="hill61">${RIDGE}</div>
     <p class="prompt first lead61">Learn to hear and name chords</p>
-    <p class="sub">Short lessons on a keyboard. Each section ends with a song you'll know.</p>
+    <p class="sub">Short lessons. No piano needed. Each section ends with a song you'll know.</p>
     <p class="sound61">${SPEAKER}Sound on</p>
     <div class="go12"></div>`;
   const button = pill(el.ownerDocument, { label: 'Get started', wide: true, id: 'go' });

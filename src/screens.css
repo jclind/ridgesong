@@ -1699,6 +1699,12 @@ a.sec60 { text-decoration: none; }
   .sheet12 .hear24, .sheet12 .hearrow .why { animation: none !important; }
 }
 
+/* A chord shown on the keys, with its four answers, fits a 548 px page without scrolling. */
+@media (max-height: 600px) {
+  :where([data-screen="lesson"]) .kbwrap.shown { margin-top: 14px; }
+  :where([data-screen="lesson"]) .kbwrap.shown + .stage { padding-top: 12px; }
+}
+
 /* ---- rounds 79 and 80: freezes held, on the streak page ---- */
 .head80 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .slots80 { flex: none; display: flex; align-items: center; gap: 10px; }
