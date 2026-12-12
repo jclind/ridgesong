@@ -34,8 +34,8 @@ describe('the report about a question', () => {
     expect(new URLSearchParams(String(posts[0]?.[1].body)).get('question')).toBe('');
   });
 
-  it('is off in a production build until the site takes the form, which DESIGN.md records', () => {
-    expect(REPORTS_ON).toBe(false);
+  it('is on now that the site takes the form, which DESIGN.md records, and every screen gets it through the one switch', () => {
+    expect(REPORTS_ON).toBe(true);
     const main = readFileSync('src/main.ts', 'utf8');
     expect(main).toContain('...(REPORTS_ON ? { report } : {})');
   });
