@@ -91,6 +91,8 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       await watch();
       const since = await tab.evaluate('return performance.now()') - (Date.now() - t0);
       await until(() => me.has('#start.idle57c'), 'it to be over', 15_000);
+      // The frame that sees Start at rest comes up to 16 ms after this does, and the watch stops only once it has.
+      await until(() => tab.evaluate('return window.__beats.rest !== undefined'), 'the frame that sees Start at rest');
       const [frames, beats, after, [arrived, flag]] = [await tab.evaluate('window.__stop = true; return window.__move'), await tab.evaluate('return window.__beats'), await restBoxes(), await edge()];
       const ms = (name) => Math.round(beats[name] - since);
       const sizes = frames.map(({ from, next }) => Math.max(far(shape(from), shape(before)), far(shape(next), shape(after))));
