@@ -9,7 +9,7 @@ Things that are not decided. A line here is a maybe. When one is decided it move
 - Hearing a chord change with no keyboard picture. Waits for section 3.
 - Going into a lesson, the button's outline grows until it fills the screen, and the lesson shows through it.
 - The shine of a mastered card's foil, on the button that starts a lesson.
-- A chord that is right for the key of the question before, such as the 4 of C when the question is in G. The key's label is pointed out, with a line about reading it, and the learner gets one more try before the question counts as missed.
+- Saving a chord played in another key, so the review schedule can learn that reading the key is the weak spot. Today it leaves no trace.
 
 ## The course
 

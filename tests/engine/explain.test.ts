@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_KEYS, DEGREES, changeWords, createQuestion, diatonicChords, lessonPool, sheetWords } from '../../src/engine';
+import { ALL_KEYS, DEGREES, changeWords, createQuestion, diatonicChords, keySlips, lessonPool, sheetWords } from '../../src/engine';
 import type { QuestionSpec } from '../../src/engine';
 import { SECTION_1 } from '../../src/courses/theory';
 
@@ -92,6 +92,48 @@ describe('every line the sheet can show', () => {
       const { right } = one({ kind: 'spellChord', key, chord: diatonicChords(key)[0]?.number ?? '1' }) ?? { right: '' };
       const named = right.includes('scale');
       expect(named, key).toBe(!['C', 'Am'].includes(key));
+    }
+  });
+});
+
+describe('a chord or note played in another key', () => {
+  const slips = (spec: QuestionSpec, others: readonly ('C' | 'G' | 'F' | 'Am')[]) => keySlips(createQuestion(spec), others);
+  it('is the same chord there, with a line that names both keys', () => {
+    expect(slips({ kind: 'spellChord', key: 'G', chord: '4' }, ['C', 'G'])).toEqual([[{ answer: [5, 9, 0], line: "That's the 4 chord in C. This one is in G." }]]);
+    expect(slips({ kind: 'spellChord', key: 'C', chord: '5' }, ['C', 'G'])).toEqual([[{ answer: [2, 6, 9], line: "That's the 5 chord in G. This one is in C." }]]);
+  });
+  it('is the same note there, and home is called home', () => {
+    expect(slips({ kind: 'findNote', key: 'G', degree: 5 }, ['C'])).toEqual([[{ answer: [7], line: "That's the 5 in C. This one is in G." }]]);
+    expect(slips({ kind: 'findHome', key: 'G' }, ['C'])).toEqual([[{ answer: [0], line: "That's home in C. This one is in G." }]]);
+  });
+  it('has one list for each chord of a change', () => {
+    const [first, second] = slips({ kind: 'followChange', key: 'G', steps: ['1', '5'] }, ['C']);
+    expect(first).toEqual([{ answer: [0, 4, 7], line: "That's the 1 chord in C. This one is in G." }]);
+    expect(second).toEqual([{ answer: [7, 11, 2], line: "That's the 5 chord in C. This one is in G." }]);
+  });
+  it('knows both keys of a question in two, whatever else is asked in', () => {
+    const [inC, inG] = slips({ kind: 'transposeChord', sourceKey: 'C', targetKey: 'G', degree: 5 }, []);
+    expect(inC).toEqual([{ answer: [2, 6, 9], line: "That's the 5 chord in G. This one is in C." }]);
+    expect(inG).toEqual([{ answer: [7, 11, 2], line: "That's the 5 chord in C. This one is in G." }]);
+  });
+  it('has one for each other key, and none for the question\'s own', () => {
+    expect(slips({ kind: 'spellChord', key: 'C', chord: '1' }, ['C', 'G', 'F'])[0]?.map(({ line }) => line)).toEqual(["That's the 1 chord in G. This one is in C.", "That's the 1 chord in F. This one is in C."]);
+    expect(slips({ kind: 'spellChord', key: 'C', chord: '1' }, ['C'])).toEqual([[]]);
+  });
+  it('keeps to major keys, where a number means the same chord', () => {
+    expect(slips({ kind: 'spellChord', key: 'C', chord: '1' }, ['Am'])).toEqual([[]]);
+    expect(slips({ kind: 'findNote', key: 'Am', degree: 3 }, ['C', 'G'])).toEqual([[]]);
+  });
+  it('is nothing for a question answered on tiles', () => {
+    expect(slips({ kind: 'nameNote', key: 'G', degree: 2 }, ['C'])).toEqual([]);
+    expect(slips({ kind: 'nameChord', key: 'G', chord: '4', presentation: 'see' }, ['C'])).toEqual([]);
+  });
+  it('never has the right answer in it', () => {
+    for (const lesson of SECTION_1.lessons) {
+      for (const question of lessonPool(lesson)) {
+        if (question.kind !== 'spellChord' && question.kind !== 'findNote' && question.kind !== 'findHome') continue;
+        for (const { answer } of keySlips(question, ['C', 'G'])[0] ?? []) expect([...answer].sort(), question.id).not.toEqual([...question.answer].sort());
+      }
     }
   });
 });

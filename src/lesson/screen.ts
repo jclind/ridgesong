@@ -149,6 +149,10 @@ interface State {
   draft?: string;
   /** This answer was the miss that failed a checkpoint or a test. */
   out?: boolean;
+  /** The question has had its one try that didn't count: a chord or note that is right for another key. */
+  nudged?: boolean;
+  /** The line that says so, and when it came up, in ms. It goes at the next Check. */
+  nudge?: { line: string; at: number };
 }
 
 /**
@@ -448,7 +452,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const before = twoKeys && slid < TAB_SLIDE ? Q.steps[st.step - 1]?.key : undefined;
     const hues = `--hue72:${HUES[inKey ?? ''] ?? 0}${before === undefined ? '' : `;--was72:${HUES[before] ?? 0};--at76:${(-slid).toFixed(2)}s`}`;
     const turns = before === undefined ? '' : ' turns76';
-    const pill = inKey === undefined ? '' : `<span class="key72${turns}" style="${hues}">Key of <b>${esc(inKey)}</b></span>`;
+    // After a chord played in another key, the label swells. A pick draws the screen again, and the swell goes on from there.
+    const nudge = st.nudge === undefined ? '' : `<p class="sub slip81">${esc(st.nudge.line)}</p>`;
+    const looked = st.nudge === undefined ? '' : `;--at81:${((st.nudge.at - clock.elapsed()) / 1000).toFixed(2)}s`;
+    const pill = inKey === undefined ? '' : `<span class="key72${turns}${st.nudge === undefined ? '' : ' look81'}" style="${hues}${looked}">Key of <b>${esc(inKey)}</b></span>`;
     if (keys) {
       const want = stepOf(Q).want;
       const wrong = st.checked === true && !st.ok;
@@ -510,7 +517,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // A missed question that comes back at the end has had a page to say so.
     const review = Q.review && !entry().back ? `<span class="review70">${AGAIN}Review</span>` : '';
     const label = [pill, review].filter(Boolean).join(' ');
-    paint(`${label ? `<p class="over71" id="over">${label}</p>` : ''}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(Q.text)}</h1>${material}<div class="stage${bounces ? ' bounce63' : ''}${turns}" id="stage"${twoKeys ? ` style="${hues}"` : ''}>${stage}</div>${go}${sheet}`);
+    paint(`${label ? `<p class="over71" id="over">${label}</p>` : ''}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(Q.text)}</h1>${nudge}${material}<div class="stage${bounces ? ' bounce63' : ''}${turns}" id="stage"${twoKeys ? ` style="${hues}"` : ''}>${stage}</div>${go}${sheet}`);
     const back = had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (fresh && twoKeys && st.ok) fly(Q);
@@ -569,6 +576,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     picked: [], step: st.step + 1, began: clock.elapsed(), missed: st.missed, grow: st.checked === true && st.ok === true,
     ...(st.reported === undefined ? {} : { reported: st.reported }), ...(st.draft === undefined ? {} : { draft: st.draft }),
     ...(st.slipped === undefined ? {} : { slipped: st.slipped }), ...(st.scored === undefined ? {} : { scored: st.scored }),
+    ...(st.nudged === undefined ? {} : { nudged: st.nudged }),
   });
 
   // What the play button on the sheet plays: your keys when right (as you voiced them), the right answer when wrong.
@@ -602,6 +610,19 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   function grade(Q: Ask) {
+    // A chord or note that is right for another key isn't marked, once a question. The key's
+    // label is pointed out, the keys clear, and nothing is scored. A checkpoint and a test mark it.
+    const slip = Q.form === 'keys' && !exam && !st.nudged ? stepOf(Q).slips?.find((other) => sameSet(st.picked, other.want)) : undefined;
+    if (slip) {
+      st.nudged = true;
+      st.nudge = { line: slip.line, at: clock.elapsed() };
+      st.picked = [];
+      sound.hush();
+      question();
+      live.say(slip.line);
+      return;
+    }
+    delete st.nudge;
     st.checked = true;
     st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : st.a === Q.answer;
     st.bounce = st.ok;

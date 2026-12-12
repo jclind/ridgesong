@@ -1700,6 +1700,13 @@ a.sec60 { text-decoration: none; }
 .you .key80 svg { display: block; margin-right: 2px; }
 .you .key80 .k.miss { margin-left: 12px; }
 
+/* ---- round 81: a chord that is right for another key ---- */
+/* The key's label is ringed and swells three times, and a line under the question says which key was played. A redraw on a pick goes on from where the swell was. */
+.key72.look81 { box-shadow: 0 0 0 2px var(--ink); animation: look81 .5s var(--at81, 0s) 3 ease-in-out; }
+@keyframes look81 { 50% { scale: 1.14; } }
+.sub.slip81 { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .key72.look81 { animation: none; } }
+
 /* ---- rounds 79 and 80: About, and the backup code ---- */
 .have79 { position: absolute; top: 10px; right: 20px; z-index: 1; min-height: 44px; display: flex; align-items: center; font-size: 14px; line-height: 20px; color: var(--muted); text-underline-offset: 3px; }
 .about79 { display: flex; flex-direction: column; flex: 1; padding-bottom: 28px; }

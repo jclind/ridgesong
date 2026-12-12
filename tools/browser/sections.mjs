@@ -270,6 +270,34 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     ];
   });
 
+  await check('a chord that is right for the other key: the key is pointed out, nothing is marked or saved, and the same chord again is marked', async () => {
+    await open('move-to-g');
+    await me.press('#start');
+    await until(() => me.has('#two76'), 'the tabs');
+    await sleep(600);
+    const ask = await me.now();
+    const [slip] = ask.steps[0].slips ?? [];
+    if (!slip) return [[false, 'the chord in the other key', ask.steps[0]]];
+    const answers = async () => (await me.events()).filter((event) => event.type === 'answer').length;
+    const play = async () => {
+      for (const note of slip.want) await me.press(`#kb .hz[data-m="${note}"]`);
+      await me.press('.go12 #go');
+      await sleep(500);
+    };
+    const before = await answers();
+    await play();
+    const nudged = await tab.evaluate('return [Boolean(document.querySelector("#sheet")), Boolean(document.querySelector(".key72.look81")), document.querySelector(".slip81")?.textContent ?? null, document.querySelectorAll("#kb .on").length, document.querySelector(".go12 #go").disabled]');
+    const kept = await answers();
+    await play();
+    await until(() => me.has('#sheet'), 'the sheet');
+    const marked = await tab.evaluate('return [document.querySelector(".sheet12 .shead b")?.textContent.trim(), Boolean(document.querySelector(".slip81")), Boolean(document.querySelector(".key72.look81"))]');
+    return [
+      [nudged.join('|') === `false|true|${slip.line}|0|true` && /^That's the \d chord in G\. This one is in C\.$/.test(slip.line), 'after the first', nudged],
+      [kept === before, 'answers saved by then', [before, kept]],
+      [marked.join() === 'Not quite,false,false', 'after the second', marked],
+    ];
+  });
+
   await check('from section 1\'s last question to section 2\'s first lesson, every page in order', async () => {
     await open('checkpoint-last');
     const { run } = (await me.events()).filter((event) => event.type === 'start').at(-1);
