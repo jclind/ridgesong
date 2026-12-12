@@ -89,7 +89,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - The lesson asks for touch feedback by name: a key, a right or wrong Check, a chord built, a chord fixed, the guide's ripple, a card landing on the review page, and a tap on a Continue that is waiting. The patterns belong to the iOS app. On the web every one does nothing.
 - Closing a lesson goes home. If a question was answered, home's button says Resume and picks the same sitting back up at the question it reached, on that day or a later one. A reload does too.
 - A sitting saves its questions when the first one shows, so a reload asks the same ones.
-- The report flag on the sheet sends a few lines about a question to Netlify Forms. It stays hidden in a production build until the site's form detection is turned on.
+- The report flag on the sheet sends a few lines about a question to Netlify Forms. It is on since release, when the site's form detection was turned on. `REPORTS_ON` in `src/report.ts` is the one switch.
 - The words on the sheets are written from the question, and each says a thing once. A wrong answer's line doesn't lead with the answer, because its key or tile is already marked. A note heard is named as heard, not counted. A chord built in a key with a black key names that key's scale, since every other white key no longer gives the chord.
 - A major key's three major chords have a word each: the 1 sounds like home, the 4 leans away from home, and the 5 pulls back toward home. Each chord's teaching card says so, the sheet says it when the chord is heard, and the line that ends a change is made of them: Home, away, then the pull back. A minor chord is dark.
 

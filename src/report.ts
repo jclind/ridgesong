@@ -3,13 +3,12 @@
  *
  * Netlify finds a form by reading the built HTML, so `index.html` holds a hidden copy of
  * this one with the same name and fields. The site has to have form detection turned on,
- * and until it does a post is dropped. So the flag on the answer sheet is off in a
- * production build until `REPORTS_ON` is set, in the same pull request as the setting.
+ * and without it a post is dropped. It was turned on at release, with `REPORTS_ON`.
  * DESIGN.md has the decision.
  */
 
-/** True once the site takes the form. While false, a production build shows no flag. */
-export const REPORTS_ON = false;
+/** True since the site takes the form. Set it false and no build shows a flag. */
+export const REPORTS_ON = true;
 
 /** The form's name and fields, as the hidden copy in `index.html` has them. */
 export const REPORT_FORM = 'question-report';
