@@ -1301,9 +1301,14 @@ a.sec60 { text-decoration: none; }
 @media (max-height: 640px) {
   :where([data-screen="lesson"]) .ltop:has(+ .newidea) { padding-top: 10px; }
   :where([data-screen="lesson"]) .newidea { margin-top: 10px; }
-  :where([data-screen="lesson"]) .seg { margin-top: 20px; }
   :where([data-screen="lesson"]) .seg button { height: 56px; }
 }
+/* A teaching card's keys sit where a question's do, so they stay put when the first question slides in. Its buttons ride on top of the keys, and the idea's words stay under its title. */
+:where([data-screen="lesson"]) .newidea ~ .sub { margin-bottom: 24px; }
+:where([data-screen="lesson"]) .newidea ~ .seg, :where([data-screen="lesson"]) .newidea ~ .sub + .teachkb { margin-top: auto; }
+/* The keys bring their own 18 px underneath, which is all a question has between its keys and Check. */
+:where([data-screen="lesson"]) .teachkb + .go.tail { margin-top: 0; padding-top: 0; }
+@media (max-height: 640px) { :where([data-screen="lesson"]) .newidea ~ .sub { margin-bottom: 12px; } }
 
 /* The first visit fits a short phone. Its card gives up height first, down to what its faces
    need, and then the spacing over it goes. The ridge on the card narrows before it's cut. */
