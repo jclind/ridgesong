@@ -69,7 +69,7 @@ describe('a question past the first section', () => {
 
   it('that moves a chord builds it in the key it knows, then in the new one', () => {
     expect(asked('v1:transposeChord:C:G:5')).toMatchObject({
-      text: 'Build the 5 in both keys', key: 'C',
+      text: 'Build the 5 chord in both keys', key: 'C',
       steps: [{ want: [67, 71, 74], label: '5', key: 'C', right: 'In C the 5 chord is G, B, D.' }, { want: [62, 66, 69], label: '5', key: 'G', right: 'In G the 5 chord is D, F#, A.' }],
     });
   });
