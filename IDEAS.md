@@ -17,6 +17,13 @@ Things that are not decided. A line here is a maybe. When one is decided it move
 - A second course, "Read it", for sheet music and rhythm.
 - A recap screen at the end of a section.
 - An XP number for moving along the path.
+- Paths above courses, for a wider audience that starts from nothing: one to learn the number system, one to learn to hear chords, and more beside the main course.
+
+## Beyond the on-screen keys
+
+- Answering on a real MIDI keyboard plugged into the device.
+- Hearing what is played through the microphone, for an acoustic piano or a guitar.
+- Once the app can hear playing, AI lessons: a teacher that knows the learner's history, schedules lessons, listens to them play, and gives feedback and homework of their own.
 
 ## Accounts
 
