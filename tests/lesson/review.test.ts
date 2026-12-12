@@ -24,7 +24,7 @@ describe('the cards', () => {
 
   it('say both keys of a question in two', () => {
     const step = { want: [], label: '5', key: 'C', right: '', wrong: '' };
-    expect(cardTexts([{ form: 'keys', id: null, text: 'Build the 5 chord in both keys', key: 'C', steps: [step, { ...step, key: 'G' }] }])[0]?.more).toBe('Keys of C and G');
+    expect(cardTexts([{ form: 'keys', id: null, text: 'Build the 5 in both keys', key: 'C', steps: [step, { ...step, key: 'G' }] }])[0]?.more).toBe('Keys of C and G');
   });
 
   it('are one for each miss, with only the first one\'s words drawn, and nothing that can be pressed but Continue', () => {
