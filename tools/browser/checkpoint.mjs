@@ -133,6 +133,35 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     return [[same(found, ['Resume,true,true', 'Resume,true,5', 'Resume,true,true']), 'resumed', found]];
   });
 
+  await check('a chord that is right for the key just played in gets no second try in a checkpoint', async () => {
+    await open('checkpoint-next');
+    await me.press('#start');
+    await until(() => me.has('.foil60'), 'question 1');
+    // The run's start reaches the log a moment after question 1 shows.
+    await sleep(500);
+    // The first question on the keys in another key than the one before it, with every one before it answered right.
+    const keyOf = (one) => (one.form === 'keys' ? one.steps.at(-1).key : undefined) ?? one.key;
+    let ask = await me.now();
+    let last = keyOf(ask);
+    let slip;
+    for (let i = 0; i < 9; i += 1) {
+      slip = ask.form === 'keys' ? (ask.steps[0].slips ?? []).find((other) => other.key === last) : undefined;
+      if (slip) break;
+      last = keyOf(ask);
+      await sleep(500);
+      await me.goOn(await me.answer(true));
+      await sleep(400);
+      ask = await me.now();
+    }
+    if (!slip) return [[false, 'a question on the keys in a new key', ask.text]];
+    await sleep(500);
+    for (const note of slip.want) await me.press(`#kb .hz[data-m="${note}"]`);
+    await me.press('.go12 #go');
+    await until(() => me.has('#sheet'), 'the sheet');
+    const marked = await tab.evaluate('return [document.querySelector(".sheet12 .shead b")?.textContent.trim().split(",")[0], Boolean(document.querySelector(".slip81")), Boolean(document.querySelector(".key72.look81"))]');
+    return [[marked.join() === 'Not quite,false,false', 'the sheet', [ask.text, slip.line, marked]]];
+  });
+
   await check('seven right and three missed: the bar fills on right answers alone, and one more was needed', async () => {
     await open('checkpoint-next');
     await me.press('#start');

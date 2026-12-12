@@ -15,7 +15,7 @@ import { POLICY } from '../progress/policy';
 import { keepsTheDay } from '../progress/streak';
 import { stillness } from '../shell/parts';
 import type { AppRoute, LessonRoute } from '../shell/routes';
-import { PICKED_LOOK, askFor } from './asks';
+import { PICKED_LOOK, askFor, keyName } from './asks';
 import type { Ask, LessonLook, TeachSpec } from './asks';
 import type { Finished, TryEnded } from './next';
 import { openRun } from './run';
@@ -95,10 +95,11 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
     const log = () => ctx.store.events(course.id);
     const isEnd = (event: ProgressEvent): event is RunEndEvent => event.type === 'end' && event.run.id === run.id;
     const opened = openRun(events, section, spec.id, run.id, ctx.store.today(), sectionsBefore(course, section));
-    const asks = opened.items.map((item) => askFor(item));
+    // The section's keys are what a chord can be right for by mistake. A lesson asks nothing about the tune.
+    const asks = opened.items.map((item) => askFor(item, { section }));
     const basics = {
       ...(spec.teach ? { teach: spec.teach } : {}),
-      asks, look: PICKED_LOOK, resume: opened.answers, started: opened.started,
+      asks, look: PICKED_LOOK, resume: opened.answers, started: opened.started, from: keyName(section.key),
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },

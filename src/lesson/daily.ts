@@ -17,7 +17,7 @@ import { reviewOffered } from '../progress/path';
 import { keepsTheDay } from '../progress/streak';
 import { HOME } from '../shell/routes';
 import type { AppRoute, ReviewRoute } from '../shell/routes';
-import { PICKED_LOOK, askFor } from './asks';
+import { PICKED_LOOK, askFor, keyName } from './asks';
 import type { Ask } from './asks';
 import { sectionNow } from './next';
 import type { Finished } from './next';
@@ -55,12 +55,13 @@ export function reviewMount({ course, finished, report }: ReviewOptions): Mount<
     const asked = (item: LessonItem) => {
       const { question } = item;
       const about = question.kind === 'tuneChord' ? course.sections.find(({ tune }) => tune.id === question.tune) : undefined;
-      const ask = askFor({ ...item, review: false }, about ? { section: about } : {});
+      // Any other question gets the section the learner is in, whose keys are the ones a chord can be right for by mistake.
+      const ask = askFor({ ...item, review: false }, { section: about ?? section });
       // The section is finished, so its tune is no secret, and nothing else here says which one this is.
       return about ? { ...ask, text: ask.text.replace(/\?$/, ` in ${about.tune.title}?`) } : ask;
     };
     lessonScreen(el, ctx, {
-      asks: opened.items.map(asked), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started,
+      asks: opened.items.map(asked), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started, from: keyName(section.key),
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },

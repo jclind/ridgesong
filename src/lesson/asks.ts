@@ -7,7 +7,7 @@ import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
 import type { SectionSpec, TeachSpec } from '../engine/course';
-import { changeWords, choiceName, sheetWords } from '../engine/explain';
+import { changeWords, choiceName, keySlips, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
 import type { Key } from '../engine/keys';
 import type { VoicedChord } from '../engine/progressions';
@@ -27,6 +27,8 @@ export interface KeyStep {
   readonly label: string;
   /** The step's key, when the question changes key partway. */
   readonly key?: string;
+  /** The same chord or note in the section's other keys: the key as the screen says it, the keys to press, and the line that says so. A learner who was just in that key and plays it has read the wrong key. */
+  readonly slips?: readonly { readonly key: string; readonly want: readonly number[]; readonly line: string }[];
   /** The sheet's line when the step was played right, and when it wasn't. */
   readonly right: string;
   readonly wrong: string;
@@ -110,7 +112,18 @@ const midiOf = (chords: readonly VoicedChord[]): readonly (readonly number[])[] 
 const numbersOf = (chords: readonly VoicedChord[]): readonly string[] => chords.map((chord) => chord.number.replace(/\D.*$/, ''));
 
 /** A key as the screen says it: `G`, or `A minor` for `Am`. */
-const keyName = (key: Key): string => (key.endsWith('m') ? `${key.slice(0, -1)} minor` : key);
+export const keyName = (key: Key): string => (key.endsWith('m') ? `${key.slice(0, -1)} minor` : key);
+
+const KEYS_OF = new WeakMap<SectionSpec, readonly Key[]>();
+/** Every key a section asks in: its own, and any its lessons or its test bring. */
+function keysOf(section: SectionSpec): readonly Key[] {
+  const known = KEYS_OF.get(section);
+  if (known) return known;
+  const specs = [...section.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)), ...section.testOnly];
+  const keys = [...new Set<Key>([section.key, ...specs.flatMap((spec) => (spec.kind === 'transposeChord' ? [spec.sourceKey, spec.targetKey] : [spec.key]))])];
+  KEYS_OF.set(section, keys);
+  return keys;
+}
 
 /** A lesson item as the screen shows it. A question about a tune needs `section`, whose tune it is. */
 export function askFor(item: LessonItem, { section }: { readonly section?: SectionSpec } = {}): Ask {
@@ -119,25 +132,30 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
   const [first] = words;
   if (!first) throw new Error(`No words for ${question.id}`);
   const choices = (item.choices ?? []).map((value) => ({ value, name: choiceName(question, value) }));
+  const others = keySlips(question, section ? keysOf(section) : []);
+  const slips = (step: number) => {
+    const list = (others[step] ?? []).map(({ key, answer, line }) => ({ key: keyName(key), want: onKeyboard(answer), line }));
+    return list.length ? { slips: list } : {};
+  };
   const base = { id: question.id, text: question.prompt, key: keyName(question.kind === 'transposeChord' ? question.sourceKey : question.key), ...(item.review ? { review: true } : {}) };
   switch (question.kind) {
     case 'findHome':
     case 'findNote':
-      return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: '', ...first }] };
+      return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: '', ...slips(0), ...first }] };
     case 'spellChord':
-      return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: question.chord, ...first }] };
+      return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: question.chord, ...slips(0), ...first }] };
     case 'transposeChord':
       return {
         ...base, form: 'keys',
         steps: [
-          { want: onKeyboard(question.sourceNotes), label: question.sourceChord, key: keyName(question.sourceKey), ...first },
-          { want: onKeyboard(question.answer), label: question.targetChord, key: keyName(question.targetKey), ...(words[1] ?? first) },
+          { want: onKeyboard(question.sourceNotes), label: question.sourceChord, key: keyName(question.sourceKey), ...slips(0), ...first },
+          { want: onKeyboard(question.answer), label: question.targetChord, key: keyName(question.targetKey), ...slips(1), ...(words[1] ?? first) },
         ],
       };
     case 'followChange':
       return {
         ...base, form: 'keys', done: changeWords(question),
-        steps: question.answer.map((pcs, index) => ({ want: onKeyboard(pcs), label: question.steps[index] ?? '', ...(words[index] ?? first) })),
+        steps: question.answer.map((pcs, index) => ({ want: onKeyboard(pcs), label: question.steps[index] ?? '', ...slips(index), ...(words[index] ?? first) })),
       };
     case 'nameNote':
       return { ...base, form: 'shown', shown: [inRange(question.midi)], choices, answer: question.answer, ...first };

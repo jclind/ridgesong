@@ -21,7 +21,7 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `course.ts` | The shape of course data, and when a lesson may ask a question |
 | `lesson.ts` | The lesson builder and the daily review builder |
 | `check.ts` | What is wrong with a section's data, in plain sentences |
-| `explain.ts` | The answer sheet's line for a right and a wrong answer, the line that ends a change, and the small name on an answer tile |
+| `explain.ts` | The answer sheet's line for a right and a wrong answer, the line that ends a change, the small name on an answer tile, and a chord or note as it is in another key, with the line for a learner who played it |
 | `random.ts` | A seeded source of picks |
 
 ## Question kinds

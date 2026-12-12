@@ -116,3 +116,37 @@ describe('the lesson keyboard', () => {
     expect(svg).toContain('data-m="61" tabindex="0" role="button" aria-pressed="true" aria-label="C sharp"');
   });
 });
+
+describe('a question played on the keys knows the same answer in the section\'s other key', () => {
+  const ask = (question: Question, section = true) => askFor({ question, review: false }, section ? { section: SECTION_1 } : {});
+  const slipsOf = (question: Question, section = true) => {
+    const made = ask(question, section);
+    return made.form === 'keys' ? made.steps.map((step) => step.slips ?? []) : [];
+  };
+  it('a chord in G carries the chord in C, on the keyboard, and a chord in C the one in G', () => {
+    expect(slipsOf(createQuestion({ kind: 'spellChord', key: 'G', chord: '4' }))).toEqual([[{ key: 'C', want: onKeyboard([5, 9, 0]), line: "That's the 4 chord in C. This one is in G." }]]);
+    expect(slipsOf(createQuestion({ kind: 'spellChord', key: 'C', chord: '1' }))).toEqual([[{ key: 'G', want: onKeyboard([7, 11, 2]), line: "That's the 1 chord in G. This one is in C." }]]);
+  });
+  it('each key of a question in two carries the other', () => {
+    const lines = slipsOf(createQuestion({ kind: 'transposeChord', sourceKey: 'C', targetKey: 'G', degree: 4 })).map((list) => list.map(({ line }) => line));
+    expect(lines).toEqual([["That's the 4 chord in G. This one is in C."], ["That's the 4 chord in C. This one is in G."]]);
+  });
+  it('with no section there is no other key to have read', () => {
+    expect(slipsOf(createQuestion({ kind: 'spellChord', key: 'G', chord: '4' }), false)).toEqual([[]]);
+    expect(ask(createQuestion({ kind: 'spellChord', key: 'G', chord: '4' }), false)).not.toHaveProperty('steps.0.slips');
+  });
+  it('every key to press for one is on the keyboard, and never the answer itself', () => {
+    for (const lesson of lessons) {
+      for (const question of lessonPool(lesson)) {
+        const made = ask(question);
+        if (made.form !== 'keys') continue;
+        for (const step of made.steps) {
+          for (const { want } of step.slips ?? []) {
+            for (const midi of want) expect(midi >= LOW && midi <= HIGH).toBe(true);
+            expect(want.map(pc).sort(), question.id).not.toEqual(step.want.map(pc).sort());
+          }
+        }
+      }
+    }
+  });
+});

@@ -6,7 +6,7 @@ import { chordByNumber } from './chords';
 import type { ChordNumber } from './chords';
 import { scale } from './keys';
 import type { Key } from './keys';
-import { noteName } from './pitch';
+import { noteName, pitchClass } from './pitch';
 import type { FollowChangeQuestion, Question } from './questions';
 import { nth } from './nth';
 
@@ -19,6 +19,46 @@ export interface SheetWords {
 const noteOf = (key: Key, degree: number): string => noteName(nth(scale(key), degree - 1));
 const homeOf = (key: Key): string => noteOf(key, 1);
 const same = (line: string): SheetWords => ({ right: line, wrong: line });
+
+/** A chord or a note as it is in another key: the key, its pitch classes there, and the line for a learner who played it. */
+export interface KeySlip {
+  readonly key: Key;
+  readonly answer: readonly number[];
+  readonly line: string;
+}
+
+/**
+ * For each chord or note a question has played on the keys, the same one in each of
+ * `others`. Most of them are also some other chord or note of the question's own key, so
+ * one says a learner read the wrong key only when that learner has just been in the other
+ * key. The screen knows that, and this doesn't. Major keys only: in a minor key a chord's
+ * number means another chord.
+ */
+export function keySlips(question: Question, others: readonly Key[]): readonly (readonly KeySlip[])[] {
+  const major = (key: Key) => !key.endsWith('m');
+  const elsewhere = (key: Key, extra: readonly Key[] = []) => (major(key) ? [...new Set([...others, ...extra])].filter((other) => other !== key && major(other)) : []);
+  const note = (key: Key, degree: number, called: string): readonly KeySlip[] =>
+    elsewhere(key).map((other) => ({ key: other, answer: [pitchClass(nth(scale(other), degree - 1))], line: `That's ${called} in ${other}. This one is in ${key}.` }));
+  const chord = (key: Key, number: ChordNumber, extra: readonly Key[] = []): readonly KeySlip[] =>
+    elsewhere(key, extra).map((other) => ({ key: other, answer: chordByNumber(other, number).pitchClasses, line: `That's the ${number} chord in ${other}. This one is in ${key}.` }));
+  switch (question.kind) {
+    case 'findHome':
+      return [note(question.key, 1, 'home')];
+    case 'findNote':
+      return [note(question.key, question.degree, `the ${question.degree}`)];
+    case 'spellChord':
+      return [chord(question.key, question.chord)];
+    case 'followChange':
+      return question.steps.map((step) => chord(question.key, step));
+    case 'transposeChord':
+      return [chord(question.sourceKey, question.sourceChord, [question.targetKey]), chord(question.targetKey, question.targetChord, [question.sourceKey])];
+    case 'nameNote':
+    case 'hearNote':
+    case 'nameChord':
+    case 'tuneChord':
+      return [];
+  }
+}
 
 /** A chord's letters in stacking order, such as `G, B, D`. */
 export function chordLetters(key: Key, chord: ChordNumber): string {
