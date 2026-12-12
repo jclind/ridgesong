@@ -18,7 +18,7 @@ async function answers() {
 }
 
 export async function learner(tab) {
-  const { asksOf, savedEvents } = await answers();
+  const { asksOf, savedEvents, warmupAsks, tuneTitles, firstSection } = await answers();
   const saved = () => tab.evaluate('return localStorage.getItem("ridgesong.progress")');
   const spot = (selector) => until(() => tab.evaluate('const el = document.querySelector(args); if (!el || el.disabled || el.closest("[inert]") || document.querySelector(".came62")) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector), `${selector} to press`);
   const mouse = async (point) => {
@@ -32,8 +32,10 @@ export async function learner(tab) {
   async function now() {
     const run = await tab.evaluate('return new URLSearchParams(location.hash.split("?")[1] ?? "").get("run")');
     const text = await saved();
-    if (run === null) return null;
     const heading = await tab.evaluate('return document.querySelector(".prompt")?.textContent ?? ""');
+    // The warm-up's questions are in no run's list. Each has its own words, so the screen's say which it is.
+    if (await tab.evaluate('return location.hash.startsWith("#/first?page=questions")')) return warmupAsks().find((ask) => ask.text === heading) ?? null;
+    if (run === null) return null;
     const asks = await asksOf(text, run);
     const tries = new Map();
     for (const event of await savedEvents(text)) if (event.type === 'answer' && event.run.id === run) tries.set(event.questionId, event.correct);
@@ -92,5 +94,5 @@ export async function learner(tab) {
       }
     }
   }
-  return { press, mouse, spot, has, key, now, answer, goOn, events: async () => savedEvents(await saved()) };
+  return { press, mouse, spot, has, key, now, answer, goOn, events: async () => savedEvents(await saved()), tunes: tuneTitles(), firstSection: firstSection() };
 }
