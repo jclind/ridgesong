@@ -1691,6 +1691,9 @@ a.sec60 { text-decoration: none; }
   .sheet12:has(.hearrow) .hearrow .why { grid-column: 2; grid-row: 2; font-size: 15px; line-height: 20px; animation: words12 .3s .16s ease-out both; }
   .sheet12:has(.hearrow) > .pill { grid-column: 1 / -1; margin-top: 12px; }
   .sheet12:has(.hearrow) .flag { height: 28px; }
+  /* The flag is drawn 28 px tall to fit the heading's row, and takes a tap 44 px tall. The row sits over the line below it for that. */
+  .sheet12:has(.hearrow) > .shead { z-index: 1; }
+  .sheet12:has(.hearrow) .flag::after { content: ""; position: absolute; inset: -8px 0; border-radius: 22px; }
 }
 @media (max-height: 600px) and (prefers-reduced-motion: reduce) {
   .sheet12 .hear24, .sheet12 .hearrow .why { animation: none !important; }
