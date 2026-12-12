@@ -858,6 +858,8 @@ try {
     const has = (selector) => a.evaluate('return Boolean(document.querySelector(args))', selector);
     const press = (selector) => a.evaluate('document.querySelector(args).click()', selector);
     await until(() => has('#start'), 'home before lesson 2');
+    // Home ignores a tap on Start this soon after it appears.
+    await sleep(700);
     await press('#start');
     await until(() => has('.newidea'), 'the teaching card of the 1 chord');
     await press('#go');
