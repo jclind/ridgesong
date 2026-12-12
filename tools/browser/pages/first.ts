@@ -177,6 +177,9 @@ window.proveFirst = async () => {
     const page = it.at();
     wrong.push(is(page.screen === 'first' && page.hash === '#/first' && page.h1 === 'Ridgesong' && find('.lead61')?.textContent === 'Learn to hear and name chords', 'a fresh browser opened', page), ...(await misfit('the opening page')));
     begin();
+    // The picture's parts leave by their own width, so the narrow link has to be as wide as the page's column.
+    const link = find('.left62 > .have79')?.getBoundingClientRect().width ?? 0;
+    wrong.push(is(link >= screen().clientWidth - 41, 'the link on the page sliding out is as wide as', link));
     wrong.push(is(it.woken() > 0 && it.at().hash === '#/first?page=hello' && it.at().h1 === 'Try the keyboard' && find('.cap2')?.textContent === 'Tap any key.', 'Get started led to', it.at()));
     wrong.push(is(find<HTMLButtonElement>('#go')?.disabled === true && it.events().length === 0, 'hello before a key', kinds(it.events())), ...(await misfit('hello')));
     tap('#kb [data-m="66"]');

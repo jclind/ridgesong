@@ -1487,6 +1487,8 @@ a.sec60 { text-decoration: none; }
 #app .left62 > .go12 { animation: fade62 .15s linear both !important; }
 #app .left62 > .sheet12 { animation: drop62 .26s cubic-bezier(.4, 0, 1, .7) both !important; }
 .came62 > :not(.ltop, .go12, .sheet12, .tabs57, .left62, .carried63) { animation: came62 .46s cubic-bezier(.4, .1, .15, 1) backwards; }
+/* A page's parts leave by their own width, so one that is narrow is as wide as the rest in the picture and leaves with them. */
+#app .left62 > .have79 { left: 20px; justify-content: flex-end; }
 @keyframes left62 { to { translate: calc(-100% - 60px) 0; } }
 @keyframes came62 { from { translate: calc(100% + 60px) 0; } }
 @keyframes drop62 { to { translate: 0 calc(100% + 24px); } }
