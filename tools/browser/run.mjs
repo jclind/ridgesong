@@ -30,6 +30,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { proveCheckpoint } from './checkpoint.mjs';
+import { proveJourney } from './journey.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
 import { proveMastery } from './mastery.mjs';
 import { proveSections } from './sections.mjs';
@@ -1359,6 +1360,8 @@ try {
     'production build: the app that fetched the 17 piano samples links to Credits, which names the author, the title, the source, the license, and the changes',
     `${samples} samples fetched. Links: ${credits.links.join(', ')}`,
   );
+  // Last, the whole of section 1 played through once, from a browser with nothing saved.
+  await proveJourney({ tab: a, production: `${site.url}/production/index.html`, note });
   note(a.errors.length === 0, 'no page threw an error', a.errors);
 } finally {
   await chrome.close();
