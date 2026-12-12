@@ -137,6 +137,8 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     await open('checkpoint-next');
     await me.press('#start');
     await until(() => me.has('.foil60'), 'question 1');
+    // The run's start reaches the log a moment after question 1 shows.
+    await sleep(500);
     // The first question played on the keys, with every one before it answered right.
     let ask = await me.now();
     for (let i = 0; i < 9 && !(ask.form === 'keys' && ask.steps[0].slips?.length); i += 1) {
