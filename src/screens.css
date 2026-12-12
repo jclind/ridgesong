@@ -1670,6 +1670,8 @@ a.sec60 { text-decoration: none; }
 @keyframes fly76 { from { translate: var(--x76) var(--y76); } from, 70% { background-color: var(--butter); box-shadow: 0 0 0 5px var(--butter); } to { background-color: transparent; box-shadow: 0 0 0 5px transparent; } }
 @media (prefers-reduced-motion: reduce) { .turns76, .turns76 *, .turns76 .strip76 i::before, .turns76 .strip76 i::after { animation: none !important; } }
 @media (max-height: 600px) { .one76 { height: 40px; } }
+/* On a narrow phone a tab's name and three letters, one with a sharp, need the room. */
+@media (max-width: 340px) { .one76 { padding: 0 14px; } }
 
 /* ---- round 79: a screen too short for the sheet ---- */
 /* Under 600 px tall, the play button stands beside the heading and its line, so the

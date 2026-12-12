@@ -409,7 +409,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const ones = Q.steps.map((step, k) => {
       const got = k < st.step || (k === st.step && built);
       const chord = got ? step.want.map((m) => `<i>${letter(m)}</i>`).join('') : '';
-      return `<div class="one76${k === st.step ? ' now' : ''}${got ? ' done' : ''}"><b>In ${esc(step.key ?? '')}</b><span>${chord}</span></div>`;
+      return `<div class="one76${k === st.step ? ' now' : ''}${got ? ' done' : ''}"><b>${esc(step.label)} in ${esc(step.key ?? '')}</b><span>${chord}</span></div>`;
     });
     return `<div class="two76${st.step > 0 ? ' second76' : ''}" id="two76" role="img" aria-label="Chord ${st.step + 1} of 2, in ${esc(stepOf(Q).key ?? '')}"><div class="strip76"><i></i></div>${ones.join('')}</div>`;
   }
