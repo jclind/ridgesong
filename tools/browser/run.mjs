@@ -850,6 +850,23 @@ try {
   }
   await a.send('Emulation.clearDeviceMetricsOverride');
 
+  // ---- a chord shown on the keys, on the shortest page it must fit ----
+  {
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 548, deviceScaleFactor: 1, mobile: true });
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/check/index.html?seed=played-before`);
+    const has = (selector) => a.evaluate('return Boolean(document.querySelector(args))', selector);
+    const press = (selector) => a.evaluate('document.querySelector(args).click()', selector);
+    await until(() => has('#start'), 'home before lesson 2');
+    await press('#start');
+    await until(() => has('.newidea'), 'the teaching card of the 1 chord');
+    await press('#go');
+    await until(() => has('.kbwrap.shown'), 'the chord shown');
+    const fit = await a.evaluate('return { page: document.documentElement.scrollHeight, window: innerHeight, check: Math.round(document.querySelector(".go12 .pill").getBoundingClientRect().bottom) };');
+    note(fit.page <= fit.window && fit.check <= fit.window, 'a chord shown on the keys fits a 375 by 548 page with its answers and Check, with no scroll', JSON.stringify(fit));
+    await a.send('Emulation.clearDeviceMetricsOverride');
+  }
+
   // ---- About, the freezes held, and the sheet on a short screen ----
   {
     await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
