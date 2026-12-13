@@ -29,14 +29,17 @@ export const HEARD_NOTE = 'hearNote';
 /**
  * The family a question is reviewed in. A chord heard is `hear:4`, in any key and any
  * spacing. A note heard is `hearNote:5`, in any key. Every other question is a family of
- * its own, named by its ID, and so is text that isn't laid out as an ID.
+ * its own, named by its ID. So is text that isn't laid out as an ID, and an ID at a version
+ * or in a shape this build doesn't write, which may not mean what it looks like.
  */
 export function reviewKey(questionId: string): string {
   const parsed = parseQuestionId(questionId);
   if (!parsed) return questionId;
-  const [, second, third] = parsed.parts;
-  if (parsed.kind === 'nameChord' && third === 'hear' && second) return `${HEARD_CHORD}:${second}`;
-  if (parsed.kind === 'hearNote' && second && parsed.parts.length === 2) return `${HEARD_NOTE}:${second}`;
+  const { version, kind, parts } = parsed;
+  const [, second, third] = parts;
+  const heardChord = kind === 'nameChord' && third === 'hear' && ((version === 1 && parts.length === 3) || (version === 2 && parts.length === 4));
+  if (heardChord && second) return `${HEARD_CHORD}:${second}`;
+  if (version === 1 && kind === 'hearNote' && second && parts.length === 2) return `${HEARD_NOTE}:${second}`;
   return questionId;
 }
 

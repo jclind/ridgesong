@@ -4,7 +4,7 @@ import type { LocalDate } from '../../src/core/day';
 import { questionIdAt } from '../../src/core/question-id';
 import { SECTION_1 } from '../../src/courses/theory';
 import {
-  MAJOR_KEYS, VOICINGS, buildDailyReview, buildLesson, createQuestion, dueQuestionIds, familyMembers, isListening, questionById, reviewKey, reviewSchedule,
+  MAJOR_KEYS, VOICINGS, buildDailyReview, buildLesson, createQuestion, dueQuestionIds, familyMembers, heardNotes, isListening, questionById, reviewKey, reviewSchedule,
   skillOf, voiceRooted,
 } from '../../src/engine';
 import type { ReviewAnswer } from '../../src/engine';
@@ -130,12 +130,19 @@ describe('a due family in a lesson', () => {
   const reviews = (history: readonly ReviewAnswer[], seed: string) => buildLesson(SECTION_1, lesson, history, NEXT, seed).items.filter((item) => item.review).map((item) => item.question.id);
 
   it('comes back as the same chord, in a key the lesson may ask, and never as the question asked last', () => {
-    const history = [answer('v1:nameChord:C:4:hear', false)];
-    const back = new Set(SEEDS.flatMap((seed) => reviews(history, seed)));
-    expect(back).toEqual(new Set(['v2:nameChord:C:4:hear:low', 'v2:nameChord:C:4:hear:mid', 'v2:nameChord:C:4:hear:wide']));
+    const back = new Set(SEEDS.flatMap((seed) => reviews([answer('v1:nameChord:C:1:hear', false)], seed)));
+    expect(back).toEqual(new Set(['v2:nameChord:C:1:hear:low', 'v2:nameChord:C:1:hear:mid', 'v2:nameChord:C:1:hear:wide']));
     // After a spaced one, the plain one is among those it can come back as.
     const after = new Set(SEEDS.flatMap((seed) => reviews([answer('v2:nameChord:C:4:hear:low', false)], seed)));
     expect(after).toEqual(new Set(['v1:nameChord:C:4:hear', 'v2:nameChord:C:4:hear:mid', 'v2:nameChord:C:4:hear:wide']));
+  });
+
+  it('never comes back under another ID as the very notes it was missed on', () => {
+    // The 4 as version 1 has it and the 4 spaced `mid` are the same three notes.
+    const [plain, mid] = [questionById('v1:nameChord:C:4:hear'), questionById('v2:nameChord:C:4:hear:mid')];
+    expect(plain?.kind === 'nameChord' && mid?.kind === 'nameChord' && heardNotes(plain).join() === heardNotes(mid).join()).toBe(true);
+    expect(new Set(SEEDS.flatMap((seed) => reviews([answer('v1:nameChord:C:4:hear', false)], seed)))).toEqual(new Set(['v2:nameChord:C:4:hear:low', 'v2:nameChord:C:4:hear:wide']));
+    expect(new Set(SEEDS.flatMap((seed) => reviews([answer('v2:nameChord:C:4:hear:mid', false)], seed)))).toEqual(new Set(['v2:nameChord:C:4:hear:low', 'v2:nameChord:C:4:hear:wide']));
   });
 
   it('builds the same lesson again from the same seed', () => {
@@ -157,6 +164,44 @@ describe('a due family in a lesson', () => {
     const built = buildLesson(SECTION_1, lesson, [answer('v1:nameChord:C:4:hear', false)], NEXT, 'a').items.find((item) => item.review);
     expect(built?.choices).toContain('4');
     expect(built?.choices).toHaveLength(4);
+  });
+});
+
+describe('a due family in the lesson a section keeps for review', () => {
+  const heard = (history: readonly ReviewAnswer[], seed: string) => buildLesson(SECTION_1, 'hear-1-4-5', history, NEXT, seed).items.map((item) => item.question).filter((question) => question.kind === 'nameChord' && question.presentation === 'hear');
+
+  it('comes back in its by-ear places as another of its questions, and each chord is still asked once', () => {
+    const history = [answer('v1:nameChord:C:1:hear', false)];
+    for (const seed of SEEDS.slice(0, 20)) {
+      const asked = heard(history, seed);
+      expect(asked.map(({ id }) => reviewKey(id)).sort()).toEqual(['hear:1', 'hear:4', 'hear:5']);
+      expect(asked.find(({ id }) => reviewKey(id) === 'hear:1')?.id).toMatch(/^v2:nameChord:C:1:hear:(low|mid|wide)$/);
+      // A chord that isn't due is asked as the lesson has it.
+      expect(asked.filter(({ id }) => reviewKey(id) !== 'hear:1').map(({ id }) => id).sort()).toEqual(['v1:nameChord:C:4:hear', 'v1:nameChord:C:5:hear']);
+    }
+  });
+
+  it('asks every chord as the lesson has it when none is due', () => {
+    expect(heard([], 'a').map(({ id }) => id).sort()).toEqual(['v1:nameChord:C:1:hear', 'v1:nameChord:C:4:hear', 'v1:nameChord:C:5:hear']);
+  });
+});
+
+describe('an ID this build does not write', () => {
+  it('is a family of its own, whatever it looks like, and moves no family this build knows', () => {
+    for (const id of ['v9:nameChord:C:4:hear', 'v1:nameChord:C:4:hear:mid', 'v2:nameChord:C:4:hear', 'v3:nameChord:C:4:hear:mid', 'v2:hearNote:C:5', 'v1:hearNote:C:5:more']) expect(reviewKey(id)).toBe(id);
+    const history = [answer('v1:nameChord:C:4:hear', true, '2026-12-01'), answer('v9:nameChord:C:4:hear', false, '2026-12-03')];
+    expect(reviewSchedule(history, '2026-12-03').map(({ family, box }) => [family, box])).toEqual([['hear:4', 1], ['v9:nameChord:C:4:hear', 0]]);
+    expect(buildLesson(SECTION_1, 'move-to-g', [answer('v9:nameChord:C:4:hear', false)], NEXT, 'a').items.filter((item) => item.review)).toEqual([]);
+  });
+});
+
+describe('what a heard chord sounds', () => {
+  it('is what the lesson plays, for every chord of section 1 in every form', () => {
+    for (const chord of ['1', '2m', '3m', '4', '5', '6m'] as const) for (const key of ['C', 'G'] as const) for (const voicing of [undefined, ...VOICINGS]) {
+      const question = createQuestion({ kind: 'nameChord', key, chord, presentation: 'hear', ...(voicing ? { voicing } : {}) });
+      const ask = askFor({ question, choices: ['1', '4'], review: false });
+      expect(ask.form === 'listen' && (ask.voiced ?? ask.target), question.id).toEqual(heardNotes(question));
+    }
   });
 });
 

@@ -120,6 +120,28 @@ export const QUESTION_KINDS = [
 /** The ID version of a heard chord in a named spacing. */
 const HEARD_VERSION = 2;
 
+/** The lesson keyboard's lowest and highest notes, which a version 1 chord sounds on. */
+const KEYS_FROM = 60;
+const KEYS_TO = 76;
+
+/**
+ * The notes a heard chord sounds. A chord in a named spacing sounds as spaced. A version 1
+ * chord sounds on the lesson keyboard: its notes in turn from middle C, each above the
+ * last, and any past the top key an octave down. That is how it shipped, and the lesson's
+ * `onKeyboard` places it the same way.
+ */
+export function heardNotes(question: NameChordQuestion): readonly number[] {
+  if (question.voicing) return question.notes;
+  const placed: number[] = [];
+  for (const note of question.notes) {
+    let midi = KEYS_FROM + pitchClass(note);
+    const below = placed[placed.length - 1];
+    if (below !== undefined) while (midi <= below) midi += 12;
+    placed.push(midi);
+  }
+  return placed.map((midi) => (midi > KEYS_TO ? midi - 12 : midi)).sort((a, b) => a - b);
+}
+
 /** The fewest and most chords a named change can hold. */
 export const CHANGE_STEPS = [2, 4] as const;
 /** Notes for single-note questions sit in the octave from middle C. */

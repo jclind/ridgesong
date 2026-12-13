@@ -7,7 +7,7 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
 import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, familyMembers, isListening, questionById } from './questions';
+import { answerMode, createQuestion, familyMembers, heardNotes, isListening, questionById } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -81,10 +81,17 @@ function membersOf(entry: ReviewItem): readonly Question[] {
   return question ? [question] : [];
 }
 
-/** One of the questions a due family may come back as: one that wasn't the last asked, where there is one. */
+/** Whether two questions are one chord heard in one key as the same notes, which two IDs can be. */
+function soundsSame(a: Question, b: Question | null): boolean {
+  if (!b || a.kind !== 'nameChord' || b.kind !== 'nameChord' || a.presentation !== 'hear' || b.presentation !== 'hear' || a.key !== b.key) return false;
+  return heardNotes(a).join() === heardNotes(b).join();
+}
+
+/** One of the questions a due family may come back as: one that wasn't the last asked and doesn't sound the same, where there is one. */
 function freshOf<Item extends { readonly question: Question }>(items: readonly Item[], entry: ReviewItem, random: Random): Item | undefined {
   if (items.length < 2) return items[0];
-  const others = items.filter(({ question }) => question.id !== entry.questionId);
+  const last = questionById(entry.questionId);
+  const others = items.filter(({ question }) => question.id !== entry.questionId && !soundsSame(question, last));
   return pick(others.length ? others : items, random);
 }
 
@@ -154,33 +161,46 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const lesson = nth(section.lessons, at - 1);
   const random = seededRandom(`${seed}:${section.id}:${lessonId}`);
   const places = lesson.slots.filter((slot) => slot.yields).length;
-  const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier, seededRandom(`${seed}:${section.id}:${lessonId}:family`));
+  const family = seededRandom(`${seed}:${section.id}:${lessonId}:family`);
+  const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier, family);
   const reviews = lesson.review ? [...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)).slice(0, places) : due.slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
-  // Due and met go by family, so a chord heard in one key counts as met in another.
-  const dueFamilies = new Set<string>(reviewSchedule(answers, today).flatMap(({ family, dueDay }) => (dueDay <= today ? [family] : [])));
+  // Due, met, and used all go by family, so a chord heard in one key or spacing counts as the same chord heard in another.
+  const dueNow = new Map<string, ReviewItem>(reviewSchedule(answers, today).flatMap((entry) => (entry.dueDay <= today ? [[entry.family, entry] as const] : [])));
   const met = new Set<string>(answers.map(({ questionId }) => reviewKey(questionId)));
+  const familyOf = (question: Question) => reviewKey(question.id);
   /** The questions of a pool to draw from first. */
   const first = (pool: readonly Question[]) => {
-    const ahead = lesson.review ? pool.filter(({ id }) => dueFamilies.has(reviewKey(id))) : [];
-    const unmet = pool.filter(({ id }) => !met.has(reviewKey(id)));
+    const ahead = lesson.review ? pool.filter((question) => dueNow.has(familyOf(question))) : [];
+    const unmet = pool.filter((question) => !met.has(familyOf(question)));
     return ahead.length ? ahead : unmet.length ? unmet : pool;
   };
-  const uses = new Map<string, number>(reviews.map(({ question }) => [question.id, 1]));
-  const fresh = (pool: readonly Question[]) => pool.filter((question) => !uses.has(question.id));
+  const uses = new Map<string, number>(reviews.map(({ question }) => [familyOf(question), 1]));
+  const used = (question: Question) => uses.get(familyOf(question)) ?? 0;
+  const fresh = (pool: readonly Question[]) => pool.filter((question) => !used(question));
+  /** In a review lesson, a due family drawn from a pool comes back as another of its questions, as it would in a review's place. */
+  const turned = (question: Question): Question => {
+    const entry = lesson.review ? dueNow.get(familyOf(question)) : undefined;
+    if (!entry) return question;
+    const allowed = membersOf(entry).filter((member) => {
+      const ideas = section.ideasOf(member) ?? [];
+      return ideas.length > 0 && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, member);
+    });
+    return freshOf(allowed.map((member) => ({ question: member })), entry, family)?.question ?? question;
+  };
 
   const draw = (pool: readonly Question[], previous: Question | undefined): Question => {
     let candidates = fresh(pool);
     if (!candidates.length) candidates = fresh(whole);
     if (!candidates.length) {
       // Fewer than ten different questions in the whole lesson: repeat the least used, and not the one just asked.
-      const least = Math.min(...pool.map((question) => uses.get(question.id) ?? 0));
-      const rested = pool.filter((question) => (uses.get(question.id) ?? 0) === least);
-      const apart = rested.filter((question) => question.id !== previous?.id);
+      const least = Math.min(...pool.map(used));
+      const rested = pool.filter((question) => used(question) === least);
+      const apart = rested.filter((question) => !previous || familyOf(question) !== familyOf(previous));
       candidates = apart.length ? apart : rested;
     }
-    const chosen = pick(lesson.kind === 'checkpoint' ? candidates : first(candidates), random);
-    uses.set(chosen.id, (uses.get(chosen.id) ?? 0) + 1);
+    const chosen = turned(pick(lesson.kind === 'checkpoint' ? candidates : first(candidates), random));
+    uses.set(familyOf(chosen), used(chosen) + 1);
     return chosen;
   };
 

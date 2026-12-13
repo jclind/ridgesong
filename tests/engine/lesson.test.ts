@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalDate } from '../../src/core/day';
-import { LESSON_LENGTH, buildDailyReview, buildLesson, choicesFor, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, seededRandom, shuffled, pick, taughtIn } from '../../src/engine';
+import { LESSON_LENGTH, buildDailyReview, buildLesson, choicesFor, lessonNumber, lessonPool, mayAsk, opensAt, questionById, reviewKey, sectionPool, seededRandom, shuffled, pick, taughtIn } from '../../src/engine';
 import type { IdeaId, Question, QuestionSpec, ReviewAnswer, SectionSpec, SlotSpec } from '../../src/engine';
 
 const DAY: LocalDate = '2026-12-07';
@@ -118,7 +118,8 @@ describe('due reviews in a lesson', () => {
     for (let index = 0; index < 50; index++) {
       const asked = buildLesson(tiny, 'high', history, DAY, `s${index}`).items.map((item) => item.question.id);
       expect(asked.filter((id) => id === 'v1:findNote:C:1')).toHaveLength(1);
-      expect(asked.filter((id) => id === 'v1:hearNote:C:2')).toHaveLength(1);
+      // A note heard is one thing to review in any key, and this made-up section takes any key.
+      expect(asked.filter((id) => reviewKey(id) === 'hearNote:2')).toHaveLength(1);
     }
   });
 
