@@ -7,11 +7,11 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
 import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, familyMembers, heardNotes, isListening, questionById } from './questions';
+import { answerMode, createQuestion, familyMembers, heardNotes, isListening, questionById, reviewKey } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
-import { reviewKey, reviewSchedule } from './review';
+import { reviewSchedule } from './review';
 import type { ReviewAnswer, ReviewItem } from './review';
 import { nth } from './nth';
 

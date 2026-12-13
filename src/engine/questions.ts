@@ -14,7 +14,6 @@ import type { VoicedChord, Voicing } from './progressions';
 import { TUNES, askableStops, chordUnder, isTuneId } from './tunes';
 import type { TuneId } from './tunes';
 import { nth } from './nth';
-import { HEARD_CHORD, HEARD_NOTE } from './review';
 
 export type QuestionSpec =
   | { readonly kind: 'spellChord'; readonly key: Key; readonly chord: ChordNumber }
@@ -278,10 +277,36 @@ export function questionById(id: string): Question | null {
   }
 }
 
+/** How the review families that hold more than one question start. */
+export const HEARD_CHORD = 'hear';
+export const HEARD_NOTE = 'hearNote';
+
+/**
+ * The family a question is reviewed in. A chord heard is `hear:4`, in any key and any
+ * spacing. A note heard is `hearNote:5`, in any key. Every other question is a family of
+ * its own, named by its ID. So is an ID this build can't rebuild into a question: text that
+ * isn't laid out as an ID, a version or a shape this build doesn't write, or a key, a chord,
+ * or a spacing it doesn't have. Such an ID may not mean what it looks like.
+ */
+export function reviewKey(id: string): string {
+  const known = FAMILY_OF.get(id);
+  if (known) return known;
+  const question = questionById(id);
+  // A restored backup can hold any text, so only an ID that rebuilds is kept.
+  if (!question) return id;
+  const family = question.kind === 'nameChord' && question.presentation === 'hear'
+    ? `${HEARD_CHORD}:${question.chord}`
+    : question.kind === 'hearNote' ? `${HEARD_NOTE}:${question.degree}` : id;
+  FAMILY_OF.set(id, family);
+  return family;
+}
+/** The family of each ID already rebuilt. An ID's family depends on nothing but the ID. */
+const FAMILY_OF = new Map<string, string>();
+
 /**
  * Every question of a review family, or `null` for a family that is one question. A chord
- * heard is one family in any key and any spacing, and so is a note heard. `review.ts` names
- * a question's family.
+ * heard is one family in any key and any spacing, and so is a note heard. `reviewKey` names a
+ * question's family.
  */
 export function familyMembers(family: string): readonly Question[] | null {
   const [what, which, ...more] = family.split(':');

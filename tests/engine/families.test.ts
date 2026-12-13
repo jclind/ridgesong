@@ -189,9 +189,17 @@ describe('a due family in the lesson a section keeps for review', () => {
 describe('an ID this build does not write', () => {
   it('is a family of its own, whatever it looks like, and moves no family this build knows', () => {
     for (const id of ['v9:nameChord:C:4:hear', 'v1:nameChord:C:4:hear:mid', 'v2:nameChord:C:4:hear', 'v3:nameChord:C:4:hear:mid', 'v2:hearNote:C:5', 'v1:hearNote:C:5:more']) expect(reviewKey(id)).toBe(id);
+    // The right version and shape, with a spacing, a key, a chord, or a note this build doesn't have.
+    for (const id of ['v2:nameChord:C:4:hear:tall', 'v2:nameChord:X:4:hear:mid', 'v1:nameChord:X:4:hear', 'v1:nameChord:C:9:hear', 'v2:nameChord:C:9:hear:mid', 'v1:hearNote:X:5', 'v1:hearNote:C:8', 'v1:hearNote:C:05']) {
+      expect(questionById(id), id).toBeNull();
+      expect(reviewKey(id), id).toBe(id);
+    }
     const history = [answer('v1:nameChord:C:4:hear', true, '2026-12-01'), answer('v9:nameChord:C:4:hear', false, '2026-12-03')];
     expect(reviewSchedule(history, '2026-12-03').map(({ family, box }) => [family, box])).toEqual([['hear:4', 1], ['v9:nameChord:C:4:hear', 0]]);
     expect(buildLesson(SECTION_1, 'move-to-g', [answer('v9:nameChord:C:4:hear', false)], NEXT, 'a').items.filter((item) => item.review)).toEqual([]);
+    const tall = [answer('v1:nameChord:C:4:hear', true, '2026-12-01'), answer('v2:nameChord:C:4:hear:tall', false, '2026-12-03')];
+    expect(reviewSchedule(tall, '2026-12-03').map(({ family, box }) => [family, box])).toEqual([['hear:4', 1], ['v2:nameChord:C:4:hear:tall', 0]]);
+    expect(buildLesson(SECTION_1, 'move-to-g', [answer('v2:nameChord:C:4:hear:tall', false)], NEXT, 'a').items.filter((item) => item.review)).toEqual([]);
   });
 });
 

@@ -51,7 +51,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 
 ## Review
 
-- What sits in a box is a family of questions, which `reviewKey` names from an ID. A chord heard is one family in any key and any spacing, `hear:4`. A note heard is one family in any key, `hearNote:5`. Every other question is a family of its own, so a chord built in G and the same chord built in C are reviewed apart.
+- What sits in a box is a family of questions, which `reviewKey` names from an ID. A chord heard is one family in any key and any spacing, `hear:4`. A note heard is one family in any key, `hearNote:5`. Every other question is a family of its own, so a chord built in G and the same chord built in C are reviewed apart. An ID this build can't rebuild into a question is a family of its own too, so one from a newer build's backup moves no family here.
 - An answer to any question of a family moves the family. A family that is due comes back as one question, and where the lesson may ask more than one of its questions, not the one asked last, nor one that sounds the same notes under another ID. A review lesson's own by-ear places do the same for a chord that is due. `familyMembers` lists a family's questions, and a lesson counts what it has asked by family.
 - Only an ID in a shape this build writes joins a family. Any other is a family of its own, so an answer from a newer build can't move a family here.
 - Boxes are 1, 2, 4, 8, 16, 32, and 64 days. A first right day puts a family in the 2-day box.
