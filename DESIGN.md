@@ -292,4 +292,4 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## After the first release
 
 - An iOS app follows: this same app inside a native shell, so every sound and animation carries over.
-- Accounts and sync come after that, on the web and in the app together.
+- Accounts and sync come after that, on the web and in the app together, and before any course beyond this one. The saved log is already shaped for sync: its events never change and two logs merge by event ID, so an account adds a place to upload them, not a new kind of data.
