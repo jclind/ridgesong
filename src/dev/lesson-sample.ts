@@ -75,7 +75,7 @@ const CHANGES: readonly Ask[] = [heardChange(['1', '4', '5', '1'], 1, THREE), he
 
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
   'change-strip': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'strip' }, again: false, report: true },
-  'change-over': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'over' }, again: false, report: true },
+  'change-label': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'label' }, again: false, report: true },
   'change-row': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'row' }, again: false, report: true },
   // The question screen as first drawn: a wrong chord is named and passed.
   plain: { teach: TEACH, asks: ASKS, look: PLAIN_LOOK, again: false, report: true },

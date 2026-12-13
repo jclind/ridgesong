@@ -128,10 +128,11 @@ export interface LessonLook {
   readonly guide: 'none' | 'again';
   /**
    * How a heard change is laid out, while its designs are tried side by side. `strip`: the
-   * play button, the key's row, then the places. `over`: the places right over the tiles,
-   * and the key's label plays the key. `row`: the play button leads the row of places.
+   * play button, a row for the key with a button of its own, then the places. `label`: the
+   * same with no row for the key, whose label over the prompt plays it. `row`: that label,
+   * and the play button leading the row of places.
    */
-  readonly change?: 'strip' | 'over' | 'row';
+  readonly change?: 'strip' | 'label' | 'row';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };
