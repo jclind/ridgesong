@@ -53,8 +53,6 @@ describe('a change heard with one chord left out', () => {
     const ask = askFor({ question, choices: ['1', '4', '5'], review: false });
     expect(ask).toMatchObject({ form: 'change', shown: ['1', '4', null, '1'], answer: ['1', '4', '5', '1'], cadence: [], cadenceLabels: [] });
     expect(ask.form === 'change' && ask.chords).toEqual(question.chords);
-    // Each tile's chord sounds as the change's own chords do.
-    expect(ask.form === 'change' && ask.sounds).toEqual([[48, 52, 55], [53, 57, 60], [55, 59, 62]]);
   });
 
   it('has tiles for taught chords only', () => {

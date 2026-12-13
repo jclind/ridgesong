@@ -13,7 +13,7 @@ import type { LessonItem } from '../engine/lesson';
 import type { Key } from '../engine/keys';
 import { voiceRooted } from '../engine/progressions';
 import type { VoicedChord } from '../engine/progressions';
-import { CHANGE_VOICING, COMPARED } from '../engine/questions';
+import { COMPARED } from '../engine/questions';
 import { inRange, onKeyboard } from './keys';
 
 /** An answer tile: the number to pick, and the small name under it. */
@@ -113,8 +113,6 @@ export interface ChangeAsk extends AskBase {
   /** The right number at each place. */
   readonly answer: readonly string[];
   readonly choices: readonly Choice[];
-  /** What each answer tile's chord sounds like, in the tiles' order. */
-  readonly sounds: readonly (readonly number[])[];
   readonly right: string;
   readonly wrong: string;
 }
@@ -129,11 +127,11 @@ export interface LessonLook {
   /** `again`: the waiting keys ripple, and ripple once more every few seconds. */
   readonly guide: 'none' | 'again';
   /**
-   * How a heard change is laid out, while its designs are tried side by side. `strip`: a row
-   * of places over the answer tiles. `path`: a column of answers under each place. `tracks`:
-   * the change and the learner's own, each with a play button, and tiles that play.
+   * How a heard change is laid out, while its designs are tried side by side. `strip`: the
+   * play button, the key's row, then the places. `over`: the places right over the tiles,
+   * and the key's label plays the key. `row`: the play button leads the row of places.
    */
-  readonly change?: 'strip' | 'path' | 'tracks';
+  readonly change?: 'strip' | 'over' | 'row';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };
@@ -214,7 +212,7 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       return {
         ...base, form: 'change', cadence: whole ? midiOf(question.cadence) : [], cadenceLabels: whole ? numbersOf(question.cadence) : [],
         chords: question.chords, shown: question.steps.map((step, place) => (whole || place === question.missing ? null : step)), answer: question.steps,
-        choices, sounds: choices.map(({ value }) => voiceRooted(question.key, value as ChordNumber, CHANGE_VOICING).midi), ...first,
+        choices, ...first,
       };
     }
     case 'hearNote':

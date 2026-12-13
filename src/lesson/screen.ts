@@ -125,8 +125,6 @@ const SOUNDS = '<svg class="sounds81" width="14" height="12" viewBox="0 0 14 12"
 const LOW_AFTER = 1.6;
 /** Seconds between the chords of a heard change. */
 const CHANGE_STEP = 1;
-/** The height of a cell in the grid of a heard change, and the space under it, in px. The stylesheet has both. */
-const CELL = { height: 46, gap: 8 } as const;
 const playIcon = (s = 12) => `<svg width="${s}" height="${s}" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>`;
 const CHECK = '<svg class="tick" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="var(--ink)"/><path d="M6.5 11.5l3 3 6-7" fill="none" stroke="var(--butter)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FLAG = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5V2.5M3.5 2.5h8.2l-1.8 3.2 1.8 3.2H3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -204,8 +202,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let guideT: Cancel | null = null;
   let cueAt = -1;
   let playing = false;
-  /** True while what plays is the learner's own change. */
-  let mine = false;
   let shownAt = 0;
   /** When the question on screen first showed, in ms, and the keys checked for each of its chords so far. */
   let askedAt = 0;
@@ -243,7 +239,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     sound.hush();
     cueAt = -1;
     playing = false;
-    mine = false;
   };
   const twoFrames = (run: () => void) => void clock.frame(() => void clock.frame(run));
 
@@ -406,45 +401,42 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
   const tuneHTML = (Q: TuneAsk) => `<div class="tune47">${cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, lyric: { words: Q.words, asked: Q.stop }, label: `${Q.title} as a ridge, the stop on "${Q.words[Q.stop] ?? ''}" ringed` })}<button type="button" class="play48${playing ? ' playing' : ''}" id="again">${playIcon(11)}<span>Play again</span></button></div>`;
 
-  // ---- A heard change: its chords play in a row, and each place lights as its chord sounds.
+  // ---- A heard change: its chords play in a row, and each place is ringed as its chord sounds.
   const slotsOf = (Q: ChangeAsk) => st.slots ?? Q.shown;
   const openPlaces = (Q: ChangeAsk) => Q.shown.flatMap((shown, place) => (shown === null ? [place] : []));
-  /** What a number sounds like in this change: its tile's chord. */
-  const soundOf = (Q: ChangeAsk, value: string | null | undefined) => Q.sounds[Q.choices.findIndex((choice) => choice.value === value)];
-  function playChange(Q: ChangeAsk, how: { readonly key?: 'first' | 'alone'; readonly own?: boolean } = {}) {
+  /** True while the chords sounding are the ones that set the key. */
+  const keySounds = (Q: ChangeAsk) => cueAt >= 0 && cueAt < Q.cadence.length;
+  function playChange(Q: ChangeAsk, key?: 'first' | 'alone') {
     quiet();
     const set = (k: number) => {
       cueAt = k;
       el.querySelectorAll('.change82 [data-c]').forEach((s) => s.classList.toggle('on', Number(s.getAttribute('data-c')) === k));
+      find('#key')?.classList.toggle('on', keySounds(Q));
     };
     const busy = (on: boolean) => {
       playing = on;
-      mine = on && how.own === true;
-      find(how.own ? '#mine' : '#again')?.classList.toggle('playing', on);
+      find('#again')?.classList.toggle('playing', on);
     };
     busy(true);
     // The key is set before the first hearing. After that the change plays alone, and the key has a button of its own.
-    const lead = how.key ? Q.cadence : [];
+    const lead = key ? Q.cadence : [];
     lead.forEach((c, k) => later(() => {
       set(k);
       chord(c, 0, k === lead.length - 1 ? 1.4 : 0.85, 0.11);
     }, k * STEP));
     const from = lead.length ? STEP * (lead.length - 1) + 1.5 : 0;
-    if (how.key === 'alone') return later(() => {
+    if (key === 'alone') return later(() => {
       set(-1);
       busy(false);
     }, from);
-    // The learner's own change lights its own row, which is numbered after the change's.
-    const first = Q.cadence.length + (how.own ? Q.chords.length : 0);
-    const chords = how.own ? slotsOf(Q).map((value, place) => (Q.shown[place] === null ? soundOf(Q, value) : Q.chords[place]) ?? []) : Q.chords;
-    chords.forEach((c, k) => later(() => {
-      set(first + k);
+    Q.chords.forEach((c, k) => later(() => {
+      set(Q.cadence.length + k);
       chord(c, 0, 0.95, 0.15);
     }, from + k * CHANGE_STEP));
     later(() => {
       set(-1);
       busy(false);
-    }, from + (chords.length - 1) * CHANGE_STEP + 1.5);
+    }, from + (Q.chords.length - 1) * CHANGE_STEP + 1.5);
   }
 
   /** A heard change as it is drawn: what it shows under the prompt, and what it is answered with. */
@@ -454,115 +446,62 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const open = openPlaces(Q);
     const [only] = open;
     const one = open.length === 1 && only !== undefined;
-    const n = Q.chords.length;
     const c = Q.cadence.length;
     const lit = (k: number) => (cueAt === k ? ' on' : '');
-    // The chords that set the key play before the first hearing, and again from their own small button.
-    const key = c ? `<div class="cue"><div class="cuekey"><div><button class="keyplay82" id="key" aria-label="Hear the key again">${playIcon(10)}</button>${Q.cadenceLabels.map((label, k) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}" aria-hidden="true">${esc(label)}</span>`).join('')}</div><small>Sets the key</small></div></div>` : '';
+    // The numbers of the chords that set the key. Each lights as it sounds.
+    const numbers = Q.cadenceLabels.map((label, k) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}" aria-hidden="true">${esc(label)}</span>`).join('');
     // One place: given, open, or marked once the answer is checked. A wrong pick stays under the right number, struck out.
     const under = (was: string) => `<small class="was82">${was ? `<s>${esc(was)}</s>` : ''}</small>`;
-    // `own`: after Check the place keeps the learner's pick, marked right or wrong, since the row above it holds the answer.
-    const slot = (place: number, first: number, own = false) => {
+    const slot = (place: number) => {
       const got = slots[place] ?? null;
       const want = Q.answer[place] ?? '';
-      const c82 = `data-c="${first + place}"`;
-      if (Q.shown[place] !== null) return `<div class="place82"><span class="slot82 given${lit(first + place)}" ${c82} role="img" aria-label="Chord ${place + 1}, ${esc(want)}"><b>${esc(want)}</b></span>${under('')}</div>`;
+      const c82 = `data-c="${c + place}"`;
+      if (Q.shown[place] !== null) return `<div class="place82"><span class="slot82 given${lit(c + place)}" ${c82} role="img" aria-label="Chord ${place + 1}, ${esc(want)}"><b>${esc(want)}</b></span>${under('')}</div>`;
       if (st.checked) {
         const ok = got === want;
-        const said = `Chord ${place + 1} is ${esc(want)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}`;
-        if (own) return `<div class="place82"><span class="slot82 ${ok ? 'right' : 'wrong'}${lit(first + place)}" ${c82} role="img" aria-label="${said}"><b>${esc(got ?? '')}</b></span></div>`;
-        return `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}${lit(first + place)}" ${c82} role="img" aria-label="${said}"><b>${esc(want)}</b></span>${under(ok ? '' : got ?? '')}</div>`;
+        return `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}${lit(c + place)}" ${c82} role="img" aria-label="Chord ${place + 1} is ${esc(want)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(want)}</b></span>${under(ok ? '' : got ?? '')}</div>`;
       }
       const at = place === st.at && (!one || got === null);
-      return `<div class="place82"><button class="slot82${got === null ? ' empty' : ''}${at ? ' at' : ''}${lit(first + place)}" data-s="${place}" ${c82} aria-label="Chord ${place + 1}, ${got === null ? 'not named yet' : esc(got)}" aria-pressed="${at}"><b>${esc(got ?? '?')}</b></button>${own ? '' : under('')}</div>`;
+      return `<div class="place82"><button class="slot82${got === null ? ' empty' : ''}${at ? ' at' : ''}${lit(c + place)}" data-s="${place}" ${c82} aria-label="Chord ${place + 1}, ${got === null ? 'not named yet' : esc(got)}" aria-pressed="${at}"><b>${esc(got ?? '?')}</b></button>${under('')}</div>`;
     };
-    const row = (first: number, own = false) => `<div class="slots82" role="group" aria-label="The chords, in order">${Q.chords.map((_, place) => slot(place, first, own)).join('')}</div>`;
-    const tileRow = (plays: boolean) => {
-      const cur = st.at === undefined ? null : slots[st.at] ?? null;
-      const want = one ? Q.answer[only] : undefined;
-      // Once several places are marked, the tiles have nothing left to say. They keep their room so nothing moves.
-      return `<div class="tiles tiles82${Q.choices.length === 3 ? ' three' : ''}${st.checked && !one ? ' gone82' : ''}" role="group" aria-label="${plays && !st.checked ? 'Answers. Each plays its chord.' : 'Answers'}">${Q.choices.map((choice) => {
-        const a = choice.value;
-        let cls = '';
-        // One missing chord is marked on its tile, as any picked answer is. Several are marked in their places.
-        if (st.checked) cls = !one ? ' dim' : a === want ? (st.ok ? ' right' : ' fix') : a === cur ? ' wrong' : ' dim';
-        else if (a === cur) cls = ' on';
-        return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === cur}"${st.checked ? ' tabindex="-1"' : ''}>${plays && !st.checked ? SOUNDS : ''}<b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
-      }).join('')}</div>`;
-    };
-    if (kind === 'path') {
-      // A column for each chord, the answers stacked in it with the highest number on top, and a line through what is picked.
-      const rows = [...Q.choices].reverse();
-      const pitch = CELL.height + CELL.gap;
-      const rowOf = (place: number) => rows.findIndex((choice) => choice.value === (st.checked ? Q.answer[place] : slots[place]));
-      let line = '';
-      Q.chords.forEach((_, place) => {
-        const r = rowOf(place);
-        if (r < 0) return;
-        line += `${line && rowOf(place - 1) >= 0 ? 'L' : 'M'}${place + 0.5} ${CELL.height / 2 + r * pitch}`;
-      });
-      const column = (place: number) => {
-        const given = Q.shown[place] !== null;
-        const got = slots[place] ?? null;
-        const want = Q.answer[place] ?? '';
-        const cells = rows.map(({ value }) => {
-          let cls = '';
-          if (given) cls = value === want ? ' given' : ' off';
-          else if (st.checked) cls = value === want ? (got === want ? ' right' : ' fix') : value === got ? ' wrong' : ' dim';
-          else if (value === got) cls = ' on';
-          return `<button class="cell82${cls}" data-s="${place}" data-a="${esc(value)}" aria-label="Chord ${place + 1}: ${esc(value)}" aria-pressed="${value === (given ? want : got)}"${given || st.checked ? ' disabled' : ''}>${esc(value)}</button>`;
-        }).join('');
-        return `<div class="col82${lit(c + place)}" data-c="${c + place}" role="group" aria-label="Chord ${place + 1}">${cells}</div>`;
-      };
-      // The grid is both what plays and what is answered with, so it sits under its play button and there are no tiles.
-      const material = `<div class="listen change82 path82"><div class="top82"><button class="big small47${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(20)}</button>${key}</div>
-        <div class="grid82" style="--n82:${n}" role="group" aria-label="The chords, in order"><svg class="line82" viewBox="0 0 ${n} ${rows.length * pitch - CELL.gap}" preserveAspectRatio="none" aria-hidden="true"><path d="${line}"/></svg>${Q.chords.map((_, place) => column(place)).join('')}</div></div>`;
-      return { material, stage: '' };
+    const row = `<div class="slots82" role="group" aria-label="The chords, in order">${Q.chords.map((_, place) => slot(place)).join('')}</div>`;
+    const cur = st.at === undefined ? null : slots[st.at] ?? null;
+    const want = one ? Q.answer[only] : undefined;
+    // Once several places are marked, the tiles have nothing left to say. They keep their room so nothing moves.
+    const tileRow = `<div class="tiles tiles82${Q.choices.length === 3 ? ' three' : ''}${st.checked && !one ? ' gone82' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
+      const a = choice.value;
+      let cls = '';
+      // One missing chord is marked on its tile, as any picked answer is. Several are marked in their places.
+      if (st.checked) cls = !one ? ' dim' : a === want ? (st.ok ? ' right' : ' fix') : a === cur ? ' wrong' : ' dim';
+      else if (a === cur) cls = ' on';
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === cur}"${st.checked ? ' tabindex="-1"' : ''}><b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
+    }).join('')}</div>`;
+    const play = (cls: string, size: number) => `<button class="${cls}${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(size)}</button>`;
+    // The places sit right over the tiles that fill them, and the key's own label plays the key.
+    if (kind === 'over') return { material: `<div class="listen change82 over82">${play('big', 30)}</div>`, stage: `<div class="change82 answer82">${row}</div>${tileRow}` };
+    // The play button leads the row of places, and the key is one small button over it.
+    if (kind === 'row') {
+      const key = c ? `<div class="keyrow82"><button class="keycap82${keySounds(Q) ? ' on' : ''}" id="key" aria-label="Hear the key again">${SOUNDS}${numbers}</button><small>Sets the key</small></div>` : '';
+      return { material: `<div class="change82 row82">${key}<div class="lead82">${play('play82', 18)}${row}</div></div>`, stage: tileRow };
     }
-    if (kind === 'tracks') {
-      // Two rows, each with its own play button: the change as it was played, and the learner's own.
-      const full = slots.every((value) => value !== null);
-      const heard = Q.chords.map((_, place) => `<span class="slot82 heard82${lit(c + place)}" data-c="${c + place}"><b>${esc(st.checked || Q.shown[place] !== null ? Q.answer[place] ?? '' : '')}</b></span>`).join('');
-      const material = `<div class="change82 tracks82">${key}
-        <div class="track82 played82"><small>Played</small><button class="play82${playing && !mine ? ' playing' : ''}" id="again" aria-label="Play it again">${playIcon(14)}</button><div class="slots82" aria-hidden="true">${heard}</div></div>
-        <div class="track82"><small>Yours</small><button class="play82${playing && mine ? ' playing' : ''}" id="mine" aria-label="Play yours"${full ? '' : ' disabled'}>${playIcon(14)}</button>${row(c + n, true)}</div></div>`;
-      return { material, stage: tileRow(true) };
-    }
-    const material = `<div class="listen change82 strip82"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${key}${row(c)}</div>`;
-    return { material, stage: tileRow(false) };
+    const key = c ? `<div class="cue"><div class="cuekey"><div><button class="keyplay82" id="key" aria-label="Hear the key again">${playIcon(10)}</button>${numbers}</div><small>Sets the key</small></div></div>` : '';
+    return { material: `<div class="listen change82 strip82">${play('big', 30)}${key}${row}</div>`, stage: tileRow };
   }
 
-  /** A tile, a place, or a cell of a heard change was tapped. */
+  /** A tile or a place of a heard change was tapped, or the button that plays its key. */
   function pickChange(Q: ChangeAsk, target: Element): boolean {
-    if (target.closest('#mine')) {
-      playChange(Q, { own: true });
-      return true;
-    }
     if (target.closest('#key')) {
-      playChange(Q, { key: 'alone' });
+      playChange(Q, 'alone');
       return true;
     }
     const slots = (st.slots ??= [...Q.shown]);
-    const plays = look.change === 'tracks';
-    const sound = (value: string | null | undefined) => {
-      const own = soundOf(Q, value);
-      // A tap while the change is playing only picks, so the first hearing is never cut short.
-      if (!plays || !own || playing) return;
-      quiet();
-      chord(own);
-    };
-    const cell = target.closest('.cell82');
     const place = target.closest('button.slot82');
     const tile = target.closest('.tile');
-    if (!cell && !place && !tile) return false;
+    if (!place && !tile) return false;
     if (st.checked) return true;
-    if (cell) slots[Number(cell.getAttribute('data-s'))] = cell.getAttribute('data-a');
-    else if (place) {
-      st.at = Number(place.getAttribute('data-s'));
-      sound(slots[st.at]);
-    } else if (tile && st.at !== undefined) {
+    if (place) st.at = Number(place.getAttribute('data-s'));
+    else if (tile && st.at !== undefined) {
       slots[st.at] = tile.getAttribute('data-a');
-      sound(slots[st.at]);
       // The next tile fills the next place with no number yet, if one is left.
       const open = openPlaces(Q);
       const after = [...open.filter((k) => k > (st.at ?? 0)), ...open].find((k) => slots[k] === null);
@@ -667,7 +606,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // After a chord played in another key, the label swells. A pick draws the screen again, and the swell goes on from there.
     const nudge = st.nudge === undefined ? '' : `<p class="sub slip81">${esc(st.nudge.line)}</p>`;
     const looked = st.nudge === undefined ? '' : `;--at81:${((st.nudge.at - clock.elapsed()) / 1000).toFixed(2)}s`;
-    const pill = inKey === undefined ? '' : `<span class="key72${turns}${st.nudge === undefined ? '' : ' look81'}" style="${hues}${looked}">Key of <b>${esc(inKey)}</b></span>`;
+    // On a heard change in the look that has no row for the key, the key's label is the button that plays it.
+    const keyPlays = Q.form === 'change' && Q.cadence.length > 0 && look.change === 'over';
+    const pill = inKey === undefined ? '' : keyPlays ? `<button class="key72 plays82${Q.form === 'change' && keySounds(Q) ? ' on' : ''}" id="key" style="${hues}" aria-label="Key of ${esc(inKey)}. Hear the key again">${SOUNDS}<span>Key of <b>${esc(inKey)}</b></span></button>` : `<span class="key72${turns}${st.nudge === undefined ? '' : ' look81'}" style="${hues}${looked}">Key of <b>${esc(inKey)}</b></span>`;
     if (keys) {
       const want = stepOf(Q).want;
       const wrong = st.checked === true && !st.ok;
@@ -860,7 +801,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     stopTimers();
     cueAt = -1;
     playing = false;
-    mine = false;
     // Check damps whatever the piano is still ringing and gives the verdict alone. The cue
     // judges what you just checked, so each right chord of a change gets one too.
     sound.hush();
@@ -1178,7 +1118,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       }
     }
     if (Q.form === 'listen' || Q.form === 'tune') later(() => replay(Q), HEARD);
-    if (Q.form === 'change') later(() => playChange(Q, { key: 'first' }), HEARD);
+    if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;

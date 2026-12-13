@@ -195,7 +195,7 @@ export const CHANGE_STEPS = [2, 4] as const;
 export const FILL_STEPS = [3, 4] as const;
 export const PICK_STEPS = 4;
 /** How a heard change's chords are spaced: close, from the C below middle C, where the low note leads the ear. */
-export const CHANGE_VOICING: Voicing = 'low';
+const CHANGE_VOICING: Voicing = 'low';
 /** Notes for single-note questions sit in the octave from middle C. */
 const NOTE_OCTAVE = 4;
 

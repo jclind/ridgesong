@@ -31,7 +31,6 @@ describe('askFor on every question a lesson can ask', () => {
           }
         } else if (ask.form === 'change') {
           for (const want of ask.answer) expect(ask.choices.map((choice) => choice.value)).toContain(want);
-          expect(ask.sounds).toHaveLength(ask.choices.length);
           expect(ask.shown).toHaveLength(ask.chords.length);
           expect(ask.right).not.toBe('');
         } else {

@@ -67,7 +67,7 @@ const heardChange = (steps: readonly string[], missing: number | null, choices: 
   form: 'change', id: null, key: 'C', text: missing === null ? 'Name each chord' : 'Which chord is missing?',
   cadence: missing === null ? CADENCE : [], cadenceLabels: missing === null ? LABELS : [],
   chords: steps.map((step) => LOW[step] ?? []), shown: steps.map((step, place) => (missing === null || place === missing ? null : step)), answer: steps,
-  choices, sounds: choices.map(({ value }) => LOW[value] ?? []),
+  choices,
   right: missing === null ? said : 'F, A, C leans away from home.', wrong: missing === null ? said : "It's 4. F, A, C leans away from home.",
 });
 const THREE = CHORDS.slice(0, 3);
@@ -75,8 +75,8 @@ const CHANGES: readonly Ask[] = [heardChange(['1', '4', '5', '1'], 1, THREE), he
 
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
   'change-strip': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'strip' }, again: false, report: true },
-  'change-path': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'path' }, again: false, report: true },
-  'change-tracks': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'tracks' }, again: false, report: true },
+  'change-over': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'over' }, again: false, report: true },
+  'change-row': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'row' }, again: false, report: true },
   // The question screen as first drawn: a wrong chord is named and passed.
   plain: { teach: TEACH, asks: ASKS, look: PLAIN_LOOK, again: false, report: true },
   // The same six with the looks picked later: Press, Play it, and the ripple that repeats.
