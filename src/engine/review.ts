@@ -1,6 +1,11 @@
 /**
- * Review. Each question the learner has met sits in a box, and the box says how many days
+ * Review. Each thing the learner has met sits in a box, and the box says how many days
  * pass before it comes back: 1, 2, 4, 8, 16, 32, then 64.
+ *
+ * What sits in a box is a family of questions. Most families are one question. A chord
+ * heard is one family whatever its key and its spacing, and so is a note heard, because
+ * the ear is asked the same thing each time. So an answer to any of them moves them all,
+ * and a family that is due can come back as a member not asked before.
  *
  * The unit is a day, the learner's local day as stored on each answer. If any answer to a
  * question on a day was a miss, that day is a miss day for the question, and the question
@@ -12,6 +17,7 @@
 import { addDays, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import type { AnswerEvent, ProgressEvent } from '../core/events';
+import { reviewKey } from './questions';
 
 export const REVIEW_DAYS = [1, 2, 4, 8, 16, 32, 64] as const;
 export type ReviewBox = 0 | 1 | 2 | 3 | 4 | 5 | 6;
@@ -68,6 +74,9 @@ export function answersIn(events: readonly ProgressEvent[]): readonly AnswerEven
 }
 
 export interface ReviewItem {
+  /** The family, as `reviewKey` names it. */
+  readonly family: string;
+  /** The family's question answered on the latest day. When two were, the one whose ID sorts first. */
   readonly questionId: string;
   readonly box: ReviewBox;
   readonly dueDay: LocalDate;
@@ -82,22 +91,27 @@ function usable(answer: ReviewAnswer): boolean {
 }
 
 /**
- * Where every met question stands at the end of `today`.
+ * Where every met family stands at the end of `today`.
  * Answers dated after `today` are left out. An answer that isn't laid out as one is skipped,
  * since a restored backup can hold anything. The input is never changed, and its order
- * doesn't matter. The result is sorted by due day, then by ID.
+ * doesn't matter. The result is sorted by due day, then by family.
  */
 export function reviewSchedule(answers: readonly ReviewAnswer[], today: LocalDate): readonly ReviewItem[] {
   if (!isLocalDate(today)) throw new RangeError(`Not a calendar date: ${String(today)}`);
   const days = new Map<string, Map<LocalDate, boolean>>();
+  const latest = new Map<string, { day: LocalDate; id: string }>();
   for (const answer of answers) {
     if (!usable(answer) || answer.day > today) continue;
-    let byDay = days.get(answer.questionId);
-    if (!byDay) days.set(answer.questionId, (byDay = new Map()));
+    const family = reviewKey(answer.questionId);
+    let byDay = days.get(family);
+    if (!byDay) days.set(family, (byDay = new Map()));
     byDay.set(answer.day, (byDay.get(answer.day) ?? false) || !answer.correct);
+    const last = latest.get(family);
+    if (!last || answer.day > last.day || (answer.day === last.day && answer.questionId < last.id)) latest.set(family, { day: answer.day, id: answer.questionId });
   }
   const items: ReviewItem[] = [];
-  for (const [questionId, byDay] of days) {
+  for (const [family, byDay] of days) {
+    const questionId = latest.get(family)?.id ?? family;
     let box: ReviewBox = 0;
     let dueDay: LocalDate | null = null;
     let lastDay: LocalDate | null = null;
@@ -111,12 +125,12 @@ export function reviewSchedule(answers: readonly ReviewAnswer[], today: LocalDat
       }
       lastDay = day;
     }
-    if (lastDay && dueDay) items.push({ questionId, box, dueDay, lastDay, missDays });
+    if (lastDay && dueDay) items.push({ family, questionId, box, dueDay, lastDay, missDays });
   }
-  return items.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.questionId < b.questionId ? -1 : a.questionId > b.questionId ? 1 : 0));
+  return items.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.family < b.family ? -1 : a.family > b.family ? 1 : 0));
 }
 
-/** The questions due on `today`, most overdue first. A question never met is never due. */
+/** The questions due on `today`, most overdue first, one for each family that is due: the one answered last. A question never met is never due. */
 export function dueQuestionIds(answers: readonly ReviewAnswer[], today: LocalDate): readonly string[] {
   return reviewSchedule(answers, today).filter((item) => item.dueDay <= today).map((item) => item.questionId);
 }

@@ -68,7 +68,10 @@ export interface ListenAsk extends AskBase {
   readonly cadence: readonly (readonly number[])[];
   /** The numbers shown over the cadence's chords. */
   readonly cadenceLabels: readonly string[];
+  /** The note or chord on the lesson keyboard, which is what the sheet shows. */
   readonly target: readonly number[];
+  /** The notes that sound, for a chord spaced some way the keyboard doesn't show. Left out, `target` sounds. */
+  readonly voiced?: readonly number[];
   readonly choices: readonly Choice[];
   readonly answer: string;
   readonly right: string;
@@ -161,7 +164,11 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       return { ...base, form: 'shown', shown: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'nameChord':
       if (question.presentation === 'see') return { ...base, form: 'shown', shown: onKeyboard(question.notes), choices, answer: question.answer, ...first };
-      return { ...base, form: 'listen', what: 'chord', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: onKeyboard(question.notes), choices, answer: question.answer, ...first };
+      return {
+        ...base, form: 'listen', what: 'chord', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence),
+        ...(question.voicing ? { target: onKeyboard(chordByNumber(question.key, question.chord).pitchClasses), voiced: question.notes } : { target: onKeyboard(question.notes) }),
+        choices, answer: question.answer, ...first,
+      };
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'tuneChord':

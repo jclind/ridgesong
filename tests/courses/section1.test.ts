@@ -6,7 +6,7 @@ import { COURSES, THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import {
   CHOICES, FEWEST_CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, createQuestion, dueQuestionIds,
-  inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, seededRandom, taughtIn,
+  inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, reviewKey, sectionPool, seededRandom, taughtIn,
 } from '../../src/engine';
 import type { BuiltLesson, LessonSpec, Question, ReviewAnswer } from '../../src/engine';
 
@@ -191,12 +191,13 @@ describe('reviews never exceed three and never include an idea still inside its 
   const reviewsOf = (lesson: LessonSpec, history: readonly ReviewAnswer[], seed: string) => buildLesson(section, lesson.id, history, NEXT, seed).items.filter((item) => item.review);
 
   it.each(numbered.filter(({ lesson }) => !lesson.review))('lesson $at: at most three, each one due, allowed here, and past its delay', ({ lesson, at }) => {
-    const due = new Set(dueQuestionIds(allMissed, NEXT));
+    // A chord heard comes back in a spacing not asked before, so what is due goes by family.
+    const due = new Set(dueQuestionIds(allMissed, NEXT).map(reviewKey));
     for (const seed of SEEDS) {
       const reviews = reviewsOf(lesson, allMissed, seed);
       expect(reviews.length).toBeLessThanOrEqual(3);
       for (const { question } of reviews) {
-        expect(due.has(question.id)).toBe(true);
+        expect(due.has(reviewKey(question.id))).toBe(true);
         expect(mayAsk(section, at, question), `${question.id} in lesson ${at}`).toBe(true);
         for (const idea of section.ideasOf(question) ?? []) expect(lesson.reviews).toContain(idea);
       }
@@ -216,7 +217,8 @@ describe('reviews never exceed three and never include an idea still inside its 
     // Hearing the 3 minor opens at lesson 8. A miss on it must not come back in lesson 7.
     const early = [answer('v1:nameChord:C:3m:hear', false, DAY)];
     expect(reviewsOf(section.lessons[6] as LessonSpec, early, 'a')).toHaveLength(0);
-    expect(reviewsOf(section.lessons[7] as LessonSpec, early, 'a').map((item) => item.question.id)).toEqual(['v1:nameChord:C:3m:hear']);
+    // It comes back as the same chord in the same key, spaced another way.
+    expect(reviewsOf(section.lessons[7] as LessonSpec, early, 'a').map((item) => item.question.id)).toEqual([expect.stringMatching(/^v2:nameChord:C:3m:hear:(low|mid|wide)$/)]);
     // Hearing a note opens at lesson 2, so lesson 1 never reviews one.
     expect(reviewsOf(section.lessons[0] as LessonSpec, [answer('v1:hearNote:C:5', false, DAY)], 'a')).toHaveLength(0);
   });

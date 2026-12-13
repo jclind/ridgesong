@@ -37,6 +37,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `spellChord` | `v1:spellChord:C:5` | builds a chord | three taps, any octave and order |
 | `nameChord` | `v1:nameChord:C:5:see` | sees a chord and picks its number | a label |
 | `nameChord` | `v1:nameChord:C:5:hear` | hears a chord after the cadence and picks its number | a label |
+| `nameChord` | `v2:nameChord:C:5:hear:wide` | hears the same chord in a named spacing, its root at the bottom | a label |
 | `followChange` | `v1:followChange:C:1:4:5` | builds two to four chords in order | three taps per chord |
 | `transposeChord` | `v1:transposeChord:C:G:5` | builds a chord in one key, then in another | three taps each |
 | `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
@@ -44,12 +45,16 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 - A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.
 - `questionById` returns `null` for an ID it can't rebuild. It never throws.
 - Hearing a chord and seeing it are separate IDs, so review tracks them apart.
+- A heard chord has three spacings of its own, each with its root the lowest note: `low` and `mid` are the three notes stacked close, from the C below middle C and from middle C, and `wide` is the root, the fifth over it, and the third above that. They are version 2 IDs. Version 1's heard chord keeps the notes it shipped with, which is not always root position. Only a three-note chord has spacings.
 - The answer tiles of a label question are not part of the question. The builder picks them for the lesson the question is asked in. A chord question's tiles are the chords the section has taught by that lesson, up to four, so it has two or three tiles early on. With one chord taught, the second tile is the next chord the section teaches.
 - The prompts and the sheet's lines are the words a learner reads. One changes only with the course's copy, and `tests/engine/explain.test.ts` names each sheet line.
 
 ## Review
 
-- Boxes are 1, 2, 4, 8, 16, 32, and 64 days. A first right day puts a question in the 2-day box.
+- What sits in a box is a family of questions, which `reviewKey` names from an ID. A chord heard is one family in any key and any spacing, `hear:4`. A note heard is one family in any key, `hearNote:5`. Every other question is a family of its own, so a chord built in G and the same chord built in C are reviewed apart. An ID this build can't rebuild into a question is a family of its own too, so one from a newer build's backup moves no family here.
+- An answer to any question of a family moves the family. A family that is due comes back as one question, and where the lesson may ask more than one of its questions, not the one asked last, nor one that sounds the same notes under another ID. A review lesson's own by-ear places do the same for a chord that is due. `familyMembers` lists a family's questions, and a lesson counts what it has asked by family.
+- Only an ID in a shape this build writes joins a family. Any other is a family of its own, so an answer from a newer build can't move a family here.
+- Boxes are 1, 2, 4, 8, 16, 32, and 64 days. A first right day puts a family in the 2-day box.
 - The unit is the learner's local day as stored on each answer. Review never reads a clock time.
 - If any answer to a question on a day was a miss, that day is a miss day and the question is due the next day. The order of the day's answers doesn't matter, and neither does which lesson they were in.
 - A day with only right answers moves the question up one box, however many times it was asked that day, and only if it was due. A right answer before that changes nothing.
@@ -61,7 +66,7 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 
 - A lesson may ask a question only when every idea in it has been taught, in that lesson or an earlier one.
 - A listening question waits longer. Each idea sets how many lessons pass after it is taught before the ear is tested on it alone.
-- Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
+- Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. A due family comes back as one of its questions that passes both. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
 - A checkpoint's mix is fixed and it takes no reviews.
 - Every other place draws a question the learner has never had, if its pool has one.

@@ -347,7 +347,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       set(Q.cadence.length);
       const [only] = Q.target;
       if (Q.what === 'note' && only !== undefined) note(only);
-      else chord(Q.target);
+      else chord(Q.voiced ?? Q.target);
     }, targetAt);
     later(() => {
       set(-1);
@@ -598,7 +598,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // What the play button on the sheet plays: your keys when right (as you voiced them), the right answer when wrong.
   function answer(Q: Ask): readonly number[] {
     if (Q.form === 'shown') return Q.shown;
-    if (Q.form === 'listen' || Q.form === 'tune') return Q.target;
+    // A chord heard in a spacing of its own plays again as it was heard.
+    if (Q.form === 'listen') return Q.voiced ?? Q.target;
+    if (Q.form === 'tune') return Q.target;
     return st.ok && !st.fixing ? ascending(st.picked) : stepOf(Q).want;
   }
 
