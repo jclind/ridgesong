@@ -91,7 +91,7 @@ describe('the data check, across sections', () => {
   });
 
   it('names a tune that has not got a stop for each lesson, and a teaching screen off the keyboard', () => {
-    expect(courseProblems(second({ tune: { ...STAND_IN.tune, stops: STAND_IN.tune.stops.slice(1) } })).join('\n')).toMatch(/has 8 lessons, and its tune has 7 stops/);
+    expect(courseProblems(second({ tune: { ...STAND_IN.tune, stops: STAND_IN.tune.stops.slice(1) } })).join('\n')).toMatch(/has 8 lessons, and its ridge has 7 stops/);
     const lessons = STAND_IN.lessons.map((lesson, i) => (i === 0 && lesson.teach ? { ...lesson, teach: { ...lesson.teach, parts: [{ label: '7', notes: [78] }] } } : lesson));
     expect(courseProblems(second({ lessons })).join('\n')).toMatch(/teaches 7 on keys/);
   });

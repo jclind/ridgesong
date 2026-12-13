@@ -81,9 +81,9 @@ A course may have a `warmup`: the first visit's questions, each with the words i
 
 ## A section's card
 
-A section's `tune` has a stop for each of its lessons, and an `id` that saved answers know it by. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
+A section's `tune` is its melody, note by note, with an `id` that saved answers know it by. Its ridge has a stop for each of its lessons, each on a note of the tune. A section whose tune has more notes than it has lessons lists the notes that are stops in `ridge`, by their place in the tune, and `ridgeOf` gives the list either way. A `tuneChord` ID names a note by its place in the tune, so the tune's notes stay as they are when a section's lessons change, and only `ridge` does. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
 
-A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level, with its fade if it has one of its own. Without one the card plays its own tune. Adding one changes data only.
+A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level, with its fade if it has one of its own. A note that is one of the tune's says which, by its place in the tune, and the ridge's stop on that note lights with it. Without one the card plays its own tune. Adding one changes data only.
 
 ## The mastery test and the practice lesson
 
@@ -91,7 +91,7 @@ A section's `testOnly` is the questions its mastery test may ask and no lesson d
 
 ## Adding a section or a lesson
 
-Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, a tune whose stops don't match the lessons, an ID two sections share, or a question asked before the lesson that teaches it.
+Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, a ridge whose stops don't match the lessons, a ridge whose second half draws its first half again, an ID two sections share, or a question asked before the lesson that teaches it.
 
 What that check can't know is what the section means to teach. A section's own test file, like `tests/courses/section1.test.ts`, holds those: the order of its lessons, its checkpoint's mix, when a named change may appear.
 

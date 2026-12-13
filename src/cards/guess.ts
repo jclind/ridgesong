@@ -9,7 +9,7 @@ import { esc, stillness } from '../shell/parts';
 import { SHEEN, SPARKS, handle, level } from './handle';
 import { cardRidge } from './ridge';
 import type { CardRidge } from './ridge';
-import { onceHeard, playTune } from './tune';
+import { onceHeard, playTune, ridgeNotes } from './tune';
 import type { CardTune, TuneStyle } from './tune';
 
 // The right name, in seconds from the tap. Its button is pressed and lights, the other names
@@ -77,7 +77,7 @@ export function guessCard(el: HTMLElement, ctx: Pick<Ctx, 'clock' | 'sound' | 'l
   const { clock, sound, live, haptics, signal } = ctx;
   const doc = el.ownerDocument;
   const still = stillness(doc);
-  const notes = tune.notes.map(([midi]) => midi);
+  const notes = ridgeNotes(tune);
   let missed = options.missed;
   let timers: Cancel[] = [];
   let busy = false;

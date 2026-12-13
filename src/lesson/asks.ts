@@ -2,7 +2,7 @@
  * What the lesson screen shows, as data. The screen draws these and knows nothing about
  * the engine's question kinds. `askFor` turns an engine question into one.
  */
-import { sectionTune } from '../cards/section';
+import { wholeTune } from '../cards/section';
 import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
@@ -174,7 +174,7 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
     case 'tuneChord':
       if (section?.tune.id !== question.tune) throw new Error(`No tune to ask ${question.id} about`);
       return {
-        ...base, form: 'tune', title: section.tune.title, tune: sectionTune(section), words: section.tune.stops.map((stop) => stop.syllable), stop: question.stop,
+        ...base, form: 'tune', title: section.tune.title, tune: wholeTune(section), words: section.tune.stops.map((stop) => stop.syllable), stop: question.stop,
         target: onKeyboard(chordByNumber(question.key, question.answer).pitchClasses), choices, answer: question.answer, ...first,
       };
   }

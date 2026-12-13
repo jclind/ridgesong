@@ -35,3 +35,16 @@ describe("a tune's small ridge", () => {
     expect(cardRidge(NOTES, { label: 'A "ridge"' })).toContain('role="img" aria-label="A &quot;ridge&quot;"');
   });
 });
+
+describe('the ridge on a card whose tune has a note that is no stop', () => {
+  it('has a stop for each lesson of the section, as home has, and no other', async () => {
+    const { cardFace } = await import('../../src/cards/face');
+    const { sectionFace } = await import('../../src/cards/section');
+    const { SECTION_1 } = await import('../../src/courses/theory');
+    const count = (markup: string) => markup.match(/class="st"/g)?.length;
+    expect(count(cardFace(sectionFace(SECTION_1, false)))).toBe(9);
+    const picked = { ...SECTION_1, lessons: SECTION_1.lessons.slice(1), ridge: [0, 1, 2, 4, 5, 6, 7, 8] };
+    expect(count(cardFace(sectionFace(picked, false)))).toBe(picked.lessons.length);
+    expect(count(cardFace(sectionFace(picked, true)))).toBe(picked.lessons.length);
+  });
+});

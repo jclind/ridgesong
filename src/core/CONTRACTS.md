@@ -368,6 +368,7 @@ Saved events name a section and a lesson by ID and are never changed. So when a 
 - An old lesson's answers count for review and its `end` counts for the streak whatever the map says, since neither reads lessons.
 - A run of an old lesson left partway is not offered as Resume. Its answers stay in the log.
 - `masteredSection` is the card's mastery, its own test or a replaced section's. `mastered` still reads one section ID, for the test's own tries.
+- A tune's notes don't change once it ships, because a `tuneChord` ID names a note by its place in the tune. A section's `ridge` lists the notes that are its stops, one a lesson, so a section can gain or lose a lesson by changing `ridge` and leaving the tune alone. A card draws and lights the stops and plays every note.
 - `courseProblems` names a section that replaces one the course still holds, two sections replacing the same one, an empty map, and a map to a lesson the section doesn't have.
 - `tests/fixtures/progress` holds saved progress recorded from each course that shipped, with what each learner had earned. `tests/progress/lineage.test.ts` reads every one under the course as it is now and fails if a finished stop, a card, a mastered card, the streak, or an answer review counts would be lost. Before a change to the course ships, record the course as it was: `RECORD_FIXTURES=<folder> npx vitest run tests/fixtures/progress/record.test.ts`, then commit the folder. A recorded folder is never written over.
 

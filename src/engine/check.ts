@@ -6,7 +6,7 @@
  * `tests/courses/every-section.test.ts` runs these on every section of every course, so a
  * new section is checked the moment it joins `COURSES`. Each problem is one plain sentence.
  */
-import { LESSON_LENGTH, lessonPool, opensAt, sectionPool } from './course';
+import { LESSON_LENGTH, lessonPool, opensAt, ridgeOf, sectionPool } from './course';
 import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
 import { answerMode, createQuestion } from './questions';
 import type { Question, QuestionSpec } from './questions';
@@ -25,6 +25,21 @@ function built(spec: QuestionSpec): Question | null {
 
 function repeats(values: readonly string[]): string[] {
   return [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
+}
+
+/** A ridge this short has no halves to tell apart. */
+const HALVES_FROM = 6;
+
+/**
+ * Whether a ridge's second half draws its first half again. Each half is measured from its
+ * own first stop, so the same shape drawn higher or lower counts. A ridge with an odd count
+ * of stops leaves its middle one out. Heights are scale positions.
+ */
+export function repeatsItself(heights: readonly number[]): boolean {
+  if (heights.length < HALVES_FROM) return false;
+  const half = Math.floor(heights.length / 2);
+  const [first, second] = [heights.slice(0, half), heights.slice(-half)];
+  return first.every((height, i) => height - (first[0] ?? 0) === (second[i] ?? 0) - (second[0] ?? 0));
 }
 
 /** What is wrong with a section's data, one sentence each. Empty when nothing is. */
@@ -86,7 +101,12 @@ export function sectionProblems(section: SectionSpec): string[] {
   });
 
   const { tune } = section;
-  if (section.lessons.length && tune.stops.length !== section.lessons.length) problems.push(`${where} has ${section.lessons.length} lessons, and its tune has ${tune.stops.length} stops.`);
+  const ridge = ridgeOf(section);
+  if (ridge.some((at, i) => !tune.stops[at] || at <= (ridge[i - 1] ?? -1))) problems.push(`${where}'s ridge names a note its tune doesn't have, or names its notes out of order.`);
+  else {
+    if (section.lessons.length && ridge.length !== section.lessons.length) problems.push(`${where} has ${section.lessons.length} lessons, and its ridge has ${ridge.length} stops.`);
+    if (repeatsItself(ridge.map((at) => tune.stops[at]?.position ?? 0))) problems.push(`${where}'s ridge is one shape twice: its second half goes up and down as its first half does.`);
+  }
   if (!section.teaches) problems.push(`${where} doesn't say what it teaches.`);
   const { names, beat, chords } = section.card;
   if (!names.includes(tune.title)) problems.push(`${where}'s card doesn't offer its own tune, ${tune.title}, as a name.`);
