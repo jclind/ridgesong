@@ -7,10 +7,10 @@ import type { CardFace } from '../cards/face';
 import { sectionFace } from '../cards/section';
 import type { LocalDate } from '../core/day';
 import type { ProgressEvent, SectionId } from '../core/events';
-import type { CourseSpec } from '../engine/course';
+import type { CourseSpec, SectionSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
 import { sectionNow } from '../lesson/next';
-import { mastered, testStatus } from '../progress/mastery';
+import { masteredSection, testStatus } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
 
 /**
@@ -46,9 +46,9 @@ export interface EmptySlot {
 }
 export type Slot = EarnedSlot | TurningSlot | EmptySlot;
 
-function masteryOf(events: readonly ProgressEvent[], section: SectionId, today: LocalDate): Mastery {
-  if (mastered(events, section, today)) return { state: 'mastered' };
-  const status = testStatus(events, section, today);
+function masteryOf(events: readonly ProgressEvent[], section: SectionSpec, today: LocalDate): Mastery {
+  if (masteredSection(events, section, today)) return { state: 'mastered' };
+  const status = testStatus(events, section.id, today);
   if (status.state === 'resume') return { state: 'open', answered: status.try.answered };
   return { state: status.state === 'used' ? 'missed' : 'ready' };
 }
@@ -64,7 +64,7 @@ export function slotsOf(events: readonly ProgressEvent[], course: CourseSpec, to
       const done = lessonsDone(events, section).size;
       const total = section.lessons.length;
       if (done === total) {
-        const mastery = masteryOf(events, section.id, today);
+        const mastery = masteryOf(events, section, today);
         return { kind: 'earned', ...sectionFace(section, mastery.state === 'mastered'), test: { section: section.id, mastery } };
       }
       // Written, and not reached yet.

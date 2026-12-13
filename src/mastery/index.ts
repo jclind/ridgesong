@@ -20,7 +20,7 @@ import type { Finished } from '../lesson/next';
 import { openList } from '../lesson/run';
 import type { OpenedRun } from '../lesson/run';
 import { lessonScreen } from '../lesson/screen';
-import { lastMissed, mastered, mayAnswer, testStatus, testTries, testTry, tryAnswers } from '../progress/mastery';
+import { lastMissed, masteredSection, mayAnswer, testStatus, testTries, testTry, tryAnswers } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
 import { POLICY } from '../progress/policy';
 import { keepsTheDay } from '../progress/streak';
@@ -106,7 +106,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       const mine = open === undefined ? null : testTry(log(), of.id, open, today());
       // A try that's over has its own page, whatever day it was on.
       if (mine && mine.verdict !== 'open') return endOf(mine.runId);
-      if (mastered(log(), of.id, today())) return card(of);
+      if (masteredSection(log(), of, today())) return card(of);
       const status = testStatus(log(), of.id, today());
       if (status.state === 'used') return endOf(status.try.runId);
       if (status.state === 'resume' && status.try.runId !== open) return testOf(of, status.try.runId);
@@ -156,9 +156,9 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },
-      onAnswer: (ask, correct) => {
+      onAnswer: (ask, correct, detail) => {
         if (ended || ask.id === null || !mayGoOn()) return;
-        ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
+        ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct, ...detail });
         answered += 1;
         settle(ctx, course, section);
         ended = over() !== null;
@@ -208,7 +208,7 @@ export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndR
     missPage(el, ctx, {
       questions: asked.flatMap((id) => questionById(id) ?? []), answers, plays,
       songbook: ctx.nav.href(card(section)), practice: ctx.nav.href(practiceOf(section)), test: ctx.nav.href(testOf(section)),
-      ready: () => !mastered(log(), section.id, today()) && testStatus(log(), section.id, today()).state !== 'used',
+      ready: () => !masteredSection(log(), section, today()) && testStatus(log(), section.id, today()).state !== 'used',
     });
     return passOn;
   };
@@ -236,8 +236,8 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },
-      onAnswer: (ask, correct) => {
-        if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
+      onAnswer: (ask, correct, detail) => {
+        if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct, ...detail });
       },
       onDone: () => {
         const before = log();

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProgressEvent } from '../../src/core/events';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { firstVisitOver, lessonsDone, nextLesson, reviewOffered, sectionDone } from '../../src/progress';
+import { firstVisitOver, lessonsDone, masteredSection, nextLesson, reviewOffered, sectionDone, wholeFrom } from '../../src/progress';
 import { answer, day, done, end, runs } from '../support/log';
 
 const section = { id: '1', lessons: [{ id: 'a' }, { id: 'b' }, { id: 'c' }] };
@@ -79,5 +79,45 @@ describe('the first visit', () => {
   it('is over for someone who finished a lesson before there was a first visit', () => {
     expect(firstVisitOver([answer(runs.lesson('1.1', SECTION_1.id), day(0))])).toBe(false);
     expect(firstVisitOver([done.lesson(day(0))])).toBe(true);
+  });
+});
+
+describe('a section that replaces an older one', () => {
+  // Old section 'old' had lessons x, y, z and a checkpoint. The new section counts x as a and y as b, and has nothing like z.
+  const lessons = { x: 'a', y: 'b', z: null, checkpoint: null };
+  const rewritten = { id: 'new', lessons: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], replaces: [{ section: 'old', lessons }] };
+  const whole = { ...rewritten, replaces: [{ section: 'old', lessons, whole: true }] };
+  const old = (lesson: string) => end(runs.lesson(lesson, 'old'), day(0));
+  const oldCheckpoint = (result: 'passed' | 'failed') => end(runs.checkpoint('checkpoint', 'old'), day(0), result);
+
+  it('an old lesson inks the new lesson it is mapped to', () => {
+    expect([...lessonsDone([old('x'), old('y')], rewritten)].sort()).toEqual(['a', 'b']);
+    expect(nextLesson([old('x')], rewritten)).toBe('b');
+  });
+
+  it('an old lesson mapped to nothing inks nothing, and neither does one the map leaves out', () => {
+    expect([...lessonsDone([old('z'), old('w')], rewritten)]).toEqual([]);
+  });
+
+  it('counts an old lesson only when its run finished', () => {
+    expect([...lessonsDone([answer(runs.lesson('x', 'old'), day(0))], rewritten)]).toEqual([]);
+  });
+
+  it('an old checkpoint passed finishes the whole section only when the map says whole', () => {
+    expect(sectionDone([oldCheckpoint('passed')], rewritten)).toBe(false);
+    expect(sectionDone([oldCheckpoint('passed')], whole)).toBe(true);
+    expect(sectionDone([oldCheckpoint('failed')], whole)).toBe(false);
+  });
+
+  it('the new section\'s own runs count as before', () => {
+    expect([...lessonsDone([end(runs.lesson('c', 'new'), day(0))], whole)]).toEqual(['c']);
+  });
+
+  it('a mastered old card is a mastered new one only when the map says whole', () => {
+    const test = runs.test('old');
+    const passed = [answer(test, day(0)), end(test, day(0), 'passed')];
+    expect(wholeFrom(whole)).toEqual(['old']);
+    expect(masteredSection(passed, rewritten, day(0))).toBe(false);
+    expect(masteredSection(passed, whole, day(0))).toBe(true);
   });
 });

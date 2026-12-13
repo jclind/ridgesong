@@ -9,6 +9,8 @@
 import type { LocalDate } from '../core/day';
 import type { AnswerEvent, ProgressEvent, RunId, SectionId } from '../core/events';
 import type { QuestionId } from '../core/question-id';
+import { wholeFrom } from './path';
+import type { SectionOutline } from './path';
 import { POLICY } from './policy';
 import type { TestRule } from './policy';
 import { answersIn, byTime, endsIn, runOfKind } from './runs';
@@ -106,6 +108,11 @@ export function testTry(events: readonly ProgressEvent[], section: SectionId, ru
 /** True once any try at the section's test has passed. The card stays mastered. */
 export function mastered(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): boolean {
   return testTries(events, section, today, rule).some((item) => item.verdict === 'passed');
+}
+
+/** True once the section's card is mastered: its own test passed, or the test of a section it replaces whole. */
+export function masteredSection(events: readonly ProgressEvent[], section: SectionOutline, today: LocalDate, rule: TestRule = POLICY.test): boolean {
+  return [section.id, ...wholeFrom(section)].some((id) => mastered(events, id, today, rule));
 }
 
 /**

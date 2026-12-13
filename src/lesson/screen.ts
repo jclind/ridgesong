@@ -17,6 +17,7 @@
  * The screen holds no lesson content. It is handed asks, and it says what happened.
  */
 import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
+import type { Given } from '../core/events';
 import { esc, round, stillness } from '../shell/parts';
 import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
@@ -71,7 +72,7 @@ export interface LessonOptions {
   /** The first question is on the screen for the first time. */
   onStart?(): void;
   /** A question was settled. `correct` is false for a miss, whatever the learner then did to fix it. */
-  onAnswer?(ask: Ask, correct: boolean): void;
+  onAnswer?(ask: Ask, correct: boolean, detail: AnswerDetail): void;
   onDone(summary: LessonSummary): void;
   /** The learner closed the lesson. With none, there is no close button. */
   onClose?(): void;
@@ -125,6 +126,13 @@ const WIN_TICK = '<svg class="tick56" width="24" height="24" viewBox="0 0 24 24"
 const pc = (midi: number) => ((midi % 12) + 12) % 12;
 const sameSet = (got: readonly number[], want: readonly number[]) => got.length === want.length && want.every((w) => got.some((m) => pc(m) === pc(w)));
 const ascending = (midis: readonly number[]) => [...midis].sort((a, b) => a - b);
+
+/** What the learner gave for a settled question, and how long it took, for the saved answer. */
+export interface AnswerDetail {
+  readonly given?: Given;
+  /** Milliseconds from the question showing to its answer. */
+  readonly ms: number;
+}
 
 /** One question's state. A new chord of a change starts a new one and carries a few fields over. */
 interface State {
@@ -184,6 +192,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let cueAt = -1;
   let playing = false;
   let shownAt = 0;
+  /** When the question on screen first showed, in ms, and the keys checked for each of its chords so far. */
+  let askedAt = 0;
+  let gave: number[][] = [];
   let focusPrompt = false;
   let started = options.started === true;
   /** Right answers since the last miss, and whether five in a row has had its moment. */
@@ -593,7 +604,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // The one place a question counts as right or missed. The bar follows it: a right answer
   // pushes, and a miss leaves it alone.
   function score(ok: boolean) {
-    options.onAnswer?.(entry().ask, ok);
+    const { ask } = entry();
+    const given: Given | undefined = ask.form === 'keys' ? { keys: gave } : st.a === undefined ? undefined : { label: st.a };
+    options.onAnswer?.(ask, ok, { ...(given ? { given } : {}), ms: Math.round(clock.elapsed() - askedAt) });
     sitting.answer(ok);
     inRow = ok ? inRow + 1 : 0;
     // Once a lesson, and never on its last question, which has the bar's own ending. A test says nothing that isn't the verdict.
@@ -632,6 +645,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       return;
     }
     delete st.nudge;
+    // The first check of each chord is what the learner gave. A fix played after a miss is not.
+    if (Q.form === 'keys' && gave.length === st.step) gave = [...gave, [...st.picked]];
     if (Q.form === 'keys') lastKey = stepOf(Q).key ?? Q.key ?? lastKey;
     else lastKey = Q.key ?? lastKey;
     st.checked = true;
@@ -928,6 +943,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     quiet();
     const { ask: Q } = entry();
     st = { picked: [], step: 0, missed: [] };
+    askedAt = clock.elapsed();
+    gave = [];
     if (!started) {
       started = true;
       options.onStart?.();

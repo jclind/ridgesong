@@ -26,7 +26,8 @@ export interface SectionCardOptions {
   readonly named: boolean;
   /** Whether an earlier guess was wrong. */
   readonly missed: boolean;
-  onGuess(right: boolean): void;
+  /** A name was picked: whether it was the tune's own, and the name. */
+  onGuess(right: boolean, name: string): void;
   onNext(): void;
   onLeave(): void;
 }

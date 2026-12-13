@@ -20,6 +20,7 @@ import type { Ask, LessonLook, TeachSpec } from './asks';
 import type { Finished, TryEnded } from './next';
 import { openRun } from './run';
 import { lessonScreen } from './screen';
+import type { AnswerDetail } from './screen';
 
 /** A fixed lesson that is never saved, for the checks that compare the screen with its design. */
 export interface SampleLesson {
@@ -105,8 +106,8 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
       },
       ...(report ? { report } : {}),
     };
-    const answered = (ask: Ask, correct: boolean) => {
-      if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
+    const answered = (ask: Ask, correct: boolean, detail: AnswerDetail) => {
+      if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct, ...detail });
     };
 
     if (run.kind === 'checkpoint') {
@@ -143,10 +144,10 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
         ...basics,
         again: false,
         checkpoint: { goal: POLICY.checkpoint.right, over },
-        onAnswer: (ask, correct) => {
+        onAnswer: (ask, correct, detail) => {
           // Another tab may have ended this try already.
           if (over()) return;
-          answered(ask, correct);
+          answered(ask, correct, detail);
           settle();
         },
         onDone: goOn,

@@ -52,7 +52,8 @@ export interface GuessCardOptions {
   readonly next: string;
   /** Whether the tune plays by itself once the card has turned. */
   readonly encore?: boolean;
-  onGuess(right: boolean): void;
+  /** A name was picked: whether it was the tune's own, and the name. */
+  onGuess(right: boolean, name: string): void;
   onNext(): void;
 }
 
@@ -144,7 +145,7 @@ export function guessCard(el: HTMLElement, ctx: Pick<Ctx, 'clock' | 'sound' | 'l
 
   function guess(button: HTMLButtonElement, name: string, typed: boolean) {
     const right = name === tune.title;
-    options.onGuess(right);
+    options.onGuess(right, name);
     if (right) return reveal(button, typed);
     missed = true;
     quiet();

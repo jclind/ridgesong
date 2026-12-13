@@ -39,6 +39,8 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | A question answered in two tabs at once counts once, by its first answer. | `testTries`, `tryAnswers` | `tests/progress/mastery.test.ts` |
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
+| A lesson of a section that a rewritten one replaces counts as the lesson its map names. With `whole`, a passed old checkpoint finishes the new section and a mastered old card is a mastered new one. | `lessonsDone`, `masteredSection`, `wholeFrom` | `tests/progress/path.test.ts` |
+| Saved progress from every course that shipped loses nothing under the course as it is now. | all of the above, with `streakOn` | `tests/progress/lineage.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |
 | The daily review is offered once the course has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
 

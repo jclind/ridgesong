@@ -7,7 +7,7 @@
  * or an earlier one. A listening question waits longer: each idea sets how many lessons
  * pass after it is taught before the ear is tested on it alone.
  */
-import type { LessonId, SectionId } from '../core/events';
+import type { LessonId, Replaced, SectionId } from '../core/events';
 import type { ChordNumber } from './chords';
 import type { MajorKey } from './keys';
 import { createQuestion, isListening } from './questions';
@@ -124,6 +124,8 @@ export interface SectionSpec {
   readonly testOnly: readonly QuestionSpec[];
   /** The ideas a question is about, or `null` when it isn't part of this section. */
   readonly ideasOf: (question: Question) => readonly IdeaId[] | null;
+  /** Sections this one was rewritten from, which the course no longer holds. Their finished lessons count here. CONTRACTS.md, "Course changes", has the rules. */
+  readonly replaces?: readonly Replaced[];
 }
 
 /** One question of the first visit. Its ID, answer, and sheet line are the engine's; only the words around it are its own. */

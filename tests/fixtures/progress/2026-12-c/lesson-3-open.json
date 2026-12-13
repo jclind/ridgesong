@@ -1,0 +1,50 @@
+{
+  "state": "lesson-3-open",
+  "course": "theory",
+  "now": 1797105600000,
+  "timeZone": "America/New_York",
+  "today": "2026-12-12",
+  "text": "rs1.1ZpLb6MwEID_i89BwiY8wrWX3cue9lb1QImrRJtA1oZUVZX_vuMk7fIwZTKEkEptVBww_jxm-Gz3ne2l0us8YzGfsTQvlZaaxe-sWMlcvZm_5F5mBZQ9QuHbTrKY6SJRBZsxVWbmhD_rbAmlr4naljsoXpsjLeUy3kit88zxnHwns1i4InC4gJ8YrnQ4O8zY31LqAm5_qv945Z7HL1Djj3wr4wc4p178Ky-gOBa1L7JkK89feNCAdJWvU4PxyDgcCvg1xXP21FGbzw5PqHab6pYJdAv7LHShKCmg-8JFsPBEuPBd1zX3OXdWkulXqa7bWz_b_WSCp5RMoSWFKiWqXoGgCW5L8xleCo-H4Alvx9MclRfzzBE80STx8Uk8PoJncTueYxr7XWYyXuWFk6pca-e5hFREYQt62Uykbjr2roUWItB4HU0CyVW4lNTlBm4Ezd7uNrKQS1wFEaLNAhWO0y3wzTapS0MHH9-pLIWjcw1wcZpspJOV22d45_Y8Ybwaqpdko3GxWiC4vbvjrmRKThqiR8g-7vndcVfiTXtD8H4hiVyckEwU75DG3a8ukYtTl4niPadx9ytO5OIUZ6J4BzTufhWKXJwKTRRvIne_MkUuTpkmijfNFDlCpzhOpyaKNzGvIVyL87vkHjAP5Qhb49_H1vDcCFvjXr9ZjwlNFXCBMDI-jpF53XjpKlfL7hnTg_nahDOGu9AEXFiMjP_nDl2-4Mglottw653cbD7BaetIFhtrMY9jYzTmlUzUIO8WFg9rEY_jYTTiwblKWAysRTyOgQ2OMc21hcW9WsTjuBc9gw1aPxUW62oQC-Qi1s1jTPMtYfGtFvE4vjX4OabNKITFtVrE47jW4BgTM5fFslrE46yJDX6OaZnLs7hXi_jbuBceu1-9RHMx7Bo6jWOmirTXL1eiudRl36C9lGvex-V37-BWI-p_RLSxLbuFD898-PWN2ZqR-rWN3koyCOo1njZ4TV0zFnRu9Jq-VHK_lq-ncdVxmvfFaZUmCAvUuQlhZxPmuCZ0cvv1m35sbn_NzbEb3J5FbEVltHHX90eavlw23Gypw6enDovdtrDHmcHQsBvPCInZ4rct5nHmMDTm5sN_ObHFb1vE48xhaMTD_yPC4rct4uMc5ulwOPwD",
+  "earned": {
+    "lessons": [
+      "c/chord-1",
+      "c/scale-numbers"
+    ],
+    "cards": [],
+    "mastered": [],
+    "streak": {
+      "current": 2,
+      "best": 2,
+      "freezes": 2,
+      "coveredDays": []
+    },
+    "answered": [
+      "v1:findHome:C",
+      "v1:findNote:C:1",
+      "v1:findNote:C:2",
+      "v1:findNote:C:3",
+      "v1:findNote:C:4",
+      "v1:findNote:C:5",
+      "v1:findNote:C:6",
+      "v1:findNote:C:7",
+      "v1:hearNote:C:1",
+      "v1:hearNote:C:3",
+      "v1:hearNote:C:4",
+      "v1:hearNote:C:6",
+      "v1:hearNote:C:7",
+      "v1:nameChord:C:1:see",
+      "v1:nameChord:C:5:see",
+      "v1:nameNote:C:1",
+      "v1:nameNote:C:2",
+      "v1:nameNote:C:3",
+      "v1:nameNote:C:4",
+      "v1:nameNote:C:5",
+      "v1:nameNote:C:6",
+      "v1:nameNote:C:7",
+      "v1:nameTune:hot-cross-buns",
+      "v1:spellChord:C:1",
+      "v1:spellChord:C:5",
+      "v1:startTune:hot-cross-buns"
+    ]
+  }
+}
