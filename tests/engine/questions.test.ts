@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { isQuestionId } from '../../src/core/question-id';
 import {
-  ALL_KEYS, DEGREES, QUESTION_KINDS, TUNES, answerMode, askableStops, cadence, checkAnswer, checkStep, chordUnder, createQuestion,
-  diatonicChord, diatonicChords, identifyChord, isListening, noteName, pitchClass, questionById, scale, skillOf, skillOfQuestion,
+  ALL_KEYS, DEGREES, QUESTION_KINDS, TUNES, VOICINGS, answerMode, askableStops, cadence, checkAnswer, checkStep, chordUnder, createQuestion,
+  diatonicChord, diatonicChords, identifyChord, isGuided, isListening, noteName, pitchClass, questionById, scale, skillOf, skillOfQuestion,
   stopBeats,
 } from '../../src/engine';
 import type { ChordNumber, Question, QuestionSpec } from '../../src/engine';
@@ -16,6 +16,12 @@ function questions(): Question[] {
     createQuestion({ kind: 'findHome', key }),
     ...diatonicChords(key).map((chord) => createQuestion({ kind: 'spellChord', key, chord: chord.number })),
     ...[...diatonicChords(key), ...diatonicChords(key, 4)].flatMap((chord) => (['hear', 'see'] as const).map((presentation) => createQuestion({ kind: 'nameChord', key, chord: chord.number, presentation }))),
+    // A chord of three notes can also be heard in a spacing of its own, compared with its answers, or asked for its low note.
+    ...diatonicChords(key).flatMap((chord): Question[] => [
+      ...VOICINGS.map((voicing) => createQuestion({ kind: 'nameChord', key, chord: chord.number, presentation: 'hear', voicing })),
+      createQuestion({ kind: 'nameChord', key, chord: chord.number, presentation: 'compare' }),
+      createQuestion({ kind: 'hearBass', key, chord: chord.number }),
+    ]),
     ...DEGREES.map((degree) => createQuestion({ kind: 'transposeChord', sourceKey: 'C', targetKey: key, degree })),
     ...DEGREES.flatMap((degree) => (['findNote', 'nameNote', 'hearNote'] as const).map((kind) => createQuestion({ kind, key, degree }))),
     ...(key.endsWith('m') ? [] : CHANGES.map((steps) => createQuestion({ kind: 'followChange', key, steps }))),
@@ -35,16 +41,17 @@ function rightAnswer(question: Question): string | number[] | number[][] {
 describe('every question', () => {
   const pool = questions();
 
-  it('covers all nine kinds', () => {
+  it('covers all ten kinds', () => {
     expect(new Set(pool.map((question) => question.kind))).toEqual(new Set(QUESTION_KINDS));
-    expect(QUESTION_KINDS).toHaveLength(9);
+    expect(QUESTION_KINDS).toHaveLength(10);
   });
 
   it('has an ID of its own that the core layout accepts and that builds the same question again', () => {
     expect(new Set(pool.map((question) => question.id)).size).toBe(pool.length);
     for (const question of pool) {
       expect(isQuestionId(question.id)).toBe(true);
-      expect(question.id.startsWith(`v1:${question.kind}:`)).toBe(true);
+      // A heard chord in a spacing of its own is the one version 2 question.
+      expect(question.id.startsWith(`v${question.kind === 'nameChord' && question.voicing ? 2 : 1}:${question.kind}:`)).toBe(true);
       expect(question.prompt.length).toBeGreaterThan(0);
       expect(questionById(question.id)).toEqual(question);
       expect(JSON.parse(JSON.stringify(question))).toEqual(question);
@@ -60,10 +67,20 @@ describe('every question', () => {
 
   it('gives a cadence wherever the ear is asked, apart from the tune, which sets its own key', () => {
     for (const question of pool) {
-      if (question.kind === 'hearNote' || question.kind === 'findHome' || question.kind === 'nameChord') expect(question.cadence).toEqual(cadence(question.key));
+      if (question.kind === 'hearNote' || question.kind === 'findHome' || question.kind === 'nameChord' || question.kind === 'hearBass') expect(question.cadence).toEqual(cadence(question.key));
       if (question.kind === 'nameChord') {
         expect(identifyChord(question.notes, question.key)).toBe(question.answer);
-        expect(question.notes.every((midi) => midi >= 48 && midi <= 71)).toBe(true);
+        // Version 1's chord sits where the cadence does. A spaced or compared one has its root at the bottom, from the C below middle C up.
+        const rooted = question.voicing !== undefined || question.presentation === 'compare';
+        expect(question.notes.every((midi) => midi >= 48 && midi <= (rooted ? 84 : 71))).toBe(true);
+        if (rooted) expect(pitchClass(nth(question.notes, 0))).toBe(diatonicChords(question.key).find((chord) => chord.number === question.chord)?.pitchClasses[0]);
+      }
+      if (question.kind === 'hearBass') {
+        // The low note is the chord's own root, and its number is the answer.
+        expect(identifyChord(question.notes, question.key)).toBe(question.chord);
+        expect(question.bass).toBe(Math.min(...question.notes));
+        expect(pitchClass(question.bass)).toBe(pitchClass(nth(scale(question.key), Number(question.answer) - 1)));
+        expect(question.answer).toBe(`${parseInt(question.chord, 10)}`);
       }
     }
   });
@@ -271,8 +288,13 @@ describe('skills', () => {
 
   it('says which questions are answered by ear alone', () => {
     const listening = questions().filter(isListening).map((question) => question.kind);
-    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord']));
+    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord', 'hearBass']));
     expect(isListening(createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'see' }))).toBe(false);
+    // A chord compared with its answers is by ear, and is the one kind that is guided.
+    const compared = createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'compare' });
+    expect([compared.id, isListening(compared), isGuided(compared), skillOf(compared.id)]).toEqual(['v1:nameChord:C:4:compare', true, true, 'hearChord']);
+    expect(questions().filter(isGuided).every((question) => question.kind === 'nameChord' && question.presentation === 'compare')).toBe(true);
+    expect(skillOf('v1:hearBass:C:4')).toBe('hearNote');
   });
 });
 

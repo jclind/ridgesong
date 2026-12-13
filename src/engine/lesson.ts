@@ -51,6 +51,12 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
   let others: string[];
   if (question.kind === 'nameNote' || question.kind === 'hearNote') {
     others = shuffled(DEGREE_LABELS.filter((label) => label !== answer), random);
+  } else if (question.kind === 'hearBass') {
+    // A low note is one of the notes the taught chords stand on, and the next chord's when only one is taught.
+    const stands = (list: typeof section.chords) => [...new Set(list.map((item) => `${parseInt(item.chord, 10)}`))].filter((label) => label !== answer);
+    const taught = stands(section.chords.filter((item) => taughtIn(section, item.idea) <= at));
+    const ahead = stands(section.chords.filter((item) => taughtIn(section, item.idea) > at).sort((a, b) => taughtIn(section, a.idea) - taughtIn(section, b.idea))).filter((label) => !taught.includes(label));
+    others = [...shuffled(taught, random), ...ahead.slice(0, Math.max(0, FEWEST_CHOICES - 1 - taught.length))];
   } else {
     const rest = section.chords.filter((item) => item.chord !== answer);
     const taught = rest.filter((item) => taughtIn(section, item.idea) <= at).map((item) => item.chord);
@@ -83,7 +89,7 @@ function membersOf(entry: ReviewItem): readonly Question[] {
 
 /** Whether two questions are one chord heard in one key as the same notes, which two IDs can be. */
 function soundsSame(a: Question, b: Question | null): boolean {
-  if (!b || a.kind !== 'nameChord' || b.kind !== 'nameChord' || a.presentation !== 'hear' || b.presentation !== 'hear' || a.key !== b.key) return false;
+  if (!b || a.kind !== 'nameChord' || b.kind !== 'nameChord' || a.presentation === 'see' || b.presentation === 'see' || a.key !== b.key) return false;
   return heardNotes(a).join() === heardNotes(b).join();
 }
 

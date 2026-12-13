@@ -33,6 +33,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Last question, 2 misses', state: 'checkpoint-edge' },
   { label: 'Moving to section 2', state: 'section-done', arrives: true },
   { label: 'Section 2, partway', state: 'section-2-partway' },
+  { label: 'Guided chord, low note', state: 'section-2-partway', word: 'guided', opens: 'lesson' },
   { label: 'Section 2, last question', state: 'section-2-last' },
   { label: 'Mastery test ready', state: 'test-ready', opens: 'songbook' },
   { label: 'Test, question 20', state: 'test-last' },

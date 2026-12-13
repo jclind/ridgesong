@@ -23,12 +23,15 @@ type Taught = (typeof FIVE)[number];
 
 const chordIdea = (chord: string): IdeaId => `chord-${chord}`;
 
-/** The ear waits as it does in section 1: a lesson for a note, two for a chord. */
+/**
+ * The ear waits one lesson. A chord is heard in the lesson that teaches it too, but only
+ * beside its answers, each of which can be played to compare.
+ */
 const IDEAS: readonly IdeaSpec[] = [
   { id: 'home', listeningDelay: 0 },
   { id: 'scale', listeningDelay: 1 },
   { id: 'seven', listeningDelay: 1 },
-  ...FIVE.map((chord) => ({ id: chordIdea(chord), listeningDelay: 2 })),
+  ...FIVE.map((chord) => ({ id: chordIdea(chord), listeningDelay: 1 })),
   { id: 'back', listeningDelay: 2 },
 ];
 
@@ -48,6 +51,8 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
       return question.key === KEY && question.steps.every(known) ? [...new Set(question.steps.map(chordIdea))] : null;
     case 'transposeChord':
       return question.sourceKey === KEY && question.targetKey === BACK && known(question.sourceChord) ? ['back', chordIdea(question.sourceChord)] : null;
+    case 'hearBass':
+      return question.key === KEY && known(question.chord) ? [chordIdea(question.chord)] : null;
     case 'tuneChord':
       return null;
   }
@@ -63,6 +68,8 @@ const hearNote = (degrees: readonly Degree[]) => all(degrees, (degree) => ({ kin
 const build = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'spellChord', key: KEY, chord }));
 const see = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'see' }));
 const hear = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'hear' }));
+const compare = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'compare' }));
+const lowNote = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'hearBass', key: KEY, chord }));
 const change = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'followChange', key: KEY, steps: list }));
 const moveBack = all([1, 4, 5] as const, (degree) => ({ kind: 'transposeChord', sourceKey: KEY, targetKey: BACK, degree }));
 const EVERY: readonly Degree[] = [...SCALE, ...SEVEN];
@@ -100,7 +107,8 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'stand-in-four', title: '4 in G', kind: 'lesson', teaches: [chordIdea('4')],
     teach: { title: '4 in G', text: 'Count up to 4 from home, G to C. Stack every other note from there.', parts: [part('1'), part('4')] },
-    slots: [ask(see('4')), ask(build('4')), ask(hearNote(EVERY)), orReview(see('1', '5')), orReview(build('1', '5')), ask(MAJOR_CHANGES), ask(hearNote(EVERY)), orReview(find(EVERY)), ask(MAJOR_CHANGES), ask(hearNote(EVERY))],
+    // The new chord is heard first beside its answers, and the low note of the two chords from the lesson before.
+    slots: [ask(see('4')), ask(compare(...MAJORS)), ask(lowNote('1', '5')), ask(build('4')), orReview(see('1', '5')), ask(MAJOR_CHANGES), ask(compare(...MAJORS)), orReview(find(EVERY)), ask(lowNote('1', '5')), ask(MAJOR_CHANGES)],
     reviews: [chordIdea('1'), chordIdea('5'), 'seven', 'scale', 'home'],
   },
   {

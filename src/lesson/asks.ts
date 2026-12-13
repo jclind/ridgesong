@@ -6,11 +6,14 @@ import { sectionTune } from '../cards/section';
 import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
+import type { ChordNumber } from '../engine/chords';
 import type { SectionSpec, TeachSpec } from '../engine/course';
 import { changeWords, choiceName, keySlips, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
 import type { Key } from '../engine/keys';
+import { voiceRooted } from '../engine/progressions';
 import type { VoicedChord } from '../engine/progressions';
+import { COMPARED } from '../engine/questions';
 import { inRange, onKeyboard } from './keys';
 
 /** An answer tile: the number to pick, and the small name under it. */
@@ -64,7 +67,7 @@ export interface ShownAsk extends AskBase {
 /** A cadence sets the key, then a note or a chord sounds, and the learner picks what it was. */
 export interface ListenAsk extends AskBase {
   readonly form: 'listen';
-  readonly what: 'note' | 'chord';
+  readonly what: 'note' | 'chord' | 'low note';
   readonly cadence: readonly (readonly number[])[];
   /** The numbers shown over the cadence's chords. */
   readonly cadenceLabels: readonly string[];
@@ -72,6 +75,10 @@ export interface ListenAsk extends AskBase {
   readonly target: readonly number[];
   /** The notes that sound, for a chord spaced some way the keyboard doesn't show. Left out, `target` sounds. */
   readonly voiced?: readonly number[];
+  /** A chord that sounds first, for a question about its low note. `target`, that note, then sounds alone. */
+  readonly lead?: readonly number[];
+  /** What each answer tile plays when it is tapped, in the tiles' order, for a chord that is compared with its answers. */
+  readonly compare?: readonly (readonly number[])[];
   readonly choices: readonly Choice[];
   readonly answer: string;
   readonly right: string;
@@ -166,8 +173,15 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       if (question.presentation === 'see') return { ...base, form: 'shown', shown: onKeyboard(question.notes), choices, answer: question.answer, ...first };
       return {
         ...base, form: 'listen', what: 'chord', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence),
-        ...(question.voicing ? { target: onKeyboard(chordByNumber(question.key, question.chord).pitchClasses), voiced: question.notes } : { target: onKeyboard(question.notes) }),
+        ...(question.voicing || question.presentation === 'compare' ? { target: onKeyboard(chordByNumber(question.key, question.chord).pitchClasses), voiced: question.notes } : { target: onKeyboard(question.notes) }),
+        // Each answer plays in the spacing the chord itself is heard in, so the two can be matched by ear.
+        ...(question.presentation === 'compare' ? { compare: choices.map(({ value }) => voiceRooted(question.key, value as ChordNumber, COMPARED).midi) } : {}),
         choices, answer: question.answer, ...first,
+      };
+    case 'hearBass':
+      return {
+        ...base, form: 'listen', what: 'low note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence),
+        target: [inRange(question.bass)], lead: question.notes, choices, answer: question.answer, ...first,
       };
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };

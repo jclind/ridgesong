@@ -56,6 +56,7 @@ export function keySlips(question: Question, others: readonly Key[]): readonly (
     case 'hearNote':
     case 'nameChord':
     case 'tuneChord':
+    case 'hearBass':
       return [];
   }
 }
@@ -103,9 +104,11 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     case 'tuneChord': {
       const chord = question.answer;
       const letters = chordLetters(question.key, chord);
-      const pull = question.kind === 'nameChord' && question.presentation === 'hear' && !question.key.endsWith('m') ? PULL[chord] : undefined;
+      const pull = question.kind === 'nameChord' && question.presentation !== 'see' && !question.key.endsWith('m') ? PULL[chord] : undefined;
       return [pull ? { right: `${letters} ${pull}.`, wrong: `It's ${chord}. ${letters} ${pull}.` } : same(`${letters} is the ${chord} chord.`)];
     }
+    case 'hearBass':
+      return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
       const root = noteName(nth(chordByNumber(question.key, question.chord).pitches, 0));
       const rule = everyOther(question.key);
@@ -143,7 +146,7 @@ export function changeWords(question: FollowChangeQuestion): string {
 
 /** The small name under an answer tile's number: a note's letter, or a chord's name. */
 export function choiceName(question: Question, choice: string): string {
-  if (question.kind === 'nameNote' || question.kind === 'hearNote') return noteOf(question.key, Number(choice));
+  if (question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass') return noteOf(question.key, Number(choice));
   if (question.kind === 'nameChord' || question.kind === 'tuneChord') return chordName(question.key, choice as ChordNumber);
   return '';
 }
