@@ -78,9 +78,10 @@ export interface EventStamp {
 }
 
 /**
- * What the learner gave for a question: the tile or name they picked, or the keys they
- * pressed, as MIDI numbers in the order pressed, one list for each chord of a change. For a
- * change, the list holds each chord as first checked, and stops at the chord that settled
+ * What the learner gave for a question: the tile or name they picked, the tiles they picked
+ * for a change named by ear, one for each chord in order, or the keys they pressed, as MIDI
+ * numbers in the order pressed, one list for each chord of a change. For a change built on
+ * the keys, the list holds each chord as first checked, and stops at the chord that settled
  * the question.
  */
 export type Given = { readonly label: string } | { readonly labels: readonly string[] } | { readonly keys: readonly (readonly number[])[] };
