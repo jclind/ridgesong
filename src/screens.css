@@ -1814,3 +1814,95 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 @media (prefers-reduced-motion: reduce) {
   .slot82, .keynums82 span { transition: none !important; }
 }
+
+/* Round 3 of the heard change. Its play button turns into a stop while it plays. */
+.st82 { display: none; }
+.stops82 .pl82 { display: grid; }
+.stops82.playing .pl82 { display: none; }
+.stops82.playing .st82 { display: block; }
+.listen .big.stops82 svg.st82 { width: 22px; height: 22px; margin-left: 0; }
+.listen .big.stops82.playing { animation: none; }
+.play82.stops82 svg.st82 { margin-left: 0; }
+.key72.plays82.k-center, .key72.plays82.k-dot { box-shadow: inset 0 0 0 1px oklch(.74 .08 var(--hue72)); }
+.k-center .keynums82, .k-dot .keynums82 { margin-left: 2px; padding-left: 6px; border-left: 1px solid oklch(.74 .08 var(--hue72)); }
+button.key72.plays82.k-bar, button.key72.plays82.k-center, button.key72.plays82.k-dot { padding-right: 10px; }
+/* With the dot, the key's numbers show only as they sound, so the label never reads as the answer. At rest each is a small dot. */
+.k-dot .keynums82 span { position: relative; }
+.k-dot .keynums82 span:not(.on):not(:has(~ .on)) { visibility: hidden; }
+.k-dot .keynums82 span:not(.on):not(:has(~ .on))::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; border-radius: 50%; background: #45453F; visibility: visible; }
+
+/* A bar over the place that is sounding, under a play button that says what it is doing. */
+.bar82 .big { width: 72px; height: 72px; border-radius: 36px; }
+.bar82 .big .pl82 svg { margin-left: 5px; }
+.say82 { margin-top: 8px; height: 18px; font-size: 14px; line-height: 18px; color: var(--muted); }
+.say82 span { display: none; }
+.change82[data-now="rest"] .say82 [data-n="rest"], .change82[data-now="key"] .say82 [data-n="key"], .change82[data-now="chords"] .say82 [data-n="chords"] { display: block; }
+.bar82 .slots82 { margin-top: 22px; padding-top: 8px; }
+.bar82 .place82 { width: 56px; }
+.bar82 .slot82.on { transform: none; --foot82: 0px; }
+.bar82 .slot82::before { content: ""; position: absolute; left: 10px; right: 10px; top: -8px; height: 4px; border-radius: 2px; background: var(--ink); opacity: 0; }
+.bar82 .slot82.on::before { opacity: 1; }
+.tipwrap82 { position: relative; }
+.tip82 { position: absolute; left: -40px; right: -40px; bottom: 0; margin: 0; height: 20px; font-size: 13px; line-height: 20px; text-align: center; white-space: nowrap; color: var(--muted); }
+.bar82 .was82 i, .dot82 .was82 i { padding: 0 5px; white-space: nowrap; }
+
+/* The row in the middle of the page: dashed empty places, a caret on the selected one, and a bar that crosses the one that is sounding. */
+.center82 { position: relative; top: -16px; display: flex; flex-direction: column; align-items: center; margin: auto 0; }
+:where([data-screen="lesson"]) .center82 + .stage { margin-top: 0; }
+.center82 .slots82 { margin-top: 0; gap: 10px; }
+.center82 .place82 { width: 60px; }
+.center82 .slot82 { width: 60px; height: 64px; border-radius: 12px; overflow: hidden; }
+.center82 .slot82 b { font-weight: 600; }
+.center82 .slot82.empty:not(.at) { background: #E9E7DC; --ring82: inset 0 0 0 0 transparent; }
+.center82 .slot82.empty:not(.at):not(:focus-visible) { outline: 1.5px dashed rgb(42 42 39 / .4); outline-offset: -1.5px; }
+.center82 .slot82.at { background: #FCFCF9; --ring82: inset 0 0 0 2.5px var(--ink); }
+.center82 .slot82.at::before { content: ""; position: absolute; left: 50%; bottom: 7px; width: 20px; height: 3px; margin-left: -10px; border-radius: 1.5px; background: var(--ink); }
+.center82 .slot82.at.empty::before { animation: caret82 1.2s ease-in-out infinite; }
+@keyframes caret82 { 50% { opacity: .25; } }
+.center82 .slot82.on { transform: translateY(-6px); --foot82: 0px; }
+.center82 .slot82::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; }
+.center82 .slot82.fix::after { background: var(--butter); }
+.center82 .slot82.on::after { animation: sweep82 1s var(--at82, 0s) linear both; }
+@keyframes sweep82 { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.pillplay82 { margin-top: 20px; width: 136px; height: 48px; border-radius: 24px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); font-size: 16px; font-weight: 500; color: var(--ink); }
+.pillplay82.playing { background: var(--ink); color: var(--paper); box-shadow: none; }
+.pillplay82 .wstop82, .pillplay82.playing .wplay82 { display: none; }
+.pillplay82.playing .wstop82 { display: inline; }
+.pillplay82.gone82 { visibility: hidden; }
+
+/* The play button leads the row, and a dot moves over the places as they sound. */
+.dot82.row82 { margin-top: 16px; }
+.cap82 { margin: 0 0 20px; height: 18px; font-size: 14px; line-height: 18px; color: var(--muted); visibility: hidden; }
+.change82[data-now="key"] .cap82 { visibility: visible; }
+.dot82 { --w82: 56px; --g82: 8px; }
+.dot82 .slots82 { position: relative; gap: var(--g82); }
+.dot82 .place82 { width: var(--w82); }
+.dot82 .slot82, .dot82 .play82 { width: var(--w82); height: var(--w82); }
+.dot82 .slot82.on { transform: none; --foot82: 0px; }
+.head82 { position: absolute; top: -16px; left: calc(var(--w82) / 2 - 5px); width: 10px; height: 10px; border-radius: 5px; background: var(--ink); opacity: 0; transform: translateX(calc(var(--k, 0) * (var(--w82) + var(--g82)))); transition: opacity .15s; }
+.head82.on { opacity: 1; }
+.head82.glide82 { transition: opacity .15s, transform .24s cubic-bezier(.4, 0, .2, 1); }
+@media (max-width: 340px) {
+  .dot82 { --w82: 48px; --g82: 6px; }
+  .dot82 .was82 i { font-size: 12px; }
+  .center82 .slots82 { gap: 8px; }
+  .center82 .place82, .center82 .slot82 { width: 56px; }
+  .center82 .slot82 { height: 60px; }
+}
+@media (max-height: 600px) {
+  .bar82 .big { width: 64px; height: 64px; border-radius: 32px; }
+  .bar82 .slots82 { margin-top: 12px; }
+  .bar82 .place82 { width: 48px; }
+  .bar82 .was82 i, .dot82 .was82 i { font-size: 12px; }
+  .dot82 { --w82: 48px; }
+  .dot82.row82 { margin-top: 4px; }
+  .cap82 { margin-bottom: 16px; }
+  .center82 { top: 0; }
+  .center82 .slot82 { height: 56px; }
+  .pillplay82 { margin-top: 12px; height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .head82, .head82.glide82 { transition: none !important; }
+  .center82 .slot82.at.empty::before { animation: none !important; }
+  .center82 .slot82.on::after { animation: none !important; transform: none; }
+}

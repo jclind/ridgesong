@@ -130,9 +130,13 @@ export interface LessonLook {
    * How a heard change is laid out, while its designs are tried side by side. `strip`: the
    * play button, a row for the key with a button of its own, then the places. `label`: the
    * same with no row for the key, whose label over the prompt plays it. `row`: that label,
-   * and the play button leading the row of places.
+   * and the play button leading the row of places. Round 3 keeps the key in its label and
+   * tries three marks for the chord that is sounding. `bar`: a bar over the place, under a
+   * play button that says what it is doing. `center`: the row in the middle of the page over
+   * a play button with a word on it, a bar that crosses the place, and dashed empty places.
+   * `dot`: the play button leading the row, and a dot that moves over the places.
    */
-  readonly change?: 'strip' | 'label' | 'row';
+  readonly change?: 'strip' | 'label' | 'row' | 'bar' | 'center' | 'dot';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };

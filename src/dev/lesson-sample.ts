@@ -77,6 +77,9 @@ const SAMPLES: Readonly<Record<string, SampleLesson>> = {
   'change-strip': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'strip' }, again: false, report: true },
   'change-label': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'label' }, again: false, report: true },
   'change-row': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'row' }, again: false, report: true },
+  'change-bar': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'bar' }, again: false, report: true },
+  'change-center': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'center' }, again: false, report: true },
+  'change-dot': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'dot' }, again: false, report: true },
   // The question screen as first drawn: a wrong chord is named and passed.
   plain: { teach: TEACH, asks: ASKS, look: PLAIN_LOOK, again: false, report: true },
   // The same six with the looks picked later: Press, Play it, and the ripple that repeats.
