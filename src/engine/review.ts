@@ -17,34 +17,10 @@
 import { addDays, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import type { AnswerEvent, ProgressEvent } from '../core/events';
-import { parseQuestionId } from '../core/question-id';
+import { reviewKey } from './questions';
 
 export const REVIEW_DAYS = [1, 2, 4, 8, 16, 32, 64] as const;
 export type ReviewBox = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-
-/** How the families that hold more than one question start. */
-export const HEARD_CHORD = 'hear';
-export const HEARD_NOTE = 'hearNote';
-export const HEARD_BASS = 'hearBass';
-
-/**
- * The family a question is reviewed in. A chord heard is `hear:4`, in any key and any
- * spacing. A note heard is `hearNote:5` and a chord's low note is `hearBass:4`, each in any
- * key. A chord compared with its answers is not in `hear:4`. Every other question is a family of
- * its own, named by its ID. So is text that isn't laid out as an ID, and an ID at a version
- * or in a shape this build doesn't write, which may not mean what it looks like.
- */
-export function reviewKey(questionId: string): string {
-  const parsed = parseQuestionId(questionId);
-  if (!parsed) return questionId;
-  const { version, kind, parts } = parsed;
-  const [, second, third] = parts;
-  const heardChord = kind === 'nameChord' && third === 'hear' && ((version === 1 && parts.length === 3) || (version === 2 && parts.length === 4));
-  if (heardChord && second) return `${HEARD_CHORD}:${second}`;
-  if (version === 1 && kind === 'hearNote' && second && parts.length === 2) return `${HEARD_NOTE}:${second}`;
-  if (version === 1 && kind === 'hearBass' && second && parts.length === 2) return `${HEARD_BASS}:${second}`;
-  return questionId;
-}
 
 /**
  * What review reads from an answer. An `AnswerEvent` fits. Review never looks at the run,

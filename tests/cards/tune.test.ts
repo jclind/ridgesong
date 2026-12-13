@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sectionTune } from '../../src/cards/section';
-import { onceHeard, playTune } from '../../src/cards/tune';
+import { sectionFace, sectionTune, wholeTune } from '../../src/cards/section';
+import { onceHeard, playTune, ridgeNotes } from '../../src/cards/tune';
 import type { CardTune } from '../../src/cards/tune';
 import type { NoteOptions, Sound } from '../../src/core/controller';
 import { SECTION_1 } from '../../src/courses/theory';
@@ -9,14 +9,14 @@ import { createFakeClock } from '../../src/dev/clocks';
 const STYLE = { over: 0.3, least: 0.9, tail: 0.4 };
 const TUNE: CardTune = { notes: [[60, 1], [62, 0.5], [64, 2]], beat: 0.5 };
 
-function play(tune: CardTune, latency = 0) {
+function play(tune: CardTune, latency = 0, lasts = 10_000) {
   const clock = createFakeClock(0);
   const notes: { midi: number; options: NoteOptions }[] = [];
   const lit: [number, number][] = [];
   let ended = -1;
   const sound = { latency: () => latency, now: () => 5, note: (midi: number, options: NoteOptions) => void notes.push({ midi, options }) } as unknown as Sound;
   playTune(tune, { ...STYLE, sound, later: (seconds, run) => void clock.after(seconds * 1000, run), stop: (i) => void lit.push([i, Math.round(clock.elapsed())]), end: () => (ended = Math.round(clock.elapsed())) });
-  clock.advance(10_000);
+  clock.advance(lasts);
   return { notes, lit, ended };
 }
 
@@ -42,6 +42,26 @@ describe("a card's tune", () => {
   });
 });
 
+describe('a tune with a note that is no stop of its ridge', () => {
+  const tune: CardTune = { ...TUNE, stops: [0, 2] };
+
+  it('plays every note, and lights a stop only for the notes that are one, by its place on the ridge', () => {
+    const { notes, lit } = play(tune);
+    expect(notes.map(({ midi, options }) => [midi, options.when])).toEqual([[60, 0], [62, 0.5], [64, 0.75]]);
+    expect(lit).toEqual([[0, 0], [1, 750]]);
+  });
+
+  it('draws its stops and no other note', () => {
+    expect(ridgeNotes(tune)).toEqual([60, 64]);
+    expect(ridgeNotes(TUNE)).toEqual([60, 62, 64]);
+  });
+
+  it('lights the same stops when it is arranged, where each note names the note of the tune it is', () => {
+    const arranged = [{ midi: 60, start: 0, length: 1, level: 0.3, stop: 0 }, { midi: 62, start: 1, length: 1, level: 0.3, stop: 1 }, { midi: 64, start: 2, length: 1, level: 0.3, stop: 2 }];
+    expect(play({ ...tune, arranged }).lit).toEqual([[0, 0], [1, 2000]]);
+  });
+});
+
 describe('an arrangement', () => {
   it('plays its own notes at its own times, in place of the tune, all counted from one moment', () => {
     const arranged = [{ midi: 48, start: 0, length: 3, level: 0.1 }, { midi: 60, start: 0.13, length: 1, level: 0.3, stop: 0 }, { midi: 62, start: 1.41, length: 2.2, level: 0.18, stop: 1 }];
@@ -64,6 +84,27 @@ describe("section 1's tune", () => {
     expect(chords?.map(({ beat: on }) => on)).toEqual([1, 4, 7, 10]);
     expect(beat).toBe(0.6);
     expect(SECTION_1.card.names).toContain(title);
+  });
+});
+
+describe('the tune of a section with fewer lessons than its tune has notes', () => {
+  const section = { ...SECTION_1, lessons: SECTION_1.lessons.filter(({ id }) => id !== 'hear-1-4-5'), ridge: [0, 1, 2, 4, 5, 6, 7, 8] };
+
+  it('plays all nine notes on its card and draws the eight that are stops', () => {
+    const tune = sectionTune(section);
+    expect(tune.notes).toEqual(sectionTune(SECTION_1).notes);
+    expect(ridgeNotes(tune)).toEqual([67, 72, 76, 76, 74, 72, 69, 67]);
+    expect(play(tune).lit.map(([stop]) => stop)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('lights the same eight when the mastered card plays its arrangement, the close on the last', () => {
+    const lit = play(sectionFace(section, true), 0, 20_000).lit.map(([stop]) => stop);
+    expect(lit).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 7]);
+  });
+
+  it('keeps every note where a question puts a word under each', () => {
+    expect(wholeTune(section)).toEqual(sectionTune(SECTION_1));
+    expect(sectionTune(SECTION_1).stops).toBeUndefined();
   });
 });
 

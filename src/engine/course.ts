@@ -79,7 +79,7 @@ export interface ArrangedNote {
   readonly level: number;
   /** How slowly it fades once its key is up: the time constant of the fall, in seconds. Left out, it rings as a card's tune does, its key up at eight tenths of its length. */
   readonly release?: number;
-  /** The stop of the ridge that lights with it, counting from 0. Left out, it lights none. */
+  /** The note of the tune it is, counting from 0. The ridge's stop on that note lights with it. Left out, it lights none. */
   readonly stop?: number;
 }
 
@@ -108,8 +108,9 @@ export interface SectionSpec {
   readonly key: MajorKey;
   /** What it teaches, in a few words, for a learner who hasn't reached it. */
   readonly teaches: string;
-  /** One stop a lesson. */
   readonly tune: SectionTune;
+  /** The notes of the tune that are the ridge's stops, one a lesson, as places in the tune's `stops` counting from 0 and going up. Left out, every note is a stop. */
+  readonly ridge?: readonly number[];
   readonly card: SectionCard;
   readonly ideas: readonly IdeaSpec[];
   /** The chords the section teaches, each with the idea that teaches it, in teaching order. Answer tiles are drawn from these. */
@@ -180,6 +181,11 @@ export interface CourseSpec {
   readonly sections: readonly SectionSpec[];
   /** The sections that come after those, in order. */
   readonly planned: readonly PlannedSection[];
+}
+
+/** The notes of a section's tune that are its ridge's stops, one a lesson, as places in the tune. */
+export function ridgeOf(section: Pick<SectionSpec, 'tune' | 'ridge'>): readonly number[] {
+  return section.ridge ?? section.tune.stops.map((_, index) => index);
 }
 
 /** A lesson's place in its section, counting from 1. The first visit is 0. Throws on an unknown lesson. */

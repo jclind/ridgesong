@@ -1,4 +1,4 @@
-/** Plays a card's tune, saying when each of its notes reaches the ear so the card can light its stop. */
+/** Plays a card's tune, saying when each note that is a stop of its ridge reaches the ear so the card can light it. */
 import type { Clock, Sound } from '../core/controller';
 import type { ArrangedNote } from '../engine/course';
 
@@ -11,6 +11,8 @@ export interface TuneChord {
 export interface CardTune {
   /** Each note as `[midi, beats]`. */
   readonly notes: readonly (readonly [midi: number, beats: number])[];
+  /** The notes that are stops of its ridge, as places in `notes` counting from 0. Left out, every note is one. */
+  readonly stops?: readonly number[];
   /** Seconds a beat lasts. */
   readonly beat: number;
   readonly chords?: readonly TuneChord[];
@@ -37,19 +39,29 @@ export interface PlayTune extends TuneStyle {
   readonly sound: Sound;
   /** Sets a timer the caller can call off, in seconds from now. */
   later(seconds: number, run: () => void): void;
-  /** Runs as each note reaches the ear. */
+  /** Runs as each note that is a stop reaches the ear, with the stop's place on the ridge. */
   stop(index: number): void;
   end(): void;
 }
 
+/** The note of each stop of a tune's ridge, which is what a card draws. */
+export function ridgeNotes({ notes, stops }: Pick<CardTune, 'notes' | 'stops'>): readonly number[] {
+  return (stops ?? notes.map((_, i) => i)).map((at) => notes[at]?.[0] ?? 0);
+}
+
 /** Plays it, and says how many seconds from now it counts as over. */
-export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): number {
+export function playTune({ notes, stops, beat, chords = [], arranged }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): number {
   const late = sound.latency();
+  /** Says a note has reached the ear, when it is a stop. */
+  const light = (note: number, when: number) => {
+    const at = stops ? stops.indexOf(note) : note;
+    if (at >= 0) later(late + when, () => stop(at));
+  };
   if (arranged) {
     const from = sound.now();
     for (const { midi, start, length, level, release, stop: lights } of arranged) {
       sound.note(midi, { when: start, length, level, shape: release === undefined ? 'ring' : { release, at: 1 }, from });
-      if (lights !== undefined) later(late + start, () => stop(lights));
+      if (lights !== undefined) light(lights, start);
     }
     const lasts = late + Math.max(0, ...arranged.map(({ start, length }) => start + length)) + tail;
     later(lasts, end);
@@ -59,7 +71,7 @@ export function playTune({ notes, beat, chords = [], arranged }: CardTune, { sou
   notes.forEach(([midi, length], i) => {
     const when = beats * beat;
     sound.note(midi, { when, length: Math.max(least, length * beat + over), level: LEVEL, shape: 'ring' });
-    later(late + when, () => stop(i));
+    light(i, when);
     beats += length;
   });
   chords.forEach((chord, i) => {

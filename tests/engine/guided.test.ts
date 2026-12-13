@@ -92,6 +92,7 @@ describe("a chord's low note", () => {
     expect(reviewKey('v1:hearBass:C:5')).toBe('hearBass:5');
     expect(familyMembers('hearBass:5')?.map(({ id }) => id)).toEqual(expect.arrayContaining(['v1:hearBass:C:5', 'v1:hearBass:G:5']));
     expect(reviewKey('v2:hearBass:G:5')).toBe('v2:hearBass:G:5');
+    for (const id of ['v1:hearBass:X:5', 'v1:hearBass:C:9']) expect(reviewKey(id), id).toBe(id);
   });
 });
 

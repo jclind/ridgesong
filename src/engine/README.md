@@ -53,7 +53,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 
 ## Review
 
-- What sits in a box is a family of questions, which `reviewKey` names from an ID. A chord heard is one family in any key and any spacing, `hear:4`. A note heard is one family in any key, `hearNote:5`. Every other question is a family of its own, so a chord built in G and the same chord built in C are reviewed apart.
+- What sits in a box is a family of questions, which `reviewKey` names from an ID. A chord heard is one family in any key and any spacing, `hear:4`. A note heard is one family in any key, `hearNote:5`. Every other question is a family of its own, so a chord built in G and the same chord built in C are reviewed apart. An ID this build can't rebuild into a question is a family of its own too, so one from a newer build's backup moves no family here.
 - An answer to any question of a family moves the family. A family that is due comes back as one question, and where the lesson may ask more than one of its questions, not the one asked last, nor one that sounds the same notes under another ID. A review lesson's own by-ear places do the same for a chord that is due. `familyMembers` lists a family's questions, and a lesson counts what it has asked by family.
 - Only an ID in a shape this build writes joins a family. Any other is a family of its own, so an answer from a newer build can't move a family here.
 - Boxes are 1, 2, 4, 8, 16, 32, and 64 days. A first right day puts a family in the 2-day box.
@@ -85,9 +85,9 @@ A course may have a `warmup`: the first visit's questions, each with the words i
 
 ## A section's card
 
-A section's `tune` has a stop for each of its lessons, and an `id` that saved answers know it by. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
+A section's `tune` is its melody, note by note, with an `id` that saved answers know it by. Its ridge has a stop for each of its lessons, each on a note of the tune. A section whose tune has more notes than it has lessons lists the notes that are stops in `ridge`, by their place in the tune, and `ridgeOf` gives the list either way. A `tuneChord` ID names a note by its place in the tune, so the tune's notes stay as they are when a section's lessons change, and only `ridge` does. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
 
-A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level, with its fade if it has one of its own. Without one the card plays its own tune. Adding one changes data only.
+A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level, with its fade if it has one of its own. A note that is one of the tune's says which, by its place in the tune, and the ridge's stop on that note lights with it. Without one the card plays its own tune. Adding one changes data only.
 
 ## The mastery test and the practice lesson
 
@@ -95,7 +95,7 @@ A section's `testOnly` is the questions its mastery test may ask and no lesson d
 
 ## Adding a section or a lesson
 
-Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, a tune whose stops don't match the lessons, an ID two sections share, or a question asked before the lesson that teaches it.
+Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, a ridge whose stops don't match the lessons, a ridge whose second half draws its first half again, an ID two sections share, or a question asked before the lesson that teaches it.
 
 What that check can't know is what the section means to teach. A section's own test file, like `tests/courses/section1.test.ts`, holds those: the order of its lessons, its checkpoint's mix, when a named change may appear.
 

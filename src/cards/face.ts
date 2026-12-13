@@ -2,6 +2,7 @@
 import { esc } from '../shell/parts';
 import { SHEEN } from './handle';
 import { cardRidge } from './ridge';
+import { ridgeNotes } from './tune';
 import type { CardTune } from './tune';
 
 export interface CardFace extends CardTune {
@@ -17,8 +18,8 @@ export const BADGE = '<span class="badge40">Mastered</span>';
 export const FOIL = ['fin40', 'foil40'] as const;
 
 /** A card's face, as markup. `corner` goes at the right of its top line. */
-export function cardFace({ key, title, words, notes }: CardFace, corner = ''): string {
-  return `<div class="face">${SHEEN}<div class="facetop"><span>Key of ${esc(key)}</span>${corner}</div><h2>${esc(title)}</h2><p>${esc(words)}</p>${cardRidge(notes.map(([midi]) => midi), { label: `${title} as a ridge` })}</div>`;
+export function cardFace({ key, title, words, ...tune }: CardFace, corner = ''): string {
+  return `<div class="face">${SHEEN}<div class="facetop"><span>Key of ${esc(key)}</span>${corner}</div><h2>${esc(title)}</h2><p>${esc(words)}</p>${cardRidge(ridgeNotes(tune), { label: `${title} as a ridge` })}</div>`;
 }
 
 /** Makes a card foil where it is. */
