@@ -57,6 +57,8 @@ export function keySlips(question: Question, others: readonly Key[]): readonly (
     case 'nameChord':
     case 'tuneChord':
     case 'hearBass':
+    case 'fillChange':
+    case 'pickChange':
       return [];
   }
 }
@@ -101,12 +103,16 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     case 'hearNote':
       return [same(heard(question.key, question.degree))];
     case 'nameChord':
+    case 'fillChange':
     case 'tuneChord': {
       const chord = question.answer;
       const letters = chordLetters(question.key, chord);
-      const pull = question.kind === 'nameChord' && question.presentation !== 'see' && !question.key.endsWith('m') ? PULL[chord] : undefined;
+      const heardIt = question.kind === 'fillChange' || (question.kind === 'nameChord' && question.presentation !== 'see');
+      const pull = heardIt && !question.key.endsWith('m') ? PULL[chord] : undefined;
       return [pull ? { right: `${letters} ${pull}.`, wrong: `It's ${chord}. ${letters} ${pull}.` } : same(`${letters} is the ${chord} chord.`)];
     }
+    case 'pickChange':
+      return [{ right: `That's ${question.steps.join(', ')}.`, wrong: `It's ${question.steps.join(', ')}.` }];
     case 'hearBass':
       return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
@@ -147,6 +153,6 @@ export function changeWords(question: FollowChangeQuestion): string {
 /** The small name under an answer tile's number: a note's letter, or a chord's name. */
 export function choiceName(question: Question, choice: string): string {
   if (question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass') return noteOf(question.key, Number(choice));
-  if (question.kind === 'nameChord' || question.kind === 'tuneChord') return chordName(question.key, choice as ChordNumber);
+  if (question.kind === 'nameChord' || question.kind === 'tuneChord' || question.kind === 'fillChange' || question.kind === 'pickChange') return chordName(question.key, choice as ChordNumber);
   return '';
 }

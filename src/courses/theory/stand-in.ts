@@ -48,6 +48,8 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'nameChord':
       return question.key === KEY && known(question.chord) ? [chordIdea(question.chord)] : null;
     case 'followChange':
+    case 'fillChange':
+    case 'pickChange':
       return question.key === KEY && question.steps.every(known) ? [...new Set(question.steps.map(chordIdea))] : null;
     case 'transposeChord':
       return question.sourceKey === KEY && question.targetKey === BACK && known(question.sourceChord) ? ['back', chordIdea(question.sourceChord)] : null;

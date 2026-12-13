@@ -1761,3 +1761,51 @@ a.sec60 { text-decoration: none; }
 .row79 .mail80 { flex: none; margin-right: 6px; font-size: 15px; line-height: 21px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 .about79 .saved79 { margin-top: 18px; }
 .about79 .saved79 + .rows79 { margin-top: 14px; }
+
+/* A heard change: its places in a row, or a column of answers under each, or two rows to compare. */
+.change82 .cue { margin-top: 18px; }
+.slots82 { display: flex; gap: 8px; margin-top: 18px; }
+.slot82 { position: relative; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; color: var(--ink); background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); transition: background-color .15s, color .15s, box-shadow .15s; }
+.slot82 b { font-size: 22px; line-height: 28px; font-weight: 500; }
+.slot82.empty b { color: var(--muted); }
+.slot82.given { background: none; color: var(--muted); box-shadow: inset 0 0 0 1.5px #C9C8BF; }
+.slot82.at { background: #ECEADF; box-shadow: inset 0 0 0 3px var(--ink); }
+.slot82.right { background: var(--butter); }
+.slot82.fix { background: var(--ink); color: var(--paper); box-shadow: none; }
+.slot82.on { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.slot82.on b { color: var(--paper); }
+.place82 { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.was82 { height: 16px; font-size: 13px; line-height: 16px; color: var(--muted); }
+.slot82.heard82 { height: 36px; border-radius: 12px; }
+.slot82.heard82 b { font-size: 17px; line-height: 22px; }
+.path82 .top82 { display: flex; align-items: center; gap: 20px; }
+.path82 .top82 .cue { margin-top: 0; }
+.grid82 { position: relative; display: grid; grid-template-columns: repeat(var(--n82), 1fr); width: 100%; max-width: 348px; margin: 0 auto; }
+.col82 { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding-top: 16px; }
+.col82::before { content: ''; position: absolute; top: 0; width: 28px; height: 5px; border-radius: 3px; background: #C9C8BF; transition: background-color .15s; }
+.col82.on::before { background: var(--ink); }
+.cell82 { position: relative; z-index: 1; width: 56px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 18px; font-weight: 500; background: var(--paper); color: var(--muted); box-shadow: inset 0 0 0 1.5px #C9C8BF; }
+.cell82.on { background: #ECEADF; color: var(--ink); box-shadow: inset 0 0 0 3px var(--ink); }
+.cell82.given { background: var(--card); color: var(--ink); box-shadow: none; }
+.cell82.off { visibility: hidden; }
+.cell82.dim { color: #A9A99F; }
+.cell82.right { background: var(--butter); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.cell82.fix { background: var(--ink); color: var(--paper); box-shadow: none; }
+.cell82.wrong { background: var(--blush); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.line82 { position: absolute; left: 0; top: 16px; width: 100%; height: calc(100% - 16px); pointer-events: none; overflow: visible; }
+.line82 path { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.tracks82 { display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: 28px; }
+.tracks82 .cue { margin-top: 0; }
+.track82 { display: grid; grid-template-columns: 48px auto; column-gap: 14px; row-gap: 6px; align-items: start; }
+.track82 .play82 { margin-top: 4px; }
+.track82:first-of-type .play82 { margin-top: -6px; }
+.track82 small { grid-column: 2; font-size: 13px; line-height: 16px; color: var(--muted); }
+.track82 .slots82 { margin-top: 0; }
+.play82 { width: 48px; height: 48px; border-radius: 24px; background: #FCFCF9; box-shadow: inset 0 0 0 2px var(--ink); display: grid; place-items: center; }
+.play82 svg { margin-left: 3px; }
+.play82:disabled { background: none; color: #A9A99F; box-shadow: inset 0 0 0 1.5px #C9C8BF; }
+.play82.playing { animation: breathe2 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .play82.playing { animation: none !important; }
+  .slot82, .col82::before { transition: none !important; }
+}

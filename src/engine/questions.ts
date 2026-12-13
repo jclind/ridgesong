@@ -25,6 +25,8 @@ export type QuestionSpec =
   | { readonly kind: 'nameNote'; readonly key: Key; readonly degree: Degree }
   | { readonly kind: 'hearNote'; readonly key: Key; readonly degree: Degree }
   | { readonly kind: 'followChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
+  | { readonly kind: 'fillChange'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly missing: number }
+  | { readonly kind: 'pickChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number };
 
 /**
@@ -119,6 +121,28 @@ export interface FollowChangeQuestion extends QuestionBase {
   /** One set of pitch classes per step, in order. */
   readonly answer: readonly (readonly number[])[];
 }
+/** A change is heard with one chord's number left out, and the learner picks that chord. */
+export interface FillChangeQuestion extends QuestionBase {
+  readonly kind: 'fillChange';
+  readonly key: Key;
+  readonly steps: readonly ChordNumber[];
+  /** The place of the chord to name, counting from 0. */
+  readonly missing: number;
+  /** Each chord as it sounds, its root the lowest note. */
+  readonly chords: readonly (readonly number[])[];
+  readonly answer: ChordNumber;
+}
+/** Four chords are heard after the cadence, and the learner names each one in order. */
+export interface PickChangeQuestion extends QuestionBase {
+  readonly kind: 'pickChange';
+  readonly key: Key;
+  readonly steps: readonly ChordNumber[];
+  /** Each chord as it sounds, its root the lowest note. */
+  readonly chords: readonly (readonly number[])[];
+  readonly cadence: readonly VoicedChord[];
+  /** One number for each chord, in order. */
+  readonly answer: readonly ChordNumber[];
+}
 /** The tune plays over its chords, and the learner names the chord under one word. */
 export interface TuneChordQuestion extends QuestionBase {
   readonly kind: 'tuneChord';
@@ -130,10 +154,12 @@ export interface TuneChordQuestion extends QuestionBase {
 }
 export type Question =
   | SpellChordQuestion | NameChordQuestion | FindHomeQuestion | TransposeChordQuestion
-  | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion | HearBassQuestion;
+  | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion | HearBassQuestion
+  | FillChangeQuestion | PickChangeQuestion;
 export type QuestionKind = Question['kind'];
 export const QUESTION_KINDS = [
   'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord', 'hearBass',
+  'fillChange', 'pickChange',
 ] as const satisfies readonly QuestionKind[];
 
 /** The ID version of a heard chord in a named spacing. */
@@ -165,6 +191,11 @@ export function heardNotes(question: NameChordQuestion): readonly number[] {
 
 /** The fewest and most chords a named change can hold. */
 export const CHANGE_STEPS = [2, 4] as const;
+/** The fewest and most chords of a change heard with one number left out, and the chords of one named whole. */
+export const FILL_STEPS = [3, 4] as const;
+export const PICK_STEPS = 4;
+/** How a heard change's chords are spaced: close, from the C below middle C, where the low note leads the ear. */
+export const CHANGE_VOICING: Voicing = 'low';
 /** Notes for single-note questions sit in the octave from middle C. */
 const NOTE_OCTAVE = 4;
 
@@ -177,6 +208,14 @@ function triad(key: Key, chord: ChordNumber) {
   const found = chordByNumber(key, chord);
   if (found.size !== 3) throw new Error(`${chord} is not a triad`);
   return found;
+}
+
+/** The chords of a heard change as they sound, or an error for a list that isn't one. */
+function heardChange(key: Key, steps: readonly ChordNumber[], fewest: number, most: number): readonly (readonly number[])[] {
+  if (!Array.isArray(steps) || steps.length < fewest || steps.length > most) throw new Error(fewest === most ? `A change to name has ${most} chords` : `A change with a chord left out has ${fewest} to ${most} chords`);
+  // An ID joins a change's numbers with a dash, so a number that holds one can't be in it.
+  if (steps.some((step) => typeof step !== 'string' || step.includes('-'))) throw new Error('A heard change holds three-note chords');
+  return steps.map((step) => voiceRooted(key, step, CHANGE_VOICING).midi);
 }
 
 function listed(numbers: readonly string[]): string {
@@ -256,6 +295,19 @@ export function createQuestion(spec: QuestionSpec): Question {
         prompt: `Build ${listed(steps)}`, answer: steps.map((step) => triad(spec.key, step).pitchClasses),
       };
     }
+    case 'fillChange': {
+      const [fewest, most] = FILL_STEPS;
+      const chords = heardChange(spec.key, spec.steps, fewest, most);
+      const answer = Number.isInteger(spec.missing) ? spec.steps[spec.missing] : undefined;
+      if (answer === undefined) throw new Error(`The change has no chord ${String(spec.missing)}`);
+      const steps = [...spec.steps];
+      return { kind: spec.kind, key: spec.key, steps, missing: spec.missing, id: questionId(spec.kind, spec.key, steps.join('-'), spec.missing), prompt: 'Which chord is missing?', chords, answer };
+    }
+    case 'pickChange': {
+      const chords = heardChange(spec.key, spec.steps, PICK_STEPS, PICK_STEPS);
+      const steps = [...spec.steps];
+      return { kind: spec.kind, key: spec.key, steps, id: questionId(spec.kind, spec.key, steps.join('-')), prompt: 'Name each chord', chords, cadence: cadence(spec.key), answer: steps };
+    }
     case 'tuneChord': {
       if (!isTuneId(spec.tune)) throw new Error(`Unknown tune: ${String(spec.tune)}`);
       const tune = TUNES[spec.tune];
@@ -285,6 +337,8 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
     case 'nameNote':
     case 'hearNote': return only(2) ? { kind, key, degree: Number(second) as Degree } : null;
     case 'followChange': return { kind, key, steps: parts.slice(1) as ChordNumber[] };
+    case 'fillChange': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], missing: Number(third) } : null;
+    case 'pickChange': return only(2) && second ? { kind, key, steps: second.split('-') as ChordNumber[] } : null;
     case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
     default: return null;
   }
@@ -370,7 +424,7 @@ let numbers: ReadonlySet<string> | undefined;
 const chordNumbers = () => (numbers ??= new Set(ALL_KEYS.flatMap((key) => ([3, 4] as const).flatMap((size) => diatonicChords(key, size).map((chord) => chord.number as string)))));
 
 export type TapAnswer = readonly number[];
-export type GivenAnswer = string | TapAnswer | readonly TapAnswer[];
+export type GivenAnswer = string | readonly string[] | TapAnswer | readonly TapAnswer[];
 
 function sameNotes(want: readonly number[], given: unknown): boolean {
   if (!Array.isArray(given) || given.length !== want.length || !given.every((note) => typeof note === 'number' && isMidi(note))) return false;
@@ -388,7 +442,8 @@ export function checkStep(question: FollowChangeQuestion, step: number, given: T
  * Whether an answer is right.
  * A label question takes the label's text. A tap question takes MIDI notes: exactly the
  * asked number of notes, any octave, any order, no doubled note. A named change takes one
- * list of notes per chord, in order.
+ * list of notes per chord, in order. A change named by ear takes one label per chord, in
+ * order, and is right only when every one is.
  */
 export function checkAnswer(question: Question, given: GivenAnswer): boolean {
   switch (question.kind) {
@@ -397,7 +452,10 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
     case 'hearNote':
     case 'tuneChord':
     case 'hearBass':
+    case 'fillChange':
       return typeof given === 'string' && given === question.answer;
+    case 'pickChange':
+      return Array.isArray(given) && given.length === question.answer.length && question.answer.every((want, index) => given[index] === want);
     case 'followChange':
       return Array.isArray(given) && given.length === question.answer.length && question.answer.every((want, index) => sameNotes(want, given[index]));
     default:
@@ -405,15 +463,16 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
   }
 }
 
-/** How the learner answers: taps on the keyboard, one label, or a chord per step. */
-export function answerMode(question: Question): 'tap' | 'label' | 'steps' {
+/** How the learner answers: taps on the keyboard, one label, a chord per step, or a label per chord heard. */
+export function answerMode(question: Question): 'tap' | 'label' | 'steps' | 'labels' {
   if (question.kind === 'followChange') return 'steps';
+  if (question.kind === 'pickChange') return 'labels';
   return typeof question.answer === 'string' ? 'label' : 'tap';
 }
 
 /** True when the answer has to come from the ear alone. The cadence, or the tune, is all there is to go on. */
 export function isListening(question: Question): boolean {
-  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || (question.kind === 'nameChord' && question.presentation !== 'see');
+  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || question.kind === 'fillChange' || question.kind === 'pickChange' || (question.kind === 'nameChord' && question.presentation !== 'see');
 }
 
 /** True for a listening question that lets the learner play each answer first. It is how a chord is first heard, so it waits for no listening delay. */

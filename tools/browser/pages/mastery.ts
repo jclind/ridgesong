@@ -119,6 +119,7 @@ window.proveMastery = async () => {
   const answer = (it: Opened, right: boolean) => {
     const question = asked(it);
     if (!question) throw new Error(`no question, at ${at()}`);
+    if (question.kind === 'pickChange') throw new Error(`no test asks a change by ear yet, at ${at()}`);
     if (typeof question.answer === 'string') {
       const tile = all('.tile').find((one) => (one.dataset['a'] === question.answer) === right);
       tile?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));

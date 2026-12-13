@@ -13,7 +13,7 @@ import type { LessonItem } from '../engine/lesson';
 import type { Key } from '../engine/keys';
 import { voiceRooted } from '../engine/progressions';
 import type { VoicedChord } from '../engine/progressions';
-import { COMPARED } from '../engine/questions';
+import { CHANGE_VOICING, COMPARED } from '../engine/questions';
 import { inRange, onKeyboard } from './keys';
 
 /** An answer tile: the number to pick, and the small name under it. */
@@ -100,7 +100,25 @@ export interface TuneAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk;
+/** A change is heard chord by chord, and the learner names each chord whose number is left out. */
+export interface ChangeAsk extends AskBase {
+  readonly form: 'change';
+  /** The chords that set the key before the change is first heard, and the numbers over them. Empty for a change that shows some of its own numbers. */
+  readonly cadence: readonly (readonly number[])[];
+  readonly cadenceLabels: readonly string[];
+  /** Each chord of the change as it sounds, in order. */
+  readonly chords: readonly (readonly number[])[];
+  /** The number shown at each place, or `null` where the learner names the chord. */
+  readonly shown: readonly (string | null)[];
+  /** The right number at each place. */
+  readonly answer: readonly string[];
+  readonly choices: readonly Choice[];
+  /** What each answer tile's chord sounds like, in the tiles' order. */
+  readonly sounds: readonly (readonly number[])[];
+  readonly right: string;
+  readonly wrong: string;
+}
+export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk;
 
 /** What the Check button and a wrong chord do. The designs call these Press, Play it, and the ripple that repeats. */
 export interface LessonLook {
@@ -110,6 +128,12 @@ export interface LessonLook {
   readonly fix: 'none' | 'copy';
   /** `again`: the waiting keys ripple, and ripple once more every few seconds. */
   readonly guide: 'none' | 'again';
+  /**
+   * How a heard change is laid out, while its designs are tried side by side. `strip`: a row
+   * of places over the answer tiles. `path`: a column of answers under each place. `tracks`:
+   * the change and the learner's own, each with a play button, and tiles that play.
+   */
+  readonly change?: 'strip' | 'path' | 'tracks';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };
@@ -184,6 +208,15 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
         // The low note sounds where the chord has it. The keyboard, which starts higher, shows the same letter.
         target: [inRange(question.bass)], voiced: [question.bass], lead: question.notes, choices, answer: question.answer, ...first,
       };
+    case 'fillChange':
+    case 'pickChange': {
+      const whole = question.kind === 'pickChange';
+      return {
+        ...base, form: 'change', cadence: whole ? midiOf(question.cadence) : [], cadenceLabels: whole ? numbersOf(question.cadence) : [],
+        chords: question.chords, shown: question.steps.map((step, place) => (whole || place === question.missing ? null : step)), answer: question.steps,
+        choices, sounds: choices.map(({ value }) => voiceRooted(question.key, value as ChordNumber, CHANGE_VOICING).midi), ...first,
+      };
+    }
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'tuneChord':

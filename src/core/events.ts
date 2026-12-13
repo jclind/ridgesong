@@ -83,7 +83,7 @@ export interface EventStamp {
  * change, the list holds each chord as first checked, and stops at the chord that settled
  * the question.
  */
-export type Given = { readonly label: string } | { readonly keys: readonly (readonly number[])[] };
+export type Given = { readonly label: string } | { readonly labels: readonly string[] } | { readonly keys: readonly (readonly number[])[] };
 
 /** One question settled. Written the moment the answer is given, not at the end of the run. */
 export interface AnswerEvent extends EventStamp {
@@ -106,6 +106,7 @@ export function givenOf(event: AnswerEvent): Given | null {
   const given: unknown = event.given;
   if (typeof given !== 'object' || given === null) return null;
   if ('label' in given && typeof given.label === 'string') return { label: given.label };
+  if ('labels' in given && Array.isArray(given.labels) && given.labels.every((label: unknown) => typeof label === 'string')) return { labels: given.labels as string[] };
   const keys = 'keys' in given ? given.keys : undefined;
   if (Array.isArray(keys) && keys.every((chord: unknown) => Array.isArray(chord) && chord.every((midi: unknown) => Number.isInteger(midi)))) return { keys: keys as number[][] };
   return null;
