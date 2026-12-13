@@ -112,7 +112,7 @@ export function sheetWords(question: Question): readonly SheetWords[] {
       return [pull ? { right: `${letters} ${pull}.`, wrong: `It's ${chord}. ${letters} ${pull}.` } : same(`${letters} is the ${chord} chord.`)];
     }
     case 'pickChange':
-      return [{ right: `That's ${question.steps.join(', ')}.`, wrong: `It's ${question.steps.join(', ')}.` }];
+      return [same(heardWords(question.key, question.steps))];
     case 'hearBass':
       return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
@@ -143,6 +143,22 @@ const CHANGES: Readonly<Record<string, string>> = {
   '2m 5 1': 'Dark, the pull, then home.',
   '6m 2m 5': 'Two dark chords, then the pull back.',
 };
+
+/** What each chord of a major key does in a change that is heard, in the same words. */
+const TURNS: Partial<Record<ChordNumber, string>> = { '1': 'home', '4': 'away', '5': 'the pull back', '6m': 'a darker turn' };
+
+/**
+ * The sheet's line for four chords named by ear: what the change does, chord by chord. The
+ * places on the screen hold the numbers, so the line doesn't repeat them. A change with a
+ * chord that has no word of its own is named by its numbers.
+ */
+function heardWords(key: Key, steps: readonly ChordNumber[]): string {
+  const turns = steps.map((step) => TURNS[step]);
+  const [first, ...rest] = turns;
+  const last = rest.pop();
+  if (key.endsWith('m') || first === undefined || last === undefined || rest.some((turn) => turn === undefined)) return `That's ${steps.join(', ')}.`;
+  return `${first.charAt(0).toUpperCase()}${first.slice(1)}, ${[...rest, `then ${last}`].join(', ')}.`;
+}
 
 /** The sheet's line for a change with every chord right. A change with no line of its own is named by its numbers. */
 export function changeWords(question: FollowChangeQuestion): string {

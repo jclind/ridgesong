@@ -63,15 +63,15 @@ const TEN: readonly Ask[] = [
 
 // A heard change, to try its layouts side by side: one chord missing, then all four to name. Chords from the C below middle C.
 const LOW: Readonly<Record<string, readonly number[]>> = { '1': [48, 52, 55], '4': [53, 57, 60], '5': [55, 59, 62], '6m': [57, 60, 64] };
-const heardChange = (steps: readonly string[], missing: number | null, choices: readonly { value: string; name: string }[]): Ask => ({
+const heardChange = (steps: readonly string[], missing: number | null, choices: readonly { value: string; name: string }[], said = ''): Ask => ({
   form: 'change', id: null, key: 'C', text: missing === null ? 'Name each chord' : 'Which chord is missing?',
   cadence: missing === null ? CADENCE : [], cadenceLabels: missing === null ? LABELS : [],
   chords: steps.map((step) => LOW[step] ?? []), shown: steps.map((step, place) => (missing === null || place === missing ? null : step)), answer: steps,
   choices, sounds: choices.map(({ value }) => LOW[value] ?? []),
-  right: missing === null ? `That's ${steps.join(', ')}.` : 'F, A, C leans away from home.', wrong: missing === null ? `It's ${steps.join(', ')}.` : "It's 4. F, A, C leans away from home.",
+  right: missing === null ? said : 'F, A, C leans away from home.', wrong: missing === null ? said : "It's 4. F, A, C leans away from home.",
 });
 const THREE = CHORDS.slice(0, 3);
-const CHANGES: readonly Ask[] = [heardChange(['1', '4', '5', '1'], 1, THREE), heardChange(['1', '5', '4', '1'], null, THREE), heardChange(['1', '5', '6m', '4'], null, CHORDS), heardChange(['6m', '4', '1', '5'], null, CHORDS)];
+const CHANGES: readonly Ask[] = [heardChange(['1', '4', '5', '1'], 1, THREE), heardChange(['1', '5', '4', '1'], null, THREE, 'Home, the pull back, away, then home.'), heardChange(['1', '5', '6m', '4'], null, CHORDS, 'Home, the pull back, a darker turn, then away.'), heardChange(['6m', '4', '1', '5'], null, CHORDS, 'A darker turn, away, home, then the pull back.')];
 
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
   'change-strip': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'strip' }, again: false, report: true },

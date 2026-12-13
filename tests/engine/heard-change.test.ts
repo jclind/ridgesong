@@ -114,8 +114,10 @@ describe('four chords to name by ear', () => {
     expect(ask.form === 'change' && ask.cadence).toHaveLength(4);
   });
 
-  it('names the change on its sheet, and is reviewed as itself', () => {
-    expect(sheetWords(question)).toEqual([{ right: "That's 1, 5, 6m, 4.", wrong: "It's 1, 5, 6m, 4." }]);
+  it('says what the change does on its sheet, and is reviewed as itself', () => {
+    expect(sheetWords(question)).toEqual([{ right: 'Home, the pull back, a darker turn, then away.', wrong: 'Home, the pull back, a darker turn, then away.' }]);
+    // A change with a chord that has no word of its own is named by its numbers.
+    expect(sheetWords(createQuestion({ kind: 'pickChange', key: 'C', steps: ['1', '2m', '5', '1'] }))[0]?.right).toBe("That's 1, 2m, 5, 1.");
     expect(reviewKey(question.id)).toBe(question.id);
   });
 });
