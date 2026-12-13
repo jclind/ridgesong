@@ -10,7 +10,7 @@
 import type { LessonId, Replaced, SectionId } from '../core/events';
 import type { ChordNumber } from './chords';
 import type { MajorKey } from './keys';
-import { createQuestion, isListening } from './questions';
+import { createQuestion, isGuided, isListening } from './questions';
 import type { Question, QuestionSpec } from './questions';
 import type { Tune } from './tunes';
 
@@ -213,7 +213,8 @@ function delayOf(section: SectionSpec, idea: IdeaId): number {
 export function opensAt(section: SectionSpec, question: Question): number {
   const ideas = section.ideasOf(question);
   if (!ideas || !ideas.length) return Infinity;
-  const listening = isListening(question);
+  // A chord compared with its answers is how the chord is first heard, so it waits for nothing.
+  const listening = isListening(question) && !isGuided(question);
   return Math.max(...ideas.map((idea) => taughtIn(section, idea) + (listening ? delayOf(section, idea) : 0)));
 }
 

@@ -35,6 +35,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Once the course has no lesson left, home offers a review each day: what is due, then what was seen longest ago, with one question about a finished section's tune at the end. It has no labels, and it is never refused.
 - Review goes by what is asked of the learner, not by the one question. A chord heard is one thing to review in any key and any spacing, and it comes back spaced another way or in another key, so it can't be known by its sound alone. Everything else is reviewed as the one question it is.
 - Review follows boxes of 1, 2, 4, 8, 16, 32, and 64 days. If any answer to a question on a given day was a miss, that question is due the next day. A right answer moves it on only when it was due. No screen says when a question comes back.
+- A chord is first heard beside its answers. Each tile plays its own chord when tapped, with a small speaker in its corner to say so, and the learner matches by ear before Check. From the next lesson the chord is heard alone, and the tiles are silent.
+- The low note question plays a chord, then its lowest note alone, and asks for that note's number. Its cue has a chip of three stacked note heads for the chord before the question mark.
 - An answer tile never names a chord the learner hasn't been taught. A chord question has a tile for each chord taught so far, up to four. Three tiles sit in one row. The lesson that teaches the first chord borrows the next one, so there are two to choose between.
 - A day is the learner's local day, stored at the moment of the answer.
 - One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.

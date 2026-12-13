@@ -4,7 +4,7 @@ import { COURSES, THEORY } from '../../src/courses';
 import { PLANNED } from '../../src/courses/theory/planned';
 import { SECTION_1 } from '../../src/courses/theory/section1';
 import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
-import { LESSON_LENGTH, buildDailyReview, buildLesson, chordByNumber, courseProblems, isListening, lessonPool, mayAsk, noteName, opensAt, pitchClass, scale, sectionPool, taughtIn } from '../../src/engine';
+import { LESSON_LENGTH, buildDailyReview, buildLesson, chordByNumber, courseProblems, isGuided, isListening, lessonPool, mayAsk, noteName, opensAt, pitchClass, scale, sectionPool, taughtIn } from '../../src/engine';
 import { stopNotes } from '../../src/home/ridge';
 import { askFor } from '../../src/lesson/asks';
 
@@ -76,10 +76,13 @@ describe("section 2's stand-in", () => {
     for (const idea of lesson.reviews) expect(taughtIn(STAND_IN, idea)).toBeLessThan(at);
   });
 
-  it('waits before it tests the ear, as section 1 does', () => {
-    for (const question of sectionPool(STAND_IN).filter(isListening)) {
-      const ideas = STAND_IN.ideasOf(question) ?? [];
-      expect(opensAt(STAND_IN, question), question.id).toBeGreaterThan(Math.max(...ideas.map((idea) => taughtIn(STAND_IN, idea))));
+  it('waits a lesson before it tests the ear alone, and lets a chord be compared with its answers in the lesson that teaches it', () => {
+    const listening = sectionPool(STAND_IN).filter(isListening);
+    expect(listening.filter(isGuided).length).toBeGreaterThan(0);
+    for (const question of listening) {
+      const taught = Math.max(...(STAND_IN.ideasOf(question) ?? []).map((idea) => taughtIn(STAND_IN, idea)));
+      if (isGuided(question)) expect(opensAt(STAND_IN, question), question.id).toBe(taught);
+      else expect(opensAt(STAND_IN, question), question.id).toBeGreaterThan(taught);
     }
   });
 

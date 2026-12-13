@@ -16,9 +16,10 @@ export function skillOfQuestion(question: Question): Skill {
     case 'nameNote':
       return 'find';
     case 'hearNote':
+    case 'hearBass':
       return 'hearNote';
     case 'nameChord':
-      return question.presentation === 'hear' ? 'hearChord' : 'name';
+      return question.presentation === 'see' ? 'name' : 'hearChord';
     case 'spellChord':
     case 'followChange':
     case 'transposeChord':

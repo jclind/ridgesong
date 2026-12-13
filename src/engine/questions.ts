@@ -17,7 +17,8 @@ import { nth } from './nth';
 
 export type QuestionSpec =
   | { readonly kind: 'spellChord'; readonly key: Key; readonly chord: ChordNumber }
-  | { readonly kind: 'nameChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation: 'hear' | 'see'; readonly voicing?: Voicing }
+  | { readonly kind: 'nameChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation: Presentation; readonly voicing?: Voicing }
+  | { readonly kind: 'hearBass'; readonly key: Key; readonly chord: ChordNumber }
   | { readonly kind: 'findHome'; readonly key: Key }
   | { readonly kind: 'transposeChord'; readonly sourceKey: Key; readonly targetKey: Key; readonly degree: Degree }
   | { readonly kind: 'findNote'; readonly key: Key; readonly degree: Degree }
@@ -25,6 +26,13 @@ export type QuestionSpec =
   | { readonly kind: 'hearNote'; readonly key: Key; readonly degree: Degree }
   | { readonly kind: 'followChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number };
+
+/**
+ * How a chord to name is met. `see` shows it on the keys. `hear` plays it after the cadence.
+ * `compare` plays it too, and lets the learner play each answer before picking one.
+ */
+export type Presentation = 'hear' | 'see' | 'compare';
+const PRESENTATIONS: readonly Presentation[] = ['hear', 'see', 'compare'];
 
 interface QuestionBase {
   readonly id: QuestionId;
@@ -37,12 +45,12 @@ export interface SpellChordQuestion extends QuestionBase {
   readonly chord: ChordNumber;
   readonly answer: readonly number[];
 }
-/** Name a chord that is shown on the keyboard, or one that is only heard. */
+/** Name a chord that is shown on the keyboard, or one that is only heard, with the answers to play beside it or without. */
 export interface NameChordQuestion extends QuestionBase {
   readonly kind: 'nameChord';
   readonly key: Key;
   readonly chord: ChordNumber;
-  readonly presentation: 'hear' | 'see';
+  readonly presentation: Presentation;
   /** How a heard chord is spaced, root at the bottom. Left out, it is the chord as version 1 has it. */
   readonly voicing?: Voicing;
   readonly notes: readonly number[];
@@ -91,6 +99,18 @@ export interface HearNoteQuestion extends QuestionBase {
   readonly cadence: readonly VoicedChord[];
   readonly answer: `${Degree}`;
 }
+/** Hear a chord after the cadence, then its lowest note alone, and pick that note's scale number. */
+export interface HearBassQuestion extends QuestionBase {
+  readonly kind: 'hearBass';
+  readonly key: Key;
+  readonly chord: ChordNumber;
+  /** The chord as it sounds, its root the lowest note. */
+  readonly notes: readonly number[];
+  /** The lowest note, which sounds again alone. */
+  readonly bass: number;
+  readonly cadence: readonly VoicedChord[];
+  readonly answer: `${Degree}`;
+}
 /** Follow a named change: build each chord in turn. */
 export interface FollowChangeQuestion extends QuestionBase {
   readonly kind: 'followChange';
@@ -110,14 +130,16 @@ export interface TuneChordQuestion extends QuestionBase {
 }
 export type Question =
   | SpellChordQuestion | NameChordQuestion | FindHomeQuestion | TransposeChordQuestion
-  | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion;
+  | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion | HearBassQuestion;
 export type QuestionKind = Question['kind'];
 export const QUESTION_KINDS = [
-  'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord',
+  'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord', 'hearBass',
 ] as const satisfies readonly QuestionKind[];
 
 /** The ID version of a heard chord in a named spacing. */
 const HEARD_VERSION = 2;
+/** The spacing of a chord that is compared with its answers. */
+export const COMPARED: Voicing = 'mid';
 
 /** The lesson keyboard's lowest and highest notes, which a version 1 chord sounds on. */
 const KEYS_FROM = 60;
@@ -130,7 +152,7 @@ const KEYS_TO = 76;
  * `onKeyboard` places it the same way.
  */
 export function heardNotes(question: NameChordQuestion): readonly number[] {
-  if (question.voicing) return question.notes;
+  if (question.voicing || question.presentation === 'compare') return question.notes;
   const placed: number[] = [];
   for (const note of question.notes) {
     let midi = KEYS_FROM + pitchClass(note);
@@ -170,7 +192,7 @@ export function createQuestion(spec: QuestionSpec): Question {
       return { kind: spec.kind, key: spec.key, chord: spec.chord, id: questionId(spec.kind, spec.key, spec.chord), prompt: `Build the ${spec.chord} chord`, answer: chord.pitchClasses };
     }
     case 'nameChord': {
-      if (spec.presentation !== 'hear' && spec.presentation !== 'see') throw new Error('Invalid presentation');
+      if (!PRESENTATIONS.includes(spec.presentation)) throw new Error('Invalid presentation');
       if (spec.voicing !== undefined) {
         // A heard chord in a named spacing is a version 2 question. Version 1's notes stay as they shipped.
         if (spec.presentation !== 'hear' || !isVoicing(spec.voicing)) throw new Error('Only a heard chord has a voicing');
@@ -180,7 +202,8 @@ export function createQuestion(spec: QuestionSpec): Question {
           notes: voiceRooted(spec.key, spec.chord, spec.voicing).midi, cadence: cadence(spec.key), answer: spec.chord,
         };
       }
-      const voiced = voiceChord(spec.key, spec.chord);
+      // A chord to compare sits from its root in the octave from middle C, where each answer can be played beside it.
+      const voiced = spec.presentation === 'compare' ? voiceRooted(spec.key, spec.chord, COMPARED) : voiceChord(spec.key, spec.chord);
       return {
         kind: spec.kind, key: spec.key, chord: spec.chord, presentation: spec.presentation,
         id: questionId(spec.kind, spec.key, spec.chord, spec.presentation), prompt: 'Which chord is this?',
@@ -217,6 +240,13 @@ export function createQuestion(spec: QuestionSpec): Question {
         midi: scalePitch(spec.key, degree - 1, NOTE_OCTAVE).midi, cadence: cadence(spec.key), answer: `${degree}`,
       };
     }
+    case 'hearBass': {
+      const voiced = voiceRooted(spec.key, spec.chord, 'low');
+      return {
+        kind: spec.kind, key: spec.key, chord: spec.chord, id: questionId(spec.kind, spec.key, spec.chord), prompt: 'Which number is the low note?',
+        notes: voiced.midi, bass: nth(voiced.midi, 0), cadence: cadence(spec.key), answer: `${voiced.degree}`,
+      };
+    }
     case 'followChange': {
       const [fewest, most] = CHANGE_STEPS;
       if (!Array.isArray(spec.steps) || spec.steps.length < fewest || spec.steps.length > most) throw new Error('A change has two to four chords');
@@ -247,7 +277,8 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
   if (version !== 1) return null;
   switch (kind) {
     case 'spellChord': return only(2) ? { kind, key, chord: second as ChordNumber } : null;
-    case 'nameChord': return only(3) ? { kind, key, chord: second as ChordNumber, presentation: third as 'hear' | 'see' } : null;
+    case 'nameChord': return only(3) ? { kind, key, chord: second as ChordNumber, presentation: third as Presentation } : null;
+    case 'hearBass': return only(2) ? { kind, key, chord: second as ChordNumber } : null;
     case 'findHome': return only(1) ? { kind, key } : null;
     case 'transposeChord': return only(3) && second && isKey(second) ? { kind, sourceKey: key, targetKey: second, degree: Number(third) as Degree } : null;
     case 'findNote':
@@ -280,10 +311,12 @@ export function questionById(id: string): Question | null {
 /** How the review families that hold more than one question start. */
 export const HEARD_CHORD = 'hear';
 export const HEARD_NOTE = 'hearNote';
+export const HEARD_BASS = 'hearBass';
 
 /**
  * The family a question is reviewed in. A chord heard is `hear:4`, in any key and any
- * spacing. A note heard is `hearNote:5`, in any key. Every other question is a family of
+ * spacing. A note heard is `hearNote:5` and a chord's low note is `hearBass:4`, each in any
+ * key. A chord compared with its answers is not in `hear:4`. Every other question is a family of
  * its own, named by its ID. So is an ID this build can't rebuild into a question: text that
  * isn't laid out as an ID, a version or a shape this build doesn't write, or a key, a chord,
  * or a spacing it doesn't have. Such an ID may not mean what it looks like.
@@ -296,7 +329,8 @@ export function reviewKey(id: string): string {
   if (!question) return id;
   const family = question.kind === 'nameChord' && question.presentation === 'hear'
     ? `${HEARD_CHORD}:${question.chord}`
-    : question.kind === 'hearNote' ? `${HEARD_NOTE}:${question.degree}` : id;
+    : question.kind === 'hearNote' ? `${HEARD_NOTE}:${question.degree}`
+      : question.kind === 'hearBass' ? `${HEARD_BASS}:${question.chord}` : id;
   FAMILY_OF.set(id, family);
   return family;
 }
@@ -305,12 +339,12 @@ const FAMILY_OF = new Map<string, string>();
 
 /**
  * Every question of a review family, or `null` for a family that is one question. A chord
- * heard is one family in any key and any spacing, and so is a note heard. `reviewKey` names a
- * question's family.
+ * heard is one family in any key and any spacing. A note heard is one in any key, and so is
+ * a chord's low note. `reviewKey` names a question's family.
  */
 export function familyMembers(family: string): readonly Question[] | null {
   const [what, which, ...more] = family.split(':');
-  if (more.length || !which || (what !== HEARD_CHORD && what !== HEARD_NOTE)) return null;
+  if (more.length || !which || (what !== HEARD_CHORD && what !== HEARD_NOTE && what !== HEARD_BASS)) return null;
   const known = FAMILIES.get(family);
   if (known) return known;
   // A restored backup can hold anything, so a family that names no chord or note is not built, or kept.
@@ -324,6 +358,7 @@ export function familyMembers(family: string): readonly Question[] | null {
   };
   const members = ALL_KEYS.flatMap((key) => (what === HEARD_NOTE
     ? built({ kind: 'hearNote', key, degree: Number(which) as Degree })
+    : what === HEARD_BASS ? built({ kind: 'hearBass', key, chord: which as ChordNumber })
     : [undefined, ...VOICINGS].flatMap((voicing) => built({ kind: 'nameChord', key, chord: which as ChordNumber, presentation: 'hear', ...(voicing ? { voicing } : {}) }))));
   FAMILIES.set(family, members);
   return members;
@@ -361,6 +396,7 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
     case 'nameNote':
     case 'hearNote':
     case 'tuneChord':
+    case 'hearBass':
       return typeof given === 'string' && given === question.answer;
     case 'followChange':
       return Array.isArray(given) && given.length === question.answer.length && question.answer.every((want, index) => sameNotes(want, given[index]));
@@ -377,5 +413,10 @@ export function answerMode(question: Question): 'tap' | 'label' | 'steps' {
 
 /** True when the answer has to come from the ear alone. The cadence, or the tune, is all there is to go on. */
 export function isListening(question: Question): boolean {
-  return question.kind === 'hearNote' || question.kind === 'tuneChord' || (question.kind === 'nameChord' && question.presentation === 'hear');
+  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || (question.kind === 'nameChord' && question.presentation !== 'see');
+}
+
+/** True for a listening question that lets the learner play each answer first. It is how a chord is first heard, so it waits for no listening delay. */
+export function isGuided(question: Question): boolean {
+  return question.kind === 'nameChord' && question.presentation === 'compare';
 }

@@ -117,6 +117,12 @@ const ORDINALS = ['first', 'second', 'third', 'fourth'] as const;
 /** How the tune of a tune question is played, in seconds. */
 const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
+/** A chord, as three notes stacked. Round heads, so it isn't taken for a menu's three lines. */
+const STACK = '<svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true"><ellipse cx="6" cy="3.5" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="10" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="16.5" rx="4.6" ry="3" fill="currentColor"/></svg>';
+/** Sound coming from an answer tile that plays when tapped. */
+const SOUNDS = '<svg class="sounds81" width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 4.2h2.4L6.6 1.5v9L3.4 7.8H1z" fill="currentColor"/><path d="M9 3.6a3.4 3.4 0 0 1 0 4.8M11 1.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+/** Seconds between a chord and its low note alone. */
+const LOW_AFTER = 1.6;
 const playIcon = (s = 12) => `<svg width="${s}" height="${s}" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>`;
 const CHECK = '<svg class="tick" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11" fill="var(--ink)"/><path d="M6.5 11.5l3 3 6-7" fill="none" stroke="var(--butter)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const FLAG = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 14.5V2.5M3.5 2.5h8.2l-1.8 3.2 1.8 3.2H3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -321,9 +327,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function cue(Q: ListenAsk): string {
     const chip = (k: number, n: string) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}">${esc(n)}</span>`;
     const target = Q.cadence.length;
+    // A low note has its chord before it: a chip of three stacked note heads, which lights while the chord sounds.
+    const lead = Q.lead ? `<span data-c="${target}" class="lead81${cueAt === target ? ' on' : ''}">${STACK}</span>` : '';
     return `<div class="cue" aria-hidden="true">
       <div class="cuekey"><div>${Q.cadenceLabels.map((n, k) => chip(k, n)).join('')}</div><small>Sets the key</small></div>
-      <div class="cuewhat"><div>${chip(target, '?')}</div><small>The ${Q.what}</small></div></div>`;
+      <div class="cuewhat"><div>${lead}${chip(target + (Q.lead ? 1 : 0), '?')}</div><small>The ${Q.what}</small></div></div>`;
   }
   function listen(Q: ListenAsk) {
     quiet();
@@ -343,16 +351,26 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }, k * STEP));
     later(() => set(-1), STEP * lastChord + 1.1);
     const targetAt = Q.cadence.length === 4 ? TARGET_AT : STEP * lastChord + 1.5;
+    const sounds = Q.voiced ?? Q.target;
+    const [only] = sounds;
+    // A low note comes after its chord, alone.
+    const alone = Q.lead ? targetAt + LOW_AFTER : targetAt;
+    if (Q.lead) {
+      const lead = Q.lead;
+      later(() => {
+        set(Q.cadence.length);
+        chord(lead);
+      }, targetAt);
+    }
     later(() => {
-      set(Q.cadence.length);
-      const [only] = Q.target;
-      if (Q.what === 'note' && only !== undefined) note(only);
-      else chord(Q.voiced ?? Q.target);
-    }, targetAt);
+      set(Q.cadence.length + (Q.lead ? 1 : 0));
+      if (Q.what !== 'chord' && only !== undefined) note(only);
+      else chord(sounds);
+    }, alone);
     later(() => {
       set(-1);
       busy(false);
-    }, targetAt + 1.8);
+    }, alone + 1.8);
   }
 
   // ---- A question about a tune: it plays over its chords, its stops lighting as it goes.
@@ -381,13 +399,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function tiles(Q: ShownAsk | ListenAsk | TuneAsk): string {
     // On a question that shows its keys, the letter would give the answer away, so the tiles show numbers only until Check.
     const names = Q.form !== 'shown' || st.checked;
+    // A chord compared with its answers: each tile plays its chord when tapped, until the answer is checked.
+    const plays = Q.form === 'listen' && Q.compare !== undefined && !st.checked;
     // Three tiles sit in one row, so none is left alone on a second.
-    return `<div class="tiles${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
+    return `<div class="tiles${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="${plays ? 'Answers. Each plays its chord.' : 'Answers'}">${Q.choices.map((choice) => {
       const a = choice.value;
       let cls = '';
       if (st.checked) cls = a === Q.answer ? (st.ok ? ' right' : ' fix') : a === st.a ? ' wrong' : ' dim';
       else if (a === st.a) cls = ' on';
-      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === st.a}"${st.checked ? ' tabindex="-1"' : ''}><b>${esc(a)}</b>${names ? `<small>${esc(choice.name)}</small>` : ''}</button>`;
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === st.a}"${st.checked ? ' tabindex="-1"' : ''}>${plays ? SOUNDS : ''}<b>${esc(a)}</b>${names ? `<small>${esc(choice.name)}</small>` : ''}</button>`;
     }).join('')}</div>`;
   }
 
@@ -765,6 +785,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (tile) {
           if (st.checked) return;
           st.a = tile.getAttribute('data-a') ?? '';
+          // A compared chord's tile plays its own chord, in place of whatever was sounding.
+          const own = Q.form === 'listen' ? Q.compare?.[Q.choices.findIndex((choice) => choice.value === st.a)] : undefined;
+          if (own) {
+            quiet();
+            chord(own);
+          }
           return question();
         }
         if (target.closest('#flag')) {

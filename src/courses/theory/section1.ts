@@ -58,6 +58,8 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
       const [source, target] = [inKey(question.sourceKey), inKey(question.targetKey)];
       return source && target && known(question.sourceChord) ? [chordIdea(question.sourceChord), ...new Set([...source, ...target])] : null;
     }
+    case 'hearBass':
+      return null;
     case 'tuneChord':
       return question.key === KEY && question.tune === TUNE && known(question.answer) ? ['tune', chordIdea(question.answer)] : null;
   }
