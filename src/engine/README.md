@@ -94,4 +94,4 @@ What that check can't know is what the section means to teach. A section's own t
 
 Move entries in the `LESSONS` list of the section's file under `src/courses`. Nothing else stores a lesson's position. Then run the tests: `tests/courses/section1.test.ts` fails if the new order asks about an idea before the lesson that teaches it, or tests the ear on an idea too soon.
 
-Saved events name lessons by ID, so reordering does not change what an old event means. Renaming a lesson's ID does.
+Saved events name lessons by ID, so reordering does not change what an old event means. Renaming a lesson's ID, removing a lesson, or rewriting a section does, so a section that takes another's place says so in `replaces`. `src/core/CONTRACTS.md`, under "Course changes", has the rules and the fixtures that check them.

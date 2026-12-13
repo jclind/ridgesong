@@ -88,7 +88,7 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
       section, number: course.sections.indexOf(section) + 1,
       before: (course.warmup ? 1 : 0) + course.sections.indexOf(section),
       plays: note !== null, named: guessed(true), missed: guessed(false),
-      onGuess: (right) => ctx.store.record(course.id, { type: 'answer', run: spot, questionId: nameIt, correct: right }),
+      onGuess: (right, name) => ctx.store.record(course.id, { type: 'answer', run: spot, questionId: nameIt, correct: right, given: { label: name } }),
       onNext: stats,
       onLeave: () => {
         leave(run);

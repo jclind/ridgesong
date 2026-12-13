@@ -65,4 +65,15 @@ describe('the data check names what is wrong', () => {
     expect(card({ chords: [{ beat: 12, notes: [48] }] })).toMatch(/past the end/);
     expect(courseProblems({ id: 'x', title: 'X', sections: [SECTION_1, SECTION_1], planned: [] }).join('\n')).toMatch(/two sections called/);
   });
+
+  it('a section that replaces one the course still holds, lists none of its lessons, or maps one to a lesson it lacks', () => {
+    const course = (section: SectionSpec) => courseProblems({ id: 'x', title: 'X', sections: [section], planned: [] });
+    const fine: SectionSpec = { ...SECTION_1, id: 'new', replaces: [{ section: 'old', lessons: { 'old-1': 'chord-1', 'old-2': null } }] };
+    expect(course(fine)).toEqual([]);
+    expect(course({ ...fine, replaces: [{ section: 'new', lessons: { a: null } }] })).toEqual(['Section new replaces section new, which the course still holds.']);
+    expect(course({ ...fine, replaces: [{ section: 'old', lessons: {} }] })).toEqual(['Section new replaces section old and lists none of its lessons.']);
+    expect(course({ ...fine, replaces: [{ section: 'old', lessons: { 'old-1': 'nowhere' } }] })).toEqual(["Section new counts old's lesson old-1 as nowhere, which it doesn't have."]);
+    const twice = courseProblems({ id: 'x', title: 'X', sections: [fine, { ...fine, id: 'other', tune: { ...fine.tune, id: 'other-tune' }, lessons: fine.lessons.map((lesson) => ({ ...lesson, id: `o-${lesson.id}` })), replaces: [{ section: 'old', lessons: { 'old-1': null } }] }], planned: [] });
+    expect(twice).toContain('Course x has two sections that replace section old.');
+  });
 });

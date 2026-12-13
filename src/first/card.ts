@@ -18,7 +18,8 @@ export interface CardPageOptions {
   readonly plays: boolean;
   /** True when an earlier guess was wrong. */
   readonly guessedWrong: boolean;
-  onGuess(right: boolean): void;
+  /** A name was picked: whether it was the tune's own, and the name. */
+  onGuess(right: boolean, name: string): void;
   onDone(): void;
 }
 

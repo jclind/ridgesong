@@ -14,6 +14,25 @@ export type SectionId = string;
 /** A lesson's ID in the course data, unique within the course and never reused. */
 export type LessonId = string;
 
+/**
+ * How a rewritten section keeps the progress made in the one it replaced. Saved events are
+ * never changed, so the new section says what the old IDs count as, and the progress rules
+ * read that when they work out the path. CONTRACTS.md, "Course changes", has the rules.
+ */
+/** One section a new section stands in for. */
+export interface Replaced {
+  /** The old section's ID, which the log's events still name. */
+  readonly section: SectionId;
+  /**
+   * What each old lesson counts as: a lesson of the new section, finished when the old one
+   * was, or `null` for an old lesson the new section has nothing like. Every lesson the old
+   * section shipped with is listed, so none is left out by accident.
+   */
+  readonly lessons: Readonly<Record<LessonId, LessonId | null>>;
+  /** True when passing the old section's checkpoint finishes the whole new section, and a mastered old card is a mastered new one. */
+  readonly whole?: boolean;
+}
+
 const ID_BYTES = 9;
 
 /**
@@ -58,6 +77,14 @@ export interface EventStamp {
   readonly at: number;
 }
 
+/**
+ * What the learner gave for a question: the tile or name they picked, or the keys they
+ * pressed, as MIDI numbers in the order pressed, one list for each chord of a change. For a
+ * change, the list holds each chord as first checked, and stops at the chord that settled
+ * the question.
+ */
+export type Given = { readonly label: string } | { readonly keys: readonly (readonly number[])[] };
+
 /** One question settled. Written the moment the answer is given, not at the end of the run. */
 export interface AnswerEvent extends EventStamp {
   readonly type: 'answer';
@@ -65,6 +92,23 @@ export interface AnswerEvent extends EventStamp {
   readonly questionId: QuestionId;
   /** False for a miss, whatever the screen then lets the learner do to fix it. */
   readonly correct: boolean;
+  /** What was given, when the screen knows. Older builds wrote none, so read it with `givenOf`. */
+  readonly given?: Given;
+  /** Milliseconds from the question showing to its answer, when the screen knows. */
+  readonly ms?: number;
+}
+
+/**
+ * The answer's `given`, or `null` when it has none or holds a shape this build can't read.
+ * Events are kept as they were written, so a newer build's shape can turn up here.
+ */
+export function givenOf(event: AnswerEvent): Given | null {
+  const given: unknown = event.given;
+  if (typeof given !== 'object' || given === null) return null;
+  if ('label' in given && typeof given.label === 'string') return { label: given.label };
+  const keys = 'keys' in given ? given.keys : undefined;
+  if (Array.isArray(keys) && keys.every((chord: unknown) => Array.isArray(chord) && chord.every((midi: unknown) => Number.isInteger(midi)))) return { keys: keys as number[][] };
+  return null;
 }
 
 /**

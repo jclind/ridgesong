@@ -163,6 +163,17 @@ export async function proveJourney({ tab, production, note }) {
     const mastered = await card();
     expect(rest.card.endsWith(': Review') && offer === 'Take the mastery test' && tested === 20 && reveal.join() === '20 of 20,true' && mastered.join() === 'Key of CMastered,Practice,true', 'home after the section, and the mastery test: offered on the card, twenty questions, the reveal, and a foil card with practice under it', { home: rest, waiting, offer, tested, reveal, mastered });
 
+    // ---- every answer says what was given, and a question on the lesson screen how long it took ----
+    const answers = (await me.events()).filter((event) => event.type === 'answer' && !event.questionId.includes(':startTune:'));
+    const bare = answers.filter((event) => {
+      const given = event.given;
+      const shaped = given !== undefined && (typeof given.label === 'string' || (Array.isArray(given.keys) && given.keys.length > 0 && given.keys.every((chord) => chord.length > 0)));
+      const timed = event.questionId.includes(':nameTune:') || (Number.isInteger(event.ms) && event.ms > 0);
+      return !shaped || !timed;
+    });
+    const names = answers.filter((event) => event.questionId.includes(':nameTune:')).map((event) => event.given?.label);
+    expect(answers.length > 100 && bare.length === 0 && names.join() === [me.tunes.warmup, me.tunes[section]].join(), 'every answer saved with what was given, and each question with how long it took', { answers: answers.length, bare: bare.slice(0, 3), names });
+
     // ---- what is left ----
     const saved = await ends();
     expect(saved.at(-1) === 'test passed' && saved.length === afterSection.length + 1, 'what is saved at the end', saved);

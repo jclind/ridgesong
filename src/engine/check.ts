@@ -135,6 +135,23 @@ export function warmupProblems({ questions, tune }: WarmupSpec): string[] {
   return problems;
 }
 
+/** What is wrong with the sections a course's sections say they replace. */
+function lineageProblems(course: CourseSpec): string[] {
+  const problems: string[] = [];
+  const live = new Set(course.sections.map((section) => section.id));
+  const replaced = course.sections.flatMap((section) => (section.replaces ?? []).map((item) => item.section));
+  for (const id of repeats(replaced)) problems.push(`Course ${course.id} has two sections that replace section ${id}.`);
+  for (const section of course.sections) {
+    const own = new Set(section.lessons.map((lesson) => lesson.id));
+    for (const item of section.replaces ?? []) {
+      if (live.has(item.section)) problems.push(`Section ${section.id} replaces section ${item.section}, which the course still holds.`);
+      if (!Object.keys(item.lessons).length) problems.push(`Section ${section.id} replaces section ${item.section} and lists none of its lessons.`);
+      for (const [old, now] of Object.entries(item.lessons)) if (now !== null && !own.has(now)) problems.push(`Section ${section.id} counts ${item.section}'s lesson ${old} as ${now}, which it doesn't have.`);
+    }
+  }
+  return problems;
+}
+
 /** What is wrong with a course's data: each section's problems, sections that share an ID, and the first visit's. */
 export function courseProblems(course: CourseSpec): string[] {
   const problems: string[] = [];
@@ -144,6 +161,7 @@ export function courseProblems(course: CourseSpec): string[] {
   for (const id of repeats(course.sections.flatMap((section) => [...new Set(section.lessons.map((lesson) => lesson.id))]))) problems.push(`Course ${course.id} has lessons called ${id} in two sections.`);
   for (const id of repeats(course.sections.map((section) => section.tune.id))) problems.push(`Course ${course.id} has two sections on the tune ${id}.`);
   for (const section of course.sections) problems.push(...sectionProblems(section));
+  problems.push(...lineageProblems(course));
   if (course.warmup) problems.push(...warmupProblems(course.warmup));
   return problems;
 }

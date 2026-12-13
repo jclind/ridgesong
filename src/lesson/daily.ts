@@ -65,8 +65,8 @@ export function reviewMount({ course, finished, report }: ReviewOptions): Mount<
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },
-      onAnswer: (ask, correct) => {
-        if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct });
+      onAnswer: (ask, correct, detail) => {
+        if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct, ...detail });
       },
       onDone: () => {
         const before = log();

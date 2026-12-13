@@ -16,6 +16,7 @@ import { PICKED_LOOK } from '../lesson/asks';
 import type { Ask } from '../lesson/asks';
 import type { Finished } from '../lesson/next';
 import { lessonScreen } from '../lesson/screen';
+import type { AnswerDetail } from '../lesson/screen';
 import { firstVisitOver } from '../progress/path';
 import { dropInTab } from '../shell/carry';
 import { HOME } from '../shell/routes';
@@ -85,8 +86,8 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
       unsubscribe();
       el.classList.remove('lift', 'waking61');
     };
-    const answer = (questionId: QuestionId, correct: boolean) => {
-      if (run) store.record(course.id, { type: 'answer', run, questionId, correct });
+    const answer = (questionId: QuestionId, correct: boolean, detail: Partial<AnswerDetail> = {}) => {
+      if (run) store.record(course.id, { type: 'answer', run, questionId, correct, ...detail });
     };
 
     switch (page) {
@@ -111,8 +112,8 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
       case 'questions':
         lessonScreen(el, ctx, {
           asks: warmupAsks(warmup), look: PICKED_LOOK, again: true, resume: answers, started: true,
-          onAnswer: (ask, correct) => {
-            if (ask.id !== null) answer(ask.id, correct);
+          onAnswer: (ask, correct, detail) => {
+            if (ask.id !== null) answer(ask.id, correct, detail);
           },
           onDone: onward,
           ...(report ? { report } : {}),
@@ -128,9 +129,9 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
       case 'card':
         cardPage(el, ctx, {
           tune: warmup.tune, plays: finished.take() === true, guessedWrong,
-          onGuess: (right) => {
+          onGuess: (right, name) => {
             claimed = right;
-            answer(nameTuneId(warmup.tune), right);
+            answer(nameTuneId(warmup.tune), right, { given: { label: name } });
             if (right && run) store.record(course.id, { type: 'end', run, result: 'completed' });
           },
           onDone: () => {

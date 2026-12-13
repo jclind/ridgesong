@@ -1,0 +1,21 @@
+/**
+ * Every section and lesson ID of this course that a production build has held. Saved
+ * progress names them, so each one stays in the course or is listed in the `replaces` of
+ * the section that took its place. `tests/courses/shipped.test.ts` holds that.
+ *
+ * Add a section here in the pull request that first ships it. Never take one out, and
+ * never give a new section or lesson an ID from this list.
+ */
+import type { LessonSpec, SectionSpec } from '../../engine/course';
+
+export interface ShippedSection {
+  readonly section: SectionSpec['id'];
+  readonly lessons: readonly LessonSpec['id'][];
+}
+
+export const SHIPPED: readonly ShippedSection[] = [
+  {
+    section: 'c',
+    lessons: ['scale-numbers', 'chord-1', 'chord-5', 'chord-4', 'minor-2-6', 'minor-3-all-six', 'hear-1-4-5', 'move-to-g', 'checkpoint'],
+  },
+];

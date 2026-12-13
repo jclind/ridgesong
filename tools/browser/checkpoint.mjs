@@ -56,13 +56,25 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     await until(() => me.has('.foil60'), 'question 1');
     const start = [await bar(), await me.has('.goal58c'), await me.has('.teach, .teachcard')];
     const sheets = [];
+    const asked = [];
     for (let i = 0; i < 3; i += 1) {
       await sleep(500);
       const ask = await me.answer(false);
+      asked.push(ask);
       sheets.push([await text('#sheet h2, #sheet b'), await bar(), (await ends()).join()]);
       if (i < 2) await me.goOn(ask);
     }
     const words = await text('#sheet');
+    // Each miss is saved with what was given and how long it took: wrong keys, or a wrong tile.
+    const misses = (await me.events()).filter((event) => event.type === 'answer' && event.run.kind === 'checkpoint');
+    const given = misses.map((event, i) => {
+      const ask = asked[i];
+      const keys = event.given?.keys;
+      const fits = ask?.form === 'keys'
+        ? Array.isArray(keys) && keys.length === 1 && keys[0].length === ask.steps[0].want.length && !keys[0].every((midi) => ask.steps[0].want.includes(midi))
+        : typeof event.given?.label === 'string' && event.given.label !== ask?.answer;
+      return { fits, given: event.given, ms: event.ms, ok: fits && Number.isInteger(event.ms) && event.ms > 0 };
+    });
     await sleep(600);
     await me.press('#sheet #go');
     await shown('#go');
@@ -74,6 +86,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
       [start.join() === '10,true,false', 'question 1', start],
       [sheets.map(([, width, ended]) => `${width} ${ended}`).join() === '10 ,10 ,10 failed', 'the three misses', sheets],
       [/Not quite, third miss/.test(words) && !/tomorrow|comes back|review/i.test(words), 'the third miss says', words],
+      [given.length === 3 && given.every((one) => one.ok), 'each miss saved with what was given and how long it took', given],
       [climb.join() === "Let's go again,true,true", 'the climb', climb],
       [again.join() === "Let's go again,false,true,true", 'reloaded', again],
     ];

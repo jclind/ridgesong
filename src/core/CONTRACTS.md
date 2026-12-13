@@ -61,6 +61,7 @@ Rules:
 - Events are facts. Nothing edits or removes one.
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test resume.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
+- An `answer` says what was given when the screen knows, in `given`: the tile or name picked as `{ label }`, or the keys pressed as `{ keys }`, MIDI numbers in the order picked, one list for each chord of a change as first checked, up to the chord that settled the question. A fix played after a miss is not in it. `ms` is the time from the question showing to its answer. Both are optional: answers saved before them have neither, and the first visit's "play the first three notes" has neither. A rule that reads `given` goes through `givenOf`, which returns `null` for a shape this build can't read. Nothing reads either yet. They are kept because history can't be filled in later: what a learner confuses, in which key, and how long they hesitate.
 - A run's ID comes from `newId()` when the run starts.
 - A run saves its question list in one `start` event when its first question shows: each question's ID, and for a question answered on tiles, the tiles in the order shown. A run picked back up after a reload asks that list, whatever the day, the clock, the log, or the build has done since. The lesson and the first visit write one so far. Each later run kind writes one from the step that builds its screen.
 - The first visit is the exception. Its questions and their words are fixed course data, so a visit picked back up in a newer build asks that build's questions, and an answer already saved for one of them still counts.
@@ -357,6 +358,18 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 };
 ```
 
+## Course changes
+
+Saved events name a section and a lesson by ID and are never changed. So when a section is rewritten, the new course data says what the old IDs count as, and the progress rules read that each time they work out the path. No saved data is rewritten.
+
+- `src/courses/theory/shipped.ts` lists every section and lesson ID a production build has held. Each stays in the course, or is listed in the `replaces` of the section that took its place. `tests/courses/shipped.test.ts` holds that. A shipped ID is never given to a new section or lesson.
+- A section's `replaces` names each old section it stands in for, with every one of its lessons mapped to a lesson of the new section or to `null`. A finished old lesson inks the new lesson it is mapped to. `null` inks nothing, for an old lesson the new section has nothing like. With `whole`, a passed old checkpoint finishes the whole new section, and a mastered old card is a mastered new one.
+- An old lesson's answers count for review and its `end` counts for the streak whatever the map says, since neither reads lessons.
+- A run of an old lesson left partway is not offered as Resume. Its answers stay in the log.
+- `masteredSection` is the card's mastery, its own test or a replaced section's. `mastered` still reads one section ID, for the test's own tries.
+- `courseProblems` names a section that replaces one the course still holds, two sections replacing the same one, an empty map, and a map to a lesson the section doesn't have.
+- `tests/fixtures/progress` holds saved progress recorded from each course that shipped, with what each learner had earned. `tests/progress/lineage.test.ts` reads every one under the course as it is now and fails if a finished stop, a card, a mastered card, the streak, or an answer review counts would be lost. Before a change to the course ships, record the course as it was: `RECORD_FIXTURES=<folder> npx vitest run tests/fixtures/progress/record.test.ts`, then commit the folder. A recorded folder is never written over.
+
 ## Who builds on what
 
 - `src/core` imports nothing from the rest of `src`. A test holds that.
@@ -394,3 +407,5 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 20. **Addresses are hash addresses.** A path address needs the host to send every path to the app, and the rule in `CLAUDE.md` is that nothing may depend on that. The cost is an address with `#/` in it. Changing it is a change to `router.ts` alone, since no screen builds an address.
 21. **The shell ticks every button**, in place of each screen remembering to. The cost is the `data-h="own"` mark on a control with its own pattern.
 22. **A run saves its question list when it starts**, in one `start` event, in place of rebuilding it from the log. A rebuild could change after a reload, a clock change, or a new build with new lesson data, so a learner picking a lesson back up could see other questions. The cost is a few hundred characters a sitting, about a fifth more stored text over two years of heavy use.
+23. **A rewritten section maps the old IDs at read time**, in place of a one-time migration that writes new events. Written events would go into every backup code, and an old tab and a new one could each write them. The cost is a lookup each time the path is worked out.
+24. **An answer keeps what was given and how long it took**, before anything reads them. The cost is a few characters an answer, which compression takes most of.
