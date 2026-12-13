@@ -134,9 +134,10 @@ export interface LessonLook {
    * tries three marks for the chord that is sounding. `bar`: a bar over the place, under a
    * play button that says what it is doing. `center`: the row in the middle of the page over
    * a play button with a word on it, a bar that crosses the place, and dashed empty places.
-   * `dot`: the play button leading the row, and a dot that moves over the places.
+   * `dot`: the play button leading the row, and a dot that moves over the places. `mid`:
+   * `center` with that dot in place of its bar, and a line that says when the key is playing.
    */
-  readonly change?: 'strip' | 'label' | 'row' | 'bar' | 'center' | 'dot';
+  readonly change?: 'strip' | 'label' | 'row' | 'bar' | 'center' | 'dot' | 'mid';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };

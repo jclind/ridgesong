@@ -414,7 +414,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** The numbers of the chords that set the key. Each lights as it sounds. */
   const keyNumbers = (Q: ChangeAsk) => Q.cadenceLabels.map((label, k) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}" aria-hidden="true">${esc(label)}</span>`).join('');
   /** The looks of a heard change whose play button stops what it started. */
-  const stops = () => look.change === 'bar' || look.change === 'center' || look.change === 'dot';
+  const stops = () => look.change === 'bar' || look.change === 'center' || look.change === 'dot' || look.change === 'mid';
   /** What a heard change is doing: at rest, setting the key, or playing its chords. */
   const nowOf = () => (!playing ? 'rest' : keying ? 'key' : 'chords');
   /** Marks what is drawn with where the playing has got to, without drawing the screen again. */
@@ -480,7 +480,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const c = Q.cadence.length;
     const lit = (k: number) => (cueAt === k ? ' on' : '');
     // One place: given, open, or marked once the answer is checked. A wrong pick stays under the right number.
-    const under = (was: string) => `<small class="was82">${was ? `<i>${kind === 'bar' ? 'You: ' : kind === 'dot' ? 'not ' : ''}${esc(was)}</i>` : ''}</small>`;
+    const under = (was: string) => `<small class="was82">${was ? `<i>${kind === 'bar' || kind === 'mid' ? 'You: ' : kind === 'dot' ? 'not ' : ''}${esc(was)}</i>` : ''}</small>`;
     // A bar that crosses a place over its second goes on from where it was when a pick draws the screen again.
     const sweep = (place: number) => (kind === 'center' && cueAt === c + place ? ` style="--at82:${((cueT - clock.elapsed()) / 1000).toFixed(2)}s"` : '');
     const slot = (place: number) => {
@@ -520,10 +520,13 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }
     // The row sits in the middle of the page, over a play button with a word on it. After Check the sheet's button is the one that plays.
     if (kind === 'center') return { material: `<div class="change82 center82" ${now}>${row}${stopper('pillplay82', 12, '<span class="wplay82">Play again</span><span class="wstop82">Stop</span>', st.checked === true)}</div>`, stage: tileRow };
+    const head = `<i class="head82${cueAt >= c ? ' on' : ''}" style="--k:${Math.max(0, cueAt - c)}" aria-hidden="true"></i>`;
+    const cap = `<p class="cap82" aria-hidden="true">${c ? 'Setting the key' : ''}</p>`;
+    // The row in the middle of the page, with the dot over the place that is sounding.
+    if (kind === 'mid') return { material: `<div class="change82 center82 mid82" ${now}>${cap}${rowOf(head)}${stopper('pillplay82', 12, '<span class="wplay82">Play again</span><span class="wstop82">Stop</span>', st.checked === true)}</div>`, stage: tileRow };
     // The play button leads the row, and a dot moves over the places as they sound.
     if (kind === 'dot') {
-      const head = `<i class="head82${cueAt >= c ? ' on' : ''}" style="--k:${Math.max(0, cueAt - c)}" aria-hidden="true"></i>`;
-      return { material: `<div class="change82 row82 dot82" ${now}><p class="cap82" aria-hidden="true">${c ? 'Setting the key' : ''}</p><div class="lead82">${stopper('play82', 18)}${rowOf(head)}</div></div>`, stage: tileRow };
+      return { material: `<div class="change82 row82 dot82" ${now}>${cap}<div class="lead82">${stopper('play82', 18)}${rowOf(head)}</div></div>`, stage: tileRow };
     }
     // One play button, with the places right under it. The key's own label, over the prompt, plays the key.
     if (kind === 'label') return { material: `<div class="listen change82 strip82">${play('big', 30)}${row}</div>`, stage: tileRow };
@@ -552,7 +555,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const after = [...open.filter((k) => k > (st.at ?? 0)), ...open].find((k) => slots[k] === null);
       if (after !== undefined) st.at = after;
       // In the look with a caret, nothing is selected once every place is filled.
-      else if (look.change === 'center' && open.length > 1) delete st.at;
+      else if ((look.change === 'center' || look.change === 'mid') && open.length > 1) delete st.at;
     }
     question();
     return true;

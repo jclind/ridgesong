@@ -1823,9 +1823,9 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .listen .big.stops82 svg.st82 { width: 22px; height: 22px; margin-left: 0; }
 .listen .big.stops82.playing { animation: none; }
 .play82.stops82 svg.st82 { margin-left: 0; }
-.key72.plays82.k-center, .key72.plays82.k-dot { box-shadow: inset 0 0 0 1px oklch(.74 .08 var(--hue72)); }
-.k-center .keynums82, .k-dot .keynums82 { margin-left: 2px; padding-left: 6px; border-left: 1px solid oklch(.74 .08 var(--hue72)); }
-button.key72.plays82.k-bar, button.key72.plays82.k-center, button.key72.plays82.k-dot { padding-right: 10px; }
+.key72.plays82.k-center, .key72.plays82.k-mid, .key72.plays82.k-dot { box-shadow: inset 0 0 0 1px oklch(.74 .08 var(--hue72)); }
+.k-center .keynums82, .k-mid .keynums82, .k-dot .keynums82 { margin-left: 2px; padding-left: 6px; border-left: 1px solid oklch(.74 .08 var(--hue72)); }
+button.key72.plays82.k-bar, button.key72.plays82.k-center, button.key72.plays82.k-mid, button.key72.plays82.k-dot { padding-right: 10px; }
 /* With the dot, the key's numbers show only as they sound, so the label never reads as the answer. At rest each is a small dot. */
 .k-dot .keynums82 span { position: relative; }
 .k-dot .keynums82 span:not(.on):not(:has(~ .on)) { visibility: hidden; }
@@ -1905,4 +1905,18 @@ button.key72.plays82.k-bar, button.key72.plays82.k-center, button.key72.plays82.
   .head82, .head82.glide82 { transition: none !important; }
   .center82 .slot82.at.empty::before { animation: none !important; }
   .center82 .slot82.on::after { animation: none !important; transform: none; }
+}
+
+/* The row in the middle with the dot: the place that is sounding stays still, and no bar crosses it. */
+.mid82 { --w82: 60px; --g82: 10px; }
+.mid82 .slots82 { position: relative; }
+.mid82 .slot82.on { transform: none; }
+.mid82 .slot82::after { display: none; }
+.mid82 .was82 i { padding: 0 5px; white-space: nowrap; }
+@media (max-width: 340px) {
+  .mid82 { --w82: 56px; --g82: 8px; }
+  .mid82 .was82 i { font-size: 12px; }
+}
+@media (max-height: 600px) {
+  .mid82 .cap82 { margin-bottom: 16px; }
 }
