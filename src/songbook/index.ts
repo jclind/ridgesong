@@ -9,7 +9,7 @@
 import { BADGE, FOIL, cardFace } from '../cards/face';
 import { SHEEN, handle, level } from '../cards/handle';
 import { cardRidge } from '../cards/ridge';
-import { onceHeard, playTune } from '../cards/tune';
+import { onceHeard, playTune, ridgeNotes } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
 import type { CourseSpec } from '../engine/course';
 import { nextUp } from '../lesson/next';
@@ -62,7 +62,7 @@ function face(slot: Slot): string {
 function thumb(slot: Slot, at: number): string {
   const button = (looks: string, label: string, inside: string, style = '') => `<button type="button" class="thumb57c${looks}" id="slot-${at}" data-k="${at}" aria-pressed="false" aria-label="${esc(label)}"${style}>${inside}</button>`;
   const foil = slot.kind === 'earned' && slot.test?.mastery.state === 'mastered';
-  if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(slot.notes.map(([midi]) => midi), { width: 60, height: 36, radius: 0, pad: 4 }) + (foil ? '<i class="gleam65"></i>' : slot.test ? FOLD : ''), ` style="--at:${at}"`);
+  if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(ridgeNotes(slot), { width: 60, height: 36, radius: 0, pad: 4 }) + (foil ? '<i class="gleam65"></i>' : slot.test ? FOLD : ''), ` style="--at:${at}"`);
   if (slot.kind === 'turning') return button(' down57c fill57c', `Section ${slot.section}, face down, ${done(slot)}`, '<b aria-hidden="true">?</b>', ` style="--p:${(slot.done / slot.total).toFixed(3)}"`);
   return button(' empty57c', `Section ${slot.section}, key of ${slot.key}, not earned`, '');
 }
