@@ -351,7 +351,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }, k * STEP));
     later(() => set(-1), STEP * lastChord + 1.1);
     const targetAt = Q.cadence.length === 4 ? TARGET_AT : STEP * lastChord + 1.5;
-    const [only] = Q.target;
+    const sounds = Q.voiced ?? Q.target;
+    const [only] = sounds;
     // A low note comes after its chord, alone.
     const alone = Q.lead ? targetAt + LOW_AFTER : targetAt;
     if (Q.lead) {
@@ -364,7 +365,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     later(() => {
       set(Q.cadence.length + (Q.lead ? 1 : 0));
       if (Q.what !== 'chord' && only !== undefined) note(only);
-      else chord(Q.voiced ?? Q.target);
+      else chord(sounds);
     }, alone);
     later(() => {
       set(-1);

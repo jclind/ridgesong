@@ -69,6 +69,9 @@ describe("a chord's low note", () => {
   it('plays the chord first and the low note after it, and shows the note on the keys', () => {
     const ask = askFor({ question, choices: ['1', '5'], review: false });
     expect(ask).toMatchObject({ form: 'listen', what: 'low note', lead: [50, 54, 57], target: [62], answer: '5', choices: [{ value: '1', name: 'G' }, { value: '5', name: 'D' }] });
+    // The note that sounds alone is the chord's own lowest, not the key the keyboard shows for it.
+    expect(ask.form === 'listen' && ask.voiced).toEqual([50]);
+    expect(ask.form === 'listen' && ask.voiced?.[0]).toBe(ask.form === 'listen' && ask.lead?.[0]);
     expect(sheetWords(question)).toEqual([{ right: 'The low note was D, the 5.', wrong: 'The low note was D, the 5.' }]);
   });
 

@@ -73,7 +73,7 @@ export interface ListenAsk extends AskBase {
   readonly cadenceLabels: readonly string[];
   /** The note or chord on the lesson keyboard, which is what the sheet shows. */
   readonly target: readonly number[];
-  /** The notes that sound, for a chord spaced some way the keyboard doesn't show. Left out, `target` sounds. */
+  /** The notes that sound, for a chord spaced some way the keyboard doesn't show, or a low note under the keyboard. Left out, `target` sounds. */
   readonly voiced?: readonly number[];
   /** A chord that sounds first, for a question about its low note. `target`, that note, then sounds alone. */
   readonly lead?: readonly number[];
@@ -181,7 +181,8 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
     case 'hearBass':
       return {
         ...base, form: 'listen', what: 'low note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence),
-        target: [inRange(question.bass)], lead: question.notes, choices, answer: question.answer, ...first,
+        // The low note sounds where the chord has it. The keyboard, which starts higher, shows the same letter.
+        target: [inRange(question.bass)], voiced: [question.bass], lead: question.notes, choices, answer: question.answer, ...first,
       };
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
