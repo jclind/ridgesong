@@ -137,6 +137,7 @@ html.pressdip .kb g.press { transform: translateY(1.5px); }
 .steps span.done { background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
 .steps span.done.missed { background: var(--card); box-shadow: none; color: var(--muted); }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: auto; padding-top: 18px; }
+.tiles.three { grid-template-columns: 1fr 1fr 1fr; }
 .tile, .padkey { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .tile { height: 68px; border-radius: 20px; }
 .tile b, .padkey b { font-size: 24px; line-height: 28px; font-weight: 500; }

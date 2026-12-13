@@ -44,12 +44,12 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 - A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.
 - `questionById` returns `null` for an ID it can't rebuild. It never throws.
 - Hearing a chord and seeing it are separate IDs, so review tracks them apart.
-- The answer tiles of a label question are not part of the question. The builder picks them for the lesson the question is asked in.
+- The answer tiles of a label question are not part of the question. The builder picks them for the lesson the question is asked in. A chord question's tiles are the chords the section has taught by that lesson, up to four, so it has two or three tiles early on. With one chord taught, the second tile is the next chord the section teaches.
 - The prompts and the sheet's lines are the words a learner reads. One changes only with the course's copy, and `tests/engine/explain.test.ts` names each sheet line.
 
 ## Review
 
-- Boxes are 1, 2, 4, 8, and 16 days. A first right day puts a question in the 2-day box.
+- Boxes are 1, 2, 4, 8, 16, 32, and 64 days. A first right day puts a question in the 2-day box.
 - The unit is the learner's local day as stored on each answer. Review never reads a clock time.
 - If any answer to a question on a day was a miss, that day is a miss day and the question is due the next day. The order of the day's answers doesn't matter, and neither does which lesson they were in.
 - A day with only right answers moves the question up one box, however many times it was asked that day, and only if it was due. A right answer before that changes nothing.

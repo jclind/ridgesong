@@ -1,6 +1,6 @@
 /**
  * Review. Each question the learner has met sits in a box, and the box says how many days
- * pass before it comes back: 1, 2, 4, 8, then 16.
+ * pass before it comes back: 1, 2, 4, 8, 16, 32, then 64.
  *
  * The unit is a day, the learner's local day as stored on each answer. If any answer to a
  * question on a day was a miss, that day is a miss day for the question, and the question
@@ -13,8 +13,8 @@ import { addDays, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import type { AnswerEvent, ProgressEvent } from '../core/events';
 
-export const REVIEW_DAYS = [1, 2, 4, 8, 16] as const;
-export type ReviewBox = 0 | 1 | 2 | 3 | 4;
+export const REVIEW_DAYS = [1, 2, 4, 8, 16, 32, 64] as const;
+export type ReviewBox = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /**
  * What review reads from an answer. An `AnswerEvent` fits. Review never looks at the run,
