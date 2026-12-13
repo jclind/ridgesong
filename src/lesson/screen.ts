@@ -381,7 +381,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function tiles(Q: ShownAsk | ListenAsk | TuneAsk): string {
     // On a question that shows its keys, the letter would give the answer away, so the tiles show numbers only until Check.
     const names = Q.form !== 'shown' || st.checked;
-    return `<div class="tiles" role="group" aria-label="Answers">${Q.choices.map((choice) => {
+    // Three tiles sit in one row, so none is left alone on a second.
+    return `<div class="tiles${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
       const a = choice.value;
       let cls = '';
       if (st.checked) cls = a === Q.answer ? (st.ok ? ' right' : ' fix') : a === st.a ? ' wrong' : ' dim';

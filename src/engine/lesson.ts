@@ -15,8 +15,9 @@ import { reviewSchedule } from './review';
 import type { ReviewAnswer, ReviewItem } from './review';
 import { nth } from './nth';
 
-/** How many answer tiles a label question shows. */
+/** The most answer tiles a label question shows, and the fewest. */
 export const CHOICES = 4;
+export const FEWEST_CHOICES = 2;
 
 export interface LessonItem {
   readonly question: Question;
@@ -38,8 +39,10 @@ const byNumber = (a: string, b: string) => parseInt(a, 10) - parseInt(b, 10) || 
 
 /**
  * The answer tiles for a label question asked at lesson number `at`: the right answer and
- * up to three others. For a chord, the others are chords already taught where there are
- * enough, and the next chords the section teaches where there aren't.
+ * up to three others. For a chord, the others are chords the section has taught by then
+ * and no other, so a tile never names a chord the learner hasn't met. The one exception is
+ * a lesson with a single chord taught, which borrows the next chord the section teaches so
+ * there is something to choose between.
  * Returns `undefined` for a question answered by tapping.
  */
 export function choicesFor(section: SectionSpec, at: number, question: Question, random: Random): readonly string[] | undefined {
@@ -51,8 +54,9 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
   } else {
     const rest = section.chords.filter((item) => item.chord !== answer);
     const taught = rest.filter((item) => taughtIn(section, item.idea) <= at).map((item) => item.chord);
-    const ahead = rest.filter((item) => taughtIn(section, item.idea) > at).map((item) => item.chord);
-    others = [...shuffled(taught, random), ...ahead];
+    // The chords still to come, the soonest first, whatever order the section lists them in.
+    const ahead = rest.filter((item) => taughtIn(section, item.idea) > at).sort((a, b) => taughtIn(section, a.idea) - taughtIn(section, b.idea)).map((item) => item.chord);
+    others = [...shuffled(taught, random), ...ahead.slice(0, Math.max(0, FEWEST_CHOICES - 1 - taught.length))];
   }
   return [answer, ...others.slice(0, CHOICES - 1)].sort(byNumber);
 }

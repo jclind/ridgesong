@@ -9,8 +9,8 @@ const answer = (questionId: string, correct: boolean, day: LocalDate): ReviewAns
 const standing = (answers: readonly ReviewAnswer[], today: LocalDate) => reviewSchedule(answers, today).map(({ questionId, box, dueDay }) => ({ questionId, box, dueDay }));
 
 describe('the boxes', () => {
-  it('are 1, 2, 4, 8, and 16 days', () => {
-    expect(REVIEW_DAYS).toEqual([1, 2, 4, 8, 16]);
+  it('are 1, 2, 4, 8, 16, 32, and 64 days', () => {
+    expect(REVIEW_DAYS).toEqual([1, 2, 4, 8, 16, 32, 64]);
   });
 
   it('bring a miss back the next day and a first right answer in two days', () => {
@@ -25,12 +25,13 @@ describe('the boxes', () => {
     expect(dueQuestionIds(history, '2026-12-20')).toEqual(['miss', 'hit']);
   });
 
-  it('move up on right days, stop at 16 days, and start over on a miss', () => {
+  it('move up on right days, stop at 64 days, and start over on a miss', () => {
     const history = [answer('q', false, '2026-01-01')];
     const rounds = [
       ['2026-01-02', 1, '2026-01-04'], ['2026-01-04', 2, '2026-01-08'],
       ['2026-01-08', 3, '2026-01-16'], ['2026-01-16', 4, '2026-02-01'],
-      ['2026-02-01', 4, '2026-02-17'],
+      ['2026-02-01', 5, '2026-03-05'], ['2026-03-05', 6, '2026-05-08'],
+      ['2026-05-08', 6, '2026-07-11'],
     ] as const;
     for (const [day, box, dueDay] of rounds) {
       history.push(answer('q', true, day));
@@ -38,10 +39,20 @@ describe('the boxes', () => {
       expect(dueQuestionIds(history, day)).toEqual([]);
       expect(dueQuestionIds(history, dueDay)).toEqual(['q']);
     }
-    history.push(answer('q', false, '2026-02-17'));
-    expect(standing(history, '2026-02-17')).toEqual([{ questionId: 'q', box: 0, dueDay: '2026-02-18' }]);
-    history.push(answer('q', true, '2026-02-18'));
-    expect(standing(history, '2026-02-18')).toEqual([{ questionId: 'q', box: 1, dueDay: '2026-02-20' }]);
+    history.push(answer('q', false, '2026-07-11'));
+    expect(standing(history, '2026-07-11')).toEqual([{ questionId: 'q', box: 0, dueDay: '2026-07-12' }]);
+    history.push(answer('q', true, '2026-07-12'));
+    expect(standing(history, '2026-07-12')).toEqual([{ questionId: 'q', box: 1, dueDay: '2026-07-14' }]);
+  });
+
+  it('bring a question that is right every time it is due back on days 2, 6, 14, 30, 62, and then 126', () => {
+    const history: ReviewAnswer[] = [];
+    const due = [];
+    for (const day of ['2026-01-01', '2026-01-03', '2026-01-07', '2026-01-15', '2026-01-31', '2026-03-04'] as const) {
+      history.push(answer('q', true, day));
+      due.push(standing(history, day)[0]?.dueDay);
+    }
+    expect(due).toEqual(['2026-01-03', '2026-01-07', '2026-01-15', '2026-01-31', '2026-03-04', '2026-05-07']);
   });
 });
 

@@ -5,7 +5,7 @@ import type { ProgressEvent, Run } from '../../src/core/events';
 import { COURSES, THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import {
-  CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, createQuestion, dueQuestionIds,
+  CHOICES, FEWEST_CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, createQuestion, dueQuestionIds,
   inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, sectionPool, seededRandom, taughtIn,
 } from '../../src/engine';
 import type { BuiltLesson, LessonSpec, Question, ReviewAnswer } from '../../src/engine';
@@ -316,30 +316,47 @@ describe('the checkpoint', () => {
 });
 
 describe('answer tiles', () => {
+  const taughtBy = (at: number) => section.chords.filter((item) => taughtIn(section, item.idea) <= at).map((item) => item.chord as string);
+
   it('come with every label question and no tap question', () => {
-    for (const { lesson } of numbered) for (const seed of SEEDS.slice(0, 20)) {
+    for (const { lesson, at } of numbered) for (const seed of SEEDS.slice(0, 20)) {
       for (const item of buildLesson(section, lesson.id, allMissed, NEXT, seed).items) {
         if (answerMode(item.question) !== 'label') {
           expect(item.choices).toBeUndefined();
           continue;
         }
-        expect(item.choices).toHaveLength(CHOICES);
-        expect(new Set(item.choices).size).toBe(CHOICES);
+        // A note question has four of the seven numbers. A chord question has the chords taught so far, up to four.
+        const chord = item.question.kind === 'nameChord' || item.question.kind === 'tuneChord';
+        const tiles = chord ? Math.min(CHOICES, Math.max(FEWEST_CHOICES, taughtBy(at).length)) : CHOICES;
+        expect(item.choices).toHaveLength(tiles);
+        expect(new Set(item.choices).size).toBe(tiles);
         expect(item.choices).toContain(item.question.answer);
         expect([...(item.choices ?? [])].sort((a, b) => parseInt(a, 10) - parseInt(b, 10))).toEqual(item.choices);
       }
     }
   });
 
-  it('use chords already taught where there are enough of them', () => {
-    const taughtBy = (at: number) => section.chords.filter((item) => taughtIn(section, item.idea) <= at).map((item) => item.chord as string);
-    for (const { lesson, at } of numbered.filter((entry) => taughtBy(entry.at).length >= CHOICES)) {
+  it('never name a chord the lesson has not reached, once two chords are taught', () => {
+    for (const { lesson, at } of numbered.filter((entry) => taughtBy(entry.at).length >= FEWEST_CHOICES)) {
       for (const seed of SEEDS.slice(0, 20)) {
-        for (const item of buildLesson(section, lesson.id, [], NEXT, seed).items) {
+        for (const history of [[], allMissed]) for (const item of buildLesson(section, lesson.id, history, NEXT, seed).items) {
           if (item.question.kind === 'nameChord') for (const choice of item.choices ?? []) expect(taughtBy(at)).toContain(choice);
         }
       }
     }
+  });
+
+  it('are the one chord taught and the next to come, in the lesson that teaches the first chord', () => {
+    const first = numbered.find((entry) => taughtBy(entry.at).length === 1);
+    expect(first?.lesson.id).toBe('chord-1');
+    const tiles = SEEDS.slice(0, 20).flatMap((seed) => buildLesson(section, 'chord-1', [], NEXT, seed).items.filter((item) => item.question.kind === 'nameChord').map((item) => item.choices?.join()));
+    expect(new Set(tiles)).toEqual(new Set(['1,5']));
+  });
+
+  it('are three in the lesson with three chords taught, and four from the lesson with five', () => {
+    const counts = (id: string) => new Set(SEEDS.slice(0, 20).flatMap((seed) => buildLesson(section, id, [], NEXT, seed).items.filter((item) => item.question.kind === 'nameChord').map((item) => item.choices?.length)));
+    expect(counts('chord-4')).toEqual(new Set([3]));
+    expect(counts('minor-2-6')).toEqual(new Set([4]));
   });
 });
 
