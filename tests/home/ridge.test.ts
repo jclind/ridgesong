@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SECTION_1 } from '../../src/courses/theory';
-import { fillTo, ridge, stopNotes, stopPoints } from '../../src/home/ridge';
+import { fillTo, ridge, stopNotes, stopPoints, tuneNotes } from '../../src/home/ridge';
 
 const notes = stopNotes(SECTION_1);
 const points = stopPoints(notes);
@@ -13,6 +13,13 @@ describe('the ridge', () => {
     expect(points[2]).toEqual([116.5, 64]);
     expect(points[8]).toEqual([352, 298]);
     for (const [i, note] of notes.entries()) for (const [j, other] of notes.entries()) if (note > other) expect(points[i]?.[1]).toBeLessThan(points[j]?.[1] ?? 0);
+  });
+
+  it('has a stop only on the notes its section picks, when the tune has more notes than the section has lessons', () => {
+    const section = { ...SECTION_1, lessons: SECTION_1.lessons.slice(1), ridge: [0, 1, 2, 4, 5, 6, 7, 8] };
+    expect(stopNotes(section)).toEqual([67, 72, 76, 76, 74, 72, 69, 67]);
+    expect(stopPoints(stopNotes(section))).toHaveLength(section.lessons.length);
+    expect(tuneNotes(section)).toEqual(notes);
   });
 
   it('fills as far as the flag, on the first stop too, and everything after the last', () => {

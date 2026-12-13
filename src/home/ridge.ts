@@ -1,9 +1,10 @@
 /**
  * The ridge: a section's tune drawn as a hill, one stop a lesson, each as high as its note.
+ * The section says which notes of the tune are stops.
  * A stop that's done is inked, butter fills the hill as far as the flag, and the flag is on
  * the next stop. Pure markup, in a drawing 390 wide.
  */
-import { pitchClass, scale, scalePitch } from '../engine';
+import { pitchClass, ridgeOf, scale, scalePitch } from '../engine';
 import type { SectionSpec } from '../engine';
 
 export type Point = readonly [x: number, y: number];
@@ -19,11 +20,17 @@ const REACH = 18;
 /** A coordinate to a tenth of a pixel, which keeps the markup short. */
 export const tenth = (n: number) => Math.round(n * 10) / 10;
 
-/** The note of each stop, in order, with home near the C above middle C. */
-export function stopNotes(section: SectionSpec): readonly number[] {
+/** Every note of a section's tune, in order, with home near the C above middle C. */
+export function tuneNotes(section: SectionSpec): readonly number[] {
   const home = scale(section.key)[0];
   const octave = home && pitchClass(home) > 5 ? 4 : 5;
   return section.tune.stops.map((stop) => scalePitch(section.key, stop.position, octave).midi);
+}
+
+/** The note of each stop of the ridge, in order. A tune can have notes that are no stop. */
+export function stopNotes(section: SectionSpec): readonly number[] {
+  const notes = tuneNotes(section);
+  return ridgeOf(section).map((at) => notes[at] ?? 0);
 }
 
 /** Where each stop stands. */

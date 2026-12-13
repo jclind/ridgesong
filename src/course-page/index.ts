@@ -7,7 +7,7 @@
  */
 import { cardRidge } from '../cards/ridge';
 import { sectionTune } from '../cards/section';
-import { onceHeard, playTune } from '../cards/tune';
+import { onceHeard, playTune, ridgeNotes } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
 import type { CourseSpec, LessonSpec, SectionSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
@@ -47,11 +47,12 @@ function openRow(up: NextUp, number: number): string {
 
 /** A section that's finished, folded to one row. `open` unfolds it. Its checkpoint is won, so only its lessons are played again. */
 function finishedRow(section: SectionSpec, number: number, open: boolean, href: (lesson: LessonSpec) => string): string {
-  const { title, notes } = sectionTune(section);
+  const tune = sectionTune(section);
+  const { title } = tune;
   const id = `section-${esc(section.id)}`;
   const lessons = section.lessons.flatMap((lesson, i) => (lesson.kind === 'lesson' ? [`<li><a href="${esc(href(lesson))}" id="${id}-${esc(lesson.id)}"><span>${i + 1}</span>${esc(lesson.title)}</a></li>`] : []));
   return `<li class="row16 done fold36${open ? ' open36' : ''}" data-section="${esc(section.id)}"><button type="button" class="rowbtn29" id="${id}-row" data-open aria-expanded="${open}" aria-controls="${id}" aria-label="Section ${number}, ${esc(title)}, key of ${esc(section.key)}, finished"><span class="num16">${number}</span><span class="rowtext"><b>${esc(title)}</b><small>Key of ${esc(section.key)}</small></span>${CHEVRON}</button>
-    <div class="panel36" id="${id}"${open ? '' : ' inert'}><div class="in36">${cardRidge(notes.map(([midi]) => midi), { width: 330, height: 70, radius: 3.5, label: `${title} as a ridge` })}<button type="button" class="pill wide ghost playpill" id="${id}-play" data-play>${PLAY}</button><ol class="lessons36" aria-label="Play a lesson again">${lessons.join('')}</ol></div></div></li>`;
+    <div class="panel36" id="${id}"${open ? '' : ' inert'}><div class="in36">${cardRidge(ridgeNotes(tune), { width: 330, height: 70, radius: 3.5, label: `${title} as a ridge` })}<button type="button" class="pill wide ghost playpill" id="${id}-play" data-play>${PLAY}</button><ol class="lessons36" aria-label="Play a lesson again">${lessons.join('')}</ol></div></div></li>`;
 }
 
 /** The next section, when nobody has written it yet. There is nothing in it to start. */

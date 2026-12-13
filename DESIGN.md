@@ -23,7 +23,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## The ridge
 
-- The path is a mountain ridge whose rises and dips trace a public-domain tune. Each lesson is one note of the phrase, and its height is the pitch.
+- The path is a mountain ridge whose rises and dips trace a public-domain tune. Each lesson is one note of the phrase, and its height is the pitch. A phrase can have more notes than its section has lessons. The section then picks which notes are stops, and the tune still plays every note.
 - A finished lesson sounds only its own note. The tune stays hidden until the section ends.
 - A finished section lights the whole ridge, plays the phrase, then names the tune. Each section is a new tune and a new key.
 

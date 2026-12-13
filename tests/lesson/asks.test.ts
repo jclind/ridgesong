@@ -81,6 +81,14 @@ describe('askFor on every question a lesson can ask', () => {
       expect(() => askFor(item)).toThrow(/No tune/);
     }
   });
+
+  it('draws every note of the tune under a tune question, whichever of them the section has stops on', () => {
+    const picked = { ...SECTION_1, ridge: [0, 1, 2, 4, 5, 6, 7, 8] };
+    for (const question of SECTION_1.testOnly.map(createQuestion).filter((one) => one.kind === 'tuneChord')) {
+      const item = { question, choices: ['1', '4', '5'], review: false };
+      expect(askFor(item, { section: picked })).toEqual(askFor(item, { section: SECTION_1 }));
+    }
+  });
 });
 
 describe('the lesson keyboard', () => {
