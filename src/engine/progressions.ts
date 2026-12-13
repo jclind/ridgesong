@@ -46,6 +46,32 @@ function voice(chord: Chord, range: MidiRange, previous?: readonly number[]): Vo
   return { ...chord, midi: nth(candidates, 0) };
 }
 
+/**
+ * The ways a heard chord is spaced, each with its root at the bottom. `low` and `mid` are
+ * the three notes stacked close, an octave apart. `wide` has the root, the fifth over it,
+ * and the third above that.
+ */
+export const VOICINGS = ['low', 'mid', 'wide'] as const;
+export type Voicing = (typeof VOICINGS)[number];
+/** The lowest root of each spacing: the C below middle C, or middle C. */
+const ROOT_FROM: Record<Voicing, number> = { low: 48, mid: 60, wide: 48 };
+
+export function isVoicing(value: unknown): value is Voicing {
+  return (VOICINGS as readonly unknown[]).includes(value);
+}
+
+/** A three-note chord in one of the spacings, its root the lowest note. */
+export function voiceRooted(key: Key, number: ChordNumber, voicing: Voicing): VoicedChord {
+  const chord = chordByNumber(key, number);
+  if (chord.size !== 3) throw new Error(`${number} is not a triad`);
+  if (!isVoicing(voicing)) throw new Error(`Unknown voicing: ${String(voicing)}`);
+  const [rootClass, thirdClass, fifthClass] = [nth(chord.pitchClasses, 0), nth(chord.pitchClasses, 1), nth(chord.pitchClasses, 2)];
+  const root = ROOT_FROM[voicing] + ((rootClass - ROOT_FROM[voicing]) % 12 + 12) % 12;
+  const over = (pitch: number) => root + (((pitch - rootClass) % 12) + 12) % 12;
+  const [third, fifth] = [over(thirdClass), over(fifthClass)];
+  return { ...chord, midi: voicing === 'wide' ? [root, fifth, third + 12] : [root, third, fifth] };
+}
+
 export function voiceChord(key: Key, number: ChordNumber, range: MidiRange = PLAYABLE_RANGE): VoicedChord {
   return voice(chordByNumber(key, number), range);
 }

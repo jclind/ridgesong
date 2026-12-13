@@ -2,22 +2,23 @@
  * Questions. A question is plain data built from a short spec, and its ID is enough to
  * build it again. The prompts are the words a learner reads, so one changes only with the course's copy.
  */
-import { questionId, parseQuestionId, QUESTION_ID_VERSION } from '../core/question-id';
+import { questionId, questionIdAt, parseQuestionId } from '../core/question-id';
 import type { QuestionId } from '../core/question-id';
-import { chordByNumber, diatonicChord } from './chords';
+import { chordByNumber, diatonicChord, diatonicChords } from './chords';
 import type { ChordNumber, Degree } from './chords';
-import { isKey, scale, scalePitch } from './keys';
+import { ALL_KEYS, isKey, scale, scalePitch } from './keys';
 import type { Key } from './keys';
 import { isMidi, noteName, pitchClass } from './pitch';
-import { cadence, voiceChord } from './progressions';
-import type { VoicedChord } from './progressions';
+import { VOICINGS, cadence, isVoicing, voiceChord, voiceRooted } from './progressions';
+import type { VoicedChord, Voicing } from './progressions';
 import { TUNES, askableStops, chordUnder, isTuneId } from './tunes';
 import type { TuneId } from './tunes';
 import { nth } from './nth';
+import { HEARD_CHORD, HEARD_NOTE } from './review';
 
 export type QuestionSpec =
   | { readonly kind: 'spellChord'; readonly key: Key; readonly chord: ChordNumber }
-  | { readonly kind: 'nameChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation: 'hear' | 'see' }
+  | { readonly kind: 'nameChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation: 'hear' | 'see'; readonly voicing?: Voicing }
   | { readonly kind: 'findHome'; readonly key: Key }
   | { readonly kind: 'transposeChord'; readonly sourceKey: Key; readonly targetKey: Key; readonly degree: Degree }
   | { readonly kind: 'findNote'; readonly key: Key; readonly degree: Degree }
@@ -43,6 +44,8 @@ export interface NameChordQuestion extends QuestionBase {
   readonly key: Key;
   readonly chord: ChordNumber;
   readonly presentation: 'hear' | 'see';
+  /** How a heard chord is spaced, root at the bottom. Left out, it is the chord as version 1 has it. */
+  readonly voicing?: Voicing;
   readonly notes: readonly number[];
   readonly cadence: readonly VoicedChord[];
   readonly answer: ChordNumber;
@@ -114,6 +117,9 @@ export const QUESTION_KINDS = [
   'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord',
 ] as const satisfies readonly QuestionKind[];
 
+/** The ID version of a heard chord in a named spacing. */
+const HEARD_VERSION = 2;
+
 /** The fewest and most chords a named change can hold. */
 export const CHANGE_STEPS = [2, 4] as const;
 /** Notes for single-note questions sit in the octave from middle C. */
@@ -144,6 +150,15 @@ export function createQuestion(spec: QuestionSpec): Question {
     }
     case 'nameChord': {
       if (spec.presentation !== 'hear' && spec.presentation !== 'see') throw new Error('Invalid presentation');
+      if (spec.voicing !== undefined) {
+        // A heard chord in a named spacing is a version 2 question. Version 1's notes stay as they shipped.
+        if (spec.presentation !== 'hear' || !isVoicing(spec.voicing)) throw new Error('Only a heard chord has a voicing');
+        return {
+          kind: spec.kind, key: spec.key, chord: spec.chord, presentation: spec.presentation, voicing: spec.voicing,
+          id: questionIdAt(HEARD_VERSION, spec.kind, spec.key, spec.chord, spec.presentation, spec.voicing), prompt: 'Which chord is this?',
+          notes: voiceRooted(spec.key, spec.chord, spec.voicing).midi, cadence: cadence(spec.key), answer: spec.chord,
+        };
+      }
       const voiced = voiceChord(spec.key, spec.chord);
       return {
         kind: spec.kind, key: spec.key, chord: spec.chord, presentation: spec.presentation,
@@ -202,10 +217,13 @@ export function createQuestion(spec: QuestionSpec): Question {
   }
 }
 
-function specFromParts(kind: string, parts: readonly string[]): QuestionSpec | null {
-  const [key, second, third] = parts;
+function specFromParts(version: number, kind: string, parts: readonly string[]): QuestionSpec | null {
+  const [key, second, third, fourth] = parts;
   if (!key || !isKey(key)) return null;
   const only = (count: number) => parts.length === count;
+  // Version 2 holds one kind so far: a heard chord with its spacing.
+  if (version === HEARD_VERSION) return kind === 'nameChord' && only(4) && third === 'hear' && isVoicing(fourth) ? { kind, key, chord: second as ChordNumber, presentation: third, voicing: fourth } : null;
+  if (version !== 1) return null;
   switch (kind) {
     case 'spellChord': return only(2) ? { kind, key, chord: second as ChordNumber } : null;
     case 'nameChord': return only(3) ? { kind, key, chord: second as ChordNumber, presentation: third as 'hear' | 'see' } : null;
@@ -227,8 +245,8 @@ function specFromParts(kind: string, parts: readonly string[]): QuestionSpec | n
  */
 export function questionById(id: string): Question | null {
   const parsed = parseQuestionId(id);
-  if (!parsed || parsed.version !== QUESTION_ID_VERSION) return null;
-  const spec = specFromParts(parsed.kind, parsed.parts);
+  if (!parsed) return null;
+  const spec = specFromParts(parsed.version, parsed.kind, parsed.parts);
   if (!spec) return null;
   try {
     const question = createQuestion(spec);
@@ -237,6 +255,37 @@ export function questionById(id: string): Question | null {
     return null;
   }
 }
+
+/**
+ * Every question of a review family, or `null` for a family that is one question. A chord
+ * heard is one family in any key and any spacing, and so is a note heard. `review.ts` names
+ * a question's family.
+ */
+export function familyMembers(family: string): readonly Question[] | null {
+  const [what, which, ...more] = family.split(':');
+  if (more.length || !which || (what !== HEARD_CHORD && what !== HEARD_NOTE)) return null;
+  const known = FAMILIES.get(family);
+  if (known) return known;
+  // A restored backup can hold anything, so a family that names no chord or note is not built, or kept.
+  if (what === HEARD_NOTE ? !/^[1-7]$/.test(which) : !chordNumbers().has(which)) return null;
+  const built = (spec: QuestionSpec): Question[] => {
+    try {
+      return [createQuestion(spec)];
+    } catch {
+      return [];
+    }
+  };
+  const members = ALL_KEYS.flatMap((key) => (what === HEARD_NOTE
+    ? built({ kind: 'hearNote', key, degree: Number(which) as Degree })
+    : [undefined, ...VOICINGS].flatMap((voicing) => built({ kind: 'nameChord', key, chord: which as ChordNumber, presentation: 'hear', ...(voicing ? { voicing } : {}) }))));
+  FAMILIES.set(family, members);
+  return members;
+}
+/** Families already worked out. A family's members depend on nothing but its name. */
+const FAMILIES = new Map<string, readonly Question[]>();
+let numbers: ReadonlySet<string> | undefined;
+/** Every chord number some key has. */
+const chordNumbers = () => (numbers ??= new Set(ALL_KEYS.flatMap((key) => ([3, 4] as const).flatMap((size) => diatonicChords(key, size).map((chord) => chord.number as string)))));
 
 export type TapAnswer = readonly number[];
 export type GivenAnswer = string | TapAnswer | readonly TapAnswer[];

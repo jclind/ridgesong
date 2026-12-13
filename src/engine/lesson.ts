@@ -7,11 +7,11 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
 import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, isListening, questionById } from './questions';
+import { answerMode, createQuestion, familyMembers, isListening, questionById } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
-import { reviewSchedule } from './review';
+import { reviewKey, reviewSchedule } from './review';
 import type { ReviewAnswer, ReviewItem } from './review';
 import { nth } from './nth';
 
@@ -73,33 +73,58 @@ interface Due {
   readonly at: number;
 }
 
+/** The questions a family that is due can come back as: every member this build can build, or the one question it is. */
+function membersOf(entry: ReviewItem): readonly Question[] {
+  const members = familyMembers(entry.family);
+  if (members) return members;
+  const question = questionById(entry.questionId);
+  return question ? [question] : [];
+}
+
+/** One of the questions a due family may come back as: one that wasn't the last asked, where there is one. */
+function freshOf<Item extends { readonly question: Question }>(items: readonly Item[], entry: ReviewItem, random: Random): Item | undefined {
+  if (items.length < 2) return items[0];
+  const others = items.filter(({ question }) => question.id !== entry.questionId);
+  return pick(others.length ? others : items, random);
+}
+
 /** The finished section a question was taught in, or `undefined` for none. */
 const taughtBy = (earlier: readonly SectionSpec[], question: Question) => earlier.find((section) => mayAsk(section, section.lessons.length, question));
 
-/** The due questions a lesson may take, the ones to take first listed first. */
-function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, earlier: readonly SectionSpec[]): Due[] {
-  const due: (Due & { readonly dueDay: LocalDate; readonly rank: number })[] = [];
+/**
+ * The due questions a lesson may take, the ones to take first listed first. A due family of
+ * more than one question comes back as a member the lesson may ask, and not the one asked
+ * last where it has another. `random` picks among those, and is used for nothing else.
+ */
+function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, earlier: readonly SectionSpec[], random: Random): (Due & { readonly family: string })[] {
+  const due: (Due & { readonly family: string; readonly dueDay: LocalDate; readonly rank: number })[] = [];
   for (const entry of reviewSchedule(answers, today)) {
     if (entry.dueDay > today) continue;
-    const question = questionById(entry.questionId);
-    if (!question) continue;
-    const ideas = section.ideasOf(question) ?? [];
-    if (ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question)) {
-      due.push({ question, section, at, dueDay: entry.dueDay, rank: Math.min(...ideas.map((idea) => lesson.reviews.indexOf(idea))) });
+    const members = membersOf(entry);
+    const own = members.flatMap((question) => {
+      const ideas = section.ideasOf(question) ?? [];
+      return ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question) ? [{ question, ideas }] : [];
+    });
+    const here = freshOf(own, entry, random);
+    if (here) {
+      due.push({ question: here.question, section, at, family: entry.family, dueDay: entry.dueDay, rank: Math.min(...here.ideas.map((idea) => lesson.reviews.indexOf(idea))) });
       continue;
     }
     // The lesson's own ideas come first, then whatever a finished section taught.
-    const taught = taughtBy(earlier, question);
-    if (taught) due.push({ question, section: taught, at: Infinity, dueDay: entry.dueDay, rank: lesson.reviews.length });
+    const before = freshOf(members.flatMap((question) => {
+      const taught = taughtBy(earlier, question);
+      return taught ? [{ question, taught }] : [];
+    }), entry, random);
+    if (before) due.push({ question: before.question, section: before.taught, at: Infinity, family: entry.family, dueDay: entry.dueDay, rank: lesson.reviews.length });
   }
   // The schedule is already ordered by due day, then ID, and this sort keeps that order inside a rank.
   return due.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.rank - b.rank));
 }
 
 /** What a review lesson may ask once nothing else is due: the questions already met, the ones to take first listed first. */
-function metFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, due: readonly Due[]): Due[] {
-  const taken = new Set<string>(due.map(({ question }) => question.id));
-  const met = reviewSchedule(answers, today).filter(({ questionId }) => !taken.has(questionId)).sort((a, b) => b.missDays - a.missDays || (a.lastDay < b.lastDay ? -1 : a.lastDay > b.lastDay ? 1 : 0));
+function metFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, due: readonly { readonly family: string }[]): Due[] {
+  const taken = new Set<string>(due.map(({ family }) => family));
+  const met = reviewSchedule(answers, today).filter(({ family }) => !taken.has(family)).sort((a, b) => b.missDays - a.missDays || (a.lastDay < b.lastDay ? -1 : a.lastDay > b.lastDay ? 1 : 0));
   return met.flatMap(({ questionId }) => {
     const question = questionById(questionId);
     const ideas = (question && section.ideasOf(question)) ?? [];
@@ -129,15 +154,16 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const lesson = nth(section.lessons, at - 1);
   const random = seededRandom(`${seed}:${section.id}:${lessonId}`);
   const places = lesson.slots.filter((slot) => slot.yields).length;
-  const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier);
+  const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier, seededRandom(`${seed}:${section.id}:${lessonId}:family`));
   const reviews = lesson.review ? [...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)).slice(0, places) : due.slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
-  const dueIds = new Set<string>(reviewSchedule(answers, today).flatMap(({ questionId, dueDay }) => (dueDay <= today ? [questionId] : [])));
-  const met = new Set<string>(answers.map(({ questionId }) => questionId));
+  // Due and met go by family, so a chord heard in one key counts as met in another.
+  const dueFamilies = new Set<string>(reviewSchedule(answers, today).flatMap(({ family, dueDay }) => (dueDay <= today ? [family] : [])));
+  const met = new Set<string>(answers.map(({ questionId }) => reviewKey(questionId)));
   /** The questions of a pool to draw from first. */
   const first = (pool: readonly Question[]) => {
-    const ahead = lesson.review ? pool.filter(({ id }) => dueIds.has(id)) : [];
-    const unmet = pool.filter(({ id }) => !met.has(id));
+    const ahead = lesson.review ? pool.filter(({ id }) => dueFamilies.has(reviewKey(id))) : [];
+    const unmet = pool.filter(({ id }) => !met.has(reviewKey(id)));
     return ahead.length ? ahead : unmet.length ? unmet : pool;
   };
   const uses = new Map<string, number>(reviews.map(({ question }) => [question.id, 1]));
@@ -183,14 +209,16 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   // After the last lesson every idea is taught and every listening delay has passed.
   const at = Infinity;
   const schedule = reviewSchedule(answers, today);
-  const standing = new Map<string, ReviewItem>(schedule.map((entry) => [entry.questionId, entry]));
+  const standing = new Map<string, ReviewItem>(schedule.map((entry) => [entry.family, entry]));
+  const stands = (question: Question) => standing.get(reviewKey(question.id));
+  const family = seededRandom(`${seed}:${section.id}:review:family`);
   /** Due first, then never met, then answered longest ago. Ties go to the one missed on more days. */
   const bySeen = (a: Question, b: Question) => {
-    const [x, y] = [standing.get(a.id), standing.get(b.id)];
+    const [x, y] = [stands(a), stands(b)];
     const [seenX, seenY] = [x?.lastDay ?? '', y?.lastDay ?? ''];
     return seenX < seenY ? -1 : seenX > seenY ? 1 : (y?.missDays ?? 0) - (x?.missDays ?? 0);
   };
-  const isDue = (question: Question) => (standing.get(question.id)?.dueDay ?? '9') <= today;
+  const isDue = (question: Question) => (stands(question)?.dueDay ?? '9') <= today;
 
   // Which finished section's tune the review ends on, and what it asks about it.
   const tunes = shuffled([section, ...earlier].flatMap((from) => from.testOnly.map((spec) => ({ from, question: createQuestion(spec) })).filter(({ question }) => question.kind === 'tuneChord')), random)
@@ -201,14 +229,18 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const chosen = new Map<string, { question: Question; review: boolean; section: SectionSpec }>();
   for (const entry of schedule) {
     if (chosen.size >= length || entry.dueDay > today) continue;
-    const question = questionById(entry.questionId);
-    if (!question || question.kind === 'tuneChord') continue;
-    const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
-    if (from) chosen.set(question.id, { question, review: true, section: from });
+    // A due family comes back as a member some finished section taught, and not the one asked last where there is another.
+    const back = freshOf(membersOf(entry).flatMap((question) => {
+      if (question.kind === 'tuneChord') return [];
+      const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
+      return from ? [{ question, from }] : [];
+    }), entry, family);
+    if (back) chosen.set(back.question.id, { question: back.question, review: true, section: back.from });
   }
 
   const pool = sectionPool(section);
-  for (const question of shuffled(pool.filter(({ id }) => !chosen.has(id)), random).sort(bySeen)) {
+  const back = new Set<string>([...chosen.keys()].map(reviewKey));
+  for (const question of shuffled(pool.filter(({ id }) => !back.has(reviewKey(id))), random).sort(bySeen)) {
     if (chosen.size >= length) break;
     chosen.set(question.id, { question, review: false, section });
   }

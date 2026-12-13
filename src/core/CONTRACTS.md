@@ -34,11 +34,12 @@ export const due = addDays(today, 1);
 
 File: `question-id.ts`.
 
-The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1` or `v1:nameChord:F#m:7-m7b5:hear`. The kind is camelCase. A part is letters, digits, `#`, `.`, `_`, and `-`, with no colon and no space, and it starts with a letter, a digit, or `#`.
+The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1`, `v1:nameChord:F#m:7-m7b5:hear`, or `v2:nameChord:C:4:hear:wide`. The kind is camelCase. A part is letters, digits, `#`, `.`, `_`, and `-`, with no colon and no space, and it starts with a letter, a digit, or `#`.
 
 - One ID names one question. The engine rebuilds the whole question from its ID, with no stored pool.
 - An ID is for good. It sits in saved events and in backup codes, so a shipped ID never comes to mean a different question. A question that changes gets a new kind or a new version.
-- Review tracks a question by its ID. Two presentations that should share one review history share one ID. Hearing a chord and seeing it are separate IDs on purpose.
+- Review tracks a family of questions, and the engine's `reviewKey` names a question's family from its ID. Most families are one question, named by its ID. A chord heard is one family in any key and any spacing, and a note heard is one family in any key, because the ear is asked the same thing each time. Hearing a chord and seeing it are separate families on purpose, and so is a chord built in one key and in another. An ID from before families counts in the family it names, so no saved answer is left out.
+- A build writes more than one version. `questionId` writes version 1 and `questionIdAt` a named version. Version 2 holds one kind so far, a heard chord with its spacing. A version 1 ID is never rewritten as a version 2 one.
 - IDs are unique within a course. The course is the log's key and is not part of the ID.
 - A build can meet an ID it doesn't know, from a newer build's backup code or a retired kind. `parseQuestionId` returns `null` only for text that isn't laid out as an ID. Code that rebuilds questions skips an ID it can't rebuild and never throws on one. The event stays in the log.
 - The practice rules sort questions into skills. The engine owns the skill names and exports a `SkillOf` function. The rules take it as an argument.
@@ -409,3 +410,4 @@ Saved events name a section and a lesson by ID and are never changed. So when a 
 22. **A run saves its question list when it starts**, in one `start` event, in place of rebuilding it from the log. A rebuild could change after a reload, a clock change, or a new build with new lesson data, so a learner picking a lesson back up could see other questions. The cost is a few hundred characters a sitting, about a fifth more stored text over two years of heavy use.
 23. **A rewritten section maps the old IDs at read time**, in place of a one-time migration that writes new events. Written events would go into every backup code, and an old tab and a new one could each write them. The cost is a lookup each time the path is worked out.
 24. **An answer keeps what was given and how long it took**, before anything reads them. The cost is a few characters an answer, which compression takes most of.
+25. **Review goes by family, not by question ID**, so that a chord heard in a new key or a new spacing is the same thing to review, and a due one can come back as a question the learner can't have memorized. The cost is that what counts as one family is a rule in the engine, and changing it later moves when saved answers come due. Nothing saved changes.

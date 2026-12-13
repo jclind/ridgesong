@@ -7,8 +7,10 @@
 
 export type QuestionId = `v${number}:${string}`;
 
-/** The version new IDs are written with. */
+/** The version an ID is written with unless its kind says otherwise. */
 export const QUESTION_ID_VERSION = 1;
+/** Every version this build writes. A question that would change what a shipped ID means gets its ID at a later one. */
+export const QUESTION_ID_VERSIONS = [1, 2] as const;
 
 export interface QuestionIdParts {
   readonly version: number;
@@ -22,12 +24,18 @@ const VERSION = /^v([1-9]\d*)$/;
 const KIND = /^[a-z][A-Za-z0-9]*$/;
 const PART = /^[A-Za-z0-9#][A-Za-z0-9#._-]*$/;
 
-/** Builds an ID at the current version. Throws on a kind or part the layout can't hold. */
+/** Builds an ID at version 1. Throws on a kind or part the layout can't hold. */
 export function questionId(kind: string, ...parts: readonly (string | number)[]): QuestionId {
+  return questionIdAt(QUESTION_ID_VERSION, kind, ...parts);
+}
+
+/** Builds an ID at a version this build writes. Throws on a version it doesn't, or a kind or part the layout can't hold. */
+export function questionIdAt(version: number, kind: string, ...parts: readonly (string | number)[]): QuestionId {
+  if (!(QUESTION_ID_VERSIONS as readonly number[]).includes(version)) throw new Error(`Invalid question ID version: ${version}`);
   if (!KIND.test(kind)) throw new Error(`Invalid question kind: ${kind}`);
   const texts = parts.map(String);
   for (const part of texts) if (!PART.test(part)) throw new Error(`Invalid question ID part: ${part}`);
-  return `v${QUESTION_ID_VERSION}:${[kind, ...texts].join(':')}`;
+  return `v${version}:${[kind, ...texts].join(':')}`;
 }
 
 /** Splits an ID. Returns `null` for text that is not laid out as one. It does not say whether the engine knows the question. */
