@@ -1768,15 +1768,16 @@ a.sec60 { text-decoration: none; }
 .keyplay82 svg { margin-left: 2px; }
 .slots82 { display: flex; gap: 8px; margin-top: 20px; }
 .place82 { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.slot82 { position: relative; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; color: var(--ink); background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); transition: background-color .15s, box-shadow .15s, transform .12s ease-out, filter .12s ease-out; }
+.slot82 { position: relative; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; color: var(--ink); background: #FCFCF9; --ring82: inset 0 0 0 1.5px var(--ink); --foot82: 0px; box-shadow: var(--ring82), 0 var(--foot82) 0 var(--ink); transition: background-color .15s, box-shadow .12s ease-out, transform .12s ease-out; }
 .slot82 b { font-size: 22px; line-height: 28px; font-weight: 500; }
 .slot82.empty b { color: var(--muted); }
-.slot82.given { background: none; box-shadow: inset 0 0 0 1.5px #C9C8BF; }
-.slot82.at { background: #ECEADF; box-shadow: inset 0 0 0 3px var(--ink); }
+.slot82.given { background: none; --ring82: inset 0 0 0 1.5px #C9C8BF; }
+.slot82.at { background: #ECEADF; --ring82: inset 0 0 0 3px var(--ink); }
 .slot82.right { background: var(--butter); }
-.slot82.fix { background: var(--ink); color: var(--paper); box-shadow: none; }
-/* The place whose chord is sounding stands up on an ink foot, whatever it holds. */
-.slot82.on { transform: translateY(-5px); filter: drop-shadow(0 5px 0 var(--ink)); }
+.slot82.fix { background: var(--ink); color: var(--paper); --ring82: inset 0 0 0 0 transparent; }
+/* The place whose chord is sounding stands up on an ink foot, whatever it holds. The foot is a
+   shadow of the box alone, since a filter would also shadow the number of a place with no fill. */
+.slot82.on { transform: translateY(-5px); --foot82: 5px; }
 .was82 { height: 20px; font-size: 13px; line-height: 20px; color: var(--ink); }
 .was82 i { display: block; min-width: 28px; padding: 0 6px; border-radius: 10px; text-align: center; font-style: normal; font-weight: 500; background: var(--blush); }
 /* The key's own label as the button that plays it, with the numbers of its chords, each lit as it sounds. */
