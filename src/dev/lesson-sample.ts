@@ -73,7 +73,19 @@ const heardChange = (steps: readonly string[], missing: number | null, choices: 
 const THREE = CHORDS.slice(0, 3);
 const CHANGES: readonly Ask[] = [heardChange(['1', '4', '5', '1'], 1, THREE), heardChange(['1', '5', '4', '1'], null, THREE, 'Home, the pull back, away, then home.'), heardChange(['1', '5', '6m', '4'], null, CHORDS, 'Home, the pull back, a darker turn, then away.'), heardChange(['6m', '4', '1', '5'], null, CHORDS, 'A darker turn, away, home, then the pull back.')];
 
+// The hearing questions, to try their layouts side by side: a note, a chord, a chord compared with its answers, and a chord's low note.
+const HEARD: readonly Ask[] = [
+  { form: 'listen', id: null, key: 'C', text: 'Which chord is this?', what: 'chord', cadence: CADENCE, cadenceLabels: LABELS, target: F, answer: '4', choices: CHORDS, right: 'F, A, C leans away from home.', wrong: "It's 4. F, A, C leans away from home." },
+  { form: 'listen', id: null, key: 'C', text: 'Which number is this note?', what: 'note', cadence: CADENCE, cadenceLabels: LABELS, target: [64], answer: '3', choices: NOTES, right: 'E is two white keys above home.', wrong: "It's 3. E is two white keys above home." },
+  { form: 'listen', id: null, key: 'C', text: 'Which chord is this?', what: 'chord', cadence: CADENCE, cadenceLabels: LABELS, target: G, answer: '5', choices: CHORDS.slice(0, 3), compare: [C, F, G], right: 'G, B, D pulls back toward home.', wrong: "It's 5. G, B, D pulls back toward home." },
+  { form: 'listen', id: null, key: 'C', text: 'Which number is the low note?', what: 'note', cadence: CADENCE, cadenceLabels: LABELS, target: [53], voiced: [53], lead: [53, 57, 60], answer: '4', choices: [{ value: '1', name: 'C' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }], right: 'The low note was F, the 4.', wrong: 'The low note was F, the 4.' },
+];
+
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
+  'listen-now': { asks: HEARD, look: PICKED_LOOK, again: false, report: true },
+  'listen-pill': { asks: HEARD, look: { ...PICKED_LOOK, listen: 'pill' }, again: false, report: true },
+  'listen-place': { asks: HEARD, look: { ...PICKED_LOOK, listen: 'place' }, again: false, report: true },
+  'listen-play': { asks: HEARD, look: { ...PICKED_LOOK, listen: 'play' }, again: false, report: true },
   // A heard change: one chord missing, then three with all four to name.
   change: { asks: CHANGES, look: PICKED_LOOK, again: false, report: true },
   // The question screen as first drawn: a wrong chord is named and passed.

@@ -1823,3 +1823,18 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .slot82, .keynums82 span, .head82, .head82.glide82 { transition: none !important; }
   .slot82.at.empty::before { animation: none !important; }
 }
+
+/* Looks on trial for a hearing question. */
+.hear83 .slot82.given { color: var(--muted); }
+.cap83 { margin: 0 0 16px; height: 18px; font-size: 14px; line-height: 18px; color: var(--muted); }
+.cap83 span { display: none; }
+.hear83[data-now="key"] .cap83 [data-n="key"], .hear83[data-now="lead"] .cap83 [data-n="lead"], .hear83[data-now="chords"] .cap83 [data-n="chords"] { display: block; }
+.big83 { width: 96px; height: 96px; border-radius: 48px; display: grid; place-items: center; background: #FCFCF9; box-shadow: inset 0 0 0 2px var(--ink); color: var(--ink); }
+.big83 .pl82 { display: grid; }
+.big83 .pl82 svg { margin-left: 6px; }
+.big83 .st82, .big83.playing .pl82 { display: none; }
+.big83.playing { background: var(--ink); color: var(--paper); box-shadow: none; }
+.big83.playing .st82 { display: block; }
+@media (max-height: 600px) {
+  .big83 { width: 72px; height: 72px; border-radius: 36px; }
+}

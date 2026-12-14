@@ -383,6 +383,96 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }, alone + 1.8);
   }
 
+  // ---- The looks on trial for a hearing question. The key's label plays the key, and the play button plays what is asked alone once the key has been heard.
+  const STOP_BIG = STOP.replace('width="14" height="14"', 'width="26" height="26"');
+  /** What a hearing question is doing: at rest, setting the key, playing the chord before a low note, or playing what is asked. */
+  const hearingNow = (Q: ListenAsk) => (!playing ? 'rest' : keying ? 'key' : Q.lead && cueAt === Q.cadence.length ? 'lead' : 'chords');
+  const markHearing = (Q: ListenAsk) => {
+    find('.hear83')?.setAttribute('data-now', hearingNow(Q));
+    if (look.listen !== 'pill') find('#again')?.setAttribute('aria-label', playing ? 'Stop' : 'Play again');
+    const head = find('.head82');
+    if (!head) return;
+    const k = cueAt - Q.cadence.length;
+    head.classList.toggle('glide82', head.classList.contains('on') && k > 0);
+    head.classList.toggle('on', k >= 0);
+    if (k >= 0) head.style.setProperty('--k', String(k));
+  };
+  function hearing(Q: ListenAsk, key?: 'first' | 'alone') {
+    quiet();
+    const set = (k: number) => {
+      cueAt = k;
+      el.querySelectorAll('[data-c]').forEach((s) => s.classList.toggle('on', Number(s.getAttribute('data-c')) === k));
+      markHearing(Q);
+    };
+    const busy = (on: boolean) => {
+      playing = on;
+      find('#again')?.classList.toggle('playing', on);
+      markHearing(Q);
+    };
+    keying = key !== undefined;
+    busy(true);
+    const lead = key ? Q.cadence : [];
+    if (key === 'first') st.keyed = true;
+    const lastChord = lead.length - 1;
+    lead.forEach((c, k) => later(() => {
+      set(k);
+      chord(c, 0, k === lastChord ? 1.4 : 0.85, 0.11);
+    }, k * STEP));
+    if (lead.length) later(() => set(-1), STEP * lastChord + 1.1);
+    const from = !lead.length ? 0 : lead.length === 4 ? TARGET_AT : STEP * lastChord + 1.5;
+    if (key === 'alone') return later(() => {
+      set(-1);
+      busy(false);
+    }, from);
+    const sounds = Q.voiced ?? Q.target;
+    const [only] = sounds;
+    const alone = Q.lead ? from + LOW_AFTER : from;
+    if (Q.lead) {
+      const before = Q.lead;
+      later(() => {
+        keying = false;
+        set(Q.cadence.length);
+        chord(before);
+      }, from);
+    }
+    later(() => {
+      keying = false;
+      set(Q.cadence.length + (Q.lead ? 1 : 0));
+      if (Q.what !== 'chord' && only !== undefined) note(only);
+      else chord(sounds);
+    }, alone);
+    later(() => {
+      set(-1);
+      busy(false);
+    }, alone + 1.8);
+  }
+  function hearingHTML(Q: ListenAsk): string {
+    const c = Q.cadence.length;
+    const now = `data-now="${hearingNow(Q)}"`;
+    const target = c + (Q.lead ? 1 : 0);
+    if (look.listen === 'pill') {
+      const chip = (k: number, n: string) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}">${esc(n)}</span>`;
+      const lead = Q.lead ? `<span data-c="${c}" class="lead81${cueAt === c ? ' on' : ''}">${STACK}</span>` : '';
+      return `<div class="listen hear83" ${now}><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button><div class="cue" aria-hidden="true"><div class="cuewhat"><div>${lead}${chip(target, '?')}</div><small>The ${Q.what}</small></div></div></div>`;
+    }
+    if (look.listen === 'play') {
+      const says = Q.lead ? ['The chord', 'Its low note'] : ['', `The ${Q.what}`];
+      return `<div class="change82 hear83" ${now}><p class="cap83" aria-hidden="true"><span data-n="key">Setting the key</span><span data-n="lead">${says[0]}</span><span data-n="chords">${says[1]}</span></p><button class="big83${playing ? ' playing' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"><span class="pl82">${playIcon(30)}</span>${STOP_BIG}</button></div>`;
+    }
+    // One place, as a heard change has four: a dot over it as it sounds, and the pick shown in it.
+    const got = st.a ?? null;
+    const under = (was: string) => `<small class="was82">${was ? `<i>You: ${esc(was)}</i>` : ''}</small>`;
+    const before = Q.lead ? `<div class="place82"><span class="slot82 given" role="img" aria-label="The chord">${STACK}</span>${under('')}</div>` : '';
+    const ok = got === Q.answer;
+    const place = st.checked
+      ? `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="It is ${esc(Q.answer)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(Q.answer)}</b></span>${under(ok ? '' : got ?? '')}</div>`
+      : `<div class="place82"><span class="slot82 at${got === null ? ' empty' : ''}" role="img" aria-label="${got === null ? 'Not named yet' : `Your pick, ${esc(got)}`}"><b>${esc(got ?? '?')}</b></span>${under('')}</div>`;
+    const head = `<i class="head82${cueAt >= c ? ' on' : ''}" style="--k:${Math.max(0, cueAt - c)}" aria-hidden="true"></i>`;
+    const gone = st.checked === true && why(Q) !== '';
+    const play = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
+    return `<div class="change82 hear83" ${now}><p class="cap82" aria-hidden="true">Setting the key</p><div class="slots82" role="group" aria-label="What plays, in order">${head}${before}${place}</div>${play}</div>`;
+  }
+
   // ---- A question about a tune: it plays over its chords, its stops lighting as it goes.
   function hum(Q: TuneAsk) {
     quiet();
@@ -410,7 +500,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   const slotsOf = (Q: ChangeAsk) => st.slots ?? Q.shown;
   const openPlaces = (Q: ChangeAsk) => Q.shown.flatMap((shown, place) => (shown === null ? [place] : []));
   /** The numbers of the chords that set the key. Each lights as it sounds. */
-  const keyNumbers = (Q: ChangeAsk) => Q.cadenceLabels.map((label, k) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}" aria-hidden="true">${esc(label)}</span>`).join('');
+  const keyNumbers = (Q: ChangeAsk | ListenAsk) => Q.cadenceLabels.map((label, k) => `<span data-c="${k}" class="${cueAt === k ? 'on' : ''}" aria-hidden="true">${esc(label)}</span>`).join('');
   /** What a heard change is doing: at rest, setting the key, or playing its chords. */
   const nowOf = () => (!playing ? 'rest' : keying ? 'key' : 'chords');
   /** Marks what is drawn with where the playing has got to, without drawing the screen again. */
@@ -625,7 +715,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const nudge = st.nudge === undefined ? '' : `<p class="sub slip81">${esc(st.nudge.line)}</p>`;
     const looked = st.nudge === undefined ? '' : `;--at81:${((st.nudge.at - clock.elapsed()) / 1000).toFixed(2)}s`;
     // On a heard change that sets its key first, the key's label is the button that plays those chords again.
-    const keyPlays = Q.form === 'change' && Q.cadence.length > 0;
+    const keyPlays = (Q.form === 'change' || (Q.form === 'listen' && look.listen !== undefined)) && Q.cadence.length > 0;
     const pill = inKey === undefined ? '' : keyPlays ? `<button class="key72 plays82" id="key" style="${hues}" aria-label="Key of ${esc(inKey)}. Hear the chords that set the key">${SOUNDS}<span>Key of <b>${esc(inKey)}</b></span><span class="keynums82">${keyNumbers(Q)}</span></button>` : `<span class="key72${turns}${st.nudge === undefined ? '' : ' look81'}" style="${hues}${looked}">Key of <b>${esc(inKey)}</b></span>`;
     if (keys) {
       const want = stepOf(Q).want;
@@ -648,7 +738,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     } else if (Q.form === 'change') {
       ({ material, stage } = changeHTML(Q));
     } else {
-      material = `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q)}</div>`;
+      material = look.listen !== undefined ? hearingHTML(Q) : `<div class="listen"><button class="big${playing ? ' playing' : ''}" id="again" aria-label="Play again">${playIcon(30)}</button>${cue(Q)}</div>`;
       stage = tiles(Q);
     }
 
@@ -900,7 +990,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   /** Plays what a question is heard by. */
   function replay(Q: Ask) {
-    if (Q.form === 'listen') listen(Q);
+    if (Q.form === 'listen' && look.listen !== undefined) {
+      // In the looks whose button is a stop while it plays, a tap then stops it.
+      if (playing && look.listen !== 'pill') {
+        quiet();
+        return question();
+      }
+      hearing(Q, st.keyed ? undefined : 'first');
+    } else if (Q.form === 'listen') listen(Q);
     else if (Q.form === 'tune') hum(Q);
     // A tap before the change has first been heard still sets the key first.
     else if (Q.form === 'change') {
@@ -922,6 +1019,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (target.closest('#close')) return options.onClose?.();
         if (target.closest('#again')) return replay(Q);
         if (Q.form === 'change' && pickChange(Q, target)) return;
+        if (Q.form === 'listen' && target.closest('#key')) return hearing(Q, 'alone');
         const key = target.closest('#kb [data-m]');
         if (key && Q.form === 'keys') {
           const m = Number(key.getAttribute('data-m'));
