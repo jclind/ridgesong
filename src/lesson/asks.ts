@@ -126,15 +126,6 @@ export interface LessonLook {
   readonly fix: 'none' | 'copy';
   /** `again`: the waiting keys ripple, and ripple once more every few seconds. */
   readonly guide: 'none' | 'again';
-  /**
-   * How a hearing question is laid out, while its designs are tried side by side. With any
-   * of them the key's label holds the numbers of the chords that set the key and plays them,
-   * and the play button plays what is asked about alone after the first hearing. `pill`: the
-   * big play button stays on top, over the chip for what is asked. `place`: one place in the
-   * middle of the page, with the dot and the button of a heard change. `play`: the round
-   * button alone in the middle, under a line that says what is sounding.
-   */
-  readonly listen?: 'pill' | 'place' | 'play';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };

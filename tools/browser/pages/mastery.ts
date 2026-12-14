@@ -376,6 +376,57 @@ window.proveMastery = async () => {
     ];
   });
 
+  await check("a chord or note heard by ear sets its key once, its label plays the key again, and the sheet's button stops whatever was playing", async () => {
+    const it = await open('test-ready');
+    const run = { kind: 'test', id: 'by-ear', section: section.id } as const;
+    const item = buildTest(section, run.id, 20).find(({ question }) => question.kind === 'hearNote' || question.kind === 'hearBass' || (question.kind === 'nameChord' && question.presentation !== 'see'));
+    if (!item) return ['the test asks nothing by ear'];
+    it.store.record(THEORY.id, { type: 'start', run, questions: [item.choices ? { id: item.question.id, choices: item.choices } : { id: item.question.id }] });
+    it.go({ name: 'test', params: { section: section.id, run: run.id } });
+    const now = () => [find('.change82')?.dataset['now'], find('#again')?.getAttribute('aria-label'), find('#key .keynums82 .on')?.textContent ?? '', find('.head82.on') !== null].join();
+    const place = () => find('.slots82 .place82:last-child .slot82');
+    // The key plays before the first hearing, with its numbers lit in the key's label, then what is asked about.
+    it.clock.advance(800);
+    const setting = now();
+    const empty = [all('.slot82').length - (item.question.kind === 'hearBass' ? 1 : 0), place()?.classList.contains('empty'), place()?.textContent];
+    it.clock.advance(9000);
+    const first = it.notes.length;
+    // Play again leaves the key out, and is a stop while it plays.
+    press('#again');
+    it.clock.advance(item.question.kind === 'hearBass' ? 1700 : 100);
+    const sounding = now();
+    it.clock.advance(6000);
+    const alone = it.notes.length - first;
+    // The key's label plays the key and nothing after it.
+    press('#key');
+    it.clock.advance(100);
+    const keyed = now();
+    it.clock.advance(6000);
+    const key = it.notes.length - first - alone;
+    // A pick shows in the place. After a miss the place holds the answer, over the pick.
+    const question = asked(it);
+    all('.tile').find((one) => one.dataset['a'] !== question?.answer)?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    const picked = [place()?.classList.contains('empty'), place()?.textContent === all('.tile.on')[0]?.dataset['a']];
+    press('.go12 #go');
+    it.clock.advance(1000);
+    const marked = [place()?.classList.contains('fix'), place()?.textContent === question?.answer, find('.was82 i')?.textContent === `You: ${all('.tile.wrong')[0]?.dataset['a']}`, find<HTMLButtonElement>('#again')?.disabled];
+    // The key is playing when the sheet's button is pressed: the rest of the key never sounds.
+    press('#key');
+    it.clock.advance(100);
+    const before = it.notes.length;
+    press('#sheet #hear');
+    const answerNotes = it.notes.length - before;
+    it.clock.advance(6000);
+    const late = it.notes.length - before - answerNotes;
+    it.shell.stop();
+    return [
+      is(setting === 'key,Stop,1,false', 'while the key plays', setting), is(empty.join() === '1,true,?', 'the place', empty),
+      is(sounding === 'chords,Stop,,true', 'played again', sounding), is(alone > 0 && key > 0 && first === key + alone, 'the key once, then alone', { first, alone, key }),
+      is(keyed === 'key,Stop,1,false', "the key's label", keyed), is(picked.join() === 'false,true', 'a pick', picked), is(marked.join() === 'true,true,true,true', 'the marks', marked),
+      is(answerNotes > 0 && late === 0, "the sheet's button", { answerNotes, late }),
+    ];
+  });
+
   // ---- midnight, and the clock ----
   await check("a test open past midnight belongs to yesterday: its next tap saves nothing and shows yesterday's skills, and today's try is free", async () => {
     const it = await open('test-open', { at: LATE });
