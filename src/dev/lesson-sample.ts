@@ -61,7 +61,7 @@ const TEN: readonly Ask[] = [
   { form: 'listen', id: null, text: 'Which number is this note?', what: 'note', cadence: CADENCE, cadenceLabels: LABELS, target: [67], answer: '5', choices: NOTES, right: 'G is four white keys above home.', wrong: "It's 5. G is four white keys above home." },
 ];
 
-// A heard change, to try its layouts side by side: one chord missing, then all four to name. Chords from the C below middle C.
+// A heard change: one chord missing, then all four to name. Chords from the C below middle C.
 const LOW: Readonly<Record<string, readonly number[]>> = { '1': [48, 52, 55], '4': [53, 57, 60], '5': [55, 59, 62], '6m': [57, 60, 64] };
 const heardChange = (steps: readonly string[], missing: number | null, choices: readonly { value: string; name: string }[], said = ''): Ask => ({
   form: 'change', id: null, key: 'C', text: missing === null ? 'Name each chord' : 'Which chord is missing?',
@@ -74,13 +74,8 @@ const THREE = CHORDS.slice(0, 3);
 const CHANGES: readonly Ask[] = [heardChange(['1', '4', '5', '1'], 1, THREE), heardChange(['1', '5', '4', '1'], null, THREE, 'Home, the pull back, away, then home.'), heardChange(['1', '5', '6m', '4'], null, CHORDS, 'Home, the pull back, a darker turn, then away.'), heardChange(['6m', '4', '1', '5'], null, CHORDS, 'A darker turn, away, home, then the pull back.')];
 
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
-  'change-strip': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'strip' }, again: false, report: true },
-  'change-label': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'label' }, again: false, report: true },
-  'change-row': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'row' }, again: false, report: true },
-  'change-bar': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'bar' }, again: false, report: true },
-  'change-center': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'center' }, again: false, report: true },
-  'change-dot': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'dot' }, again: false, report: true },
-  'change-mid': { asks: CHANGES, look: { ...PICKED_LOOK, change: 'mid' }, again: false, report: true },
+  // A heard change: one chord missing, then three with all four to name.
+  change: { asks: CHANGES, look: PICKED_LOOK, again: false, report: true },
   // The question screen as first drawn: a wrong chord is named and passed.
   plain: { teach: TEACH, asks: ASKS, look: PLAIN_LOOK, again: false, report: true },
   // The same six with the looks picked later: Press, Play it, and the ripple that repeats.
