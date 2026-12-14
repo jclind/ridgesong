@@ -100,7 +100,23 @@ export interface TuneAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk;
+/** A change is heard chord by chord, and the learner names each chord whose number is left out. */
+export interface ChangeAsk extends AskBase {
+  readonly form: 'change';
+  /** The chords that set the key before the change is first heard, and the numbers over them. Empty for a change that shows some of its own numbers. */
+  readonly cadence: readonly (readonly number[])[];
+  readonly cadenceLabels: readonly string[];
+  /** Each chord of the change as it sounds, in order. */
+  readonly chords: readonly (readonly number[])[];
+  /** The number shown at each place, or `null` where the learner names the chord. */
+  readonly shown: readonly (string | null)[];
+  /** The right number at each place. */
+  readonly answer: readonly string[];
+  readonly choices: readonly Choice[];
+  readonly right: string;
+  readonly wrong: string;
+}
+export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk;
 
 /** What the Check button and a wrong chord do. The designs call these Press, Play it, and the ripple that repeats. */
 export interface LessonLook {
@@ -184,6 +200,15 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
         // The low note sounds where the chord has it. The keyboard, which starts higher, shows the same letter.
         target: [inRange(question.bass)], voiced: [question.bass], lead: question.notes, choices, answer: question.answer, ...first,
       };
+    case 'fillChange':
+    case 'pickChange': {
+      const whole = question.kind === 'pickChange';
+      return {
+        ...base, form: 'change', cadence: whole ? midiOf(question.cadence) : [], cadenceLabels: whole ? numbersOf(question.cadence) : [],
+        chords: question.chords, shown: question.steps.map((step, place) => (whole || place === question.missing ? null : step)), answer: question.steps,
+        choices, ...first,
+      };
+    }
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'tuneChord':

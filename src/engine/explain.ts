@@ -57,6 +57,8 @@ export function keySlips(question: Question, others: readonly Key[]): readonly (
     case 'nameChord':
     case 'tuneChord':
     case 'hearBass':
+    case 'fillChange':
+    case 'pickChange':
       return [];
   }
 }
@@ -101,12 +103,16 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     case 'hearNote':
       return [same(heard(question.key, question.degree))];
     case 'nameChord':
+    case 'fillChange':
     case 'tuneChord': {
       const chord = question.answer;
       const letters = chordLetters(question.key, chord);
-      const pull = question.kind === 'nameChord' && question.presentation !== 'see' && !question.key.endsWith('m') ? PULL[chord] : undefined;
+      const heardIt = question.kind === 'fillChange' || (question.kind === 'nameChord' && question.presentation !== 'see');
+      const pull = heardIt && !question.key.endsWith('m') ? PULL[chord] : undefined;
       return [pull ? { right: `${letters} ${pull}.`, wrong: `It's ${chord}. ${letters} ${pull}.` } : same(`${letters} is the ${chord} chord.`)];
     }
+    case 'pickChange':
+      return [same(heardWords(question.key, question.steps))];
     case 'hearBass':
       return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
@@ -138,6 +144,22 @@ const CHANGES: Readonly<Record<string, string>> = {
   '6m 2m 5': 'Two dark chords, then the pull back.',
 };
 
+/** What each chord of a major key does in a change that is heard, in the same words. */
+const TURNS: Partial<Record<ChordNumber, string>> = { '1': 'home', '4': 'away', '5': 'the pull back', '6m': 'a darker turn' };
+
+/**
+ * The sheet's line for four chords named by ear: what the change does, chord by chord. The
+ * places on the screen hold the numbers, so the line doesn't repeat them. A change with a
+ * chord that has no word of its own is named by its numbers.
+ */
+function heardWords(key: Key, steps: readonly ChordNumber[]): string {
+  const turns = steps.map((step) => TURNS[step]);
+  const [first, ...rest] = turns;
+  const last = rest.pop();
+  if (key.endsWith('m') || first === undefined || last === undefined || rest.some((turn) => turn === undefined)) return `That's ${steps.join(', ')}.`;
+  return `${first.charAt(0).toUpperCase()}${first.slice(1)}, ${[...rest, `then ${last}`].join(', ')}.`;
+}
+
 /** The sheet's line for a change with every chord right. A change with no line of its own is named by its numbers. */
 export function changeWords(question: FollowChangeQuestion): string {
   const own = question.key.endsWith('m') ? undefined : CHANGES[question.steps.join(' ')];
@@ -147,6 +169,6 @@ export function changeWords(question: FollowChangeQuestion): string {
 /** The small name under an answer tile's number: a note's letter, or a chord's name. */
 export function choiceName(question: Question, choice: string): string {
   if (question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass') return noteOf(question.key, Number(choice));
-  if (question.kind === 'nameChord' || question.kind === 'tuneChord') return chordName(question.key, choice as ChordNumber);
+  if (question.kind === 'nameChord' || question.kind === 'tuneChord' || question.kind === 'fillChange' || question.kind === 'pickChange') return chordName(question.key, choice as ChordNumber);
   return '';
 }

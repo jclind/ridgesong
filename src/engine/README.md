@@ -41,6 +41,8 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `nameChord` | `v1:nameChord:C:5:compare` | hears a chord and can play each answer beside it before picking | a label |
 | `hearBass` | `v1:hearBass:C:4` | hears a chord, then its lowest note alone, and picks that note's number | a label |
 | `followChange` | `v1:followChange:C:1:4:5` | builds two to four chords in order | three taps per chord |
+| `fillChange` | `v1:fillChange:C:1-4-5-1:2` | hears three or four chords, sees every number but one, and picks the chord left out | a label |
+| `pickChange` | `v1:pickChange:C:1-5-6m-4` | hears four chords after the cadence and names each one in order | a label per chord |
 | `transposeChord` | `v1:transposeChord:C:G:5` | builds a chord in one key, then in another | three taps each |
 | `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
 
@@ -70,6 +72,7 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - A listening question waits longer. Each idea sets how many lessons pass after it is taught before the ear is tested on it alone.
 - A chord compared with its answers is the exception, and `isGuided` names it. It is how a chord is first heard, so it may be asked in the lesson that teaches the chord. It is reviewed as itself, apart from the chord heard alone.
 - A low note's tiles are the notes the taught chords stand on. A chord's low note is one family to review in any key, `hearBass:4`.
+- A heard change joins its chords' numbers with a dash in one part of its ID, and `fillChange` ends with the place left out, counting from 0. Its chords sound from their roots, close, from the C below middle C. Four chords to name have one set of tiles for every place: the change's own chords, and other taught chords up to four. The answer is right only when every chord is. Each is reviewed as itself.
 - Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. A due family comes back as one of its questions that passes both. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
 - A checkpoint's mix is fixed and it takes no reviews.

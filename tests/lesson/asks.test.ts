@@ -29,6 +29,10 @@ describe('askFor on every question a lesson can ask', () => {
             expect(step.right).not.toBe('');
             expect(step.wrong).not.toBe('');
           }
+        } else if (ask.form === 'change') {
+          for (const want of ask.answer) expect(ask.choices.map((choice) => choice.value)).toContain(want);
+          expect(ask.shown).toHaveLength(ask.chords.length);
+          expect(ask.right).not.toBe('');
         } else {
           expect(ask.choices.map((choice) => choice.value)).toContain(ask.answer);
           expect(ask.right).not.toBe('');

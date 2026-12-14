@@ -60,6 +60,11 @@ export async function learner(tab) {
         if (!right) break;
         if (i < ask.steps.length - 1) await until(async () => (await at()) === i + 1 && (await has('.go12 #go:disabled')), 'the next chord');
       }
+    } else if (ask.form === 'change') {
+      // Each tile fills the next place with no number. A wrong answer misses the first of them.
+      const open = ask.shown.flatMap((shown, place) => (shown === null ? [place] : []));
+      for (const [i, place] of open.entries()) await press(right || i > 0 ? `.tile[data-a="${ask.answer[place]}"]` : `.tile:not([data-a="${ask.answer[place]}"])`);
+      await press('.go12 #go');
     } else {
       await press(right ? `.tile[data-a="${ask.answer}"]` : `.tile:not([data-a="${ask.answer}"])`);
       await press('.go12 #go');

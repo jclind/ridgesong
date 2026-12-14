@@ -9,10 +9,14 @@ import type { ChordNumber, Question, QuestionSpec } from '../../src/engine';
 import { nth } from '../../src/engine/nth';
 
 const CHANGES: readonly (readonly ChordNumber[])[] = [['1', '4', '5'], ['1', '6m', '4'], ['6m', '2m', '5', '1'], ['5', '1']];
+/** Changes to hear, by where each chord stands in its key, so they hold in minor keys too. */
+const HEARD_PLACES = [[0, 3, 4, 0], [0, 4, 5, 3], [0, 3, 0]] as const;
 
 /** Every question the engine can make in the major keys, and a wide sample in the minor ones. */
 function questions(): Question[] {
-  return ALL_KEYS.flatMap((key): Question[] => [
+  return ALL_KEYS.flatMap((key): Question[] => {
+    const HEARD = HEARD_PLACES.map((places) => places.map((place) => nth(diatonicChords(key), place).number));
+    return [
     createQuestion({ kind: 'findHome', key }),
     ...diatonicChords(key).map((chord) => createQuestion({ kind: 'spellChord', key, chord: chord.number })),
     ...[...diatonicChords(key), ...diatonicChords(key, 4)].flatMap((chord) => (['hear', 'see'] as const).map((presentation) => createQuestion({ kind: 'nameChord', key, chord: chord.number, presentation }))),
@@ -25,14 +29,19 @@ function questions(): Question[] {
     ...DEGREES.map((degree) => createQuestion({ kind: 'transposeChord', sourceKey: 'C', targetKey: key, degree })),
     ...DEGREES.flatMap((degree) => (['findNote', 'nameNote', 'hearNote'] as const).map((kind) => createQuestion({ kind, key, degree }))),
     ...(key.endsWith('m') ? [] : CHANGES.map((steps) => createQuestion({ kind: 'followChange', key, steps }))),
+    // A change is heard too: with one chord left out, or with all four to name.
+    ...HEARD.flatMap((steps) => steps.map((_, missing) => createQuestion({ kind: 'fillChange', key, steps, missing }))),
+    ...HEARD.filter((steps) => steps.length === 4).map((steps) => createQuestion({ kind: 'pickChange', key, steps })),
     ...(key.endsWith('m') ? [] : askableStops(TUNES['amazing-grace']).map((stop) => createQuestion({ kind: 'tuneChord', key, tune: 'amazing-grace', stop }))),
-  ]);
+    ];
+  });
 }
 
 /** A right answer, made from the question's own answer the way a learner would give it. */
-function rightAnswer(question: Question): string | number[] | number[][] {
+function rightAnswer(question: Question): string | string[] | number[] | number[][] {
   switch (answerMode(question)) {
     case 'label': return question.answer as string;
+    case 'labels': return [...(question.answer as readonly string[])];
     case 'steps': return (question.answer as readonly (readonly number[])[]).map((chord) => chord.map((pc) => pc + 60).reverse());
     case 'tap': return (question.answer as readonly number[]).map((pc) => pc + 48).reverse();
   }
@@ -41,9 +50,9 @@ function rightAnswer(question: Question): string | number[] | number[][] {
 describe('every question', () => {
   const pool = questions();
 
-  it('covers all ten kinds', () => {
+  it('covers all twelve kinds', () => {
     expect(new Set(pool.map((question) => question.kind))).toEqual(new Set(QUESTION_KINDS));
-    expect(QUESTION_KINDS).toHaveLength(10);
+    expect(QUESTION_KINDS).toHaveLength(12);
   });
 
   it('has an ID of its own that the core layout accepts and that builds the same question again', () => {
@@ -288,7 +297,7 @@ describe('skills', () => {
 
   it('says which questions are answered by ear alone', () => {
     const listening = questions().filter(isListening).map((question) => question.kind);
-    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord', 'hearBass']));
+    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord', 'hearBass', 'fillChange', 'pickChange']));
     expect(isListening(createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'see' }))).toBe(false);
     // A chord compared with its answers is by ear, and is the one kind that is guided.
     const compared = createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'compare' });

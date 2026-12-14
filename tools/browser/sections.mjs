@@ -248,6 +248,52 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     return [[button.join() === 'Keep going,Key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => /^Key of [CG]: \S/.test(line)), 'the questions', prompts]];
   });
 
+  await check('a change heard by ear: one chord left out, then four to name, each saved with what was picked', async () => {
+    await open('heard-change');
+    await me.press('#start');
+    await until(() => me.has('.change82'), 'the change');
+    const places = () => tab.evaluate('return [...document.querySelectorAll(".slot82")].map((one) => (one.classList.contains("given") ? "given" : one.classList.contains("at") ? "at" : one.classList.contains("empty") ? "empty" : one.classList.contains("right") ? "right" : one.classList.contains("fix") ? "fix" : "held")).join()');
+    const missing = await me.now();
+    const first = await places();
+    await me.goOn(await me.answer(true));
+    // The next one sets its key first. Its label holds the key's numbers, and the line over the row says what is playing.
+    await until(() => me.has('#key'), 'the four chords');
+    const four = await me.now();
+    await until(() => tab.evaluate('return document.querySelector(".change82")?.dataset.now === "key" && getComputedStyle(document.querySelector(".cap82")).visibility === "visible"'), 'the key to play');
+    const label = [await text('#key .keynums82'), await text('.cap82'), await text('#again .wplay82'), await places()];
+    // Then a dot sits over the place whose chord is sounding, and the button is a stop.
+    await until(() => me.has('.head82.on'), 'the dot', 12_000);
+    await sleep(300);
+    const dot = await tab.evaluate(`
+      const head = document.querySelector('.head82');
+      const dot = head.getBoundingClientRect();
+      const place = [...document.querySelectorAll('.slot82')][Number(head.style.getPropertyValue('--k'))].getBoundingClientRect();
+      return [Math.abs(dot.left + dot.width / 2 - (place.left + place.width / 2)) < 1, dot.bottom < place.top, document.querySelector('#again').getAttribute('aria-label'), getComputedStyle(document.querySelector('.cap82')).visibility];`);
+    await me.press('#again');
+    await sleep(200);
+    const stopped = await tab.evaluate('return [document.querySelector(".change82").dataset.now, document.querySelector("#again").getAttribute("aria-label"), Boolean(document.querySelector(".head82.on"))]');
+    // A tap on a place moves the caret there, and a tile fills it.
+    await me.press('.slot82[data-s="2"]');
+    const moved = await places();
+    await me.press('.slot82[data-s="0"]');
+    await me.answer(false);
+    await sleep(300);
+    const marked = [await places(), await text('.was82 i'), await tab.evaluate('return [getComputedStyle(document.querySelector(".tiles82")).visibility, document.querySelector("#again").disabled, Boolean(document.querySelector("#sheet #hear"))]')];
+    const saved = (await me.events()).filter((event) => event.type === 'answer').slice(-2).map((event) => [event.questionId === missing.id || event.questionId === four.id, event.correct, event.given]);
+    const gap = missing.shown.indexOf(null);
+    const picked = saved[1]?.[2]?.labels ?? [];
+    return [
+      [first === missing.shown.map((shown) => (shown === null ? 'at' : 'given')).join(), 'the places of the first', first],
+      [label.join('|') === '1451|Setting the key|Play again|at,empty,empty,empty', 'while the key plays', label],
+      [dot.join() === 'true,true,Stop,hidden', 'while a chord sounds', dot],
+      [stopped.join() === 'rest,Play again,false', 'after Stop', stopped],
+      [moved === 'empty,empty,at,empty', 'the caret', moved],
+      [marked[0] === 'fix,right,right,right' && marked[1] === `You: ${picked[0]}` && marked[2].join() === 'hidden,true,true', 'the marks', marked],
+      [saved.length === 2 && JSON.stringify(saved[0]) === JSON.stringify([true, true, { label: missing.answer[gap] }]), 'the missing chord, saved', saved[0]],
+      [saved[1]?.[0] === true && saved[1]?.[1] === false && picked.length === 4 && picked[0] !== four.answer[0] && picked.slice(1).join() === four.answer.slice(1).join(), 'the four chords, saved', saved[1]],
+    ];
+  });
+
   await check('a question in two keys: its two tabs, the letters that fly up to one, and the slide to the other', async () => {
     await open('move-to-g');
     await me.press('#start');
