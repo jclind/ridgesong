@@ -603,7 +603,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const cur = st.at === undefined ? null : slots[st.at] ?? null;
     const [want] = Q.answer;
     // What a tile's small line says would give the answer away, so it waits for Check. Then a moved chart's tiles stay, each name over its number.
-    const stage = `<div class="tiles tiles82${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
+    const stage = `<div class="tiles tiles82 row84${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
       const a = choice.value;
       let cls = '';
       if (st.checked) cls = moves ? ' dim' : a === want ? (st.ok ? ' right' : ' fix') : a === cur ? ' wrong' : ' dim';

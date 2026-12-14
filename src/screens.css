@@ -1808,6 +1808,8 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .num84 { height: 20px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--muted); visibility: hidden; }
 .num84.shown84 { visibility: visible; }
 .into84 { display: flex; align-items: center; height: 32px; margin: 26px 0 22px; }
+/* A chart's tiles sit in one row, four as well as three, so the sheet covers none of them. */
+.tiles.row84:not(.three) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @media (max-height: 600px) {
   .into84 { margin: 10px 0 20px; }
 }
