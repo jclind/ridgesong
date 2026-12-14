@@ -1815,7 +1815,7 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .bar84 { box-sizing: border-box; width: var(--w82); height: 68px; padding: 9px 0 0 11px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .bar84 + .bar84 { border-left: 2px solid var(--ink); }
 .bar84 b { font-size: 24px; line-height: 28px; }
-.bar84 > i { font-style: normal; font-size: 13px; line-height: 16px; letter-spacing: 4px; color: #A3A299; }
+.beats84 { color: #A3A299; }
 .bar84.asked84 { background: #FCFCF9; box-shadow: inset 0 0 0 2.5px var(--ink); }
 .under84 { display: flex; padding: 0 5px 0 2px; }
 .under84 .cell84 { width: var(--w82); padding-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }

@@ -118,6 +118,8 @@ const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
 /** A chord, as three notes stacked. Round heads, so it isn't taken for a menu's three lines. */
 const STACK = '<svg width="20" height="34" viewBox="0 0 12 20" aria-hidden="true"><ellipse cx="6" cy="3.5" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="10" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="16.5" rx="4.6" ry="3" fill="currentColor"/></svg>';
+/** The beats of a bar after its chord, as the slashes a chart has. */
+const BEATS = '<svg class="beats84" width="40" height="12" viewBox="0 0 40 12" aria-hidden="true"><path d="M2 11 7 1M17 11l5-10M32 11l5-10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 /** From a chart's chord in one key to the same chord in the next. */
 const ARROW = '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M9.5 1.5 14 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** Sound coming from an answer tile that plays when tapped. */
@@ -555,8 +557,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // ---- A chord chart, in three looks on trial. Read: one bar's number is asked for. Moved: every bar is written again in another key.
   const chartOpen = (Q: ChartAsk) => (Q.asked === undefined ? Q.bars.map((_, bar) => bar) : [Q.asked]);
   const chartWant = (Q: ChartAsk, bar: number) => Q.answer[Q.asked === undefined ? bar : 0] ?? '';
-  /** Plays the chart a bar at a time, marking the bar that sounds. */
-  function playChart(Q: ChartAsk, chords: readonly (readonly number[])[] = Q.chords) {
+  /** Plays the chart a bar at a time, marking the bar that sounds. `first` is the bar the chords start at. */
+  function playChart(Q: ChartAsk, chords: readonly (readonly number[])[] = Q.chords, first = 0) {
     quiet();
     const set = (k: number) => {
       cueAt = k;
@@ -569,7 +571,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     };
     playing = true;
     chords.forEach((c, k) => later(() => {
-      set(k);
+      set(first + k);
       chord(c, 0, 0.95, 0.15);
     }, k * CHANGE_STEP));
     later(() => {
@@ -606,7 +608,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     let material: string;
     if (kind === 'strip') {
       // A line of bars with barlines, as on a lead sheet. Each bar has its beats as slashes.
-      const line = `<div class="line84" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="bar84${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b><i aria-hidden="true">/ / /</i></div>`).join('')}</div>`;
+      const line = `<div class="line84" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="bar84${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b>${BEATS}</div>`).join('')}</div>`;
       const below = moves
         ? `${into}<div class="line84 moved84" role="group" aria-label="The chart, in ${esc(Q.into ?? '')}">${head('moved')}${Q.bars.map((_, bar) => `<div class="bar84${on('moved', bar)}"${c('moved', bar)}>${well(bar)}</div>`).join('')}</div>`
         : `<div class="under84">${Q.bars.map((_, bar) => `<div class="cell84">${bar === Q.asked ? well(bar) : ''}</div>`).join('')}</div>`;
@@ -1080,7 +1082,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (target.closest('#hear')) {
           if (Q.form === 'change') return playChange(Q);
           // A chart that was read gives the chord asked about. One that was moved plays in its new key.
-          if (Q.form === 'chart') return playChart(Q, Q.asked === undefined ? Q.moved ?? Q.chords : [Q.chords[Q.asked] ?? []]);
+          if (Q.form === 'chart') return Q.asked === undefined ? playChart(Q, Q.moved ?? Q.chords) : playChart(Q, [Q.chords[Q.asked] ?? []], Q.asked);
           // What a play button or the key's label started stops whole, so the rest of it can't sound over the answer.
           if (Q.form === 'listen' || Q.form === 'tune') {
             quiet();
