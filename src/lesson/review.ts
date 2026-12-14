@@ -46,7 +46,9 @@ export function cardTexts(missed: readonly Ask[]): readonly CardText[] {
   return missed.map((ask) => {
     const keys = ask.form === 'keys' ? ask.steps.flatMap((step) => step.key ?? []) : [];
     const key = keys.length ? [`Keys of ${keys.join(' and ')}`] : ask.key === undefined ? [] : [`Key of ${ask.key}`];
-    const showed = ask.form === 'shown' && (times.get(ask.text) ?? 0) > 1 ? [letters(ask.shown)] : [];
+    const twice = (times.get(ask.text) ?? 0) > 1;
+    // A chart read adds the chord asked about, and one moved adds the chart, neither of which is its answer.
+    const showed = !twice ? [] : ask.form === 'shown' ? [letters(ask.shown)] : ask.form === 'chart' ? [ask.asked === undefined ? ask.bars.join(' ') : ask.bars[ask.asked] ?? ''] : [];
     return { text: ask.text, more: [...key, ...showed].join(': ') || null };
   });
 }
@@ -68,7 +70,7 @@ export function reviewHTML(missed: readonly Ask[], counting: boolean, esc: (text
   const cards = cardTexts(missed).map(({ text, more }, j) => {
     // Only the first card's face can be seen. The rest are read out and not drawn.
     const face = `<span class="txt60b">${esc(text)}</span>${more === null ? '' : ` <span class="more60b">${esc(more)}</span>`}`;
-    return `<li class="card60b" data-card="${j}" style="--j:${j}">${j === 0 ? `<span class="dot60b">${missed[0]?.form === 'listen' ? EAR : KEYS}</span>${face}` : `<span class="under60b">${face}</span>`}</li>`;
+    return `<li class="card60b" data-card="${j}" style="--j:${j}">${j === 0 ? `<span class="dot60b">${missed[0]?.form === 'listen' || missed[0]?.form === 'change' ? EAR : KEYS}</span>${face}` : `<span class="under60b">${face}</span>`}</li>`;
   });
   const gaps = Math.max(0, missed.length - 1);
   return `<div class="body60b${counting ? ' wait60b' : ''}"><h1 class="prompt" tabindex="-1">Review mistakes</h1>`
