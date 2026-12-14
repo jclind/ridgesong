@@ -705,14 +705,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         ${line ? `<div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>` : ''}
         <button class="pill wide${waiting && look.guide !== 'none' ? ' off56' : ''}" id="go"${!waiting ? '' : look.guide === 'none' ? ' disabled' : ' aria-disabled="true"'}>${test && st.out ? 'See result' : 'Continue'}</button></div>`;
 
-    // The screen is redrawn on every pick, so keep keyboard focus on the same tile or key.
+    // The screen is redrawn on every pick, so keep keyboard focus on the same tile or key. Stop draws it again too, so the play button keeps it as well.
     const active = doc.activeElement;
-    const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m'), s: active.getAttribute('data-s') } : { a: null, m: null, s: null };
+    const had = active instanceof Element && el.contains(active) ? { a: active.getAttribute('data-a'), m: active.getAttribute('data-m'), s: active.getAttribute('data-s'), again: active.id === 'again' } : { a: null, m: null, s: null, again: false };
     // A missed question that comes back at the end has had a page to say so.
     const review = Q.review && !entry().back ? `<span class="review70">${AGAIN}Review</span>` : '';
     const label = [pill, review].filter(Boolean).join(' ');
     paint(`${label ? `<p class="over71" id="over">${label}</p>` : ''}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(Q.text)}</h1>${nudge}${material}<div class="stage${bounces ? ' bounce63' : ''}${turns}" id="stage"${twoKeys ? ` style="${hues}"` : ''}>${stage}</div>${go}${sheet}`);
-    const back = had.s !== null ? find(`[data-s="${had.s}"]${had.a === null ? '' : `[data-a="${had.a}"]`}`) : had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
+    const back = had.again ? find('#again') : had.s !== null ? find(`[data-s="${had.s}"]${had.a === null ? '' : `[data-a="${had.a}"]`}`) : had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
     if (fresh && twoKeys && st.ok) fly(Q);
     if (sheetUp) lift();

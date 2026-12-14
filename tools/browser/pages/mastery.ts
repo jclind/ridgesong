@@ -397,12 +397,20 @@ window.proveMastery = async () => {
     const sounding = now();
     it.clock.advance(6000);
     const alone = it.notes.length - first;
+    // A second press stops it, and leaves a learner on a keyboard where they were.
+    find('#again')?.focus();
+    press('#again');
+    it.clock.advance(item.question.kind === 'hearBass' ? 1700 : 100);
+    press('#again');
+    const stopped = [now(), document.activeElement?.id];
+    it.clock.advance(6000);
+    const from = it.notes.length;
     // The key's label plays the key and nothing after it.
     press('#key');
     it.clock.advance(100);
     const keyed = now();
     it.clock.advance(6000);
-    const key = it.notes.length - first - alone;
+    const key = it.notes.length - from;
     // A pick shows in the place. After a miss the place holds the answer, over the pick.
     const question = asked(it);
     all('.tile').find((one) => one.dataset['a'] !== question?.answer)?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
@@ -422,7 +430,7 @@ window.proveMastery = async () => {
     return [
       is(setting === 'key,Stop,1,false', 'while the key plays', setting), is(empty.join() === '1,true,?', 'the place', empty),
       is(sounding === 'chords,Stop,,true', 'played again', sounding), is(alone > 0 && key > 0 && first === key + alone, 'the key once, then alone', { first, alone, key }),
-      is(keyed === 'key,Stop,1,false', "the key's label", keyed), is(picked.join() === 'false,true', 'a pick', picked), is(marked.join() === 'true,true,true,true', 'the marks', marked),
+      is(stopped.join() === 'rest,Play again,,false,again', 'stopped', stopped), is(keyed === 'key,Stop,1,false', "the key's label", keyed), is(picked.join() === 'false,true', 'a pick', picked), is(marked.join() === 'true,true,true,true', 'the marks', marked),
       is(answerNotes > 0 && late === 0, "the sheet's button", { answerNotes, late }),
     ];
   });
