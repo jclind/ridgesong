@@ -116,7 +116,29 @@ export interface ChangeAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk;
+/**
+ * A chord chart, one chord a bar. Read: one bar is asked about, and the learner names its
+ * chord's number. Moved: the learner writes the chart again in another key, a letter a bar.
+ */
+export interface ChartAsk extends AskBase {
+  readonly form: 'chart';
+  /** The chart's chords as letters, and what each sounds. */
+  readonly bars: readonly string[];
+  readonly chords: readonly (readonly number[])[];
+  /** The number of each bar's chord, for a look that shows them all once the answer is checked. */
+  readonly numbers?: readonly string[];
+  /** The bar asked about, from 0, on a chart that is read. Left out, the chart is moved. */
+  readonly asked?: number;
+  /** The key a chart is moved to, and what its chords sound there. */
+  readonly into?: string;
+  readonly moved?: readonly (readonly number[])[];
+  readonly choices: readonly Choice[];
+  /** One number for a chart that is read. A letter for each bar of one that is moved. */
+  readonly answer: readonly string[];
+  readonly right: string;
+  readonly wrong: string;
+}
+export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk | ChartAsk;
 
 /** What the Check button and a wrong chord do. The designs call these Press, Play it, and the ripple that repeats. */
 export interface LessonLook {
@@ -126,6 +148,12 @@ export interface LessonLook {
   readonly fix: 'none' | 'copy';
   /** `again`: the waiting keys ripple, and ripple once more every few seconds. */
   readonly guide: 'none' | 'again';
+  /**
+   * How a chord chart is drawn, while its designs are tried side by side. `strip`: one line
+   * of bars with barlines, as on a lead sheet. `places`: a row of the squares a heard change
+   * has. `page`: a card of two bars a row, each bar holding its letter and its answer.
+   */
+  readonly chart?: 'strip' | 'places' | 'page';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };

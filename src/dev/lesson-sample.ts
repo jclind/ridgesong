@@ -81,7 +81,22 @@ const HEARD: readonly Ask[] = [
   { form: 'listen', id: null, key: 'C', text: 'Which number is the low note?', what: 'note', cadence: CADENCE, cadenceLabels: LABELS, target: [53], voiced: [53], lead: [53, 57, 60], answer: '4', choices: [{ value: '1', name: 'C' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }], right: 'The low note was F, the 4.', wrong: 'The low note was F, the 4.' },
 ];
 
+// Chord charts, to try their layouts side by side: two to read, then two to move from C to G. The second of each has four chords and a minor.
+const AM = [57, 60, 64];
+const IN_G: Readonly<Record<string, readonly number[]>> = { G: [55, 59, 62], C: [60, 64, 67], D: [62, 66, 69], Em: [52, 55, 59] };
+const NUMBERS = [{ value: '1', name: 'C' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }];
+const LETTERS = [{ value: 'G', name: '1' }, { value: 'C', name: '4' }, { value: 'D', name: '5' }];
+const CHARTS: readonly Ask[] = [
+  { form: 'chart', id: null, key: 'C', text: 'Which number is this chord?', bars: ['C', 'F', 'G', 'C'], chords: [C, F, G, C], numbers: ['1', '4', '5', '1'], asked: 2, choices: NUMBERS, answer: ['5'], right: 'G is the 5 in C.', wrong: "It's 5. Count up from C: G is 5." },
+  { form: 'chart', id: null, key: 'C', text: 'Which number is this chord?', bars: ['C', 'Am', 'F', 'G'], chords: [C, AM, F, G], numbers: ['1', '6m', '4', '5'], asked: 1, choices: [...NUMBERS, { value: '6m', name: 'Am' }], answer: ['6m'], right: 'Am is the 6 in C, and minor.', wrong: "It's 6m. Count up from C: A is 6." },
+  { form: 'chart', id: null, key: 'C', text: 'Move this chart to G', bars: ['C', 'F', 'G', 'C'], chords: [C, F, G, C], numbers: ['1', '4', '5', '1'], into: 'G', moved: ['G', 'C', 'D', 'G'].map((letter) => IN_G[letter] ?? []), choices: LETTERS, answer: ['G', 'C', 'D', 'G'], right: 'The numbers stay 1, 4, 5, 1.', wrong: "It's G, C, D, G. The numbers stay 1, 4, 5, 1." },
+  { form: 'chart', id: null, key: 'C', text: 'Move this chart to G', bars: ['C', 'Am', 'F', 'G'], chords: [C, AM, F, G], numbers: ['1', '6m', '4', '5'], into: 'G', moved: ['G', 'Em', 'C', 'D'].map((letter) => IN_G[letter] ?? []), choices: [...LETTERS, { value: 'Em', name: '6m' }], answer: ['G', 'Em', 'C', 'D'], right: 'The numbers stay 1, 6m, 4, 5.', wrong: "It's G, Em, C, D. The numbers stay 1, 6m, 4, 5." },
+];
+
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
+  'chart-strip': { asks: CHARTS, look: { ...PICKED_LOOK, chart: 'strip' }, again: false, report: true },
+  'chart-places': { asks: CHARTS, look: { ...PICKED_LOOK, chart: 'places' }, again: false, report: true },
+  'chart-page': { asks: CHARTS, look: { ...PICKED_LOOK, chart: 'page' }, again: false, report: true },
   // The hearing questions: a chord, a note, a chord compared with its answers, and a chord's low note.
   listen: { asks: HEARD, look: PICKED_LOOK, again: false, report: true },
   // A heard change: one chord missing, then three with all four to name.

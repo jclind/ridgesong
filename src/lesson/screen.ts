@@ -22,7 +22,7 @@ import { esc, round, stillness } from '../shell/parts';
 import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
 import { playTune } from '../cards/tune';
-import type { Ask, ChangeAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
+import type { Ask, ChangeAsk, ChartAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
 import { lessonBar } from './bar';
 import { keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
@@ -118,6 +118,8 @@ const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
 /** A chord, as three notes stacked. Round heads, so it isn't taken for a menu's three lines. */
 const STACK = '<svg width="20" height="34" viewBox="0 0 12 20" aria-hidden="true"><ellipse cx="6" cy="3.5" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="10" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="16.5" rx="4.6" ry="3" fill="currentColor"/></svg>';
+/** From a chart's chord in one key to the same chord in the next. */
+const ARROW = '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M9.5 1.5 14 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** Sound coming from an answer tile that plays when tapped. */
 const SOUNDS = '<svg class="sounds81" width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M1 4.2h2.4L6.6 1.5v9L3.4 7.8H1z" fill="currentColor"/><path d="M9 3.6a3.4 3.4 0 0 1 0 4.8M11 1.8a6 6 0 0 1 0 8.4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
 /** Seconds between a chord and its low note alone. */
@@ -550,6 +552,108 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     return true;
   }
 
+  // ---- A chord chart, in three looks on trial. Read: one bar's number is asked for. Moved: every bar is written again in another key.
+  const chartOpen = (Q: ChartAsk) => (Q.asked === undefined ? Q.bars.map((_, bar) => bar) : [Q.asked]);
+  const chartWant = (Q: ChartAsk, bar: number) => Q.answer[Q.asked === undefined ? bar : 0] ?? '';
+  /** Plays the chart a bar at a time, marking the bar that sounds. */
+  function playChart(Q: ChartAsk, chords: readonly (readonly number[])[] = Q.chords) {
+    quiet();
+    const set = (k: number) => {
+      cueAt = k;
+      el.querySelectorAll('[data-c]').forEach((s) => s.classList.toggle('on', Number(s.getAttribute('data-c')) === k));
+      const head = find('.head82');
+      if (!head) return;
+      head.classList.toggle('glide82', head.classList.contains('on') && k > 0);
+      head.classList.toggle('on', k >= 0);
+      if (k >= 0) head.style.setProperty('--k', String(k));
+    };
+    playing = true;
+    chords.forEach((c, k) => later(() => {
+      set(k);
+      chord(c, 0, 0.95, 0.15);
+    }, k * CHANGE_STEP));
+    later(() => {
+      set(-1);
+      playing = false;
+    }, (chords.length - 1) * CHANGE_STEP + 1.5);
+  }
+  function chartHTML(Q: ChartAsk): { material: string; stage: string } {
+    const kind = look.chart ?? 'places';
+    const moves = Q.asked === undefined;
+    const open = chartOpen(Q);
+    const slots = st.slots ?? Q.bars.map(() => null);
+    const under = (was: string) => `<small class="was82">${was ? `<i>You: ${esc(was)}</i>` : ''}</small>`;
+    // After Check the sheet's button plays a moved chart in its new key, so the dot is over the new row then.
+    const sounds = moves && st.checked ? 'moved' : 'given';
+    const c = (row: 'given' | 'moved', bar: number) => (row === sounds ? ` data-c="${bar}"` : '');
+    const on = (row: 'given' | 'moved', bar: number) => (row === sounds && cueAt === bar ? ' on' : '');
+    const head = (row: 'given' | 'moved') => (row === sounds ? `<i class="head82${cueAt >= 0 ? ' on' : ''}" style="--k:${Math.max(0, cueAt)}" aria-hidden="true"></i>` : '');
+    /** Where an answer goes: a bar's number, or its letter in the new key. */
+    const well = (bar: number) => {
+      const got = slots[bar] ?? null;
+      const want = chartWant(Q, bar);
+      const what = moves ? `Bar ${bar + 1} in ${esc(Q.into ?? '')}` : `The number of ${esc(Q.bars[bar] ?? '')}`;
+      if (st.checked) {
+        const ok = got === want;
+        return `<span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="${what} is ${esc(want)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(want)}</b></span>${under(ok ? '' : got ?? '')}`;
+      }
+      if (!moves) return `<span class="slot82${got === null ? ' at empty' : ''}" role="img" aria-label="${what}, ${got === null ? 'not named yet' : esc(got)}"><b>${esc(got ?? '?')}</b></span>${under('')}`;
+      const at = bar === st.at;
+      return `<button class="slot82${got === null ? ' empty' : ''}${at ? ' at' : ''}" data-s="${bar}" aria-label="${what}, ${got === null ? 'not named yet' : esc(got)}" aria-pressed="${at}"><b>${esc(got ?? '?')}</b></button>${under('')}`;
+    };
+    const into = moves ? `<p class="into84"><span class="key72" style="--hue72:${HUES[Q.into ?? ''] ?? 0}">Key of <b>${esc(Q.into ?? '')}</b></span></p>` : '';
+    const asked = (bar: number) => (bar === Q.asked ? ' asked84' : '');
+    let material: string;
+    if (kind === 'strip') {
+      // A line of bars with barlines, as on a lead sheet. Each bar has its beats as slashes.
+      const line = `<div class="line84" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="bar84${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b><i aria-hidden="true">/ / /</i></div>`).join('')}</div>`;
+      const below = moves
+        ? `${into}<div class="line84 moved84" role="group" aria-label="The chart, in ${esc(Q.into ?? '')}">${head('moved')}${Q.bars.map((_, bar) => `<div class="bar84${on('moved', bar)}"${c('moved', bar)}>${well(bar)}</div>`).join('')}</div>`
+        : `<div class="under84">${Q.bars.map((_, bar) => `<div class="cell84">${bar === Q.asked ? well(bar) : ''}</div>`).join('')}</div>`;
+      material = `<div class="change82 chart84 strip84${moves ? ' moves84' : ''}">${line}${below}</div>`;
+    } else if (kind === 'page') {
+      // A card of two bars a row. Each bar holds its letter, and where its answer goes.
+      const cell = (letter: string, bar: number) => `<div class="cell84${asked(bar)}${on(sounds, bar)}"${c(sounds, bar)}><b class="from84">${esc(letter)}</b>${moves ? `<span class="to84" aria-hidden="true">${ARROW}</span>` : ''}${open.includes(bar) ? `<span class="in84">${well(bar)}</span>` : ''}</div>`;
+      material = `<div class="change82 chart84 page84${moves ? ' moves84' : ''}"><div class="sheet84">${moves ? `<div class="top84">${into}</div>` : ''}<div class="cells84" role="group" aria-label="The chart">${Q.bars.map(cell).join('')}</div></div></div>`;
+    } else {
+      // The squares a heard change has: the chart's letters in a row, and what is asked for under them.
+      // Once the answer is checked, every bar has its number under its letter. Each keeps its room before that, so nothing moves.
+      const number = (bar: number) => (Q.numbers ? `<small class="num84${st.checked ? ' shown84' : ''}"${st.checked ? '' : ' aria-hidden="true"'}>${esc(Q.numbers[bar] ?? '')}</small>` : '');
+      const given = `<div class="slots82" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="place82"><span class="slot82 given${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b></span>${!moves && bar === Q.asked ? `<i class="link84" aria-hidden="true"></i>${well(bar)}` : number(bar)}</div>`).join('')}</div>`;
+      const below = moves ? `${into}<div class="slots82" role="group" aria-label="The chart, in ${esc(Q.into ?? '')}">${head('moved')}${Q.bars.map((_, bar) => `<div class="place82">${well(bar)}</div>`).join('')}</div>` : '';
+      material = `<div class="change82 chart84 places84${moves ? ' moves84' : ''}">${given}${below}</div>`;
+    }
+    const cur = st.at === undefined ? null : slots[st.at] ?? null;
+    const [want] = Q.answer;
+    // What a tile's small line says would give the answer away, so it waits for Check. Once several bars are marked, the tiles have nothing left to say and keep their room.
+    const stage = `<div class="tiles tiles82${Q.choices.length === 3 ? ' three' : ''}${st.checked && moves ? ' gone82' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
+      const a = choice.value;
+      let cls = '';
+      if (st.checked) cls = moves ? ' dim' : a === want ? (st.ok ? ' right' : ' fix') : a === cur ? ' wrong' : ' dim';
+      else if (!moves && a === cur) cls = ' on';
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${!moves && a === cur}"${st.checked ? ' tabindex="-1"' : ''}><b>${esc(a)}</b>${st.checked ? `<small>${esc(choice.name)}</small>` : ''}</button>`;
+    }).join('')}</div>`;
+    return { material, stage };
+  }
+  /** A tile or a place of a chart was tapped. */
+  function pickChart(Q: ChartAsk, target: Element): boolean {
+    const slots = (st.slots ??= Q.bars.map(() => null));
+    const place = target.closest('button.slot82');
+    const tile = target.closest('.tile');
+    if (!place && !tile) return false;
+    if (st.checked) return true;
+    if (place) st.at = Number(place.getAttribute('data-s'));
+    else if (tile && st.at !== undefined) {
+      slots[st.at] = tile.getAttribute('data-a');
+      const open = chartOpen(Q);
+      const after = [...open.filter((k) => k > (st.at ?? 0)), ...open].find((k) => slots[k] === null);
+      if (after !== undefined) st.at = after;
+      else if (open.length > 1) delete st.at;
+    }
+    question();
+    return true;
+  }
+
   function tiles(Q: ShownAsk | ListenAsk | TuneAsk): string {
     // On a question that shows its keys, the letter would give the answer away, so the tiles show numbers only until Check.
     const names = Q.form !== 'shown' || st.checked;
@@ -574,7 +678,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   // What the sheet says: one line. A wrong answer starts it with the answer. In a test that is all it says, and a right one says nothing.
   function why(Q: Ask): string {
-    if (test) return st.ok ? '' : `It's ${Q.form === 'keys' ? letters(stepOf(Q).want) : Q.form === 'change' ? openPlaces(Q).map((place) => Q.answer[place]).join(', ') : Q.answer}.`;
+    if (test) return st.ok ? '' : `It's ${Q.form === 'keys' ? letters(stepOf(Q).want) : Q.form === 'change' ? openPlaces(Q).map((place) => Q.answer[place]).join(', ') : Q.form === 'chart' ? Q.answer.join(', ') : Q.answer}.`;
     if (Q.form !== 'keys') return st.ok ? Q.right : Q.wrong;
     const step = stepOf(Q);
     if (Q.steps.length === 1) return st.ok ? step.right : step.wrong;
@@ -668,6 +772,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       stage = tiles(Q);
     } else if (Q.form === 'change') {
       ({ material, stage } = changeHTML(Q));
+    } else if (Q.form === 'chart') {
+      ({ material, stage } = chartHTML(Q));
     } else {
       material = listenHTML(Q);
       stage = tiles(Q);
@@ -676,7 +782,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The hint goes with Check, and leaves its room behind so the keys stay where they are.
     if (Q.hint !== undefined) stage = `<p class="sub hint12">${st.checked ? '' : esc(Q.hint)}</p>${stage}`;
 
-    const ready = keys ? st.picked.length === stepOf(Q).want.length : Q.form === 'change' ? slotsOf(Q).every((value) => value !== null) : st.a !== undefined;
+    const ready = keys ? st.picked.length === stepOf(Q).want.length : Q.form === 'change' ? slotsOf(Q).every((value) => value !== null) : Q.form === 'chart' ? chartOpen(Q).every((bar) => (st.slots?.[bar] ?? null) !== null) : st.a !== undefined;
     // The Check button answers a right chord of a change itself, and the next chord's button starts as the last one ended.
     const won = look.win !== 'none' && st.checked === true && st.ok === true && midStep;
     const from = look.win !== 'none' && st.grow === true;
@@ -777,7 +883,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function answer(Q: Ask): readonly number[] {
     if (Q.form === 'shown') return Q.shown;
     // A heard change plays whole, from its own button.
-    if (Q.form === 'change') return [];
+    if (Q.form === 'change' || Q.form === 'chart') return [];
     // A chord heard in a spacing of its own plays again as it was heard.
     if (Q.form === 'listen') return Q.voiced ?? Q.target;
     if (Q.form === 'tune') return Q.target;
@@ -788,7 +894,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // pushes, and a miss leaves it alone.
   function score(ok: boolean) {
     const { ask } = entry();
-    const named = ask.form === 'change' ? openPlaces(ask).map((place) => st.slots?.[place] ?? '') : [];
+    const named = ask.form === 'change' ? openPlaces(ask).map((place) => st.slots?.[place] ?? '') : ask.form === 'chart' ? chartOpen(ask).map((bar) => st.slots?.[bar] ?? '') : [];
     const [label = st.a] = named;
     const given: Given | undefined = ask.form === 'keys' ? { keys: gave } : named.length > 1 ? { labels: named } : label === undefined ? undefined : { label };
     options.onAnswer?.(ask, ok, { ...(given ? { given } : {}), ms: Math.round(clock.elapsed() - askedAt) });
@@ -835,7 +941,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'keys') lastKey = stepOf(Q).key ?? Q.key ?? lastKey;
     else lastKey = Q.key ?? lastKey;
     st.checked = true;
-    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : st.a === Q.answer;
+    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : Q.form === 'chart' ? chartOpen(Q).every((bar) => st.slots?.[bar] === chartWant(Q, bar)) : st.a === Q.answer;
     st.bounce = st.ok;
     stopTimers();
     cueAt = -1;
@@ -943,6 +1049,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (target.closest('#close')) return options.onClose?.();
         if (target.closest('#again')) return replay(Q);
         if (Q.form === 'change' && pickChange(Q, target)) return;
+        if (Q.form === 'chart' && pickChart(Q, target)) return;
         if (Q.form === 'listen' && target.closest('#key')) return listen(Q, 'alone');
         const key = target.closest('#kb [data-m]');
         if (key && Q.form === 'keys') {
@@ -972,6 +1079,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         }
         if (target.closest('#hear')) {
           if (Q.form === 'change') return playChange(Q);
+          // A chart that was read gives the chord asked about. One that was moved plays in its new key.
+          if (Q.form === 'chart') return playChart(Q, Q.asked === undefined ? Q.moved ?? Q.chords : [Q.chords[Q.asked] ?? []]);
           // What a play button or the key's label started stops whole, so the rest of it can't sound over the answer.
           if (Q.form === 'listen' || Q.form === 'tune') {
             quiet();
@@ -1156,6 +1265,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       st.slots = [...Q.shown];
       st.at = Q.shown.indexOf(null);
     }
+    if (Q.form === 'chart') {
+      st.slots = Q.bars.map(() => null);
+      const [first] = chartOpen(Q);
+      if (first !== undefined) st.at = first;
+    }
     askedAt = clock.elapsed();
     gave = [];
     if (!started) {
@@ -1174,6 +1288,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'tune') later(() => replay(Q), HEARD);
     if (Q.form === 'listen') later(() => listen(Q, 'first'), HEARD);
     if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
+    if (Q.form === 'chart') later(() => playChart(Q), HEARD);
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;
