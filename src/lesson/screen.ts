@@ -118,8 +118,6 @@ const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
 /** A chord, as three notes stacked. Round heads, so it isn't taken for a menu's three lines. */
 const STACK = '<svg width="20" height="34" viewBox="0 0 12 20" aria-hidden="true"><ellipse cx="6" cy="3.5" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="10" rx="4.6" ry="3" fill="currentColor"/><ellipse cx="6" cy="16.5" rx="4.6" ry="3" fill="currentColor"/></svg>';
-/** The beats of a bar after its chord, as the slashes a chart has. */
-const BEATS = '<svg class="beats84" width="40" height="12" viewBox="0 0 40 12" aria-hidden="true"><path d="M2 11 7 1M17 11l5-10M32 11l5-10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 /** From a chart's chord in one key to the same chord in the next. */
 const ARROW = '<svg width="16" height="12" viewBox="0 0 16 12" aria-hidden="true"><path d="M1 6h13M9.5 1.5 14 6l-4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** Sound coming from an answer tile that plays when tapped. */
@@ -607,8 +605,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const asked = (bar: number) => (bar === Q.asked ? ' asked84' : '');
     let material: string;
     if (kind === 'strip') {
-      // A line of bars with barlines, as on a lead sheet. Each bar has its beats as slashes.
-      const line = `<div class="line84" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="bar84${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b>${BEATS}</div>`).join('')}</div>`;
+      // A line of bars between barlines, as a chart is written.
+      const line = `<div class="line84" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="bar84${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b></div>`).join('')}</div>`;
       const below = moves
         ? `${into}<div class="line84 moved84" role="group" aria-label="The chart, in ${esc(Q.into ?? '')}">${head('moved')}${Q.bars.map((_, bar) => `<div class="bar84${on('moved', bar)}"${c('moved', bar)}>${well(bar)}</div>`).join('')}</div>`
         : `<div class="under84">${Q.bars.map((_, bar) => `<div class="cell84">${bar === Q.asked ? well(bar) : ''}</div>`).join('')}</div>`;
@@ -616,19 +614,19 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     } else if (kind === 'page') {
       // A card of two bars a row. Each bar holds its letter, and where its answer goes.
       const cell = (letter: string, bar: number) => `<div class="cell84${asked(bar)}${on(sounds, bar)}"${c(sounds, bar)}><b class="from84">${esc(letter)}</b>${moves ? `<span class="to84" aria-hidden="true">${ARROW}</span>` : ''}${open.includes(bar) ? `<span class="in84">${well(bar)}</span>` : ''}</div>`;
-      material = `<div class="change82 chart84 page84${moves ? ' moves84' : ''}"><div class="sheet84">${moves ? `<div class="top84">${into}</div>` : ''}<div class="cells84" role="group" aria-label="The chart">${Q.bars.map(cell).join('')}</div></div></div>`;
+      material = `<div class="change82 chart84 page84${moves ? ' moves84' : ''}${sounds === 'moved' ? ' new84' : ''}"><div class="sheet84">${moves ? `<div class="top84"><span class="to84" aria-hidden="true">${ARROW}</span>${into}</div>` : ''}<div class="cells84" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}${moves ? `, and where it goes in ${esc(Q.into ?? '')}` : ''}">${Q.bars.map(cell).join('')}</div></div></div>`;
     } else {
       // The squares a heard change has: the chart's letters in a row, and what is asked for under them.
       // Once the answer is checked, every bar has its number under its letter. Each keeps its room before that, so nothing moves.
       const number = (bar: number) => (Q.numbers ? `<small class="num84${st.checked ? ' shown84' : ''}"${st.checked ? '' : ' aria-hidden="true"'}>${esc(Q.numbers[bar] ?? '')}</small>` : '');
-      const given = `<div class="slots82" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="place82"><span class="slot82 given${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b></span>${!moves && bar === Q.asked ? `<i class="link84" aria-hidden="true"></i>${well(bar)}` : number(bar)}</div>`).join('')}</div>`;
+      const given = `<div class="slots82" role="group" aria-label="The chart, in ${esc(Q.key ?? '')}">${head('given')}${Q.bars.map((letter, bar) => `<div class="place82"><span class="slot82 given${asked(bar)}${on('given', bar)}"${c('given', bar)}><b>${esc(letter)}</b></span>${!moves && bar === Q.asked ? well(bar) : number(bar)}</div>`).join('')}</div>`;
       const below = moves ? `${into}<div class="slots82" role="group" aria-label="The chart, in ${esc(Q.into ?? '')}">${head('moved')}${Q.bars.map((_, bar) => `<div class="place82">${well(bar)}</div>`).join('')}</div>` : '';
       material = `<div class="change82 chart84 places84${moves ? ' moves84' : ''}">${given}${below}</div>`;
     }
     const cur = st.at === undefined ? null : slots[st.at] ?? null;
     const [want] = Q.answer;
-    // What a tile's small line says would give the answer away, so it waits for Check. Once several bars are marked, the tiles have nothing left to say and keep their room.
-    const stage = `<div class="tiles tiles82${Q.choices.length === 3 ? ' three' : ''}${st.checked && moves ? ' gone82' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
+    // What a tile's small line says would give the answer away, so it waits for Check. Then a moved chart's tiles stay, each letter over its number.
+    const stage = `<div class="tiles tiles82${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="Answers">${Q.choices.map((choice) => {
       const a = choice.value;
       let cls = '';
       if (st.checked) cls = moves ? ' dim' : a === want ? (st.ok ? ' right' : ' fix') : a === cur ? ' wrong' : ' dim';

@@ -1802,55 +1802,61 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 
 /* Looks on trial for a chord chart. */
 .chart84 { top: 0; }
-.into84 { display: flex; align-items: center; height: 32px; margin: 14px 0 22px; }
+.into84 { display: flex; align-items: center; height: 32px; margin: 26px 0 22px; }
 .chart84 .slot82.given b, .bar84 b, .from84 { font-weight: 600; }
 /* Places: the chart's letters in the squares of a heard change, with the answer under the one asked about. */
 .places84 .slot82.given.asked84 { background: #FCFCF9; --ring82: inset 0 0 0 2.5px var(--ink); }
 .num84 { height: 20px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--muted); visibility: hidden; }
 .num84.shown84 { visibility: visible; }
-.link84 { width: 2px; height: 10px; margin: -2px 0; border-radius: 1px; background: var(--ink); }
 /* Strip: a line of bars between barlines, a double one at the end. */
 .strip84 { --w82: 84px; --g82: 0px; }
-.line84 { position: relative; display: flex; border-left: 2px solid var(--ink); border-right: 5px double var(--ink); box-shadow: inset 0 1.5px 0 #C9C8BF, inset 0 -1.5px 0 #C9C8BF; }
-.bar84 { box-sizing: border-box; width: var(--w82); height: 68px; padding: 9px 0 0 11px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+.line84 { position: relative; display: flex; border-left: 2px solid var(--ink); border-right: 5px double var(--ink); }
+.bar84 { position: relative; box-sizing: border-box; width: var(--w82); height: 56px; display: grid; place-items: center; }
 .bar84 + .bar84 { border-left: 2px solid var(--ink); }
 .bar84 b { font-size: 24px; line-height: 28px; }
-.beats84 { color: #A3A299; }
-.bar84.asked84 { background: #FCFCF9; box-shadow: inset 0 0 0 2.5px var(--ink); }
+/* The bar asked about has a ring inside its barlines. */
+.bar84.asked84::before { content: ""; position: absolute; inset: 4px 8px; border-radius: 10px; background: #FCFCF9; box-shadow: inset 0 0 0 2.5px var(--ink); }
+.bar84.asked84 b { position: relative; }
 .under84 { display: flex; padding: 0 5px 0 2px; }
 .under84 .cell84 { width: var(--w82); padding-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .strip84 .slot82 { width: 60px; height: 56px; }
-.line84.moved84 .bar84 { height: auto; padding: 7px 0 3px; align-items: center; gap: 3px; }
+/* A moved chart's second line: a place in each bar, and a wrong pick under its bar. */
+.line84.moved84 { margin-bottom: 26px; }
+.line84.moved84 .bar84 { height: 72px; }
+.line84.moved84 .was82 { position: absolute; top: 100%; left: 0; right: 0; margin-top: 5px; display: grid; justify-items: center; }
 /* Page: a card of two bars a row. */
 .page84 { align-self: stretch; }
 .sheet84 { box-sizing: border-box; width: 100%; border: 1.5px solid var(--ink); border-radius: 20px; background: #FCFCF9; overflow: hidden; }
-.top84 { display: flex; justify-content: flex-end; padding: 10px 12px; border-bottom: 1.5px solid #C9C8BF; }
+.top84 { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1.5px solid #C9C8BF; }
 .top84 .into84 { margin: 0; }
 .cells84 { display: grid; grid-template-columns: 1fr 1fr; }
-.page84 .cell84 { position: relative; height: 88px; padding: 0 14px 0 20px; display: flex; align-items: center; gap: 10px; }
+.page84 .cell84 { position: relative; height: 96px; padding: 0 14px 0 20px; display: flex; align-items: center; gap: 10px; }
 .page84 .cell84:nth-child(odd) { border-right: 1.5px solid #C9C8BF; }
 .page84 .cell84:nth-child(-n + 2) { border-bottom: 1.5px solid #C9C8BF; }
-.page84 .cell84.asked84 { background: #F1EFE6; }
+.page84 .cell84.asked84 { background: #E9E7DC; }
 .from84 { font-size: 30px; line-height: 36px; }
 .page84.moves84 .from84 { min-width: 40px; font-size: 24px; }
-.to84 { display: grid; color: #A3A299; }
+.to84 { display: grid; color: #8A897F; }
 .in84 { margin-left: auto; padding-top: 20px; display: flex; flex-direction: column; align-items: center; }
 .page84 .slot82 { width: 60px; height: 52px; }
-.page84 .cell84[data-c]::before { content: ""; position: absolute; top: 10px; left: 10px; width: 8px; height: 8px; border-radius: 4px; background: var(--ink); opacity: 0; transition: opacity .15s; }
+/* The dot sits by the letter that sounds: the chart's own, or the new key's once it is checked. */
+.page84 .cell84[data-c]::before { content: ""; position: absolute; top: 10px; left: 10px; width: 10px; height: 10px; border-radius: 5px; background: var(--ink); opacity: 0; transition: opacity .15s; }
+.page84.new84 .cell84[data-c]::before { left: auto; right: 10px; }
 .page84 .cell84.on::before { opacity: 1; }
 @media (max-width: 375px) {
   .strip84 { --w82: 68px; }
-  .bar84 { padding-left: 8px; }
   .page84 .cell84 { padding: 0 8px 0 14px; gap: 6px; }
   .page84.moves84 .from84 { min-width: 34px; font-size: 22px; }
   .page84 .slot82 { width: 52px; }
 }
 @media (max-height: 600px) {
-  .into84 { margin: 8px 0 20px; }
-  .bar84 { height: 60px; padding-top: 6px; }
-  .page84 .cell84 { height: 72px; }
+  .into84 { margin: 10px 0 20px; }
+  .bar84 { height: 48px; }
+  .line84.moved84 .bar84 { height: 64px; }
+  .strip84 .slot82 { height: 50px; }
+  .page84 .cell84 { height: 82px; }
   .page84 .slot82 { height: 44px; }
-  .in84 { padding-top: 16px; }
+  .in84 { padding-top: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .page84 .cell84[data-c]::before { transition: none !important; }
