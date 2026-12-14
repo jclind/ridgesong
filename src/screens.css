@@ -140,17 +140,12 @@ html.pressdip .kb g.press { transform: translateY(1.5px); }
 .tiles.three { grid-template-columns: 1fr 1fr 1fr; }
 .tile .sounds81 { position: absolute; top: 10px; right: 12px; color: var(--muted); }
 .tile.on .sounds81 { color: var(--ink); }
-.cue .lead81 { width: 34px; color: var(--muted); box-shadow: inset 0 0 0 1.5px #C9C8BF; }
-.cue .lead81.on { color: var(--paper); }
 .tile, .padkey { display: flex; flex-direction: column; align-items: center; justify-content: center; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); }
 .tile { height: 68px; border-radius: 20px; }
 .tile b, .padkey b { font-size: 24px; line-height: 28px; font-weight: 500; }
 .tile small, .padkey small { font-size: 13px; line-height: 16px; color: var(--muted); }
 .tile.on, .padkey.on, .tile.right, .padkey.right { background: var(--butter); }
 .tile.wrong, .padkey.wrong { box-shadow: inset 0 0 0 1.5px #A9A99F; color: var(--muted); background: var(--card); }
-.listen { display: grid; place-items: center; margin-top: 40px; }
-.listen .big { width: 112px; height: 112px; border-radius: 56px; background: var(--butter); box-shadow: inset 0 0 0 2px var(--ink); display: grid; place-items: center; }
-.listen .big svg { margin-left: 6px; }
 .pad { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: auto; padding-top: 18px; }
 .pad.seven { grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .padkey { height: 60px; border-radius: 14px; }
@@ -189,20 +184,8 @@ html.pressdip .kb g.press { transform: translateY(1.5px); }
 }
 
 /* ---- lesson ---- */
-.listen .big.playing { animation: breathe 1.2s ease-in-out infinite; }
-@keyframes breathe { 50% { background-color: #F8EAB2; } }
 .go.tail { padding-top: 10px; }
 .pill { transition: background-color .4s, color .4s, box-shadow .4s; }
-.listen { display: flex; flex-direction: column; align-items: center; margin-top: 30px; }
-.listen .big { width: 96px; height: 96px; border-radius: 48px; background: var(--butter); box-shadow: inset 0 0 0 2px var(--ink); display: grid; place-items: center; }
-.listen .big svg { margin-left: 6px; }
-.cue { display: flex; gap: 18px; margin-top: 22px; align-items: flex-start; }
-.cuekey, .cuewhat { display: flex; flex-direction: column; align-items: center; }
-.cuekey > div, .cuewhat > div { display: flex; gap: 6px; }
-.cuekey small, .cuewhat small { white-space: nowrap; font-size: 13px; line-height: 16px; color: var(--muted); margin-top: 6px; }
-.cue span { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 15px; font-weight: 500; color: var(--muted); box-shadow: inset 0 0 0 1.5px #C9C8BF; transition: background-color .15s, color .15s, box-shadow .15s; }
-.cuewhat span { width: 46px; border-radius: 12px; font-size: 18px; color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
-.cue span.on { background: var(--butter); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .tile { position: relative; }
 .tile.on { background: #ECEADF; box-shadow: inset 0 0 0 3px var(--ink); }
 .tile.dim { box-shadow: inset 0 0 0 1.5px #C9C8BF; }
@@ -225,14 +208,11 @@ html.pressdip .kb g.press { transform: translateY(1.5px); }
 .sheet.right .pill { background: var(--ink); color: var(--paper); }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .listen .big, .tile.right, .sheet, .steps span.pop, .popkeys .kb rect { animation: none !important; }
+  .tile.right, .sheet, .steps span.pop, .popkeys .kb rect { animation: none !important; }
 }
 #tkb { margin-bottom: 18px; }
 .screen > .go.tail { margin-top: auto; }
-.listen .big { background: #FCFCF9; }
-.listen .big.playing { animation: breathe2 1.2s ease-in-out infinite; }
 @keyframes breathe2 { 50% { background-color: #E3E1D6; } }
-.cue span.on { background: var(--ink); color: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .tile.fix { background: var(--ink); color: var(--paper); box-shadow: none; }
 .tile.fix small { color: #D6D5CC; }
 .verdict.good { background: var(--butter); border-radius: 16px; padding: 0 14px; }
@@ -241,9 +221,6 @@ html.pressdip .kb g.press { transform: translateY(1.5px); }
 .sheethead span { flex-basis: 100%; font-size: 15px; line-height: 20px; }
 .sheet .pill { flex: none; }
 .screen > .sheet:last-child { margin-top: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .listen .big.playing { animation: none !important; }
-}
 
 /* ---- round 10 ---- */
 /* Kept off home: the map's and the cards' stops ease their size and fill, and home's stops change at once. */
@@ -348,12 +325,10 @@ a.round { color: var(--ink); }
 .seg button.sel small { color: #D6D5CC; }
 .kbwrap.low { margin-top: 32px; padding-top: 0; }
 .steps + .kbwrap.low { margin-top: 16px; }
-.listen { margin-top: 28px; }
 .tiles { margin-top: 28px; padding-top: 0; }
 .kbwrap.low + .tiles { margin-top: 16px; padding-top: 0; }
 .screen > .verdict { margin-top: auto; }
 .screen > .sheet:last-child { margin-top: auto; }
-.listen .big.playing { animation: none; }
 .tile.right { animation: none; }
 .sheet { height: 178px; padding: 20px 20px 22px; animation: rise9 .45s cubic-bezier(.3, 1.3, .55, 1); }
 .sheet.right { box-shadow: 0 -10px 30px rgba(42, 42, 39, .12), 0 40px 0 var(--butter); }
@@ -379,7 +354,6 @@ button, a, .kb g { touch-action: manipulation; }
 /* ---- lesson 12 ---- */
 .screen { position: relative; }
 .kbwrap.shown { margin-top: 28px; padding-top: 0; }
-.listen { margin-top: 28px; }
 .stage { margin-top: auto; padding-top: 24px; }
 .stage > .kbwrap { margin-top: 0; padding-top: 0; }
 .stage > .steps + .kbwrap { margin-top: 14px; }
@@ -800,7 +774,6 @@ a.pill { display: flex; align-items: center; justify-content: center; text-decor
 .tune47 .ask47 { transition: r .15s; }
 .tune47 .word47 { font: 400 11px/1 Onest, sans-serif; fill: var(--muted); }
 .tune47 .word47.ask { font-weight: 700; font-size: 12px; fill: var(--ink); }
-.listen .big.small47, .tune47 .big.small47 { width: 64px; height: 64px; border-radius: 32px; background: #FCFCF9; box-shadow: inset 0 0 0 2px var(--ink); display: grid; place-items: center; }
 .tune47 .big.small47 svg { margin-left: 4px; }
 .tune47 .big.playing { animation: breathe2 1.2s ease-in-out infinite; }
 .grid47 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 22px; }
@@ -1823,3 +1796,6 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .slot82, .keynums82 span, .head82, .head82.glide82 { transition: none !important; }
   .slot82.at.empty::before { animation: none !important; }
 }
+
+/* A hearing question: one place, and before a low note its chord, as three note heads. */
+.slot82.lead83 { color: var(--muted); }

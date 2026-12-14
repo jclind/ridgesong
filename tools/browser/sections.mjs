@@ -242,7 +242,9 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const prompts = [];
     for (let i = 0; i < 4; i += 1) {
       await sleep(400);
-      prompts.push(`${await text('.key72')}: ${await text('.prompt')}`);
+      // A question heard by ear has the key's numbers in its label too, after the key's name.
+      const key = await tab.evaluate('const pill = document.querySelector(".key72"); return (pill?.querySelector(":scope > span:not(.keynums82)") ?? pill)?.textContent ?? ""');
+      prompts.push(`${key}: ${await text('.prompt')}`);
       await me.goOn(await me.answer(true));
     }
     return [[button.join() === 'Keep going,Key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => /^Key of [CG]: \S/.test(line)), 'the questions', prompts]];
