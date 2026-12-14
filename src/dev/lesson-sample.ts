@@ -81,7 +81,7 @@ const HEARD: readonly Ask[] = [
   { form: 'listen', id: null, key: 'C', text: 'Which number is the low note?', what: 'note', cadence: CADENCE, cadenceLabels: LABELS, target: [53], voiced: [53], lead: [53, 57, 60], answer: '4', choices: [{ value: '1', name: 'C' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }], right: 'The low note was F, the 4.', wrong: 'The low note was F, the 4.' },
 ];
 
-// Chord charts, to try their layouts side by side: two to read, then two to move from C to G. The second of each has four chords and a minor.
+// Chord charts: two to read, then two to move from C to G. The second of each has four chords and a minor.
 const AM = [57, 60, 64];
 const IN_G: Readonly<Record<string, readonly number[]>> = { G: [55, 59, 62], C: [60, 64, 67], D: [62, 66, 69], Em: [52, 55, 59] };
 const NUMBERS = [{ value: '1', name: 'C' }, { value: '4', name: 'F' }, { value: '5', name: 'G' }];
@@ -94,9 +94,8 @@ const CHARTS: readonly Ask[] = [
 ];
 
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
-  'chart-strip': { asks: CHARTS, look: { ...PICKED_LOOK, chart: 'strip' }, again: false, report: true },
-  'chart-places': { asks: CHARTS, look: { ...PICKED_LOOK, chart: 'places' }, again: false, report: true },
-  'chart-page': { asks: CHARTS, look: { ...PICKED_LOOK, chart: 'page' }, again: false, report: true },
+  // Chord charts: two to read, then two to move from C to G.
+  chart: { asks: CHARTS, look: PICKED_LOOK, again: false, report: true },
   // The hearing questions: a chord, a note, a chord compared with its answers, and a chord's low note.
   listen: { asks: HEARD, look: PICKED_LOOK, again: false, report: true },
   // A heard change: one chord missing, then three with all four to name.

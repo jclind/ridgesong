@@ -27,6 +27,8 @@ export type QuestionSpec =
   | { readonly kind: 'followChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'fillChange'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly missing: number }
   | { readonly kind: 'pickChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
+  | { readonly kind: 'readChart'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly bar: number }
+  | { readonly kind: 'moveChart'; readonly sourceKey: Key; readonly targetKey: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number };
 
 /**
@@ -143,6 +145,33 @@ export interface PickChangeQuestion extends QuestionBase {
   /** One number for each chord, in order. */
   readonly answer: readonly ChordNumber[];
 }
+/** A chord chart is shown in letters, one chord a bar, and the learner names the number of the chord in one bar. */
+export interface ReadChartQuestion extends QuestionBase {
+  readonly kind: 'readChart';
+  readonly key: Key;
+  readonly steps: readonly ChordNumber[];
+  /** The bar asked about, counting from 0. */
+  readonly bar: number;
+  /** Each bar's chord by name, as the chart writes it. */
+  readonly names: readonly string[];
+  /** Each chord as it sounds, its root the lowest note. */
+  readonly chords: readonly (readonly number[])[];
+  readonly answer: ChordNumber;
+}
+/** A chord chart is shown in one key, and the learner writes it again in another, a chord's name for each bar. */
+export interface MoveChartQuestion extends QuestionBase {
+  readonly kind: 'moveChart';
+  readonly sourceKey: Key;
+  readonly targetKey: Key;
+  readonly steps: readonly ChordNumber[];
+  /** Each bar's chord by name in the key the chart is written in. */
+  readonly names: readonly string[];
+  /** Each chord as it sounds in that key, and in the key it is moved to. */
+  readonly chords: readonly (readonly number[])[];
+  readonly moved: readonly (readonly number[])[];
+  /** One chord's name for each bar, in the key it is moved to. */
+  readonly answer: readonly string[];
+}
 /** The tune plays over its chords, and the learner names the chord under one word. */
 export interface TuneChordQuestion extends QuestionBase {
   readonly kind: 'tuneChord';
@@ -155,11 +184,11 @@ export interface TuneChordQuestion extends QuestionBase {
 export type Question =
   | SpellChordQuestion | NameChordQuestion | FindHomeQuestion | TransposeChordQuestion
   | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion | HearBassQuestion
-  | FillChangeQuestion | PickChangeQuestion;
+  | FillChangeQuestion | PickChangeQuestion | ReadChartQuestion | MoveChartQuestion;
 export type QuestionKind = Question['kind'];
 export const QUESTION_KINDS = [
   'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord', 'hearBass',
-  'fillChange', 'pickChange',
+  'fillChange', 'pickChange', 'readChart', 'moveChart',
 ] as const satisfies readonly QuestionKind[];
 
 /** The ID version of a heard chord in a named spacing. */
@@ -194,6 +223,8 @@ export const CHANGE_STEPS = [2, 4] as const;
 /** The fewest and most chords of a change heard with one number left out, and the chords of one named whole. */
 export const FILL_STEPS = [3, 4] as const;
 export const PICK_STEPS = 4;
+/** The bars of a chord chart, one chord in each. */
+export const CHART_BARS = 4;
 /** How a heard change's chords are spaced: close, from the C below middle C, where the low note leads the ear. */
 const CHANGE_VOICING: Voicing = 'low';
 /** Notes for single-note questions sit in the octave from middle C. */
@@ -215,6 +246,14 @@ function heardChange(key: Key, steps: readonly ChordNumber[], fewest: number, mo
   if (!Array.isArray(steps) || steps.length < fewest || steps.length > most) throw new Error(fewest === most ? `A change to name has ${most} chords` : `A change with a chord left out has ${fewest} to ${most} chords`);
   // An ID joins a change's numbers with a dash, so a number that holds one can't be in it.
   if (steps.some((step) => typeof step !== 'string' || step.includes('-'))) throw new Error('A heard change holds three-note chords');
+  return steps.map((step) => voiceRooted(key, step, CHANGE_VOICING).midi);
+}
+
+/** The chords of a chart as they sound, spaced as a heard change's are, or an error for a list that isn't a chart. */
+function chartChords(key: Key, steps: readonly ChordNumber[]): readonly (readonly number[])[] {
+  if (!Array.isArray(steps) || steps.length !== CHART_BARS) throw new Error(`A chart has ${CHART_BARS} bars`);
+  // An ID joins a chart's numbers with a dash, so a number that holds one can't be in it.
+  if (steps.some((step) => typeof step !== 'string' || step.includes('-'))) throw new Error('A chart holds three-note chords');
   return steps.map((step) => voiceRooted(key, step, CHANGE_VOICING).midi);
 }
 
@@ -308,6 +347,27 @@ export function createQuestion(spec: QuestionSpec): Question {
       const steps = [...spec.steps];
       return { kind: spec.kind, key: spec.key, steps, id: questionId(spec.kind, spec.key, steps.join('-')), prompt: 'Name each chord', chords, cadence: cadence(spec.key), answer: steps };
     }
+    case 'readChart': {
+      const chords = chartChords(spec.key, spec.steps);
+      const answer = Number.isInteger(spec.bar) ? spec.steps[spec.bar] : undefined;
+      if (answer === undefined) throw new Error(`The chart has no bar ${String(spec.bar)}`);
+      const steps = [...spec.steps];
+      return {
+        kind: spec.kind, key: spec.key, steps, bar: spec.bar, id: questionId(spec.kind, spec.key, steps.join('-'), spec.bar), prompt: 'Which number is this chord?',
+        names: steps.map((step) => chordByNumber(spec.key, step).name), chords, answer,
+      };
+    }
+    case 'moveChart': {
+      if (!isKey(spec.targetKey)) throw new Error('Unknown key');
+      if (spec.targetKey === spec.sourceKey) throw new Error('A chart moves to another key');
+      const chords = chartChords(spec.sourceKey, spec.steps);
+      const moved = chartChords(spec.targetKey, spec.steps);
+      const steps = [...spec.steps];
+      return {
+        kind: spec.kind, sourceKey: spec.sourceKey, targetKey: spec.targetKey, steps, id: questionId(spec.kind, spec.sourceKey, spec.targetKey, steps.join('-')), prompt: `Move this chart to ${spec.targetKey}`,
+        names: steps.map((step) => chordByNumber(spec.sourceKey, step).name), chords, moved, answer: steps.map((step) => chordByNumber(spec.targetKey, step).name),
+      };
+    }
     case 'tuneChord': {
       if (!isTuneId(spec.tune)) throw new Error(`Unknown tune: ${String(spec.tune)}`);
       const tune = TUNES[spec.tune];
@@ -339,6 +399,8 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
     case 'followChange': return { kind, key, steps: parts.slice(1) as ChordNumber[] };
     case 'fillChange': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], missing: Number(third) } : null;
     case 'pickChange': return only(2) && second ? { kind, key, steps: second.split('-') as ChordNumber[] } : null;
+    case 'readChart': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], bar: Number(third) } : null;
+    case 'moveChart': return only(3) && second && isKey(second) && third ? { kind, sourceKey: key, targetKey: second, steps: third.split('-') as ChordNumber[] } : null;
     case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
     default: return null;
   }
@@ -443,7 +505,7 @@ export function checkStep(question: FollowChangeQuestion, step: number, given: T
  * A label question takes the label's text. A tap question takes MIDI notes: exactly the
  * asked number of notes, any octave, any order, no doubled note. A named change takes one
  * list of notes per chord, in order. A change named by ear takes one label per chord, in
- * order, and is right only when every one is.
+ * order, and is right only when every one is. So does a chart that is moved, a name for each bar.
  */
 export function checkAnswer(question: Question, given: GivenAnswer): boolean {
   switch (question.kind) {
@@ -453,8 +515,10 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
     case 'tuneChord':
     case 'hearBass':
     case 'fillChange':
+    case 'readChart':
       return typeof given === 'string' && given === question.answer;
     case 'pickChange':
+    case 'moveChart':
       return Array.isArray(given) && given.length === question.answer.length && question.answer.every((want, index) => given[index] === want);
     case 'followChange':
       return Array.isArray(given) && given.length === question.answer.length && question.answer.every((want, index) => sameNotes(want, given[index]));
@@ -463,10 +527,10 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
   }
 }
 
-/** How the learner answers: taps on the keyboard, one label, a chord per step, or a label per chord heard. */
+/** How the learner answers: taps on the keyboard, one label, a chord per step, or a label per chord heard or per bar of a chart. */
 export function answerMode(question: Question): 'tap' | 'label' | 'steps' | 'labels' {
   if (question.kind === 'followChange') return 'steps';
-  if (question.kind === 'pickChange') return 'labels';
+  if (question.kind === 'pickChange' || question.kind === 'moveChart') return 'labels';
   return typeof question.answer === 'string' ? 'label' : 'tap';
 }
 

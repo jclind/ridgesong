@@ -26,6 +26,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `section-done` | Checkpoint passed today. Review lesson on offer, or section 2 where there is one. |
 | `section-2-partway` | Three lessons of section 2 done, the third today. Needs a course with a section 2. |
 | `heard-change` | Five lessons of section 2 done. Its sixth is open today on its first question, a change heard with one chord left out. The next names four chords by ear. |
+| `read-chart` | Six lessons of section 2 done. Its seventh is open today on its second question, a chord chart with one bar to name. The next moves a chart to C. |
 | `section-2-last` | On the tenth question of section 2's checkpoint, eight right. |
 | `section-2-done` | Section 2's checkpoint passed today. |
 | `review-due` | Section finished yesterday. Today open. |

@@ -119,7 +119,7 @@ window.proveMastery = async () => {
   const answer = (it: Opened, right: boolean) => {
     const question = asked(it);
     if (!question) throw new Error(`no question, at ${at()}`);
-    if (question.kind === 'pickChange') {
+    if (question.kind === 'pickChange' || question.kind === 'moveChart') {
       // Each tile fills the next place with no number. A wrong answer misses the first of them.
       for (const [place, want] of question.answer.entries()) all('.tile').find((one) => (one.dataset['a'] === want) === (right || place > 0))?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       press('.go12 #go');

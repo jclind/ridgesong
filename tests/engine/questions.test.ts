@@ -32,6 +32,9 @@ function questions(): Question[] {
     // A change is heard too: with one chord left out, or with all four to name.
     ...HEARD.flatMap((steps) => steps.map((_, missing) => createQuestion({ kind: 'fillChange', key, steps, missing }))),
     ...HEARD.filter((steps) => steps.length === 4).map((steps) => createQuestion({ kind: 'pickChange', key, steps })),
+    // A chart of four bars is read, a bar at a time, or moved from C to another major key.
+    ...HEARD.filter((steps) => steps.length === 4).flatMap((steps) => steps.map((_, bar) => createQuestion({ kind: 'readChart', key, steps, bar }))),
+    ...(key === 'C' || key.endsWith('m') ? [] : HEARD.filter((steps) => steps.length === 4).map((steps) => createQuestion({ kind: 'moveChart', sourceKey: 'C', targetKey: key, steps }))),
     ...(key.endsWith('m') ? [] : askableStops(TUNES['amazing-grace']).map((stop) => createQuestion({ kind: 'tuneChord', key, tune: 'amazing-grace', stop }))),
     ];
   });
@@ -50,9 +53,9 @@ function rightAnswer(question: Question): string | string[] | number[] | number[
 describe('every question', () => {
   const pool = questions();
 
-  it('covers all twelve kinds', () => {
+  it('covers all fourteen kinds', () => {
     expect(new Set(pool.map((question) => question.kind))).toEqual(new Set(QUESTION_KINDS));
-    expect(QUESTION_KINDS).toHaveLength(12);
+    expect(QUESTION_KINDS).toHaveLength(14);
   });
 
   it('has an ID of its own that the core layout accepts and that builds the same question again', () => {

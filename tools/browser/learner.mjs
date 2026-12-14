@@ -65,6 +65,10 @@ export async function learner(tab) {
       const open = ask.shown.flatMap((shown, place) => (shown === null ? [place] : []));
       for (const [i, place] of open.entries()) await press(right || i > 0 ? `.tile[data-a="${ask.answer[place]}"]` : `.tile:not([data-a="${ask.answer[place]}"])`);
       await press('.go12 #go');
+    } else if (ask.form === 'chart') {
+      // A chart that is read has one answer. One that is moved has a tile for each bar in order, and a wrong answer misses the first.
+      for (const [i, want] of ask.answer.entries()) await press(right || i > 0 ? `.tile[data-a="${want}"]` : `.tile:not([data-a="${want}"])`);
+      await press('.go12 #go');
     } else {
       await press(right ? `.tile[data-a="${ask.answer}"]` : `.tile:not([data-a="${ask.answer}"])`);
       await press('.go12 #go');

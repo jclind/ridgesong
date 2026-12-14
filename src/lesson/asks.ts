@@ -118,22 +118,22 @@ export interface ChangeAsk extends AskBase {
 }
 /**
  * A chord chart, one chord a bar. Read: one bar is asked about, and the learner names its
- * chord's number. Moved: the learner writes the chart again in another key, a letter a bar.
+ * chord's number. Moved: the learner writes the chart again in another key, a chord's name a bar.
  */
 export interface ChartAsk extends AskBase {
   readonly form: 'chart';
   /** The chart's chords as letters, and what each sounds. */
   readonly bars: readonly string[];
   readonly chords: readonly (readonly number[])[];
-  /** The number of each bar's chord, for a look that shows them all once the answer is checked. */
-  readonly numbers?: readonly string[];
+  /** The number of each bar's chord. Every one shows under its bar once the answer is checked. */
+  readonly numbers: readonly string[];
   /** The bar asked about, from 0, on a chart that is read. Left out, the chart is moved. */
   readonly asked?: number;
   /** The key a chart is moved to, and what its chords sound there. */
   readonly into?: string;
   readonly moved?: readonly (readonly number[])[];
   readonly choices: readonly Choice[];
-  /** One number for a chart that is read. A letter for each bar of one that is moved. */
+  /** One number for a chart that is read. A chord's name for each bar of one that is moved. */
   readonly answer: readonly string[];
   readonly right: string;
   readonly wrong: string;
@@ -148,12 +148,6 @@ export interface LessonLook {
   readonly fix: 'none' | 'copy';
   /** `again`: the waiting keys ripple, and ripple once more every few seconds. */
   readonly guide: 'none' | 'again';
-  /**
-   * How a chord chart is drawn, while its designs are tried side by side. `strip`: one line
-   * of bars with barlines, as on a lead sheet. `places`: a row of the squares a heard change
-   * has. `page`: a card of two bars a row, each bar holding its letter and its answer.
-   */
-  readonly chart?: 'strip' | 'places' | 'page';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };
@@ -174,7 +168,7 @@ function keysOf(section: SectionSpec): readonly Key[] {
   const known = KEYS_OF.get(section);
   if (known) return known;
   const specs = [...section.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)), ...section.testOnly];
-  const keys = [...new Set<Key>([section.key, ...specs.flatMap((spec) => (spec.kind === 'transposeChord' ? [spec.sourceKey, spec.targetKey] : [spec.key]))])];
+  const keys = [...new Set<Key>([section.key, ...specs.flatMap((spec) => (spec.kind === 'transposeChord' || spec.kind === 'moveChart' ? [spec.sourceKey, spec.targetKey] : [spec.key]))])];
   KEYS_OF.set(section, keys);
   return keys;
 }
@@ -191,7 +185,7 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
     const list = (others[step] ?? []).map(({ key, answer, line }) => ({ key: keyName(key), want: onKeyboard(answer), line }));
     return list.length ? { slips: list } : {};
   };
-  const base = { id: question.id, text: question.prompt, key: keyName(question.kind === 'transposeChord' ? question.sourceKey : question.key), ...(item.review ? { review: true } : {}) };
+  const base = { id: question.id, text: question.prompt, key: keyName(question.kind === 'transposeChord' || question.kind === 'moveChart' ? question.sourceKey : question.key), ...(item.review ? { review: true } : {}) };
   switch (question.kind) {
     case 'findHome':
     case 'findNote':
@@ -237,6 +231,10 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
         choices, ...first,
       };
     }
+    case 'readChart':
+      return { ...base, form: 'chart', bars: question.names, chords: question.chords, numbers: question.steps, asked: question.bar, choices, answer: [question.answer], ...first };
+    case 'moveChart':
+      return { ...base, form: 'chart', bars: question.names, chords: question.chords, numbers: question.steps, into: keyName(question.targetKey), moved: question.moved, choices, answer: question.answer, ...first };
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'tuneChord':

@@ -296,6 +296,51 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     ];
   });
 
+  await check('a chord chart: one bar to name, then every bar to write again in another key, each saved with what was picked', async () => {
+    await open('read-chart');
+    await me.press('#start');
+    await until(() => me.has('.chart84'), 'the chart');
+    const drawn = () => tab.evaluate(`
+      const given = [...document.querySelectorAll('.slot82.given')];
+      const wells = [...document.querySelectorAll('.slot82:not(.given)')];
+      return {
+        names: given.map((one) => one.textContent).join(' '), asked: given.findIndex((one) => one.classList.contains('asked84')),
+        wells: wells.map((one) => one.textContent + ':' + ['at', 'empty', 'right', 'fix'].filter((mark) => one.classList.contains(mark)).join('+')).join(' '),
+        numbers: [...document.querySelectorAll('.num84')].map((one) => (getComputedStyle(one).visibility === 'visible' ? one.textContent : '-')).join(' '),
+        under: [...document.querySelectorAll('.tile small')].map((one) => one.textContent).join(' '), was: document.querySelector('.was82 i')?.textContent ?? '', into: document.querySelector('.into84')?.textContent ?? '',
+      };`);
+    // One bar is ringed, with a place under it. No number shows, on the chart or under a tile, until Check.
+    const read = await me.now();
+    const first = await drawn();
+    await me.answer(false);
+    await sleep(300);
+    const missed = await drawn();
+    const others = read.numbers.filter((_, bar) => bar !== read.asked).join(' ');
+    await me.goOn(read);
+    // The next chart has a second row for the new key. A tap on a place moves the caret there.
+    await until(() => me.has('.into84'), 'the chart to move');
+    const move = await me.now();
+    const second = await drawn();
+    await me.press('.slot82[data-s="2"]');
+    const moved = (await drawn()).wells;
+    await me.press('.slot82[data-s="0"]');
+    await me.answer(true);
+    await sleep(300);
+    const done = await drawn();
+    const heard = await me.has('#sheet #hear');
+    const saved = (await me.events()).filter((event) => event.type === 'answer').slice(-2).map((event) => [event.questionId, event.correct, event.given]);
+    const picked = saved[0]?.[2]?.label;
+    return [
+      [first.names === read.bars.join(' ') && first.asked === read.asked && first.wells === '?:at+empty' && first.numbers === '- - -' && first.under === '', 'the chart to read', first],
+      [missed.wells === `${read.answer[0]}:fix` && missed.was === `You: ${picked}` && missed.numbers === others && missed.under !== '', 'the bar, marked', missed],
+      [second.names === move.bars.join(' ') && second.asked === -1 && second.into === `Key of ${move.into}` && second.wells === '?:at+empty ?:empty ?:empty ?:empty' && second.numbers === '- - - -', 'the chart to move', second],
+      [moved === '?:empty ?:empty ?:at+empty ?:empty', 'the caret', moved],
+      [done.wells === move.answer.map((name) => `${name}:right`).join(' ') && done.numbers === move.numbers.join(' ') && done.under.split(' ').length === (await tab.evaluate('return document.querySelectorAll(".tile").length')) && heard, 'every bar, marked', done],
+      [saved.length === 2 && saved[0][0] === read.id && saved[0][1] === false && typeof picked === 'string' && picked !== read.answer[0], 'the bar, saved', saved[0]],
+      [saved[1]?.[0] === move.id && saved[1]?.[1] === true && JSON.stringify(saved[1]?.[2]) === JSON.stringify({ labels: move.answer }), 'the moved chart, saved', saved[1]],
+    ];
+  });
+
   await check('a question in two keys: its two tabs, the letters that fly up to one, and the slide to the other', async () => {
     await open('move-to-g');
     await me.press('#start');

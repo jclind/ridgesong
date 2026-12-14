@@ -2,7 +2,7 @@
  * The words around a question: the line the answer sheet shows, and the small name on an
  * answer tile. `tests/engine/explain.test.ts` names each line.
  */
-import { chordByNumber } from './chords';
+import { chordByNumber, diatonicChords } from './chords';
 import type { ChordNumber } from './chords';
 import { scale } from './keys';
 import type { Key } from './keys';
@@ -59,6 +59,8 @@ export function keySlips(question: Question, others: readonly Key[]): readonly (
     case 'hearBass':
     case 'fillChange':
     case 'pickChange':
+    case 'readChart':
+    case 'moveChart':
       return [];
   }
 }
@@ -113,6 +115,13 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     }
     case 'pickChange':
       return [same(heardWords(question.key, question.steps))];
+    case 'readChart': {
+      const line = `${question.names[question.bar] ?? ''} is the ${question.answer} chord in ${question.key}.`;
+      return [{ right: line, wrong: `It's ${question.answer}. ${line}` }];
+    }
+    // The places hold the new names, and every bar's number shows under it. The line says what stayed the same.
+    case 'moveChart':
+      return [{ right: `Still ${question.steps.join(', ')}, now in ${question.targetKey}.`, wrong: `It's ${question.answer.join(', ')}. Still ${question.steps.join(', ')}.` }];
     case 'hearBass':
       return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
@@ -166,9 +175,11 @@ export function changeWords(question: FollowChangeQuestion): string {
   return own ?? `That's ${question.steps.join(', ')}.`;
 }
 
-/** The small name under an answer tile's number: a note's letter, or a chord's name. */
+/** The small line under an answer tile: a note's letter or a chord's name under its number, or a chord's number under its name. */
 export function choiceName(question: Question, choice: string): string {
   if (question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass') return noteOf(question.key, Number(choice));
-  if (question.kind === 'nameChord' || question.kind === 'tuneChord' || question.kind === 'fillChange' || question.kind === 'pickChange') return chordName(question.key, choice as ChordNumber);
+  if (question.kind === 'nameChord' || question.kind === 'tuneChord' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'readChart') return chordName(question.key, choice as ChordNumber);
+  // A moved chart's tiles are chord names in the new key, and each one's number goes under it.
+  if (question.kind === 'moveChart') return diatonicChords(question.targetKey).find((chord) => chord.name === choice)?.number ?? '';
   return '';
 }

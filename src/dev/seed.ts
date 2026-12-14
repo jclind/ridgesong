@@ -372,6 +372,15 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   {
+    name: 'read-chart',
+    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its second question, a chord chart with one bar to name. The next one moves a chart to C. Needs a course with two sections.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.lessonADay(6, 1);
+      learner.lessonOpen(1);
+    },
+  },
+  {
     name: 'section-2-last',
     about: "Section 2's checkpoint is on its last question with eight right and one missed. Needs a course with two sections.",
     play: (learner) => {
