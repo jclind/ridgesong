@@ -77,6 +77,11 @@ const moveBack = all([1, 4, 5] as const, (degree) => ({ kind: 'transposeChord', 
 const EVERY: readonly Degree[] = [...SCALE, ...SEVEN];
 const MAJOR_CHANGES = change(['1', '4', '5'], ['1', '5', '4'], ['4', '5', '1'], ['5', '4', '1']);
 const MIXED_CHANGES = change(['1', '6m', '4'], ['6m', '4', '5'], ['2m', '5', '1'], ['6m', '2m', '5']);
+// A change is heard too. One chord of it is left out, or all four are named.
+const missing = (...changes: [Taught[], number][]) => all(changes, ([steps, place]) => ({ kind: 'fillChange', key: KEY, steps, missing: place }));
+const named = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'pickChange', key: KEY, steps: list }));
+const MISSING = missing([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '5', '1'], 1], [['4', '5', '1'], 0]);
+const NAMED = named(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '5', '6m', '4'], ['6m', '4', '1', '5']);
 
 // Notes on the lesson keyboard, middle C (60) up to E (76).
 const G: Record<Taught, readonly number[]> = { '1': [67, 71, 74], '2m': [69, 72, 76], '4': [60, 64, 67], '5': [62, 66, 69], '6m': [64, 67, 71] };
@@ -121,7 +126,8 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'stand-in-hear', title: 'Hear 1, 4 and 5 in G', kind: 'lesson', review: true, teaches: [],
-    slots: [ask(hear(...MAJORS)), orReview(build(...FIVE)), ask(hear(...MAJORS)), orReview(see(...FIVE)), ask(hearNote(EVERY)), orReview(MIXED_CHANGES), ask(hear(...MAJORS)), orReview(build(...FIVE)), ask(hearNote(EVERY)), orReview(MAJOR_CHANGES)],
+    // It opens on a change with one chord left out, and then one with all four to name.
+    slots: [ask(MISSING), ask(NAMED), ask(hear(...MAJORS)), orReview(see(...FIVE)), ask(MISSING), orReview(MIXED_CHANGES), ask(NAMED), orReview(build(...FIVE)), ask(hearNote(EVERY)), orReview(MAJOR_CHANGES)],
     reviews: [...FIVE.map(chordIdea), 'seven', 'scale', 'home'],
   },
   {

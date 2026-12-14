@@ -363,6 +363,15 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   {
+    name: 'heard-change',
+    about: 'Five lessons of section 2 done, one a day. Its sixth is open today on its first question, a change with one chord left out. The next one names four chords by ear. Needs a course with two sections.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.lessonADay(5, 1);
+      learner.lessonOpen(0);
+    },
+  },
+  {
     name: 'section-2-last',
     about: "Section 2's checkpoint is on its last question with eight right and one missed. Needs a course with two sections.",
     play: (learner) => {
