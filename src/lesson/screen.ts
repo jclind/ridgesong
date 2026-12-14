@@ -498,8 +498,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${one && a === cur}"${st.checked ? ' tabindex="-1"' : ''}><b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
     }).join('')}</div>`;
     const cap = `<p class="cap82" aria-hidden="true">${c ? 'Setting the key' : ''}</p>`;
-    // The button turns into a stop while it plays. After Check the sheet's button is the one that plays.
-    const play = `<button class="play82${playing ? ' playing' : ''}${st.checked ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${st.checked ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
+    // The button turns into a stop while it plays. After Check the sheet's button is the one that plays. A sheet with no line has no button, so this one stays.
+    const gone = st.checked === true && why(Q) !== '';
+    const play = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
     return { material: `<div class="change82" data-now="${nowOf()}">${cap}${row}${play}</div>`, stage: tileRow };
   }
 
