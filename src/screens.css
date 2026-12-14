@@ -1826,6 +1826,8 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 
 /* Looks on trial for a hearing question. */
 .hear83 .slot82.given { color: var(--muted); }
+/* The chord before a low note, as three note heads big enough to read as notes. */
+.hear83 .slot82.given svg { width: 20px; height: 34px; }
 .cap83 { margin: 0 0 16px; height: 18px; font-size: 14px; line-height: 18px; color: var(--muted); }
 .cap83 span { display: none; }
 .hear83[data-now="key"] .cap83 [data-n="key"], .hear83[data-now="lead"] .cap83 [data-n="lead"], .hear83[data-now="chords"] .cap83 [data-n="chords"] { display: block; }

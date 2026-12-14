@@ -466,7 +466,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const ok = got === Q.answer;
     const place = st.checked
       ? `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="It is ${esc(Q.answer)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(Q.answer)}</b></span>${under(ok ? '' : got ?? '')}</div>`
-      : `<div class="place82"><span class="slot82 at${got === null ? ' empty' : ''}" role="img" aria-label="${got === null ? 'Not named yet' : `Your pick, ${esc(got)}`}"><b>${esc(got ?? '?')}</b></span>${under('')}</div>`;
+      : `<div class="place82"><span class="slot82${got === null ? ' at empty' : ''}" role="img" aria-label="${got === null ? 'Not named yet' : `Your pick, ${esc(got)}`}"><b>${esc(got ?? '?')}</b></span>${under('')}</div>`;
     const head = `<i class="head82${cueAt >= c ? ' on' : ''}" style="--k:${Math.max(0, cueAt - c)}" aria-hidden="true"></i>`;
     const gone = st.checked === true && why(Q) !== '';
     const play = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
@@ -625,7 +625,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // A chord compared with its answers: each tile plays its chord when tapped, until the answer is checked.
     const plays = Q.form === 'listen' && Q.compare !== undefined && !st.checked;
     // Three tiles sit in one row, so none is left alone on a second.
-    return `<div class="tiles${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="${plays ? 'Answers. Each plays its chord.' : 'Answers'}">${Q.choices.map((choice) => {
+    const middle = Q.form === 'listen' && (look.listen === 'place' || look.listen === 'play');
+    return `<div class="tiles${middle ? ' tiles82' : ''}${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="${plays ? 'Answers. Each plays its chord.' : 'Answers'}">${Q.choices.map((choice) => {
       const a = choice.value;
       let cls = '';
       if (st.checked) cls = a === Q.answer ? (st.ok ? ' right' : ' fix') : a === st.a ? ' wrong' : ' dim';
