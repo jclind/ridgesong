@@ -83,7 +83,7 @@ describe('askFor on every question a lesson can ask', () => {
       const ask = askFor(item, { section: SECTION_1 });
       expect(ask).toMatchObject({ form: 'tune', answer: question.answer, stop: question.stop, title: SECTION_1.tune.title });
       if (ask.form !== 'tune') continue;
-      expect(ask.text).toContain(`"${ask.words[ask.stop]}"`);
+      expect(ask.text).toContain(`"${(ask.words[ask.stop] ?? '').replace(/^-/, '')}"`);
       expect(ask.target.every((key) => key >= 60 && key <= 76)).toBe(true);
       expect(() => askFor(item)).toThrow(/No tune/);
     }

@@ -772,8 +772,6 @@ a.pill { display: flex; align-items: center; justify-content: center; text-decor
 .tune47 { margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .tune47 .cardridge { margin-top: 0; }
 .tune47 .ask47 { transition: r .15s; }
-.tune47 .word47 { font: 400 11px/1 Onest, sans-serif; fill: var(--muted); }
-.tune47 .word47.ask { font-weight: 700; font-size: 12px; fill: var(--ink); }
 .tune47 .big.small47 svg { margin-left: 4px; }
 .tune47 .big.playing { animation: breathe2 1.2s ease-in-out infinite; }
 .grid47 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 22px; }
@@ -803,8 +801,6 @@ a.pill { display: flex; align-items: center; justify-content: center; text-decor
 /* ---- round 48 ---- */
 .sheet12 .shead + .pill { margin-top: 12px; }
 .tune47 { gap: 0; }
-.play48 { margin-top: 14px; height: 40px; padding: 0 18px 0 16px; border-radius: 20px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
-.play48.playing { animation: breathe2 1.2s ease-in-out infinite; }
 .fill48 { flex: 1; position: relative; height: 22px; }
 .track48 { position: absolute; inset: 0; border-radius: 11px; background: #FCFCF9; overflow: hidden; }
 .track48::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ink); pointer-events: none; }
@@ -1453,7 +1449,6 @@ a.sec60 { text-decoration: none; }
   .go53 { margin-top: 10px; }
   .tune47 { margin-top: 4px; }
   .tune47 .mini { width: 270px; }
-  .play48 { margin-top: 2px; height: 36px; }
 }
 
 /* The reveal goes dark over everything, the band at the top of the page included. */
@@ -1618,7 +1613,6 @@ a.sec60 { text-decoration: none; }
   .screen:has(> .tune47) > :is(.ltop, .prompt, .tune47) { order: -1; }
   .over71:has(~ .tune47) { width: fit-content; margin: -34px 4px 2px; }
   .over71:has(~ .tune47) .review70 { display: none; }
-  .over71 ~ .tune47 .play48 { align-self: flex-end; }
   .over71 + .prompt:has(+ .tune47), .prompt:has(+ .tune47) { margin-top: 8px; }
 }
 /* A tab for each key of a question in two, and the piano on the one it's in, in the key's color. The tab slides from the first to the second. */
@@ -1814,61 +1808,12 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .into84 { margin: 10px 0 20px; }
 }
 
-/* Which ending is home, drawn three ways while the designs are tried. */
+/* Which ending is home: a heard change's row with its last place open, over a tile for each ending. */
 .home85 { top: 0; }
 .tiles.pair85 { grid-template-columns: 1fr 1fr; gap: 10px; }
-.home85 .sounds81 { position: absolute; color: var(--muted); }
-/* Fork: the phrase's places, then its two endings, one over the other. */
-.forkrow85 { display: flex; align-items: center; }
-.fork85 { position: relative; flex: none; align-self: stretch; width: 28px; color: #A9A99F; }
-.fork85 svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.ends85 { display: flex; flex-direction: column; gap: 12px; }
-.ends85 .end85 { width: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding-top: 3px; }
-.ends85 .end85 .sounds81 { top: 7px; right: 7px; width: 12px; height: 10px; }
-button.end85 b { line-height: 22px; }
-button.end85 small { font-size: 13px; line-height: 16px; color: var(--muted); }
-button.end85.on85 { background: #ECEADF; --ring82: inset 0 0 0 3px var(--ink); }
-button.end85.on85 .sounds81 { color: var(--ink); }
-button.end85.fix small { color: #D6D5CC; }
-button.end85.right small { color: #45453F; }
-button.end85.wrong85 { background: var(--blush); }
-button.end85.wrong85 small { color: #45453F; }
-button.end85.dim85 { background: none; --ring82: inset 0 0 0 1.5px #C9C8BF; }
-button.end85.dim85 b { color: var(--muted); }
-/* The dot leaves the row for the ending that sounds: over the upper one, under the lower one. */
-.dot85 { position: absolute; left: calc(50% - 5px); top: -16px; width: 10px; height: 10px; border-radius: 5px; background: var(--ink); opacity: 0; transition: opacity .15s; }
-.end85:last-child .dot85 { top: auto; bottom: -16px; }
-.end85.sounds85 .dot85 { opacity: 1; }
-/* Lines: the phrase written out twice, a line for each ending. */
-.pair85l { display: flex; flex-direction: column; gap: 14px; }
-.line85 { position: relative; padding: 20px 14px; border-radius: 22px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); transition: background-color .15s, box-shadow .12s ease-out; }
-.line85 .slots82, .line85 .place82 { display: flex; }
-.line85 .sounds81 { top: 6px; right: 12px; width: 12px; height: 10px; }
-.line85.on85 .sounds81 { color: var(--ink); }
-.line85 .slot82.last85 { background: #FCFCF9; }
-.line85 .slot82.last85.fix { background: var(--ink); }
-.line85.on85 { background: #ECEADF; box-shadow: inset 0 0 0 3px var(--ink); }
-.line85.dim85 { background: none; box-shadow: inset 0 0 0 1.5px #C9C8BF; }
-.line85.wrong85 { background: var(--blush); }
-.line85.right { background: var(--butter); }
-@media (max-width: 359px) {
-  .line85 { padding: 20px 10px; }
-  .ends85 .end85 { width: 64px; }
-  .ends85 .end85 .sounds81 { display: none; }
-}
-/* A short screen: the two lines sit under the question, so the sheet covers neither. */
-@media (max-height: 600px) {
-  .change82.lines85 { margin: 12px 0 auto; }
-  .pair85l { gap: 10px; }
-  .line85 { padding: 18px 12px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .line85, .dot85 { transition: none !important; }
-}
 
-/* A tune's words, drawn two more ways while the designs are tried: one word under its stop, or every word in lines under the ridge. */
+/* A tune's words, in lines under its ridge. Each lights as it is sung, and the one asked about is underlined. */
 .tune86 .play82 { margin-top: 16px; }
-.tune86 .word47.ask { font-size: 14px; }
 .sung86 { margin: 12px 0 0; font-size: 16px; line-height: 26px; color: var(--muted); text-align: center; }
 .sung86 .ln86 { display: block; }
 .sung86 span[data-w] { padding: 3px 0; border-radius: 4px; transition: color .1s, background-color .1s, box-shadow .1s; }

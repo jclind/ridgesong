@@ -22,14 +22,11 @@ export interface CardRidge {
   readonly weight?: number;
   /** `earned`, `locked`, or how many stops are done. */
   readonly state?: 'earned' | 'locked' | number;
-  /** The word under each stop, a stop with none left empty, and the stop that is asked about, which is ringed. */
-  readonly lyric?: { readonly words: readonly string[]; readonly asked: number; readonly show?: 'all' | 'asked' | 'none' };
+  /** The stop that is asked about, which is ringed. */
+  readonly asked?: number;
 }
 
-/** The room the words take under the ridge, and how far down it they sit. */
-const WORDS = { room: 28, at: 22 } as const;
-
-export function cardRidge(notes: readonly number[], { label = '', width: w = 310, height: h = 118, radius = 4, pad = 8, inset, weight = 1.6, state = 'earned', lyric }: CardRidge = {}): string {
+export function cardRidge(notes: readonly number[], { label = '', width: w = 310, height: h = 118, radius = 4, pad = 8, inset, weight = 1.6, state = 'earned', asked }: CardRidge = {}): string {
   const low = Math.min(...notes);
   const span = Math.max(...notes) - low || 1;
   const step = notes.length > 1 ? (w - 2 * pad) / (notes.length - 1) : 0;
@@ -46,17 +43,9 @@ export function cardRidge(notes: readonly number[], { label = '', width: w = 310
   const stops = radius > 0 && !locked
     ? points.map(([x, y], i) => `<circle class="st" data-i="${i}" cx="${x}" cy="${y}" r="${radius}" fill="var(--${i < done ? 'ink' : 'paper'})" stroke="var(--ink)" stroke-width="1.2"/>`).join('')
     : '';
-  const asked = lyric && points[lyric.asked];
-  const words = lyric && asked
-    ? `<circle class="ask47" cx="${asked[0]}" cy="${asked[1]}" r="10" fill="none" stroke="var(--ink)" stroke-width="2"/>${points.map(([x], i) => {
-      const word = lyric.words[i] ?? '';
-      // The words at the two ends stay inside the drawing.
-      const [at, anchor] = i === points.length - 1 ? [w, 'end'] : i === 0 && word.length > 2 ? [0, 'start'] : [x, 'middle'];
-      return word && (i === lyric.asked ? lyric.show !== 'none' : (lyric.show ?? 'all') === 'all') ? `<text class="word47${i === lyric.asked ? ' ask' : ''}" x="${at}" y="${h + WORDS.at}" text-anchor="${anchor}">${esc(word)}</text>` : '';
-    }).join('')}`
-    : '';
-  const tall = words && lyric?.show !== 'none' ? h + WORDS.room : h;
-  return `<svg class="mini" viewBox="0 0 ${w} ${tall}" width="${w}" height="${tall}" ${said}>${butter}`
+  const at = asked === undefined ? undefined : points[asked];
+  const ring = at ? `<circle class="ask47" cx="${at[0]}" cy="${at[1]}" r="10" fill="none" stroke="var(--ink)" stroke-width="2"/>` : '';
+  return `<svg class="mini" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" ${said}>${butter}`
     + `<path d="${line}" fill="none" stroke="${locked ? '#A9A99F' : 'var(--ink)'}" stroke-width="${weight}"${locked ? ' stroke-dasharray="3 4"' : ''} stroke-linecap="round"/>`
-    + `<line x1="0" x2="${w}" y1="${tenth(h - 0.6)}" y2="${tenth(h - 0.6)}" stroke="${locked ? '#C9C8BF' : 'var(--ink)'}" stroke-width="1.2"/>${stops}${words}</svg>`;
+    + `<line x1="0" x2="${w}" y1="${tenth(h - 0.6)}" y2="${tenth(h - 0.6)}" stroke="${locked ? '#C9C8BF' : 'var(--ink)'}" stroke-width="1.2"/>${stops}${ring}</svg>`;
 }

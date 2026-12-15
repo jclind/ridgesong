@@ -63,6 +63,7 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'pickChange':
     case 'readChart':
     case 'moveChart':
+    case 'findHomeChord':
       return null;
     case 'tuneChord':
       return question.key === KEY && question.tune === TUNE && known(question.answer) ? ['tune', chordIdea(question.answer)] : null;

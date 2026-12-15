@@ -958,6 +958,7 @@ try {
         return { said: document.querySelector('.sheet12 .shead')?.textContent.trim(), keysEnd: Math.round(keys.bottom), sheetTop: Math.round(up.top), sheetEnd: Math.round(up.bottom), tall: window.innerHeight, prompt: Math.round(document.querySelector('.prompt')?.getBoundingClientRect().bottom ?? -1), keysTop: Math.round(keys.top) };`);
       note(sheet.said === 'Not quite' && sheet.sheetTop >= sheet.keysEnd && sheet.sheetEnd <= sheet.tall && sheet.keysTop >= sheet.prompt, `a wrong chord at ${width} by ${height}: the sheet starts under the marked keys, and the keys stay under the question`, JSON.stringify(sheet));
     }
+
     await a.send('Emulation.clearDeviceMetricsOverride');
   }
 

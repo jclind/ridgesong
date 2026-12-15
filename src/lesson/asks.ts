@@ -7,13 +7,16 @@ import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
 import type { ChordNumber } from '../engine/chords';
-import type { SectionSpec, TeachSpec } from '../engine/course';
+import type { CourseSpec, SectionSpec, TeachSpec } from '../engine/course';
 import { changeWords, choiceName, keySlips, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
 import type { Key } from '../engine/keys';
 import { voiceRooted } from '../engine/progressions';
 import type { VoicedChord } from '../engine/progressions';
 import { COMPARED } from '../engine/questions';
+import type { TuneChordQuestion } from '../engine/questions';
+import { TUNES } from '../engine/tunes';
+import type { Tune } from '../engine/tunes';
 import { inRange, onKeyboard } from './keys';
 
 /** An answer tile: the number to pick, and the small name under it. */
@@ -84,16 +87,16 @@ export interface ListenAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-/** A section's tune plays over its chords, and the learner names the chord under one word of it. */
+/** A tune plays over its chords, and the learner names the chord under one word of it. */
 export interface TuneAsk extends AskBase {
   readonly form: 'tune';
   readonly title: string;
   readonly tune: CardTune;
-  /** The word under each stop, empty for a stop with none. */
+  /** The word sung on each stop, empty for a stop with none. A part that carries on a word starts with a hyphen. */
   readonly words: readonly string[];
   /** The stop asked about, counting from 0. */
   readonly stop: number;
-  /** The stops that start a line of the words, for the words drawn as lines. Left out, they are one line. */
+  /** The stops that start a line of the words. Left out, they are one line. */
   readonly lines?: readonly number[];
   /** The chord under it, on the lesson keyboard. */
   readonly target: readonly number[];
@@ -166,19 +169,6 @@ export interface LessonLook {
   readonly fix: 'none' | 'copy';
   /** `again`: the waiting keys ripple, and ripple once more every few seconds. */
   readonly guide: 'none' | 'again';
-  /**
-   * How the question about home is drawn, while its designs are tried side by side. `row`:
-   * the places a heard change has, the last one open, over a tile for each ending. `fork`:
-   * the phrase's places, then the two endings one over the other, each a button. `lines`:
-   * the phrase written out twice, once with each ending, each line a button.
-   */
-  readonly home?: 'row' | 'fork' | 'lines';
-  /**
-   * How a tune's words are drawn, while the designs are tried side by side. `all`: a word
-   * under every stop. `one`: only the word asked about. `line`: the words in a line under
-   * the ridge, each lighting as it is sung.
-   */
-  readonly tune?: 'all' | 'one' | 'line';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };
@@ -204,8 +194,26 @@ function keysOf(section: SectionSpec): readonly Key[] {
   return keys;
 }
 
-/** A lesson item as the screen shows it. A question about a tune needs `section`, whose tune it is. */
-export function askFor(item: LessonItem, { section }: { readonly section?: SectionSpec } = {}): Ask {
+/** How far over its chords the first visit's tune plays when a lesson asks about them. A section's tune sits an octave over its own. */
+const OVER_CHORDS = 12;
+
+/**
+ * The tune a question is about, as it plays over its chords: the section's own, another
+ * section's, or the first visit's.
+ */
+function askedTune(question: TuneChordQuestion, section: SectionSpec | undefined, course: CourseSpec | undefined): { readonly title: string; readonly tune: CardTune } {
+  const owner = [section, ...(course?.sections ?? [])].find((one) => one?.tune.id === question.tune);
+  if (owner) return { title: owner.tune.title, tune: wholeTune(owner) };
+  const first = course?.warmup?.tune;
+  if (first?.id !== question.tune || first.key !== question.key || !first.chords) throw new Error(`No tune to ask ${question.id} about`);
+  return { title: first.title, tune: { notes: first.notes.map(([midi, beats]) => [midi + OVER_CHORDS, beats] as const), beat: first.beat, chords: first.chords } };
+}
+
+/**
+ * A lesson item as the screen shows it. A question about a tune needs the tune: `section`
+ * when it is that section's own, and `course` for an earlier section's or the first visit's.
+ */
+export function askFor(item: LessonItem, { section, course }: { readonly section?: SectionSpec; readonly course?: CourseSpec } = {}): Ask {
   const { question } = item;
   const words = sheetWords(question);
   const [first] = words;
@@ -268,11 +276,16 @@ export function askFor(item: LessonItem, { section }: { readonly section?: Secti
       return { ...base, form: 'chart', bars: question.names, chords: question.chords, numbers: question.steps, into: keyName(question.targetKey), moved: question.moved, choices, answer: question.answer, ...first };
     case 'hearNote':
       return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
-    case 'tuneChord':
-      if (section?.tune.id !== question.tune) throw new Error(`No tune to ask ${question.id} about`);
+    case 'tuneChord': {
+      const { title, tune } = askedTune(question, section, course);
+      const sung: Tune = TUNES[question.tune];
       return {
-        ...base, form: 'tune', title: section.tune.title, tune: wholeTune(section), words: section.tune.stops.map((stop) => stop.syllable), stop: question.stop,
+        ...base, form: 'tune', title, tune, words: sung.stops.map((stop) => stop.syllable), stop: question.stop, ...(sung.lines ? { lines: sung.lines } : {}),
         target: onKeyboard(chordByNumber(question.key, question.answer).pitchClasses), choices, answer: question.answer, ...first,
       };
+    }
+    case 'findHomeChord':
+      // Each ending sounds as its tile's chord, whatever order the tiles were saved in.
+      return { ...base, form: 'home', chords: question.chords, numbers: question.steps, endings: choices.map(({ value }) => question.ends[question.endings.indexOf(value as ChordNumber)] ?? []), choices, answer: question.answer, ...first };
   }
 }

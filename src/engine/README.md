@@ -15,7 +15,7 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `chords.ts` | Triads and sevenths of a key, chord numbers, naming a chord from its notes |
 | `progressions.ts` | Voicing a chord or a change in a playable range, and the cadence that sets the key |
 | `tunes.ts` | What a tune is, one melody line and the plain chords under it, and the tunes a question can ask about |
-| `questions.ts` | The nine question kinds, checking an answer, and building a question again from its ID |
+| `questions.ts` | The question kinds, checking an answer, and building a question again from its ID |
 | `skills.ts` | The six skills the learner sees |
 | `review.ts` | The review boxes, replayed from the answer log |
 | `course.ts` | The shape of course data, and when a lesson may ask a question |
@@ -47,6 +47,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `moveChart` | `v1:moveChart:C:G:1-4-5-1` | sees a chart in one key and writes it again in another, a chord's name for each bar | a label per bar |
 | `transposeChord` | `v1:transposeChord:C:G:5` | builds a chord in one key, then in another | three taps each |
 | `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
+| `findHomeChord` | `v1:findHomeChord:C:6m-4-5:1` | hears three chords stop short, tries the phrase ending on the 1 and on the 6m, and picks the ending that sounds like home | a label |
 
 - A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.
 - `questionById` returns `null` for an ID it can't rebuild. It never throws.
@@ -76,6 +77,8 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - A low note's tiles are the notes the taught chords stand on. A chord's low note is one family to review in any key, `hearBass:4`.
 - A heard change joins its chords' numbers with a dash in one part of its ID, and `fillChange` ends with the place left out, counting from 0. Its chords sound from their roots, close, from the C below middle C. Four chords to name have one set of tiles for every place: the change's own chords, and other taught chords up to four. The answer is right only when every chord is. Each is reviewed as itself.
 - A chart has four bars, one chord of three notes in each, and its ID joins their numbers with a dash, as a heard change's does. `readChart` ends with the bar asked about, counting from 0. `moveChart` names the key the chart is written in, then the key it goes to, and the two are different keys that both have every chord. Its tiles are the chart's own chords and other taught chords up to four, each by its name in the new key. The answer is right only when every bar is. A chart is read by sight, so it waits for no listening delay, and each is reviewed as itself.
+- A phrase that finds home has three chords of three notes in a major key, joined with a dash in its ID as a heard change's are, and its ID ends with the chord it is at home on, the `1` or the `6m`. So the ID holds the answer, and a phrase can't come to mean another one. Its chords sound as a heard change's do. Each ending has its root at the bottom and the key's home note on top, so the ear goes by the chord and not by the top note. Its tiles are its two endings and no others. It is guided, since the learner hears each answer first, so it waits for no listening delay. `isTested` is false for it: where a phrase comes home is a call the ear makes, so `check.ts` refuses it in a checkpoint and in `testOnly`, and the mastery test and the practice lesson leave it out. It is reviewed as itself.
+- A tune's `stops` hold its words, a part of a word starting with a hyphen when it carries on the one before, as `-ny` after `pen`. `spoken` gives the part alone, which is what the prompt says. `lines` lists the stops that start a line of the words. A tune holds one chord number for each change, and no chord twice in a row.
 - Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. A due family comes back as one of its questions that passes both. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
 - A checkpoint's mix is fixed and it takes no reviews.
@@ -87,7 +90,7 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 
 ## The first visit
 
-A course may have a `warmup`: the first visit's questions, each with the words it shows, and its tune, with the note list, how long a beat lasts, and the names to pick from. `check.ts` checks it. Two of its saved answers, `v1:startTune:TUNE` and `v1:nameTune:TUNE`, are no kind in the table above, so no build asks them again.
+A course may have a `warmup`: the first visit's questions, each with the words it shows, and its tune, with the note list, how long a beat lasts, and the names to pick from. `check.ts` checks it. The tune may have `chords`, the plain chords under it, for a lesson that asks which chord is under one of its words. Then the tune is in `TUNES` under the same `id`, and `check.ts` holds the two together: the same notes, and under each word the chord the question's answer names. The first visit itself plays the tune alone. Two of its saved answers, `v1:startTune:TUNE` and `v1:nameTune:TUNE`, are no kind in the table above, so no build asks them again.
 
 ## A section's card
 

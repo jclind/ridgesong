@@ -61,6 +61,7 @@ export function keySlips(question: Question, others: readonly Key[]): readonly (
     case 'pickChange':
     case 'readChart':
     case 'moveChart':
+    case 'findHomeChord':
       return [];
   }
 }
@@ -122,6 +123,10 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     // The places hold the new names, and every bar's number shows under it. The line says what stayed the same.
     case 'moveChart':
       return [{ right: `Still ${question.steps.join(', ')}, now in ${question.targetKey}.`, wrong: `It's ${question.answer.join(', ')}. Still ${question.steps.join(', ')}.` }];
+    case 'findHomeChord': {
+      const line = homeWords(question.steps, question.answer);
+      return [{ right: line, wrong: `It's ${question.answer}. ${line}` }];
+    }
     case 'hearBass':
       return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
@@ -136,6 +141,16 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     case 'followChange':
       return question.steps.map((step) => ({ right: `${chordLetters(question.key, step)} is the ${step} chord.`, wrong: `It's ${chordLetters(question.key, step)}.` }));
   }
+}
+
+/**
+ * Why a phrase comes home where it does, in numbers, since the screen holds no letters. The 5
+ * pulls to the 1 whatever came before it. With no 5 before the end, a phrase settles where it began.
+ */
+function homeWords(steps: readonly ChordNumber[], home: ChordNumber): string {
+  const [first, last] = [steps[0], steps[steps.length - 1]];
+  if (home === '1') return last === '5' ? (first === '6m' ? 'It starts on 6m, and the 5 still pulls back to 1.' : 'The 5 pulls back to 1.') : 'It settles on 1.';
+  return first === home ? `It starts on ${home} and settles back on it.` : `It settles on ${home}, the darker home.`;
 }
 
 /**
@@ -178,7 +193,7 @@ export function changeWords(question: FollowChangeQuestion): string {
 /** The small line under an answer tile: a note's letter or a chord's name under its number, or a chord's number under its name. */
 export function choiceName(question: Question, choice: string): string {
   if (question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass') return noteOf(question.key, Number(choice));
-  if (question.kind === 'nameChord' || question.kind === 'tuneChord' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'readChart') return chordName(question.key, choice as ChordNumber);
+  if (question.kind === 'nameChord' || question.kind === 'tuneChord' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'readChart' || question.kind === 'findHomeChord') return chordName(question.key, choice as ChordNumber);
   // A moved chart's tiles are chord names in the new key, and each one's number goes under it.
   if (question.kind === 'moveChart') return diatonicChords(question.targetKey).find((chord) => chord.name === choice)?.number ?? '';
   return '';

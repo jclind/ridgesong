@@ -3,13 +3,14 @@ import { isQuestionId } from '../../src/core/question-id';
 import {
   ALL_KEYS, DEGREES, QUESTION_KINDS, TUNES, VOICINGS, answerMode, askableStops, cadence, checkAnswer, checkStep, chordUnder, createQuestion,
   diatonicChord, diatonicChords, identifyChord, isGuided, isListening, noteName, pitchClass, questionById, scale, skillOf, skillOfQuestion,
-  stopBeats,
+  spoken, stopBeats,
 } from '../../src/engine';
 import type { ChordNumber, Question, QuestionSpec } from '../../src/engine';
 import { nth } from '../../src/engine/nth';
 
 const CHANGES: readonly (readonly ChordNumber[])[] = [['1', '4', '5'], ['1', '6m', '4'], ['6m', '2m', '5', '1'], ['5', '1']];
 /** Changes to hear, by where each chord stands in its key, so they hold in minor keys too. */
+const HOMES = [[['1', '4', '5'], '1'], [['6m', '5', '4'], '6m'], [['6m', '4', '5'], '1']] as const satisfies readonly (readonly [readonly ChordNumber[], ChordNumber])[];
 const HEARD_PLACES = [[0, 3, 4, 0], [0, 4, 5, 3], [0, 3, 0]] as const;
 
 /** Every question the engine can make in the major keys, and a wide sample in the minor ones. */
@@ -36,6 +37,9 @@ function questions(): Question[] {
     ...HEARD.filter((steps) => steps.length === 4).flatMap((steps) => steps.map((_, bar) => createQuestion({ kind: 'readChart', key, steps, bar }))),
     ...(key === 'C' || key.endsWith('m') ? [] : HEARD.filter((steps) => steps.length === 4).map((steps) => createQuestion({ kind: 'moveChart', sourceKey: 'C', targetKey: key, steps }))),
     ...(key.endsWith('m') ? [] : askableStops(TUNES['amazing-grace']).map((stop) => createQuestion({ kind: 'tuneChord', key, tune: 'amazing-grace', stop }))),
+    ...(key.endsWith('m') ? [] : askableStops(TUNES['hot-cross-buns']).map((stop) => createQuestion({ kind: 'tuneChord', key, tune: 'hot-cross-buns', stop }))),
+    // A phrase of three chords, at home on the 1 or on the 6m.
+    ...(key.endsWith('m') ? [] : HOMES.map(([steps, home]) => createQuestion({ kind: 'findHomeChord', key, steps, home }))),
     ];
   });
 }
@@ -53,9 +57,9 @@ function rightAnswer(question: Question): string | string[] | number[] | number[
 describe('every question', () => {
   const pool = questions();
 
-  it('covers all fourteen kinds', () => {
+  it('covers all fifteen kinds', () => {
     expect(new Set(pool.map((question) => question.kind))).toEqual(new Set(QUESTION_KINDS));
-    expect(QUESTION_KINDS).toHaveLength(14);
+    expect(QUESTION_KINDS).toHaveLength(15);
   });
 
   it('has an ID of its own that the core layout accepts and that builds the same question again', () => {
@@ -237,13 +241,13 @@ describe('the tune questions', () => {
     expect(tune.stops).toHaveLength(9);
     expect(stopBeats(tune)).toEqual([0, 1, 3, 3.5, 4, 6, 7, 9, 10]);
     expect(tune.stops.reduce((sum, item) => sum + item.beats, 0)).toBe(12);
-    expect(tune.stops.map((item) => item.syllable).join(' ').replace(/\s+/g, ' ')).toBe('A ma zing grace how sweet the sound');
+    expect(tune.stops.map((item) => item.syllable).join(' ').replace(/\s+/g, ' ')).toBe('A -ma -zing grace how sweet the sound');
   });
 
   it('puts the home chord under "grace" and "sound" and the 4 under "sweet"', () => {
     const under = (word: string) => chordUnder(tune, tune.stops.findIndex((item) => item.syllable === word));
     expect(under('A')).toBeNull();
-    expect([under('ma'), under('grace'), under('how'), under('sweet'), under('the'), under('sound')]).toEqual(['1', '1', '1', '4', '4', '1']);
+    expect([under('-ma'), under('grace'), under('how'), under('sweet'), under('the'), under('sound')]).toEqual(['1', '1', '1', '4', '4', '1']);
   });
 
   it('asks only about a word with a chord under it', () => {
@@ -252,6 +256,12 @@ describe('the tune questions', () => {
     expect(() => createQuestion({ kind: 'tuneChord', key: 'C', tune: 'amazing-grace', stop: 3 })).toThrow();
     expect(() => createQuestion({ kind: 'tuneChord', key: 'C', tune: 'amazing-grace', stop: 9 })).toThrow();
     expect(() => createQuestion({ kind: 'tuneChord', key: 'C', tune: 'other' } as unknown as QuestionSpec)).toThrow();
+  });
+
+  it('says a part of a word in the prompt without the hyphen that joins it', () => {
+    expect(createQuestion({ kind: 'tuneChord', key: 'C', tune: 'amazing-grace', stop: 2 })).toMatchObject({ syllable: 'zing', prompt: 'Which chord is under "zing"?' });
+    expect(spoken('-ny')).toBe('ny');
+    expect(spoken('pen')).toBe('pen');
   });
 
   it('names the word in the prompt and takes the chord as a label', () => {
@@ -300,12 +310,12 @@ describe('skills', () => {
 
   it('says which questions are answered by ear alone', () => {
     const listening = questions().filter(isListening).map((question) => question.kind);
-    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord', 'hearBass', 'fillChange', 'pickChange']));
+    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord', 'hearBass', 'fillChange', 'pickChange', 'findHomeChord']));
     expect(isListening(createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'see' }))).toBe(false);
-    // A chord compared with its answers is by ear, and is the one kind that is guided.
+    // A chord compared with its answers is by ear and guided. So is a phrase tried with each ending.
     const compared = createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'compare' });
     expect([compared.id, isListening(compared), isGuided(compared), skillOf(compared.id)]).toEqual(['v1:nameChord:C:4:compare', true, true, 'hearChord']);
-    expect(questions().filter(isGuided).every((question) => question.kind === 'nameChord' && question.presentation === 'compare')).toBe(true);
+    expect(questions().filter(isGuided).every((question) => (question.kind === 'nameChord' && question.presentation === 'compare') || question.kind === 'findHomeChord')).toBe(true);
     expect(skillOf('v1:hearBass:C:4')).toBe('hearNote');
   });
 });

@@ -42,7 +42,7 @@ const byNumber = (a: string, b: string) => parseInt(a, 10) - parseInt(b, 10) || 
 /**
  * The answer tiles for a label question asked at lesson number `at`: the right answer and
  * up to three others. A change named by ear has one set of tiles for all its chords: the
- * chords it holds, and other taught chords up to four. A chart that is moved has the same, each by its name in the new key. For a chord, the others are chords the section has taught by then
+ * chords it holds, and other taught chords up to four. A phrase that finds home has its two endings. A chart that is moved has the same, each by its name in the new key. For a chord, the others are chords the section has taught by then
  * and no other, so a tile never names a chord the learner hasn't met. The one exception is
  * a lesson with a single chord taught, which borrows the next chord the section teaches so
  * there is something to choose between.
@@ -56,6 +56,8 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
     // A moved chart's tiles are the same chords by name, in the key it is moved to.
     return question.kind === 'moveChart' ? numbers.map((chord) => chordByNumber(question.targetKey, chord as ChordNumber).name) : numbers;
   }
+  // A phrase has its two endings and no others.
+  if (question.kind === 'findHomeChord') return [...question.endings];
   if (answerMode(question) !== 'label') return undefined;
   const answer = question.answer as string;
   let others: string[];

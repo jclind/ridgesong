@@ -337,8 +337,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // ---- A hearing question: the chords that set the key, then the note or chord to name, which has one place in the middle of the page.
   // cueAt and playing live outside the page, so tapping a tile while it plays keeps them.
   /** The key's label plays the chords that set the key, so the play button leaves them out once they have been heard. */
-  /** The ending a phrase is playing with, for the question about home. */
-  let soundsAs: string | undefined;
   const keyPlays = (Q: ChangeAsk | ListenAsk) => Q.key !== undefined && Q.cadence.length > 0;
   function listen(Q: ListenAsk, key?: 'first' | 'alone') {
     quiet();
@@ -418,7 +416,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const busy = (on: boolean) => {
       playing = on;
       find('#again')?.classList.toggle('playing', on);
-      if (tuneLook !== 'all') find('#again')?.setAttribute('aria-label', on ? 'Stop' : 'Play again');
+      find('#again')?.setAttribute('aria-label', on ? 'Stop' : 'Play again');
     };
     const unlight = () => {
       litStop = -1;
@@ -439,7 +437,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       },
     });
   }
-  const tuneLook = look.tune ?? 'all';
   /** A tune's words as a line: a syllable that carries on a word starts with a hyphen, and joins the one before it. */
   const sung = (Q: TuneAsk) => {
     const starts = Q.lines ?? [0];
@@ -449,12 +446,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       return `<span class="ln86${Q.stop >= from && Q.stop < to ? ' has86' : ''}">${Q.words.slice(from, to).map((text, k) => word(text, from + k, k === 0)).join('')}</span>`;
     }).join('');
   };
+  /** The ridge with the asked stop ringed, the words in lines under it, and the button that plays the tune and stops it. */
   const tuneHTML = (Q: TuneAsk) => {
-    const words = Q.words.map((word) => word.replace(/^-/, ''));
-    const ridge = cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, lyric: { words, asked: Q.stop, show: tuneLook === 'all' ? 'all' : tuneLook === 'one' ? 'asked' : 'none' }, label: `${Q.title} as a ridge, the stop on "${words[Q.stop] ?? ''}" ringed` });
-    if (tuneLook === 'all') return `<div class="tune47">${ridge}<button type="button" class="play48${playing ? ' playing' : ''}" id="again">${playIcon(11)}<span>Play again</span></button></div>`;
+    const ridge = cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, asked: Q.stop, label: `${Q.title} as a ridge, the stop on "${(Q.words[Q.stop] ?? '').replace(/^-/, '')}" ringed` });
     const again = `<button class="play82${playing ? ' playing' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
-    return `<div class="tune47 tune86">${ridge}${tuneLook === 'line' ? `<p class="sung86" aria-hidden="true">${sung(Q)}</p>` : ''}${again}</div>`;
+    return `<div class="tune47 tune86">${ridge}<p class="sung86" aria-hidden="true">${sung(Q)}</p>${again}</div>`;
   };
 
   // ---- A heard change: its chords play in a row, and a dot sits over each place as its chord sounds.
@@ -665,37 +661,30 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   // ---- Which ending is home: a phrase stops before its last chord, and each ending plays it whole.
-  const homeLook = look.home ?? 'row';
   const endingOf = (Q: HomeAsk, value: string | undefined) => (value === undefined ? undefined : Q.endings[Q.choices.findIndex((choice) => choice.value === value)]);
-  /** Marks what is drawn with where the playing has got to. The dot runs over the phrase, and an ending lights where it is drawn. */
-  const markHome = (Q: HomeAsk) => {
-    const n = Q.chords.length;
+  /** Marks what is drawn with where the playing has got to: the dot over the chord that sounds, and the button that stops it. */
+  const markHome = () => {
     const again = find('#again:not(.gone82)');
     again?.classList.toggle('playing', playing);
     again?.setAttribute('aria-label', playing ? 'Stop' : 'Play again');
-    el.querySelectorAll<HTMLElement>('.head82').forEach((head) => {
-      // Written out twice, the phrase moves a dot on each line until an ending is its own line's.
-      const mine = homeLook !== 'lines' || soundsAs === undefined || head.closest('[data-a]')?.getAttribute('data-a') === soundsAs;
-      const over = homeLook === 'fork' ? cueAt >= 0 && cueAt < n : cueAt >= 0;
-      const on = mine && over;
-      head.classList.toggle('glide82', head.classList.contains('on') && on && cueAt > 0);
-      head.classList.toggle('on', on);
-      if (on) head.style.setProperty('--k', String(cueAt));
-    });
-    el.querySelectorAll('.end85').forEach((end) => end.classList.toggle('sounds85', cueAt === n && end.getAttribute('data-a') === soundsAs));
+    const head = find<HTMLElement>('.home85 .head82');
+    if (!head) return;
+    const on = cueAt >= 0;
+    head.classList.toggle('glide82', head.classList.contains('on') && on && cueAt > 0);
+    head.classList.toggle('on', on);
+    if (on) head.style.setProperty('--k', String(cueAt));
   };
   /** Plays the phrase. With an ending it plays whole. With none it stops before its last chord. */
   function playHome(Q: HomeAsk, ending?: string) {
     quiet();
     const end = endingOf(Q, ending);
     const chords = end ? [...Q.chords, end] : Q.chords;
-    soundsAs = end ? ending : undefined;
     const set = (k: number) => {
       cueAt = k;
-      markHome(Q);
+      markHome();
     };
     playing = true;
-    markHome(Q);
+    markHome();
     chords.forEach((c, k) => later(() => {
       set(k);
       chord(c, 0, 0.95, 0.15);
@@ -705,50 +694,29 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       set(-1);
     }, (chords.length - 1) * CHANGE_STEP + 1.5);
   }
+  /** The row of places a heard change has, the last one open, over a tile for each ending. */
   function homeHTML(Q: HomeAsk): { material: string; stage: string } {
-    const n = Q.chords.length;
     const got = st.a ?? null;
     const ok = got === Q.answer;
     const under = (was: string) => `<small class="was82">${was ? `<i>You: ${esc(was)}</i>` : ''}</small>`;
     const given = (number: string, place: number) => `<span class="slot82 given" role="img" aria-label="Chord ${place + 1}, ${esc(number)}"><b>${esc(number)}</b></span>`;
-    const head = (mine: boolean) => {
-      const on = mine && (homeLook === 'fork' ? cueAt >= 0 && cueAt < n : cueAt >= 0);
-      return `<i class="head82${on ? ' on' : ''}" style="--k:${Math.max(0, cueAt)}" aria-hidden="true"></i>`;
-    };
-    // An ending as it is marked once the answer is checked: the right one, a wrong pick, or the one left alone.
-    const mark = (value: string) => (!st.checked ? (value === got ? ' on85' : '') : value === Q.answer ? (ok ? ' right' : ' fix') : value === got ? ' wrong85' : ' dim85');
-    const said = (choice: { value: string; name: string }) => `Ending on ${esc(choice.value)}, ${esc(choice.name)}.${st.checked ? (choice.value === Q.answer ? ' This one is home.' : choice.value === got ? ' Your pick.' : '') : ' Plays the phrase with this ending.'}`;
+    const head = `<i class="head82${cueAt >= 0 ? ' on' : ''}" style="--k:${Math.max(0, cueAt)}" aria-hidden="true"></i>`;
     const gone = st.checked === true && why(Q) !== '';
     const again = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
-    const plays = st.checked ? '' : SOUNDS;
-    if (homeLook === 'fork') {
-      const ends = Q.choices.map((choice) => `<button class="slot82 end85${mark(choice.value)}${cueAt === n && soundsAs === choice.value ? ' sounds85' : ''}" data-a="${esc(choice.value)}" aria-pressed="${choice.value === got}" aria-label="${said(choice)}"${st.checked ? ' tabindex="-1"' : ''}><i class="dot85" aria-hidden="true"></i>${plays}<b>${esc(choice.value)}</b><small>${esc(choice.name)}</small></button>`).join('');
-      const fork = '<span class="fork85" aria-hidden="true"><svg viewBox="0 0 26 140" preserveAspectRatio="none"><path d="M0 70h7c6 0 6 -38 12 -38h7M7 70c6 0 6 38 12 38h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></span>';
-      const row = `<div class="slots82" role="group" aria-label="The phrase, before its last chord">${head(true)}${Q.numbers.map((number, place) => `<div class="place82">${given(number, place)}</div>`).join('')}</div>`;
-      return { material: `<div class="change82 home85 fork85w"><div class="forkrow85">${row}${fork}<div class="ends85" role="group" aria-label="Endings">${ends}</div></div>${again}</div>`, stage: '' };
-    }
-    if (homeLook === 'lines') {
-      const line = (choice: { value: string; name: string }) => {
-        const mine = soundsAs === undefined || soundsAs === choice.value;
-        const end = `<span class="place82"><span class="slot82 last85${st.checked ? (choice.value === Q.answer ? (ok ? ' right' : ' fix') : '') : ''}"><b>${esc(choice.value)}</b></span></span>`;
-        return `<button class="line85${mark(choice.value)}" data-a="${esc(choice.value)}" aria-pressed="${choice.value === got}" aria-label="${esc([...Q.numbers, choice.value].join(', '))}. ${said(choice)}"${st.checked ? ' tabindex="-1"' : ''}>${plays}<span class="slots82">${head(mine)}${Q.numbers.map((number) => `<span class="place82"><span class="slot82 given"><b>${esc(number)}</b></span></span>`).join('')}${end}</span></button>`;
-      };
-      return { material: `<div class="change82 home85 lines85"><div class="pair85l" role="group" aria-label="The phrase with each ending">${Q.choices.map(line).join('')}</div>${again}</div>`, stage: '' };
-    }
     const last = st.checked
       ? `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="Home is ${esc(Q.answer)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(Q.answer)}</b></span>${under(ok ? '' : got ?? '')}</div>`
       : `<div class="place82"><span class="slot82${got === null ? ' at empty' : ''}" role="img" aria-label="${got === null ? 'The last chord, not picked yet' : `The last chord, ${esc(got)}`}"><b>${esc(got ?? '?')}</b></span>${under('')}</div>`;
-    const row = `<div class="slots82" role="group" aria-label="The phrase">${head(true)}${Q.numbers.map((number, place) => `<div class="place82">${given(number, place)}${under('')}</div>`).join('')}${last}</div>`;
+    const row = `<div class="slots82" role="group" aria-label="The phrase">${head}${Q.numbers.map((number, place) => `<div class="place82">${given(number, place)}${under('')}</div>`).join('')}${last}</div>`;
     const stage = `<div class="tiles tiles82 pair85" role="group" aria-label="Endings. Each plays the phrase with its chord last.">${Q.choices.map((choice) => {
       const a = choice.value;
       const cls = st.checked ? (a === Q.answer ? (ok ? ' right' : ' fix') : a === got ? ' wrong' : ' dim') : a === got ? ' on' : '';
-      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === got}"${st.checked ? ' tabindex="-1"' : ''}>${plays}<b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === got}"${st.checked ? ' tabindex="-1"' : ''}>${st.checked ? '' : SOUNDS}<b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
     }).join('')}</div>`;
     return { material: `<div class="change82 home85">${row}${again}</div>`, stage };
   }
   /** An ending was tapped: it is the pick, and the phrase plays with it. */
   function pickHome(Q: HomeAsk, target: Element): boolean {
-    const end = target.closest('.home85 [data-a], .pair85 [data-a]');
+    const end = target.closest('.pair85 [data-a]');
     if (!end) return false;
     if (st.checked) return true;
     st.a = end.getAttribute('data-a') ?? '';
@@ -1134,8 +1102,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   /** Plays what a question is heard by. */
   function replay(Q: Ask) {
-    // In the layouts being tried, a tune's button is a stop while it plays.
-    if (Q.form === 'tune' && tuneLook !== 'all' && playing) {
+    // A tune's button is a stop while it plays.
+    if (Q.form === 'tune' && playing) {
       quiet();
       return question();
     }
@@ -1205,7 +1173,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
             quiet();
             el.querySelectorAll('[data-c].on, .tune47 .lit, .sung86 .lit86').forEach((lit) => lit.classList.remove('on', 'lit', 'lit86'));
             find('#again')?.classList.remove('playing');
-            if (Q.form === 'tune' && tuneLook !== 'all') find('#again')?.setAttribute('aria-label', 'Play again');
+            if (Q.form === 'tune') find('#again')?.setAttribute('aria-label', 'Play again');
             if (Q.form === 'listen') markPlaying(Q);
           } else sound.hush();
           // With fixing on, the last sheet of a change plays every chord, in order.
@@ -1410,7 +1378,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
     if (Q.form === 'chart') later(() => playChart(Q), HEARD);
     if (Q.form === 'home') {
-      soundsAs = undefined;
       later(() => playHome(Q), HEARD);
     }
     // What the question shows is also heard, as the question arrives.

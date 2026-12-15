@@ -8,9 +8,12 @@
  */
 import { LESSON_LENGTH, lessonPool, opensAt, ridgeOf, sectionPool } from './course';
 import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
-import { answerMode, createQuestion } from './questions';
+import { answerMode, createQuestion, isTested } from './questions';
 import type { Question, QuestionSpec } from './questions';
-import { isMidi } from './pitch';
+import { chordByNumber } from './chords';
+import { scale } from './keys';
+import { isMidi, pitchClass } from './pitch';
+import { TUNES, chordUnder, isTuneId, stopBeats } from './tunes';
 
 /** The lowest and highest notes of the lesson keyboard. */
 const KEYBOARD = [60, 76] as const;
@@ -94,6 +97,7 @@ export function sectionProblems(section: SectionSpec): string[] {
     });
     if (!sound) return;
     for (const question of lessonPool(lesson)) {
+      if (lesson.kind === 'checkpoint' && !isTested(question)) problems.push(`${here} is a checkpoint and asks ${question.id}, which only teaches.`);
       const about = section.ideasOf(question);
       if (!about || !about.length) problems.push(`${here} asks ${question.id}, which isn't about any idea in the section.`);
       else if (opensAt(section, question) > at) problems.push(`${here} asks ${question.id} before the section allows it, at lesson ${opensAt(section, question)}.`);
@@ -128,6 +132,7 @@ export function sectionProblems(section: SectionSpec): string[] {
     const question = built(spec);
     if (!question) problems.push(`${where}'s test holds a ${spec.kind} question that can't be built.`);
     else if (!section.ideasOf(question)?.length) problems.push(`${where}'s test asks ${question.id}, which isn't about any idea in the section.`);
+    else if (!isTested(question)) problems.push(`${where}'s test asks ${question.id}, which only teaches.`);
   }
   if (!problems.length && !sectionPool(section).length) problems.push(`${where} has no questions at all.`);
   return problems;
@@ -152,6 +157,37 @@ export function warmupProblems({ questions, tune }: WarmupSpec): string[] {
   for (const [midi, beats] of tune.notes) if (midi < KEYBOARD[0] || midi > KEYBOARD[1] || !(beats > 0)) problems.push(`The first visit's tune has a note the keyboard can't play: ${midi} for ${beats} beats.`);
   if (!tune.names.includes(tune.title)) problems.push('The first visit\'s tune is not among the names to pick from.');
   for (const name of repeats(tune.names)) problems.push(`The first visit offers the name ${name} twice.`);
+  problems.push(...askedTuneProblems(tune));
+  return problems;
+}
+
+/** What is wrong with the first visit's tune as a lesson asks about it: its notes and its chords have to be the ones the questions are built from. */
+function askedTuneProblems(tune: WarmupSpec['tune']): string[] {
+  const { chords } = tune;
+  if (!chords) return [];
+  if (!isTuneId(tune.id)) return [`The first visit's tune has chords, and no question can ask about ${tune.id}.`];
+  const known = TUNES[tune.id];
+  const problems: string[] = [];
+  const home = scale(tune.key);
+  const same = tune.notes.length === known.stops.length && tune.notes.every(([midi, beats], i) => {
+    const stop = known.stops[i];
+    const note = stop && home[((stop.position % 7) + 7) % 7];
+    return stop !== undefined && note !== undefined && beats === stop.beats && pitchClass(midi) === pitchClass(note);
+  });
+  if (!same) problems.push(`The first visit's tune is not ${tune.id} note for note.`);
+  const beats = tune.notes.reduce((sum, [, length]) => sum + length, 0);
+  if (chords.some((chord, i) => chord.beat < 0 || chord.beat >= beats || chord.beat <= (chords[i - 1]?.beat ?? -1) || !chord.notes.length || !chord.notes.every(isMidi))) problems.push('The first visit\'s tune has a chord out of order, past its end, or with a note that can\'t be played.');
+  else {
+    // Under each word a question can ask about, the chord that sounds is the chord the question's answer names.
+    stopBeats(known).forEach((starts, i) => {
+      const under = chordUnder(known, i);
+      const sounding = chords.filter((chord) => chord.beat <= starts).at(-1);
+      if (!under || !known.stops[i]?.syllable) return;
+      const want = new Set(chordByNumber(tune.key, under).pitchClasses);
+      const got = new Set((sounding?.notes ?? []).map(pitchClass));
+      if (got.size !== want.size || [...want].some((pc) => !got.has(pc))) problems.push(`The first visit's tune doesn't play the ${under} chord under its note ${i}.`);
+    });
+  }
   return problems;
 }
 
