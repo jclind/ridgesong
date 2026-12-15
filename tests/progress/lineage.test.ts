@@ -74,10 +74,12 @@ function lost(events: readonly ProgressEvent[], earned: Earned, course: CourseSp
     const section = live(id) ?? heir(id);
     if (!section || !masteredSection(events, section, today)) out.push(`the mastered card of section ${id} is gone`);
   }
-  // A rule can add to a streak: since 2026-12-15 a finished mastery test is a day's lesson, and one taken before then counts too. It can't take from one.
+  // A rule can add to a streak: since 2026-12-15 a finished mastery test is a day's lesson, and one taken before then counts too.
+  // It can't shorten one. A longer streak may have spent a freeze to get there, and with the same streak no freeze is gone.
   const { current, best, freezes, coveredDays } = streakOn(events, today);
-  const kept = current >= earned.streak.current && best >= earned.streak.best && freezes >= earned.streak.freezes && coveredDays.every((covered) => earned.streak.coveredDays.includes(covered));
-  if (!kept) out.push('the streak got shorter, lost a freeze, or needed one it did not need before');
+  const longer = current > earned.streak.current;
+  const kept = current >= earned.streak.current && best >= earned.streak.best && (longer || (freezes >= earned.streak.freezes && coveredDays.every((covered) => earned.streak.coveredDays.includes(covered))));
+  if (!kept) out.push('the streak got shorter, or lost a freeze with nothing to show for it');
   for (const id of earned.answered) {
     const kind = parseQuestionId(id)?.kind;
     if (!(kind && NEVER_ASKED.has(kind)) && !questionById(id)) out.push(`the answer to ${id} can't be read for review`);

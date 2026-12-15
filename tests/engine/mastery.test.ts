@@ -155,3 +155,21 @@ describe('how much of a mastery test is by ear', () => {
     for (const skill of ['build', 'hearChord', 'find', 'name', 'hearNote'] as const) expect(all.filter((one) => one === skill), skill).toHaveLength(2);
   });
 });
+
+describe('a practice lesson after three misses', () => {
+  it('brings all three back, second, fourth, and seventh, each once, whatever skills they are and whichever skill has the turn', () => {
+    for (const section of SECTIONS) {
+      for (const seed of seeds.slice(0, 30)) {
+        const test = buildTest(section, seed, COUNT, BY_EAR).map(({ question }) => question);
+        for (const places of [[0, 1, 2], [2, 6, 11], [9, 10, 11], [0, 5, 10]]) {
+          const missed = places.map((place) => test[place] as Question);
+          const practice = ids(buildPractice(section, `${seed}-three`, missed));
+          expect(practice).toHaveLength(8);
+          expect(new Set(practice).size, practice.join()).toBe(8);
+          for (const { id } of missed) expect(practice.filter((one) => one === id), `${seed} ${places.join()} ${id}`).toHaveLength(1);
+          expect(missed.map(({ id }) => practice.indexOf(id)).sort((a, b) => a - b)).toEqual([1, 3, 6]);
+        }
+      }
+    }
+  });
+});

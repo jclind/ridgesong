@@ -203,6 +203,15 @@ describe('the test\'s own rules', () => {
     expect(testTry([listed(20), ...tried(20, day(0), [3], run).events], '1', run.id, day(0))).toMatchObject({ verdict: 'passed', answered: 20 });
   });
 
+  it('a try whose answers are not to its saved list is as long as the rule says, since a build that can\'t read a list asks its own', () => {
+    const run = runs.test();
+    const listed: ProgressEvent = { id: 'old-list', day: day(0), at: 0, type: 'start', run, questions: range(1, 20).map((number) => ({ id: `v9:gone:${number}` })) };
+    // Twelve answers to questions the saved list doesn't hold: the screen asked a list of its own, twelve long.
+    const { events } = tried(12, day(0), [3], run);
+    expect(testTry([listed, ...events], '1', run.id, day(0))).toMatchObject({ verdict: 'passed', answered: 12 });
+    expect(testTry([listed, ...events.slice(0, 11)], '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 11 });
+  });
+
   it('a finished test counts as the day\'s lesson, passed or failed, and one left unfinished does not', () => {
     const { run, events } = tried(12, day(0));
     expect(streakOn([...events, end(run, day(0), 'passed')], day(0)).current).toBe(1);

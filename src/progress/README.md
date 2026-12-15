@@ -38,11 +38,11 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | What a try answered, and what the last failed one missed, for the miss screen and the practice lesson. | `tryAnswers`, `lastMissed` | `tests/progress/mastery.test.ts` |
 | A question answered in two tabs at once counts once, by its first answer. | `testTries`, `tryAnswers` | `tests/progress/mastery.test.ts` |
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
-| A try has as many questions as the list it saved when it began, so a rule that changes the count leaves a try under way alone. | `testTries` | `tests/progress/mastery.test.ts` |
+| A try has as many questions as the list it saved when it began, so a rule that changes the count leaves a try under way alone. One with an answer its list doesn't hold is as long as the rule says. | `testTries` | `tests/progress/mastery.test.ts` |
 | A test opens some days after its checkpoint was first passed, or the checkpoint of a section it replaces whole. A try under way that day goes on. | `testOpens`, `testWaits` | `tests/progress/mastery.test.ts` |
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
 | A lesson of a section that a rewritten one replaces counts as the lesson its map names. With `whole`, a passed old checkpoint finishes the new section and a mastered old card is a mastered new one. | `lessonsDone`, `masteredSection`, `wholeFrom` | `tests/progress/path.test.ts` |
-| Saved progress from every course that shipped loses nothing under the course as it is now. A rule may add a day to a streak. It may not shorten one or cost a freeze. | all of the above, with `streakOn` | `tests/progress/lineage.test.ts` |
+| Saved progress from every course that shipped loses nothing under the course as it is now. A rule may add days to a streak, and the longer streak may have spent a freeze to keep going. It may not shorten one, or cost a freeze with the streak the same. | all of the above, with `streakOn` | `tests/progress/lineage.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |
 | The daily review is offered once the course has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
 

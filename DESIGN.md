@@ -190,7 +190,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ### The practice lesson
 
-- Eight questions in the lesson's own screen, six about the skills missed and two about others. The questions missed come back second and fourth. With no miss to work from, it is a spread over the whole section.
+- Eight questions in the lesson's own screen, six about the skills missed and two about others. The questions missed come back second and fourth, and a third one seventh. With no miss to work from, it is a spread over the whole section.
 - It has no miss limit, and a missed question comes back at the end as in any lesson. It can be played at any time once the section is finished, as often as the learner likes, and it counts as the day's lesson. The stats say Practice done.
 
 ## Home

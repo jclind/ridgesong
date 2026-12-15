@@ -210,7 +210,8 @@ export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndR
     missPage(el, ctx, {
       questions: asked.flatMap((id) => questionById(id) ?? []), answers, plays,
       songbook: ctx.nav.href(card(section)), practice: ctx.nav.href(practiceOf(section)), test: ctx.nav.href(testOf(section)),
-      ready: () => !masteredSection(log(), section, today()) && testStatus(log(), section.id, today()).state !== 'used',
+      // A try from before the test had a day to open on can sit inside the wait. Then the practice lesson is the way on.
+      ready: () => !masteredSection(log(), section, today()) && testStatus(log(), section.id, today()).state !== 'used' && testWaits(log(), section, today()) === 0,
     });
     return passOn;
   };

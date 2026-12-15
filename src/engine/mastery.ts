@@ -21,6 +21,8 @@ const TUNE = { test: 3, practice: 1 } as const;
 /** A practice lesson's questions in order: `M` from the skills that were missed, `O` from the others. */
 const PRACTICE = ['M', 'M', 'O', 'M', 'M', 'O', 'M', 'M'] as const;
 export const PRACTICE_LENGTH = PRACTICE.length;
+/** The `M` places, counting from 0, that bring a missed question back: the second, fourth, and seventh questions. */
+const MISSED_AT: readonly number[] = [1, 2, 4];
 
 /** Every question a section's card may ask: what its lessons teach, and the test's own. A question that only teaches is left out. */
 export function cardPool(section: SectionSpec): readonly Question[] {
@@ -134,8 +136,8 @@ export function buildTest(section: SectionSpec, seed: string, count: number, byE
 
 /**
  * A practice lesson: six questions from the skills `missed` is about and two from others.
- * The missed questions come second and fourth, after one like them, and two skills take
- * turns. With nothing missed it is a little of everything.
+ * The missed questions come second and fourth, after one like them, and a third comes
+ * seventh. Two skills take turns. With nothing missed it is a little of everything.
  */
 export function buildPractice(section: SectionSpec, seed: string, missed: readonly Question[]): readonly LessonItem[] {
   const random = seededRandom(`${seed}:${section.id}:practice`);
@@ -164,7 +166,10 @@ export function buildPractice(section: SectionSpec, seed: string, missed: readon
     }
     // The skill missed first is on the second question, so it is on every other one from there.
     const skill = skills[(mine + skills.length - 1) % skills.length] as Skill;
-    const again = mine === 1 || mine === 2 ? owed.findIndex((question) => skillOfQuestion(question) === skill) : -1;
+    // A third miss, which a test now allows before it ends, comes back seventh. One with no turn of its own skill left takes the turn it has.
+    const turn = MISSED_AT.includes(mine) && owed.length > 0;
+    const own = turn ? owed.findIndex((question) => skillOfQuestion(question) === skill) : -1;
+    const again = turn && own < 0 ? 0 : own;
     const [question] = again < 0 ? [] : owed.splice(again, 1);
     chosen.push(question ?? draw([skill, ...skills, ...others], ({ kind }) => kinds.has(kind)));
     mine += 1;

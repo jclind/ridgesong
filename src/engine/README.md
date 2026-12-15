@@ -100,7 +100,7 @@ A section's `testOnly` is the questions its mastery test may ask and no lesson d
 
 ## The mastery test and the practice lesson
 
-`mastery.ts` builds both from one section and a seed, the run's ID. `buildTest` shares its questions out among the section's skills and ends on the tune. Given a count to ask by ear, it shares that many among hearing chords, hearing notes, and the tune, and the rest among building, finding, and naming, where the section has them. `buildPractice` takes the questions missed in the last try and asks six about their skills and two about others, with the missed questions second and fourth. Neither reads a lesson's pools in order or takes reviews.
+`mastery.ts` builds both from one section and a seed, the run's ID. `buildTest` shares its questions out among the section's skills and ends on the tune. Given a count to ask by ear, it shares that many among hearing chords, hearing notes, and the tune, and the rest among building, finding, and naming, where the section has them. `buildPractice` takes the questions missed in the last try and asks six about their skills and two about others, with the missed questions second and fourth, and a third one seventh. Neither reads a lesson's pools in order or takes reviews.
 
 ## Adding a section or a lesson
 

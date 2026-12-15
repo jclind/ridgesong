@@ -46,7 +46,9 @@ function counted(answers: readonly AnswerEvent[]): readonly AnswerEvent[] {
  * over, and open otherwise. Only answers given on the try's own day count toward it.
  *
  * A try has as many questions as the list it saved when it started, so one begun under an
- * older rule ends where its own list does. The rule's count stands in for a try with no list.
+ * older rule ends where its own list does. The rule's count stands in for a try with no list,
+ * and for one with an answer its list doesn't hold: a build that can't read a saved list asks
+ * its own, which is as long as the rule says.
  */
 export function testTries(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): readonly TestTry[] {
   const byRun = new Map<RunId, AnswerEvent[]>();
@@ -62,11 +64,11 @@ export function testTries(events: readonly ProgressEvent[], section: SectionId, 
     const run = runOfKind(end, 'test');
     if (run && run.section === section && end.result !== 'completed' && !results.has(run.id)) results.set(run.id, end.result);
   }
-  const lists = new Map<RunId, number>();
+  const lists = new Map<RunId, ReadonlySet<QuestionId>>();
   for (const event of events) {
     if (event.type !== 'start') continue;
     const run = runOfKind(event, 'test');
-    if (run && run.section === section && !lists.has(run.id)) lists.set(run.id, event.questions.length);
+    if (run && run.section === section && !lists.has(run.id)) lists.set(run.id, new Set(event.questions.map(({ id }) => id)));
   }
   const tries: (TestTry & { readonly startedAt: number })[] = [];
   for (const [runId, all] of byRun) {
@@ -74,7 +76,9 @@ export function testTries(events: readonly ProgressEvent[], section: SectionId, 
     const own = counted(all.filter((answer) => answer.day === first.day));
     const misses = own.filter((answer) => !answer.correct).length;
     const result = results.get(runId);
-    const verdict: TryVerdict = result ?? (misses >= rule.missesToFail ? 'failed' : own.length >= (lists.get(runId) || rule.questions) ? 'passed' : first.day < today ? 'failed' : 'open');
+    const list = lists.get(runId);
+    const length = list?.size && own.every(({ questionId }) => list.has(questionId)) ? list.size : rule.questions;
+    const verdict: TryVerdict = result ?? (misses >= rule.missesToFail ? 'failed' : own.length >= length ? 'passed' : first.day < today ? 'failed' : 'open');
     tries.push({ runId, section, day: first.day, answered: own.length, misses, verdict, recorded: result !== undefined, startedAt: first.at });
   }
   tries.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.startedAt - b.startedAt || (a.runId < b.runId ? -1 : 1)));
