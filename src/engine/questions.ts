@@ -11,7 +11,7 @@ import type { Key } from './keys';
 import { isMidi, noteName, pitchClass } from './pitch';
 import { VOICINGS, cadence, isVoicing, voiceChord, voiceRooted } from './progressions';
 import type { VoicedChord, Voicing } from './progressions';
-import { TUNES, askableStops, chordUnder, isTuneId } from './tunes';
+import { TUNES, askableStops, chordUnder, isTuneId, spoken } from './tunes';
 import type { TuneId } from './tunes';
 import { nth } from './nth';
 
@@ -29,7 +29,8 @@ export type QuestionSpec =
   | { readonly kind: 'pickChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'readChart'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly bar: number }
   | { readonly kind: 'moveChart'; readonly sourceKey: Key; readonly targetKey: Key; readonly steps: readonly ChordNumber[] }
-  | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number };
+  | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number }
+  | { readonly kind: 'findHomeChord'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly home: ChordNumber };
 
 /**
  * How a chord to name is met. `see` shows it on the keys. `hear` plays it after the cadence.
@@ -181,14 +182,29 @@ export interface TuneChordQuestion extends QuestionBase {
   readonly syllable: string;
   readonly answer: ChordNumber;
 }
+/**
+ * A phrase of three chords stops short of its last one. The learner hears it end on the 1 and
+ * on the 6m, as often as they like, and picks the ending that sounds like home.
+ */
+export interface FindHomeChordQuestion extends QuestionBase {
+  readonly kind: 'findHomeChord';
+  readonly key: Key;
+  readonly steps: readonly ChordNumber[];
+  /** Each chord of the phrase as it sounds, its root the lowest note. */
+  readonly chords: readonly (readonly number[])[];
+  /** The endings to try, by number, and each as it sounds: its root at the bottom and the key's home note on top. */
+  readonly endings: readonly ChordNumber[];
+  readonly ends: readonly (readonly number[])[];
+  readonly answer: ChordNumber;
+}
 export type Question =
   | SpellChordQuestion | NameChordQuestion | FindHomeQuestion | TransposeChordQuestion
   | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion | HearBassQuestion
-  | FillChangeQuestion | PickChangeQuestion | ReadChartQuestion | MoveChartQuestion;
+  | FillChangeQuestion | PickChangeQuestion | ReadChartQuestion | MoveChartQuestion | FindHomeChordQuestion;
 export type QuestionKind = Question['kind'];
 export const QUESTION_KINDS = [
   'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord', 'hearBass',
-  'fillChange', 'pickChange', 'readChart', 'moveChart',
+  'fillChange', 'pickChange', 'readChart', 'moveChart', 'findHomeChord',
 ] as const satisfies readonly QuestionKind[];
 
 /** The ID version of a heard chord in a named spacing. */
@@ -225,6 +241,9 @@ export const FILL_STEPS = [3, 4] as const;
 export const PICK_STEPS = 4;
 /** The bars of a chord chart, one chord in each. */
 export const CHART_BARS = 4;
+/** The chords of a phrase that stops before its last one, and the two chords it can end on: home in a major key, or the darker home on its 6. */
+export const HOME_STEPS = 3;
+export const HOME_ENDINGS = ['1', '6m'] as const satisfies readonly ChordNumber[];
 /** How a heard change's chords are spaced: close, from the C below middle C, where the low note leads the ear. */
 const CHANGE_VOICING: Voicing = 'low';
 /** Notes for single-note questions sit in the octave from middle C. */
@@ -373,9 +392,23 @@ export function createQuestion(spec: QuestionSpec): Question {
       const tune = TUNES[spec.tune];
       const under = chordUnder(tune, spec.stop);
       if (!askableStops(tune).includes(spec.stop) || !under) throw new Error(`Stop ${spec.stop} of ${spec.tune} can't be asked about`);
-      const syllable = nth(tune.stops, spec.stop).syllable;
+      const syllable = spoken(nth(tune.stops, spec.stop).syllable);
       triad(spec.key, under);
       return { kind: spec.kind, key: spec.key, tune: spec.tune, stop: spec.stop, id: questionId(spec.kind, spec.key, spec.tune, spec.stop), prompt: `Which chord is under "${syllable}"?`, syllable, answer: under };
+    }
+    case 'findHomeChord': {
+      // A minor key has no 6m, and its home is not in question.
+      if (spec.key.endsWith('m')) throw new Error('A phrase that finds home is in a major key');
+      const chords = heardChange(spec.key, spec.steps, HOME_STEPS, HOME_STEPS);
+      if (!(HOME_ENDINGS as readonly string[]).includes(spec.home)) throw new Error(`A phrase is at home on ${HOME_ENDINGS.join(' or ')}`);
+      const steps = [...spec.steps];
+      // Both endings have the key's home note on top, so the ear goes by the chord under it.
+      const home = nth(voiceRooted(spec.key, '1', CHANGE_VOICING).midi, 0);
+      const ends = HOME_ENDINGS.map((ending) => (ending === '1' ? [home, home + 4, home + 7, home + 12] : [home - 3, home + 4, home + 9, home + 12]));
+      return {
+        kind: spec.kind, key: spec.key, steps, id: questionId(spec.kind, spec.key, steps.join('-'), spec.home), prompt: 'Which ending sounds like home?',
+        chords, endings: HOME_ENDINGS, ends, answer: spec.home,
+      };
     }
   }
 }
@@ -402,6 +435,7 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
     case 'readChart': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], bar: Number(third) } : null;
     case 'moveChart': return only(3) && second && isKey(second) && third ? { kind, sourceKey: key, targetKey: second, steps: third.split('-') as ChordNumber[] } : null;
     case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
+    case 'findHomeChord': return only(3) && second && third ? { kind, key, steps: second.split('-') as ChordNumber[], home: third as ChordNumber } : null;
     default: return null;
   }
 }
@@ -516,6 +550,7 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
     case 'hearBass':
     case 'fillChange':
     case 'readChart':
+    case 'findHomeChord':
       return typeof given === 'string' && given === question.answer;
     case 'pickChange':
     case 'moveChart':
@@ -536,10 +571,22 @@ export function answerMode(question: Question): 'tap' | 'label' | 'steps' | 'lab
 
 /** True when the answer has to come from the ear alone. The cadence, or the tune, is all there is to go on. */
 export function isListening(question: Question): boolean {
-  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || question.kind === 'fillChange' || question.kind === 'pickChange' || (question.kind === 'nameChord' && question.presentation !== 'see');
+  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'findHomeChord'
+    || (question.kind === 'nameChord' && question.presentation !== 'see');
 }
 
-/** True for a listening question that lets the learner play each answer first. It is how a chord is first heard, so it waits for no listening delay. */
+/**
+ * True for a listening question that lets the learner play each answer first. It is how a chord is first heard, so it waits for no listening delay.
+ * A phrase tried with each ending is one too.
+ */
 export function isGuided(question: Question): boolean {
-  return question.kind === 'nameChord' && question.presentation === 'compare';
+  return (question.kind === 'nameChord' && question.presentation === 'compare') || question.kind === 'findHomeChord';
+}
+
+/**
+ * False for a question that teaches and is never held against the learner. Which ending sounds
+ * like home is a call the ear makes, so no checkpoint and no mastery test asks it.
+ */
+export function isTested(question: Question): boolean {
+  return question.kind !== 'findHomeChord';
 }

@@ -154,6 +154,12 @@ export interface WarmupTune {
   readonly beat: number;
   /** The names to pick from, the right one among them, in the order shown. */
   readonly names: readonly string[];
+  /**
+   * The chords under the tune, each from its beat, as MIDI notes low to high, for a lesson that
+   * asks which chord is under one of its words. The first visit plays the tune alone. A tune
+   * a lesson asks about is in `TUNES` under the same `id`, note for note.
+   */
+  readonly chords?: readonly { readonly beat: number; readonly notes: readonly number[] }[];
 }
 /** The first visit: a few questions, then a tune. */
 export interface WarmupSpec {

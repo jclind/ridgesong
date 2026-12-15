@@ -772,8 +772,6 @@ a.pill { display: flex; align-items: center; justify-content: center; text-decor
 .tune47 { margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .tune47 .cardridge { margin-top: 0; }
 .tune47 .ask47 { transition: r .15s; }
-.tune47 .word47 { font: 400 11px/1 Onest, sans-serif; fill: var(--muted); }
-.tune47 .word47.ask { font-weight: 700; font-size: 12px; fill: var(--ink); }
 .tune47 .big.small47 svg { margin-left: 4px; }
 .tune47 .big.playing { animation: breathe2 1.2s ease-in-out infinite; }
 .grid47 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 22px; }
@@ -803,8 +801,6 @@ a.pill { display: flex; align-items: center; justify-content: center; text-decor
 /* ---- round 48 ---- */
 .sheet12 .shead + .pill { margin-top: 12px; }
 .tune47 { gap: 0; }
-.play48 { margin-top: 14px; height: 40px; padding: 0 18px 0 16px; border-radius: 20px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 500; }
-.play48.playing { animation: breathe2 1.2s ease-in-out infinite; }
 .fill48 { flex: 1; position: relative; height: 22px; }
 .track48 { position: absolute; inset: 0; border-radius: 11px; background: #FCFCF9; overflow: hidden; }
 .track48::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ink); pointer-events: none; }
@@ -1453,7 +1449,6 @@ a.sec60 { text-decoration: none; }
   .go53 { margin-top: 10px; }
   .tune47 { margin-top: 4px; }
   .tune47 .mini { width: 270px; }
-  .play48 { margin-top: 2px; height: 36px; }
 }
 
 /* The reveal goes dark over everything, the band at the top of the page included. */
@@ -1618,7 +1613,6 @@ a.sec60 { text-decoration: none; }
   .screen:has(> .tune47) > :is(.ltop, .prompt, .tune47) { order: -1; }
   .over71:has(~ .tune47) { width: fit-content; margin: -34px 4px 2px; }
   .over71:has(~ .tune47) .review70 { display: none; }
-  .over71 ~ .tune47 .play48 { align-self: flex-end; }
   .over71 + .prompt:has(+ .tune47), .prompt:has(+ .tune47) { margin-top: 8px; }
 }
 /* A tab for each key of a question in two, and the piano on the one it's in, in the key's color. The tab slides from the first to the second. */
@@ -1812,4 +1806,33 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .tiles.row84:not(.three) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
 @media (max-height: 600px) {
   .into84 { margin: 10px 0 20px; }
+}
+
+/* Which ending is home: a heard change's row with its last place open, over a tile for each ending. */
+.home85 { top: 0; }
+.tiles.pair85 { grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* A tune's words, in lines under its ridge. Each lights as it is sung, and the one asked about is underlined. */
+.tune86 .play82 { margin-top: 16px; }
+.sung86 { margin: 12px 0 0; font-size: 16px; line-height: 26px; color: var(--muted); text-align: center; }
+.sung86 .ln86 { display: block; }
+.sung86 span[data-w] { padding: 3px 0; border-radius: 4px; transition: color .1s, background-color .1s, box-shadow .1s; }
+.sung86 span.lit86 { color: var(--ink); background: var(--butter); box-shadow: -3px 0 0 var(--butter), 3px 0 0 var(--butter); }
+.sung86 span.lit86.jl86 { box-shadow: 3px 0 0 var(--butter); }
+.sung86 span.lit86.jr86 { box-shadow: -3px 0 0 var(--butter); }
+.sung86 span.lit86.jl86.jr86 { box-shadow: none; }
+.sung86 span.ask86 { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+/* On all but a tall screen, four answers sit in one row, so the ridge, its words, and its button fit over them with no scroll. */
+@media (max-height: 700px) {
+  .tune86 ~ .stage .tiles:not(.three) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+}
+@media (max-height: 600px) {
+  .tune86 .play82 { margin-top: 4px; width: auto; height: 36px; padding: 0 16px; font-size: 15px; }
+  .over71 ~ .tune86 .play82 { align-self: flex-end; }
+  /* Only the line that holds the word asked about. */
+  .sung86 { margin-top: 2px; font-size: 15px; line-height: 24px; }
+  .sung86 .ln86:not(.has86) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sung86 span[data-w] { transition: none !important; }
 }

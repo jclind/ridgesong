@@ -26,7 +26,8 @@ export interface CardPageOptions {
 export function cardPage(el: HTMLElement, ctx: FirstCtx, { tune, plays, guessedWrong, onGuess, onDone }: CardPageOptions): void {
   const { clock, live } = ctx;
   const page = guessCard(el, ctx, {
-    tune, top: 'Warm-up', above: '<p class="newidea lead31">You played three notes</p>', heading: 'Here is the rest',
+    // The first visit plays the tune alone, turned over too. Its chords are for the lesson that asks about them.
+    tune: { ...tune, chords: [] }, top: 'Warm-up', above: '<p class="newidea lead31">You played three notes</p>', heading: 'Here is the rest',
     names: tune.names, missed: guessedWrong, before: 0, next: 'Continue',
     style: { over: 0.3, least: 0.6, tail: 0.8 },
     onGuess, onNext: onDone,

@@ -341,6 +341,58 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     ];
   });
 
+  await check("the chord under a word of the first visit's tune, then the ending that sounds like home, each saved with what was picked", async () => {
+    await open('tune-and-home');
+    await me.press('#start');
+    await until(() => me.has('.tune86'), 'the tune');
+    const tune = await me.now();
+    const words = () => tab.evaluate(`return {
+      lines: [...document.querySelectorAll('.sung86 .ln86')].map((one) => one.textContent), asked: document.querySelector('.sung86 .ask86')?.textContent ?? '', ringed: document.querySelectorAll('.tune47 .ask47').length,
+      stops: document.querySelectorAll('.tune47 .st').length, button: document.querySelector('#again')?.getAttribute('aria-label'), lit: document.querySelector('.sung86 .lit86')?.textContent ?? null,
+    }`);
+    // It plays as it arrives, each word lighting as it is sung, and its button stops it.
+    await until(() => me.has('#again.playing'), 'the tune playing');
+    await until(() => me.has('.sung86 .lit86'), 'a word lit');
+    const playing = await words();
+    await me.press('#again');
+    const stopped = await words();
+    await me.answer(false);
+    await sleep(300);
+    const missed = await tab.evaluate('return document.querySelector("#sheet")?.textContent ?? ""');
+    await me.goOn(tune);
+    // The phrase is a row of places with the last one open. Each tile plays the phrase with its ending, and is the pick.
+    await until(() => me.has('.home85'), 'the phrase');
+    const home = await me.now();
+    const row = () => tab.evaluate(`
+      const places = [...document.querySelectorAll('.home85 .slot82')];
+      const last = places.at(-1);
+      return {
+        given: places.filter((one) => one.classList.contains('given')).map((one) => one.textContent).join(' '), last: last.textContent + ':' + ['at', 'empty', 'right', 'fix'].filter((mark) => last.classList.contains(mark)).join('+'),
+        tiles: [...document.querySelectorAll('.pair85 .tile')].map((one) => one.dataset.a + ':' + one.getAttribute('aria-pressed')).join(' '), check: document.querySelector('.go12 #go')?.disabled, was: document.querySelector('.home85 .was82 i')?.textContent ?? '',
+      };`);
+    const first = await row();
+    const other = home.choices.map(({ value }) => value).find((value) => value !== home.answer);
+    await me.press(`.pair85 .tile[data-a="${other}"]`);
+    await until(() => me.has('.home85 .head82.on'), 'the phrase playing');
+    const tried = await row();
+    await me.answer(true);
+    await sleep(300);
+    const done = await row();
+    const heard = await me.has('#sheet #hear');
+    const saved = (await me.events()).filter((event) => event.type === 'answer').slice(-2).map((event) => [event.questionId, event.correct, event.given]);
+    const picked = saved[0]?.[2]?.label;
+    const said = (tune.words[tune.stop] ?? '').replace(/^-/, '');
+    return [
+      [playing.lines.join(' / ') === 'Hot cross buns Hot cross buns / One a penny Two a penny / Hot cross buns' && playing.asked === said && playing.ringed === 1 && playing.stops === tune.words.length, 'the words', playing],
+      [playing.button === 'Stop' && playing.lit !== null && stopped.button === 'Play again' && stopped.lit === null, 'the button', [playing, stopped]],
+      [missed.includes(`is the ${tune.answer} chord.`) && saved[0]?.[0] === tune.id && saved[0]?.[1] === false && typeof picked === 'string' && picked !== tune.answer, 'the tune, saved', [missed, saved[0]]],
+      [first.given === home.numbers.join(' ') && first.last === '?:at+empty' && first.tiles === home.choices.map(({ value }) => `${value}:false`).join(' ') && first.check === true, 'the phrase', first],
+      [tried.last === `${other}:` && tried.tiles === home.choices.map(({ value }) => `${value}:${value === other}`).join(' ') && tried.check === false, 'an ending tried', tried],
+      [done.last === `${home.answer}:right` && done.was === '' && heard, 'the phrase, marked', done],
+      [saved[1]?.[0] === home.id && saved[1]?.[1] === true && JSON.stringify(saved[1]?.[2]) === JSON.stringify({ label: home.answer }), 'the ending, saved', saved[1]],
+    ];
+  });
+
   await check('a question in two keys: its two tabs, the letters that fly up to one, and the slide to the other', async () => {
     await open('move-to-g');
     await me.press('#start');

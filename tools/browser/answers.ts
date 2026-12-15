@@ -27,7 +27,7 @@ export async function asksOf(text: string | null, run: string): Promise<readonly
   const start = events.find((event) => event.type === 'start' && event.run.id === run);
   const section = COURSE.sections.find((item) => start && 'section' in start.run && item.id === start.run.section);
   if (!start || !section) throw new Error(`no run ${run} was started`);
-  return openList(events, run, () => []).items.map((item) => askFor(item, { section }));
+  return openList(events, run, () => []).items.map((item) => askFor(item, { section, course: COURSE }));
 }
 
 /** The warm-up's questions, which no section holds and no run's list names. */

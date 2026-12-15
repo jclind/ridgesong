@@ -34,11 +34,27 @@ describe("a card's tune", () => {
   });
 
   it('has its chords under it, quieter, each rolled from the bottom and held to the next', () => {
-    const { notes } = play({ ...TUNE, chords: [{ beat: 0, notes: [48, 52] }, { beat: 1.5, notes: [53] }] });
+    const slow: CardTune = { notes: [[60, 3], [62, 1], [64, 3]], beat: 0.5, chords: [{ beat: 0, notes: [48, 52] }, { beat: 3, notes: [53] }] };
+    const { notes } = play(slow);
     const chords = notes.slice(3).map(({ midi, options }) => [midi, options.when, options.length]);
-    expect(chords.map(([midi, when]) => [midi, when])).toEqual([[48, 0], [52, 0.02], [53, 0.75]]);
-    expect(chords.map(([, , length]) => Number(length).toFixed(2))).toEqual(['1.35', '1.35', '1.60']);
+    expect(chords.map(([midi, when]) => [midi, when])).toEqual([[48, 0], [52, 0.02], [53, 1.5]]);
+    // Each is held for its own time and six tenths of a second into the next.
+    expect(chords.map(([, , length]) => Number(length).toFixed(2))).toEqual(['2.10', '2.10', '2.60']);
     for (const { options } of notes.slice(3)) expect(options.level ?? 0).toBeLessThan(0.1);
+  });
+
+  it('lets a quick chord ring into the next by no more than half its own time', () => {
+    const { notes } = play({ ...TUNE, chords: [{ beat: 0, notes: [48, 52] }, { beat: 1.5, notes: [53] }] });
+    expect(notes.slice(3).map(({ options }) => Number(options.length).toFixed(3))).toEqual(['1.125', '1.125', '1.500']);
+    // A change every four tenths of a second: each chord is let go 0.08 s after the next one starts.
+    const quick = play({ notes: [[64, 1], [62, 1], [60, 2]], beat: 0.4, chords: [{ beat: 0, notes: [48] }, { beat: 1, notes: [55] }, { beat: 2, notes: [48] }] });
+    expect(quick.notes.slice(3).map(({ options }) => Number(options.length).toFixed(2))).toEqual(['0.60', '0.60', '1.20']);
+  });
+
+  it("leaves section 1's chords as long as they were", () => {
+    const { notes } = play(wholeTune(SECTION_1));
+    const chords = notes.filter(({ options }) => (options.level ?? 1) < 0.1);
+    expect([...new Set(chords.map(({ options }) => Number(options.length).toFixed(2)))]).toEqual(['2.40', '1.80']);
   });
 });
 

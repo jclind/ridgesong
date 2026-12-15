@@ -36,6 +36,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Guided chord, low note', state: 'section-2-partway', word: 'guided' },
   { label: 'Missing chord, four chords by ear', state: 'heard-change', opens: 'lesson' },
   { label: 'Read a chart, move a chart', state: 'read-chart', opens: 'lesson' },
+  { label: 'Chord under a tune, which is home', state: 'tune-and-home', opens: 'lesson' },
   { label: 'Section 2, last question', state: 'section-2-last' },
   { label: 'Mastery test ready', state: 'test-ready', opens: 'songbook' },
   { label: 'Test, question 20', state: 'test-last' },

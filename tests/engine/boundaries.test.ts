@@ -51,7 +51,9 @@ describe('who imports what', () => {
 describe('no arrangement in the repo', () => {
   it('a tune is one melody line and one chord number per change, with nothing voiced', () => {
     for (const tune of Object.values(TUNES)) {
-      expect(Object.keys(tune).sort()).toEqual(['chords', 'stops', 'title']);
+      // Where its lines of words start is not a note.
+      expect(Object.keys(tune).filter((key) => key !== 'lines').sort()).toEqual(['chords', 'stops', 'title']);
+      for (const at of ('lines' in tune ? tune.lines : [])) expect(Number.isInteger(at) && at >= 0 && at < tune.stops.length).toBe(true);
       for (const stop of tune.stops) {
         expect(Object.keys(stop).sort()).toEqual(['beats', 'position', 'syllable']);
         expect(Number.isInteger(stop.position)).toBe(true);
@@ -60,8 +62,13 @@ describe('no arrangement in the repo', () => {
         expect(Object.keys(change).sort()).toEqual(['beat', 'chord']);
         expect(['1', '4', '5']).toContain(change.chord);
       }
-      // One chord a bar at most, in bars of three.
-      tune.chords.forEach((change, index) => expect(change.beat - (tune.chords[index - 1]?.beat ?? -3)).toBeGreaterThanOrEqual(3));
+      // "Amazing Grace" keeps one chord a bar at most, in bars of three.
+      if (tune === TUNES['amazing-grace']) tune.chords.forEach((change, index) => expect(change.beat - (tune.chords[index - 1]?.beat ?? -3)).toBeGreaterThanOrEqual(3));
+      // One chord a beat at most, and each a change from the one before: a chord struck again is how a card plays it, and is not here.
+      tune.chords.forEach((change, index) => {
+        expect(change.beat - (tune.chords[index - 1]?.beat ?? -1)).toBeGreaterThanOrEqual(1);
+        expect(change.chord).not.toBe(tune.chords[index - 1]?.chord);
+      });
     }
   });
 

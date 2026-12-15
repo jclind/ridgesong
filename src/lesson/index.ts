@@ -97,7 +97,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
     const isEnd = (event: ProgressEvent): event is RunEndEvent => event.type === 'end' && event.run.id === run.id;
     const opened = openRun(events, section, spec.id, run.id, ctx.store.today(), sectionsBefore(course, section));
     // The section's keys are what a chord can be right for by mistake. A lesson asks nothing about the tune.
-    const asks = opened.items.map((item) => askFor(item, { section }));
+    const asks = opened.items.map((item) => askFor(item, { section, course }));
     const basics = {
       ...(spec.teach ? { teach: spec.teach } : {}),
       asks, look: PICKED_LOOK, resume: opened.answers, started: opened.started, from: keyName(section.key),

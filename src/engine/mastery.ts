@@ -7,7 +7,7 @@ import { sectionPool } from './course';
 import type { SectionSpec } from './course';
 import { choicesFor } from './lesson';
 import type { LessonItem } from './lesson';
-import { createQuestion } from './questions';
+import { createQuestion, isTested } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -22,9 +22,9 @@ const TUNE = { test: 3, practice: 1 } as const;
 const PRACTICE = ['M', 'M', 'O', 'M', 'M', 'O', 'M', 'M'] as const;
 export const PRACTICE_LENGTH = PRACTICE.length;
 
-/** Every question a section's card may ask: what its lessons teach, and the test's own. */
+/** Every question a section's card may ask: what its lessons teach, and the test's own. A question that only teaches is left out. */
 export function cardPool(section: SectionSpec): readonly Question[] {
-  return [...sectionPool(section), ...section.testOnly.map(createQuestion)];
+  return [...sectionPool(section), ...section.testOnly.map(createQuestion)].filter(isTested);
 }
 
 /** Draws a section's questions with none repeated, and gives them out by skill. */

@@ -85,7 +85,7 @@ function guardArrival(el: HTMLElement, { clock, signal }: Pick<Ctx, 'clock' | 's
 }
 
 /** A run's questions as the lesson's screen asks them. */
-const asksOf = (opened: OpenedRun, section: SectionSpec) => opened.items.map((item) => askFor(item, { section }));
+const asksOf = (opened: OpenedRun, section: SectionSpec, course: CourseSpec) => opened.items.map((item) => askFor(item, { section, course }));
 
 export function testMount({ course, tested, report }: MasteryOptions): Mount<TestRoute, AppRoute> {
   return (el, ctx) => {
@@ -151,7 +151,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       go(endOf(run.id));
     };
     lessonScreen(el, ctx, {
-      asks: asksOf(opened, section), look: TEST_LOOK, again: false, resume: opened.answers, started: opened.started,
+      asks: asksOf(opened, section, course), look: TEST_LOOK, again: false, resume: opened.answers, started: opened.started,
       test: { misses: POLICY.test.missesToFail, over },
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
@@ -232,7 +232,7 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
     const run: Run = { kind: 'practice', id: runId, section: section.id };
     const opened = openList(log(), run.id, () => buildPractice(section, run.id, lastMissed(log(), section.id, ctx.store.today()).flatMap((missed) => questionById(missed) ?? [])));
     lessonScreen(el, ctx, {
-      asks: asksOf(opened, section), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started,
+      asks: asksOf(opened, section, course), look: PICKED_LOOK, again: true, resume: opened.answers, started: opened.started,
       onStart: () => {
         if (opened.toSave) ctx.store.record(course.id, { type: 'start', run, questions: opened.toSave });
       },

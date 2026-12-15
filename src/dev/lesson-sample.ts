@@ -93,7 +93,40 @@ const CHARTS: readonly Ask[] = [
   { form: 'chart', id: null, key: 'C', text: 'Move this chart to G', bars: ['C', 'Am', 'F', 'G'], chords: [C, AM, F, G], numbers: ['1', '6m', '4', '5'], into: 'G', moved: ['G', 'Em', 'C', 'D'].map((letter) => IN_G[letter] ?? []), choices: [...LETTERS, { value: 'Em', name: '6m' }], answer: ['G', 'Em', 'C', 'D'], right: 'The numbers stay 1, 6m, 4, 5.', wrong: "It's G, Em, C, D, still 1, 6m, 4, 5." },
 ];
 
+// Which ending is home: a phrase that comes home to 1, one that comes home to 6m, and one that starts on 6m and comes home to 1.
+const ENDS = [{ value: '1', name: 'C' }, { value: '6m', name: 'Am' }];
+const HOME_ENDS = [[48, 52, 55, 60], [45, 52, 57, 60]];
+const home = (numbers: readonly string[], answer: string, right: string, wrong: string): Ask => ({
+  form: 'home', id: null, key: 'C', text: 'Which ending sounds like home?', chords: numbers.map((number) => LOW[number] ?? []), numbers,
+  endings: HOME_ENDS, choices: ENDS, answer, right, wrong,
+});
+const HOMES: readonly Ask[] = [
+  home(['1', '4', '5'], '1', 'The 5 pulls back to 1.', "It's 1. The 5 pulls back to 1."),
+  home(['6m', '5', '4'], '6m', 'The phrase steps down from 6m and settles back on it.', "It's 6m. The phrase steps down from 6m and settles back on it."),
+  home(['6m', '4', '5'], '1', 'It starts on 6m, and the 5 still pulls back to 1.', "It's 1. It starts on 6m, and the 5 still pulls back to 1."),
+];
+
+// The chord under a word of a tune, as a lesson asks it: "Hot Cross Buns" over its two chords, the 1 and the 5.
+const BUNS: readonly (readonly [number, number])[] = [
+  [64, 1], [62, 1], [60, 2], [64, 1], [62, 1], [60, 2],
+  [60, 0.5], [60, 0.5], [60, 0.5], [60, 0.5], [62, 0.5], [62, 0.5], [62, 0.5], [62, 0.5],
+  [64, 1], [62, 1], [60, 2],
+];
+const BUNS_WORDS = ['Hot', 'cross', 'buns', 'Hot', 'cross', 'buns', 'One', 'a', 'pen', '-ny', 'Two', 'a', 'pen', '-ny', 'Hot', 'cross', 'buns'];
+const UNDER: readonly (readonly [number, string])[] = [[0, '1'], [1, '5'], [2, '1'], [4, '1'], [5, '5'], [6, '1'], [8, '1'], [10, '5'], [12, '1'], [13, '5'], [14, '1']];
+const tuneAsk = (stop: number, answer: string, right: string, wrong: string): Ask => ({
+  form: 'tune', id: null, key: 'C', text: `Which chord is under "${BUNS_WORDS[stop] ?? ''}"?`, title: 'Hot Cross Buns',
+  // The tune sits an octave over its chords.
+  tune: { notes: BUNS.map(([midi, beats]) => [midi + 12, beats] as const), beat: 0.4, chords: UNDER.map(([beat, number]) => ({ beat, notes: LOW[number] ?? [] })) }, words: BUNS_WORDS, stop, lines: [0, 6, 14],
+  target: answer === '5' ? G : C, choices: [{ value: '1', name: 'C' }, { value: '5', name: 'G' }], answer, right, wrong,
+});
+const TUNES: readonly Ask[] = [tuneAsk(4, '5', 'G, B, D pulls back toward home.', "It's 5. G, B, D pulls back toward home."), tuneAsk(16, '1', 'C, E, G is home.', "It's 1. C, E, G is home.")];
+
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
+  // The chord under a word of a tune, in a lesson.
+  tune: { asks: TUNES, look: PICKED_LOOK, again: false, report: true },
+  // Which ending is home.
+  home: { asks: HOMES, look: PICKED_LOOK, again: false, report: true },
   // Chord charts: two to read, then two to move from C to G.
   chart: { asks: CHARTS, look: PICKED_LOOK, again: false, report: true },
   // The hearing questions: a chord, a note, a chord compared with its answers, and a chord's low note.

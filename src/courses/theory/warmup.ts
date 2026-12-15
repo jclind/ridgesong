@@ -25,6 +25,13 @@ export const WARMUP: WarmupSpec = {
       [64, 1], [62, 1], [60, 2],
     ],
     beat: 0.4,
+    // The 1 and the 5, each from its root. The 1 is struck again where a bar starts on it.
+    chords: [
+      { beat: 0, notes: [48, 52, 55] }, { beat: 1, notes: [55, 59, 62] }, { beat: 2, notes: [48, 52, 55] },
+      { beat: 4, notes: [48, 52, 55] }, { beat: 5, notes: [55, 59, 62] }, { beat: 6, notes: [48, 52, 55] },
+      { beat: 8, notes: [48, 52, 55] }, { beat: 10, notes: [55, 59, 62] },
+      { beat: 12, notes: [48, 52, 55] }, { beat: 13, notes: [55, 59, 62] }, { beat: 14, notes: [48, 52, 55] },
+    ],
     names: ['Twinkle, Twinkle', 'Hot Cross Buns', 'Ode to Joy'],
   },
 };

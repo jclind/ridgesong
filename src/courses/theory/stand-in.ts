@@ -14,6 +14,7 @@ import type { TuneStop } from '../../engine/tunes';
 
 const KEY = 'G';
 const BACK = 'C';
+const BUNS = 'hot-cross-buns';
 
 // The 3 minor is left out: its three notes, B, D, and F#, don't fit the lesson keyboard in a row.
 const MAJORS = ['1', '4', '5'] as const satisfies readonly ChordNumber[];
@@ -33,6 +34,8 @@ const IDEAS: readonly IdeaSpec[] = [
   { id: 'seven', listeningDelay: 1 },
   ...FIVE.map((chord) => ({ id: chordIdea(chord), listeningDelay: 1 })),
   { id: 'back', listeningDelay: 2 },
+  // The first visit's tune, which the learner has had since before the section.
+  { id: 'buns', listeningDelay: 1 },
 ];
 
 function ideasOf(question: Question): readonly IdeaId[] | null {
@@ -58,8 +61,11 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
       return question.sourceKey === KEY && question.targetKey === BACK && known(question.sourceChord) ? ['back', chordIdea(question.sourceChord)] : null;
     case 'hearBass':
       return question.key === KEY && known(question.chord) ? [chordIdea(question.chord)] : null;
+    // The first visit's tune is asked about in the key it was learned in.
     case 'tuneChord':
-      return null;
+      return question.tune === BUNS && question.key === BACK ? ['buns'] : null;
+    case 'findHomeChord':
+      return question.key === KEY && [...question.steps, ...question.endings].every(known) ? [...new Set([...question.steps, ...question.endings].map(chordIdea))] : null;
   }
 }
 
@@ -90,6 +96,11 @@ const read = (...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => 
 const moved = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'moveChart', sourceKey: KEY, targetKey: BACK, steps: list }));
 const READ = read([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '6m', '4', '5'], 1], [['6m', '4', '1', '5'], 0]);
 const MOVED = moved(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '6m', '4', '5'], ['6m', '4', '1', '5']);
+// The chord under a word of the first visit's tune, on a "cross", a "buns", "One", and "Two".
+const UNDER = all([1, 2, 6, 10, 15, 16], (stop) => ({ kind: 'tuneChord', key: BACK, tune: BUNS, stop }));
+// A phrase stops short, and the learner picks the ending that sounds like home: the 1, or the 6m.
+const homes = (...phrases: [Taught[], '1' | '6m'][]) => all(phrases, ([steps, home]) => ({ kind: 'findHomeChord', key: KEY, steps, home }));
+const HOMES = homes([['1', '4', '5'], '1'], [['6m', '5', '4'], '6m'], [['6m', '4', '5'], '1']);
 
 // Notes on the lesson keyboard, middle C (60) up to E (76).
 const G: Record<Taught, readonly number[]> = { '1': [67, 71, 74], '2m': [69, 72, 76], '4': [60, 64, 67], '5': [62, 66, 69], '6m': [64, 67, 71] };
@@ -141,7 +152,7 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'stand-in-back', title: 'Move it back to C', kind: 'lesson', teaches: ['back'],
     teach: { title: 'Move it back to C', text: 'Make C home again and the numbers move with it. 1 is C, 4 is F, and 5 is G.', parts: [partInC('1'), partInC('4'), partInC('5')] },
-    slots: [ask(moveBack), ask(READ), ask(MOVED), ask(moveBack), ask(hear(...MINORS)), orReview(build(...FIVE)), orReview(hear(...MAJORS)), ask(MOVED), ask(MIXED_CHANGES), ask(hearNote(EVERY))],
+    slots: [ask(moveBack), ask(READ), ask(MOVED), ask(UNDER), ask(HOMES), orReview(build(...FIVE)), orReview(hear(...MAJORS)), ask(MOVED), ask(MIXED_CHANGES), ask(hearNote(EVERY))],
     reviews: [...FIVE.map(chordIdea), 'seven', 'scale', 'home'],
   },
   {
@@ -176,7 +187,7 @@ export const STAND_IN: SectionSpec = {
   },
   ideas: IDEAS,
   chords: (['1', '2m', '4', '5', '6m'] as const).map((chord) => ({ chord, idea: chordIdea(chord) })),
-  before: [],
+  before: ['buns'],
   after: [],
   lessons: LESSONS,
   testOnly: [],

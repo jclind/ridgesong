@@ -22,7 +22,7 @@ import { esc, round, stillness } from '../shell/parts';
 import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
 import { playTune } from '../cards/tune';
-import type { Ask, ChangeAsk, ChartAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
+import type { Ask, ChangeAsk, ChartAsk, HomeAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
 import { lessonBar } from './bar';
 import { keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
@@ -206,6 +206,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** The chords that set the key are the ones playing. */
   let keying = false;
   let playing = false;
+  /** The stop of a tune that is lit, so a redraw while it plays keeps it lit. */
+  let litStop = -1;
   let shownAt = 0;
   /** When the question on screen first showed, in ms, and the keys checked for each of its chords so far. */
   let askedAt = 0;
@@ -243,6 +245,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     sound.hush();
     cueAt = -1;
     playing = false;
+    litStop = -1;
   };
   const twoFrames = (run: () => void) => void clock.frame(() => void clock.frame(run));
 
@@ -402,19 +405,31 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   // ---- A question about a tune: it plays over its chords, its stops lighting as it goes.
+  /** Lights the stop that is sounding, on the ridge and in the line of words. */
+  const lightStop = () => {
+    if (litStop < 0) return;
+    find(`.tune47 .st[data-i="${litStop}"]`)?.classList.add('lit');
+    find(`.sung86 [data-w="${litStop}"]`)?.classList.add('lit86');
+  };
   function hum(Q: TuneAsk) {
     quiet();
     const busy = (on: boolean) => {
       playing = on;
       find('#again')?.classList.toggle('playing', on);
+      find('#again')?.setAttribute('aria-label', on ? 'Stop' : 'Play again');
     };
-    const unlight = () => el.querySelectorAll('.tune47 .lit').forEach((stop) => stop.classList.remove('lit'));
+    const unlight = () => {
+      litStop = -1;
+      el.querySelectorAll('.tune47 .lit, .sung86 .lit86').forEach((stop) => stop.classList.remove('lit', 'lit86'));
+    };
     busy(true);
     playTune(Q.tune, {
-      ...TUNE, sound, later: (seconds, run) => later(run, seconds),
+      // A note lasts a beat and a half at least, so a quick tune's notes don't run into each other.
+      ...TUNE, least: Math.min(TUNE.least, Math.round(Q.tune.beat * 150) / 100), sound, later: (seconds, run) => later(run, seconds),
       stop: (i) => {
         unlight();
-        find(`.tune47 .st[data-i="${i}"]`)?.classList.add('lit');
+        litStop = i;
+        lightStop();
       },
       end: () => {
         unlight();
@@ -422,7 +437,27 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       },
     });
   }
-  const tuneHTML = (Q: TuneAsk) => `<div class="tune47">${cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, lyric: { words: Q.words, asked: Q.stop }, label: `${Q.title} as a ridge, the stop on "${Q.words[Q.stop] ?? ''}" ringed` })}<button type="button" class="play48${playing ? ' playing' : ''}" id="again">${playIcon(11)}<span>Play again</span></button></div>`;
+  /** A tune's words as a line: a syllable that carries on a word starts with a hyphen, and joins the one before it. */
+  const sung = (Q: TuneAsk) => {
+    const starts = Q.lines ?? [0];
+    // A part of a word touches its neighbor, so its highlight stops at that side and covers no letter of it.
+    const joins = (i: number) => (Q.words.slice(i + 1).find((next) => next !== '') ?? '').startsWith('-');
+    const word = (text: string, i: number, first: boolean) => {
+      if (!text) return '';
+      const marks = [i === Q.stop ? 'ask86' : '', text.startsWith('-') ? 'jl86' : '', joins(i) ? 'jr86' : ''].filter(Boolean).join(' ');
+      return `${text.startsWith('-') || first ? '' : ' '}<span data-w="${i}"${marks ? ` class="${marks}"` : ''}>${esc(text.replace(/^-/, ''))}</span>`;
+    };
+    return starts.map((from, n) => {
+      const to = starts[n + 1] ?? Q.words.length;
+      return `<span class="ln86${Q.stop >= from && Q.stop < to ? ' has86' : ''}">${Q.words.slice(from, to).map((text, k) => word(text, from + k, k === 0)).join('')}</span>`;
+    }).join('');
+  };
+  /** The ridge with the asked stop ringed, the words in lines under it, and the button that plays the tune and stops it. */
+  const tuneHTML = (Q: TuneAsk) => {
+    const ridge = cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, asked: Q.stop, label: `${Q.title} as a ridge, the stop on "${(Q.words[Q.stop] ?? '').replace(/^-/, '')}" ringed` });
+    const again = `<button class="play82${playing ? ' playing' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
+    return `<div class="tune47 tune86">${ridge}<p class="sung86" aria-hidden="true">${sung(Q)}</p>${again}</div>`;
+  };
 
   // ---- A heard change: its chords play in a row, and a dot sits over each place as its chord sounds.
   const slotsOf = (Q: ChangeAsk) => st.slots ?? Q.shown;
@@ -631,6 +666,71 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     return true;
   }
 
+  // ---- Which ending is home: a phrase stops before its last chord, and each ending plays it whole.
+  const endingOf = (Q: HomeAsk, value: string | undefined) => (value === undefined ? undefined : Q.endings[Q.choices.findIndex((choice) => choice.value === value)]);
+  /** Marks what is drawn with where the playing has got to: the dot over the chord that sounds, and the button that stops it. */
+  const markHome = () => {
+    const again = find('#again:not(.gone82)');
+    again?.classList.toggle('playing', playing);
+    again?.setAttribute('aria-label', playing ? 'Stop' : 'Play again');
+    const head = find<HTMLElement>('.home85 .head82');
+    if (!head) return;
+    const on = cueAt >= 0;
+    head.classList.toggle('glide82', head.classList.contains('on') && on && cueAt > 0);
+    head.classList.toggle('on', on);
+    if (on) head.style.setProperty('--k', String(cueAt));
+  };
+  /** Plays the phrase. With an ending it plays whole. With none it stops before its last chord. */
+  function playHome(Q: HomeAsk, ending?: string) {
+    quiet();
+    const end = endingOf(Q, ending);
+    const chords = end ? [...Q.chords, end] : Q.chords;
+    const set = (k: number) => {
+      cueAt = k;
+      markHome();
+    };
+    playing = true;
+    markHome();
+    chords.forEach((c, k) => later(() => {
+      set(k);
+      chord(c, 0, 0.95, 0.15);
+    }, k * CHANGE_STEP));
+    later(() => {
+      playing = false;
+      set(-1);
+    }, (chords.length - 1) * CHANGE_STEP + 1.5);
+  }
+  /** The row of places a heard change has, the last one open, over a tile for each ending. */
+  function homeHTML(Q: HomeAsk): { material: string; stage: string } {
+    const got = st.a ?? null;
+    const ok = got === Q.answer;
+    const under = (was: string) => `<small class="was82">${was ? `<i>You: ${esc(was)}</i>` : ''}</small>`;
+    const given = (number: string, place: number) => `<span class="slot82 given" role="img" aria-label="Chord ${place + 1}, ${esc(number)}"><b>${esc(number)}</b></span>`;
+    const head = `<i class="head82${cueAt >= 0 ? ' on' : ''}" style="--k:${Math.max(0, cueAt)}" aria-hidden="true"></i>`;
+    const gone = st.checked === true && why(Q) !== '';
+    const again = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
+    const last = st.checked
+      ? `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="Home is ${esc(Q.answer)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(Q.answer)}</b></span>${under(ok ? '' : got ?? '')}</div>`
+      : `<div class="place82"><span class="slot82${got === null ? ' at empty' : ''}" role="img" aria-label="${got === null ? 'The last chord, not picked yet' : `The last chord, ${esc(got)}`}"><b>${esc(got ?? '?')}</b></span>${under('')}</div>`;
+    const row = `<div class="slots82" role="group" aria-label="The phrase">${head}${Q.numbers.map((number, place) => `<div class="place82">${given(number, place)}${under('')}</div>`).join('')}${last}</div>`;
+    const stage = `<div class="tiles tiles82 pair85" role="group" aria-label="Endings. Each plays the phrase with its chord last.">${Q.choices.map((choice) => {
+      const a = choice.value;
+      const cls = st.checked ? (a === Q.answer ? (ok ? ' right' : ' fix') : a === got ? ' wrong' : ' dim') : a === got ? ' on' : '';
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === got}"${st.checked ? ' tabindex="-1"' : ''}>${st.checked ? '' : SOUNDS}<b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
+    }).join('')}</div>`;
+    return { material: `<div class="change82 home85">${row}${again}</div>`, stage };
+  }
+  /** An ending was tapped: it is the pick, and the phrase plays with it. */
+  function pickHome(Q: HomeAsk, target: Element): boolean {
+    const end = target.closest('.pair85 [data-a]');
+    if (!end) return false;
+    if (st.checked) return true;
+    st.a = end.getAttribute('data-a') ?? '';
+    playHome(Q, st.a);
+    question();
+    return true;
+  }
+
   function tiles(Q: ShownAsk | ListenAsk | TuneAsk): string {
     // On a question that shows its keys, the letter would give the answer away, so the tiles show numbers only until Check.
     const names = Q.form !== 'shown' || st.checked;
@@ -751,6 +851,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       ({ material, stage } = changeHTML(Q));
     } else if (Q.form === 'chart') {
       ({ material, stage } = chartHTML(Q));
+    } else if (Q.form === 'home') {
+      ({ material, stage } = homeHTML(Q));
     } else {
       material = listenHTML(Q);
       stage = tiles(Q);
@@ -797,6 +899,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     paint(`${label ? `<p class="over71" id="over">${label}</p>` : ''}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(Q.text)}</h1>${nudge}${material}<div class="stage${bounces ? ' bounce63' : ''}${turns}" id="stage"${twoKeys ? ` style="${hues}"` : ''}>${stage}</div>${go}${sheet}`);
     const back = had.again ? find('#again') : had.s !== null ? find(`[data-s="${had.s}"]${had.a === null ? '' : `[data-a="${had.a}"]`}`) : had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
+    if (Q.form === 'tune') lightStop();
     if (fresh && twoKeys && st.ok) fly(Q);
     if (sheetUp) lift();
     if (waiting && keys) {
@@ -817,7 +920,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   const shortScreen = () => (doc.defaultView?.matchMedia('(max-height: 600px)').matches ?? false);
 
   // The answers slide up by the part of the sheet that sits above the Check button, and 12 px
-  // more, never past the material above them. The sheet rises at the same time.
+  // more, never past the material above them that is still showing. The sheet rises at the same time.
   function lift() {
     const stageEl = must('#stage');
     const sheetEl = must('#sheet');
@@ -831,7 +934,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const hint = stageEl.querySelector<HTMLElement>('.hint12')?.offsetHeight ?? 0;
       // A short screen has a shorter sheet, and the answers also move up through their own space above. That leaves the sheet's 12 px over the keys.
       const spare = shortScreen() ? SPACE : 0;
-      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16 + spare;
+      // A play button that went as the sheet came is the last thing above them, and leaves them its room.
+      const gone = above.lastElementChild instanceof HTMLElement && above.lastElementChild.matches('.play82.gone82') ? above.lastElementChild : null;
+      const freed = gone ? gone.offsetHeight + (parseFloat(getComputedStyle(gone).marginTop) || 0) : 0;
+      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16 + spare + freed;
       const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
       twoFrames(() => {
         if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;
@@ -860,7 +966,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function answer(Q: Ask): readonly number[] {
     if (Q.form === 'shown') return Q.shown;
     // A heard change plays whole, from its own button.
-    if (Q.form === 'change' || Q.form === 'chart') return [];
+    if (Q.form === 'change' || Q.form === 'chart' || Q.form === 'home') return [];
     // A chord heard in a spacing of its own plays again as it was heard.
     if (Q.form === 'listen') return Q.voiced ?? Q.target;
     if (Q.form === 'tune') return Q.target;
@@ -923,6 +1029,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     stopTimers();
     cueAt = -1;
     playing = false;
+    litStop = -1;
     // Check damps whatever the piano is still ringing and gives the verdict alone. The cue
     // judges what you just checked, so each right chord of a change gets one too.
     sound.hush();
@@ -1004,7 +1111,17 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   /** Plays what a question is heard by. */
   function replay(Q: Ask) {
+    // A tune's button is a stop while it plays.
+    if (Q.form === 'tune' && playing) {
+      quiet();
+      return question();
+    }
     if (Q.form === 'tune') return hum(Q);
+    if (Q.form === 'home') {
+      if (!playing) return playHome(Q, st.a);
+      quiet();
+      return question();
+    }
     if (Q.form !== 'listen' && Q.form !== 'change') return;
     // The button is a stop while it plays.
     if (playing) {
@@ -1027,6 +1144,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (target.closest('#again')) return replay(Q);
         if (Q.form === 'change' && pickChange(Q, target)) return;
         if (Q.form === 'chart' && pickChart(Q, target)) return;
+        if (Q.form === 'home' && pickHome(Q, target)) return;
         if (Q.form === 'listen' && target.closest('#key')) return listen(Q, 'alone');
         const key = target.closest('#kb [data-m]');
         if (key && Q.form === 'keys') {
@@ -1056,13 +1174,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         }
         if (target.closest('#hear')) {
           if (Q.form === 'change') return playChange(Q);
+          if (Q.form === 'home') return playHome(Q, Q.answer);
           // A chart that was read gives the chord asked about. One that was moved plays in its new key.
           if (Q.form === 'chart') return Q.asked === undefined ? playChart(Q, Q.moved ?? Q.chords) : playChart(Q, [Q.chords[Q.asked] ?? []], Q.asked);
           // What a play button or the key's label started stops whole, so the rest of it can't sound over the answer.
           if (Q.form === 'listen' || Q.form === 'tune') {
             quiet();
-            el.querySelectorAll('[data-c].on, .tune47 .lit').forEach((lit) => lit.classList.remove('on', 'lit'));
+            el.querySelectorAll('[data-c].on, .tune47 .lit, .sung86 .lit86').forEach((lit) => lit.classList.remove('on', 'lit', 'lit86'));
             find('#again')?.classList.remove('playing');
+            if (Q.form === 'tune') find('#again')?.setAttribute('aria-label', 'Play again');
             if (Q.form === 'listen') markPlaying(Q);
           } else sound.hush();
           // With fixing on, the last sheet of a change plays every chord, in order.
@@ -1266,6 +1386,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'listen') later(() => listen(Q, 'first'), HEARD);
     if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
     if (Q.form === 'chart') later(() => playChart(Q), HEARD);
+    if (Q.form === 'home') {
+      later(() => playHome(Q), HEARD);
+    }
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;

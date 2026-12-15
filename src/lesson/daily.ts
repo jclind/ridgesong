@@ -56,7 +56,7 @@ export function reviewMount({ course, finished, report }: ReviewOptions): Mount<
       const { question } = item;
       const about = question.kind === 'tuneChord' ? course.sections.find(({ tune }) => tune.id === question.tune) : undefined;
       // Any other question gets the section the learner is in, whose keys are the ones a chord can be right for by mistake.
-      const ask = askFor({ ...item, review: false }, { section: about ?? section });
+      const ask = askFor({ ...item, review: false }, { section: about ?? section, course });
       // The section is finished, so its tune is no secret, and nothing else here says which one this is.
       return about ? { ...ask, text: ask.text.replace(/\?$/, ` in ${about.tune.title}?`) } : ask;
     };

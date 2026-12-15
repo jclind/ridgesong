@@ -22,8 +22,8 @@
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
  * 9. About, the freezes held, and a short screen, on the built app: a backup code copied
- *    out and pasted into a browser with nothing saved, a rest for each freeze, and a wrong
- *    chord's sheet clear of the keys it marks.
+ *    out and pasted into a browser with nothing saved, a rest for each freeze, a wrong
+ *    chord's sheet clear of the keys it marks, and a heard question's sheet clear of its answers.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -957,6 +957,28 @@ try {
         const up = document.querySelector('.sheet12').getBoundingClientRect();
         return { said: document.querySelector('.sheet12 .shead')?.textContent.trim(), keysEnd: Math.round(keys.bottom), sheetTop: Math.round(up.top), sheetEnd: Math.round(up.bottom), tall: window.innerHeight, prompt: Math.round(document.querySelector('.prompt')?.getBoundingClientRect().bottom ?? -1), keysTop: Math.round(keys.top) };`);
       note(sheet.said === 'Not quite' && sheet.sheetTop >= sheet.keysEnd && sheet.sheetEnd <= sheet.tall && sheet.keysTop >= sheet.prompt, `a wrong chord at ${width} by ${height}: the sheet starts under the marked keys, and the keys stay under the question`, JSON.stringify(sheet));
+    }
+
+    // A heard question's answers come up clear of the sheet on two short phones, and stay under what is drawn above them.
+    for (const [width, height] of [[375, 548], [320, 568]]) {
+      await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
+      for (const [sample, what] of [['listen', 'a chord heard'], ['change', 'a change with a chord left out'], ['home', 'a phrase and its endings'], ['tune', 'a tune']]) {
+        await a.goto('about:blank');
+        await a.goto(`${site.url}/check/index.html#/lesson?sample=${sample}`);
+        const quiet = () => until(() => a.evaluate('return Boolean(document.querySelector(".tile")) && !document.querySelector(".head82.on, .tune47 .lit, #again.playing, [data-now=key]")'), `${sample} at rest`, 30000);
+        await quiet();
+        await a.evaluate('document.querySelector(".tile").click()');
+        await sleep(300);
+        await quiet();
+        await a.evaluate('document.querySelector(".go12 #go").click()');
+        await sleep(1800);
+        const fit = await a.evaluate(`
+          const box = (one) => one.getBoundingClientRect();
+          const tiles = box(document.querySelector('.tiles'));
+          const drawn = [...document.querySelectorAll('.change82 .slots82, .change82 .was82 i, .sung86, #again:not(.gone82)')].map((one) => box(one).bottom);
+          return { tilesTop: Math.round(tiles.top), tilesEnd: Math.round(tiles.bottom), sheetTop: Math.round(box(document.querySelector('.sheet12')).top), drawnEnd: Math.round(Math.max(...drawn)), scroll: document.scrollingElement.scrollHeight - innerHeight };`);
+        note(fit.tilesEnd <= fit.sheetTop && fit.tilesTop >= fit.drawnEnd && fit.scroll === 0, `${what} at ${width} by ${height}: the sheet starts under the answers, and the answers stay under the question's own drawing`, JSON.stringify(fit));
+      }
     }
     await a.send('Emulation.clearDeviceMetricsOverride');
   }

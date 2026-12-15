@@ -67,8 +67,8 @@ describe("section 2's stand-in", () => {
       expect(new Set(items.map(({ question }) => question.id)).size).toBe(LESSON_LENGTH);
       for (const item of items) {
         expect(mayAsk(STAND_IN, at, item.question), item.question.id).toBe(true);
-        const ask = askFor(item);
-        const keys = ask.form === 'keys' ? ask.steps.flatMap((step) => step.want) : ask.form === 'shown' ? ask.shown : ask.form === 'change' || ask.form === 'chart' ? [] : ask.target;
+        const ask = askFor(item, { course });
+        const keys = ask.form === 'keys' ? ask.steps.flatMap((step) => step.want) : ask.form === 'shown' ? ask.shown : ask.form === 'change' || ask.form === 'chart' || ask.form === 'home' ? [] : ask.target;
         for (const midi of keys) expect(midi >= 60 && midi <= 76, `${ask.text} ${midi}`).toBe(true);
       }
       if (lesson.teaches.length) expect(STAND_IN.ideasOf(items[0]?.question as never)?.some((idea) => lesson.teaches.includes(idea))).toBe(true);

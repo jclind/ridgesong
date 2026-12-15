@@ -343,7 +343,7 @@ window.proveMastery = async () => {
         kinds.add(skillOfQuestion(item.question));
         wrong.push(...misfit(item.question.id, ['.prompt', '.spare47', '.fill60', '#close']).filter((line) => !/px tall/.test(line)));
         // A question about the tune fits whole, with its answers and Check.
-        if (item.question.kind === 'tuneChord') wrong.push(...misfit(item.question.id, ['.tune47 .mini', '#again', '.tile', '.go12 #go'], [['#again', '.tile'], ['.prompt', '.tune47 .mini']]));
+        if (item.question.kind === 'tuneChord') wrong.push(...misfit(item.question.id, ['.tune47 .mini', '.sung86', '#again', '.tile', '.go12 #go'], [['#again', '.tile'], ['.prompt', '.tune47 .mini'], ['.sung86', '#again']]));
       }
     }
     wrong.push(is(kinds.size === 6, 'kinds seen', [...kinds]));
@@ -365,13 +365,20 @@ window.proveMastery = async () => {
     const before = it.notes.length;
     press('#again');
     const again = it.notes.length - before;
-    const ringed = find('.word47.ask')?.textContent;
+    // While it plays, the word being sung is lit in the line under the ridge, and the button stops it.
+    it.clock.advance(300);
+    const sung = [find('.sung86 .lit86')?.textContent, find('#again')?.getAttribute('aria-label')];
+    press('#again');
+    const stopped = [find('.sung86 .lit86') === null, find('.tune47 .lit') === null, find('#again')?.getAttribute('aria-label'), find('#again.playing') === null];
+    const ringed = find('.sung86 .ask86')?.textContent;
+    const line = find('.sung86')?.textContent;
     answer(it, false);
     const sheet = find('#sheet')?.textContent ?? '';
     it.shell.stop();
     return [
       is(question?.kind === 'tuneChord' && question.syllable === ringed, 'the word', [question, ringed]),
       is(early >= 0 && played.join() === TUNE.join(), 'the tune', played), is(seen[0] === '0' && seen[1] === true, 'while it plays', seen), is(after[0] === undefined && after[1] === false, 'after', after), is(again > 12, 'Play again', again),
+      is(sung.join() === 'A,Stop' && stopped.join() === 'true,true,Play again,true', 'stopped', [sung, stopped]), is(line === 'Amazing grace how sweet the sound', 'the words', line),
       is(question?.kind === 'tuneChord' && sheet.includes(`It's ${question.answer}.`), 'the answer', sheet),
     ];
   });
