@@ -1804,7 +1804,8 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .into84 { display: flex; align-items: center; height: 32px; margin: 26px 0 22px; }
 /* A chart's tiles sit in one row, four as well as three, so the sheet covers none of them. */
 .tiles.row84:not(.three) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
-@media (max-height: 600px) {
+/* A moved chart is the tallest thing a question draws, so its rows sit closer on all but a tall screen. */
+@media (max-height: 700px) {
   .into84 { margin: 10px 0 20px; }
 }
 
@@ -1822,17 +1823,28 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .sung86 span.lit86.jr86 { box-shadow: -3px 0 0 var(--butter); }
 .sung86 span.lit86.jl86.jr86 { box-shadow: none; }
 .sung86 span.ask86 { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
-/* On all but a tall screen, four answers sit in one row, so the ridge, its words, and its button fit over them with no scroll. */
+/* On all but a tall screen, only the line that holds the word asked about shows, and the ridge sits closer to the question, so the ridge, its words, and its button fit over the answers with no scroll. */
 @media (max-height: 700px) {
-  .tune86 ~ .stage .tiles:not(.three) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .sung86 .ln86:not(.has86) { display: none; }
+  .tune86 { margin-top: 6px; }
+  .tune86 .sung86 { margin-top: 8px; }
 }
 @media (max-height: 600px) {
   .tune86 .play82 { margin-top: 4px; width: auto; height: 36px; padding: 0 16px; font-size: 15px; }
   .over71 ~ .tune86 .play82 { align-self: flex-end; }
-  /* Only the line that holds the word asked about. */
   .sung86 { margin-top: 2px; font-size: 15px; line-height: 24px; }
-  .sung86 .ln86:not(.has86) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sung86 span[data-w] { transition: none !important; }
+}
+
+/* ---- The answers and the sheet, on every height of phone ---- */
+/* On all but a tall screen, four answers sit in one row, which leaves the sheet room to come up under them. */
+@media (max-height: 740px) {
+  .tiles:has(> .tile:nth-child(4)) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+}
+/* Answers the sheet would still lie over fade out, so none is left half under it. */
+.tiles.sunk87 { opacity: 0; transition: opacity .15s; }
+@media (prefers-reduced-motion: reduce) {
+  .tiles.sunk87 { transition: none !important; }
 }

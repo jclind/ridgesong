@@ -959,14 +959,25 @@ try {
       note(sheet.said === 'Not quite' && sheet.sheetTop >= sheet.keysEnd && sheet.sheetEnd <= sheet.tall && sheet.keysTop >= sheet.prompt, `a wrong chord at ${width} by ${height}: the sheet starts under the marked keys, and the keys stay under the question`, JSON.stringify(sheet));
     }
 
-    // A heard question's answers come up clear of the sheet on two short phones, and stay under what is drawn above them.
-    for (const [width, height] of [[375, 548], [320, 568]]) {
+    // After a wrong answer the sheet never lies over part of an answer. The answers rise clear of it, or fade out where there is no room,
+    // and nothing drawn above them is covered. On two short phones, and on two sizes a phone has with the browser's bars showing.
+    for (const [width, height] of [[375, 548], [320, 568], [375, 635], [390, 664]]) {
       await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
-      for (const [sample, what] of [['listen', 'a chord heard'], ['change', 'a change with a chord left out'], ['home', 'a phrase and its endings'], ['tune', 'a tune']]) {
+      for (const [sample, what] of [['two', 'a chord shown on the keys'], ['listen', 'a chord heard'], ['change', 'a change with a chord left out'], ['home', 'a phrase and its endings'], ['tune', 'a tune'], ['chart', 'a chord chart']]) {
         await a.goto('about:blank');
         await a.goto(`${site.url}/check/index.html#/lesson?sample=${sample}`);
-        const quiet = () => until(() => a.evaluate('return Boolean(document.querySelector(".tile")) && !document.querySelector(".head82.on, .tune47 .lit, #again.playing, [data-now=key]")'), `${sample} at rest`, 30000);
+        const quiet = () => until(() => a.evaluate('return Boolean(document.querySelector(".tile")) && !document.querySelector("#sheet") && !document.querySelector(".head82.on, .tune47 .lit, #again.playing, [data-now=key]")'), `${sample} at rest`, 30000);
+        if (sample === 'two') {
+          // Its first question is on the keys. The one after it shows a chord over four answers.
+          await until(() => a.evaluate('return Boolean(document.querySelector("#kb .hz"))'), 'the keys');
+          await sleep(600);
+          await a.evaluate(`document.querySelector('#kb .hz[data-m="69"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); document.querySelector('.go12 #go').click();`);
+          await until(() => a.evaluate('return Boolean(document.querySelector("#sheet #go"))'), 'the first sheet');
+          await sleep(900);
+          await a.evaluate('document.querySelector("#sheet #go").click()');
+        }
         await quiet();
+        const atRest = await a.evaluate('return document.scrollingElement.scrollHeight - innerHeight');
         await a.evaluate('document.querySelector(".tile").click()');
         await sleep(300);
         await quiet();
@@ -974,10 +985,13 @@ try {
         await sleep(1800);
         const fit = await a.evaluate(`
           const box = (one) => one.getBoundingClientRect();
-          const tiles = box(document.querySelector('.tiles'));
-          const drawn = [...document.querySelectorAll('.change82 .slots82, .change82 .was82 i, .sung86, #again:not(.gone82)')].map((one) => box(one).bottom);
-          return { tilesTop: Math.round(tiles.top), tilesEnd: Math.round(tiles.bottom), sheetTop: Math.round(box(document.querySelector('.sheet12')).top), drawnEnd: Math.round(Math.max(...drawn)), scroll: document.scrollingElement.scrollHeight - innerHeight };`);
-        note(fit.tilesEnd <= fit.sheetTop && fit.tilesTop >= fit.drawnEnd && fit.scroll === 0, `${what} at ${width} by ${height}: the sheet starts under the answers, and the answers stay under the question's own drawing`, JSON.stringify(fit));
+          const tiles = document.querySelector('.tiles');
+          const drawn = [...document.querySelectorAll('.prompt, .change82 .slots82, .change82 .was82 i, .change82 .num84, .sung86, .tune47 .mini, #again:not(.gone82)')].map((one) => box(one).bottom);
+          return { gone: tiles.classList.contains('sunk87') && getComputedStyle(tiles).opacity === '0', tilesTop: Math.round(box(tiles).top), tilesEnd: Math.round(box(tiles).bottom), sheetTop: Math.round(box(document.querySelector('.sheet12')).top), drawnEnd: Math.round(Math.max(...drawn)), scroll: document.scrollingElement.scrollHeight - innerHeight };`);
+        const clear = fit.tilesEnd <= fit.sheetTop && fit.tilesTop >= fit.drawnEnd;
+        // Only a chart, and a tune on the smaller of the two mid sizes, are too tall to keep their answers.
+        const mayGo = sample === 'chart' || (sample === 'tune' && height === 635);
+        note((clear || (mayGo && fit.gone)) && fit.drawnEnd <= fit.sheetTop && fit.scroll === 0 && atRest === 0, `${what} at ${width} by ${height}: no scroll, and after a wrong answer the answers are ${mayGo ? 'clear of the sheet or gone' : 'clear of the sheet'}, with nothing drawn under it`, JSON.stringify({ ...fit, atRest }));
       }
     }
     await a.send('Emulation.clearDeviceMetricsOverride');

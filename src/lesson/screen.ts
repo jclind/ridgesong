@@ -455,7 +455,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** The ridge with the asked stop ringed, the words in lines under it, and the button that plays the tune and stops it. */
   const tuneHTML = (Q: TuneAsk) => {
     const ridge = cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, asked: Q.stop, label: `${Q.title} as a ridge, the stop on "${(Q.words[Q.stop] ?? '').replace(/^-/, '')}" ringed` });
-    const again = `<button class="play82${playing ? ' playing' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
+    // Once the sheet is up with its own play button, this one goes and keeps its room, as on the other heard questions.
+    const gone = st.checked === true && why(Q) !== '';
+    const again = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
     return `<div class="tune47 tune86">${ridge}<p class="sung86" aria-hidden="true">${sung(Q)}</p>${again}</div>`;
   };
 
@@ -921,6 +923,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   // The answers slide up by the part of the sheet that sits above the Check button, and 12 px
   // more, never past the material above them that is still showing. The sheet rises at the same time.
+  // Tiles that can't rise clear of it fade out.
   function lift() {
     const stageEl = must('#stage');
     const sheetEl = must('#sheet');
@@ -936,11 +939,20 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const spare = shortScreen() ? SPACE : 0;
       // A play button that went as the sheet came is the last thing above them, and leaves them its room.
       const gone = above.lastElementChild instanceof HTMLElement && above.lastElementChild.matches('.play82.gone82') ? above.lastElementChild : null;
-      const freed = gone ? gone.offsetHeight + (parseFloat(getComputedStyle(gone).marginTop) || 0) : 0;
+      // On a short screen the key's label sits beside a tune's button, and that row is still in use.
+      const row = gone?.getBoundingClientRect();
+      const beside = find('.over71')?.getBoundingClientRect();
+      const shared = row !== undefined && beside !== undefined && beside.height > 0 && beside.top < row.bottom && beside.bottom > row.top;
+      const freed = gone && !shared ? gone.offsetHeight + (parseFloat(getComputedStyle(gone).marginTop) || 0) : 0;
       const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16 + spare + freed;
-      const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
+      const over = Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top);
+      const by = Math.max(0, Math.min(over + 12, room));
+      // Answer tiles with no room to come clear would be left half under the sheet. They go, and the places or the sheet's line still give the answer.
+      const tilesEl = stageEl.querySelector('.tiles');
       twoFrames(() => {
-        if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;
+        if (!stageEl.isConnected) return;
+        stageEl.style.transform = `translateY(-${by}px)`;
+        tilesEl?.classList.toggle('sunk87', by < over);
       });
     });
   }
