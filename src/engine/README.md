@@ -81,7 +81,7 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - A tune's `stops` hold its words, a part of a word starting with a hyphen when it carries on the one before, as `-ny` after `pen`. `spoken` gives the part alone, which is what the prompt says. `lines` lists the stops that start a line of the words. A tune holds one chord number for each change, and no chord twice in a row.
 - Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. A due family comes back as one of its questions that passes both. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions.
-- A checkpoint's mix is fixed and it takes no reviews.
+- A checkpoint's mix is fixed and it takes no reviews. At least half its places are answered by ear, whatever each draws, and `check.ts` holds every checkpoint to that.
 - Every other place draws a question the learner has never had, if its pool has one.
 - A section's review lesson, marked `review`, gives every yielding place to questions seen rather than heard, since its other places are by ear: what is due, then what was missed on the most days, then what was seen longest ago. Its other places draw what is due first.
 - The daily review takes every due review, then fills from the section's pools with what was seen longest ago. Its last question is about a finished section's tune. It always has ten questions.
@@ -100,7 +100,7 @@ A section's `testOnly` is the questions its mastery test may ask and no lesson d
 
 ## The mastery test and the practice lesson
 
-`mastery.ts` builds both from one section and a seed, the run's ID. `buildTest` shares its questions out among the section's skills and ends on the tune. `buildPractice` takes the questions missed in the last try and asks six about their skills and two about others, with the missed questions second and fourth. Neither reads a lesson's pools in order or takes reviews.
+`mastery.ts` builds both from one section and a seed, the run's ID. `buildTest` shares its questions out among the section's skills and ends on the tune. Given a count to ask by ear, it shares that many among hearing chords, hearing notes, and the tune, and the rest among building, finding, and naming, where the section has them. `buildPractice` takes the questions missed in the last try and asks six about their skills and two about others, with the missed questions second and fourth. Neither reads a lesson's pools in order or takes reviews.
 
 ## Adding a section or a lesson
 

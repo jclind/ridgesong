@@ -7,6 +7,7 @@ import { SECTION_1 } from '../../src/courses/theory';
 import {
   CHOICES, FEWEST_CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, createQuestion, dueQuestionIds,
   inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, reviewKey, sectionPool, seededRandom, taughtIn,
+  sectionProblems,
 } from '../../src/engine';
 import type { BuiltLesson, LessonSpec, Question, ReviewAnswer } from '../../src/engine';
 
@@ -306,14 +307,27 @@ describe('a lesson\'s own questions', () => {
 });
 
 describe('the checkpoint', () => {
-  it('is five spelling, three listening, and two naming or transfer questions, every time', () => {
+  it('is five by ear, three spelling, and two naming or transfer questions, every time', () => {
     const spelling = (question: Question) => (question.kind === 'spellChord' || question.kind === 'followChange') && question.key === section.key;
     for (const seed of SEEDS) {
       const asked = buildLesson(section, 'checkpoint', allMissed, NEXT, seed).items.map((item) => item.question);
       expect(asked).toHaveLength(10);
-      expect(asked.filter(spelling)).toHaveLength(5);
-      expect(asked.filter(isListening)).toHaveLength(3);
+      expect(new Set(asked.map(({ id }) => id)).size).toBe(10);
+      expect(asked.filter(spelling)).toHaveLength(3);
+      expect(asked.filter(isListening)).toHaveLength(5);
+      // Three chords and two notes.
+      expect(asked.filter((question) => question.kind === 'hearNote')).toHaveLength(2);
     }
+  });
+
+  it('can\'t be passed by building alone, and the course check holds every checkpoint to that', () => {
+    // Eight right pass it, and five places are by ear, so at least three of them have to be right.
+    expect(sectionProblems(section)).toEqual([]);
+    const last = section.lessons.at(-1);
+    if (!last) throw new Error('no checkpoint');
+    const [first, ...rest] = last.slots;
+    const fewer = { ...section, lessons: [...section.lessons.slice(0, -1), { ...last, slots: [{ ...first, pool: section.lessons[0]?.slots[0]?.pool ?? [] }, ...rest] }] };
+    expect(sectionProblems(fewer).join('\n')).toMatch(/is a checkpoint with 4 of its 10 places by ear, and half have to be/);
   });
 });
 

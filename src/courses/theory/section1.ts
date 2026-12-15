@@ -153,9 +153,9 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: [...SIX.map(chordIdea), 'scale', 'home'],
   },
   {
-    // Five spelling, three by ear, two naming or transfer: a mix of what the section taught.
+    // Half by ear, three chords and two notes, so building alone can't pass it. The rest: three to build, one to name, and a change.
     id: 'checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
-    slots: [ask(build(...SIX)), ask(hear(...SIX)), ask(see(...SIX)), ask(build(...SIX)), ask(hearNote), ask(build(...SIX)), ask(buildInG), ask(hear(...SIX)), ask(MIXED_CHANGES), ask(build(...SIX))],
+    slots: [ask(hear(...SIX)), ask(build(...SIX)), ask(hearNote), ask(see(...SIX)), ask(hear(...SIX)), ask(build(...SIX)), ask(buildInG), ask(hear(...SIX)), ask(MIXED_CHANGES), ask(hearNote)],
     reviews: [],
   },
 ];

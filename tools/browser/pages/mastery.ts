@@ -22,7 +22,7 @@ import { lessonMount } from '../../../src/lesson';
 import { reviewMount } from '../../../src/lesson/daily';
 import { practiceMount, testEndMount, testMount } from '../../../src/mastery';
 import type { TestEnded } from '../../../src/mastery';
-import { mastered, streakOn, testStatus } from '../../../src/progress';
+import { POLICY, mastered, streakOn, testStatus } from '../../../src/progress';
 import { startShell } from '../../../src/shell';
 import type { AppRoute } from '../../../src/shell/routes';
 import { songbookMount } from '../../../src/songbook';
@@ -188,7 +188,7 @@ window.proveMastery = async () => {
   await check("the songbook's card says where the test stands, with one button for what comes next, and every card keeps the strip where it is", async () => {
     const wrong: (string | false)[] = [];
     const tops = new Set<number>();
-    for (const [state, corner, label, name] of [['test-ready', '', 'Take the mastery test', 'test'], ['test-open', 'Question 6 of 20', 'Finish the mastery test', 'test'], ['test-failed', 'Next try tomorrow', 'Practice', 'practice'], ['mastered', 'Mastered', 'Practice', 'practice']] as const) {
+    for (const [state, corner, label, name] of [['test-waiting', 'Test opens in 3 days', 'Practice', 'practice'], ['test-ready', '', 'Take the mastery test', 'test'], ['test-open', 'Question 6 of 12', 'Finish the mastery test', 'test'], ['test-failed', 'Next try tomorrow', 'Practice', 'practice'], ['mastered', 'Mastered', 'Practice', 'practice']] as const) {
       const { shell, clock } = await open(state, { hash: `#/songbook?section=${section.id}` });
       clock.advance(600);
       const way = find<HTMLAnchorElement>('#way');
@@ -245,29 +245,31 @@ window.proveMastery = async () => {
     answer(it, true);
     const after = status();
     shell.stop();
-    return [...fit, is(onDouble, 'the second half of a double tap starts it', at()), is(facts === '20questions1miss allowed1try a day', 'the rules', facts), is(none === 0, 'events before Start', none), is(started.join() === 'true,true,ready', 'started', started), is(length === 20, 'questions', length), is(after === 'resume', 'after one answer', after)];
+    return [...fit, is(onDouble, 'the second half of a double tap starts it', at()), is(facts === '12questions2misses allowed1try a day', 'the rules', facts), is(none === 0, 'events before Start', none), is(started.join() === 'true,true,ready', 'started', started), is(length === 12, 'questions', length), is(after === 'resume', 'after one answer', after)];
   });
 
   // ---- the test ----
   await check('a right answer says so and no more; a miss gives the answer, with no reason, no fix, and no word of review', async () => {
-    const it = await open('test-open');
-    it.test();
+    // A try from its first question, so a chord to build is still to come.
+    const it = await open('test-ready');
+    it.go({ name: 'test', params: { section: section.id, run: 'said' } });
+    it.clock.advance(600);
     const spare = () => find('.spare47')?.getAttribute('aria-label');
-    const wrong: (string | false)[] = [is(spare() === '1 miss left' && find('.spare47 .used') === null, 'misses left', spare())];
+    const wrong: (string | false)[] = [is(spare() === '2 misses left' && find('.spare47 .used') === null, 'misses left', spare())];
     answer(it, true);
     wrong.push(is(find('#sheet .hearrow') === null && find('#sheet #go')?.textContent === 'Continue', 'a right sheet', find('#sheet')?.textContent));
     goOn(it);
     // A chord to build is what a lesson asks a learner to fix.
-    while (asked(it)?.kind !== 'spellChord') {
+    while (!['spellChord', 'followChange', 'transposeChord'].includes(asked(it)?.kind ?? '')) {
       answer(it, true);
       goOn(it);
     }
     const before = find<HTMLElement>('.foil60')?.style.width;
     answer(it, false);
     const sheet = find('#sheet')?.textContent ?? '';
-    wrong.push(is(/^Not quite, no misses left/.test(sheet.trim()) && /It's [^.]+\./.test(sheet), 'a wrong sheet', sheet));
+    wrong.push(is(/^Not quite, 1 miss left/.test(sheet.trim()) && /It's [^.]+\./.test(sheet), 'a wrong sheet', sheet));
     wrong.push(is(find('#hear') !== null && find('#sheet #go')?.getAttribute('aria-disabled') === null, 'it waits for a fix', find('#sheet')?.innerHTML.slice(-200)));
-    wrong.push(is(spare() === 'No misses left' && find('.spare47 .used') !== null, 'misses left after one', spare()));
+    wrong.push(is(spare() === '1 miss left' && find('.spare47 .used') !== null, 'misses left after one', spare()));
     wrong.push(is(find<HTMLElement>('.foil60')?.style.width !== before, 'the bar moved on a miss', before));
     wrong.push(is(!/review|tomorrow|comes back|again/i.test(words()), 'it mentions', words()));
     goOn(it);
@@ -276,20 +278,20 @@ window.proveMastery = async () => {
     return wrong;
   });
 
-  await check('the second miss ends it there, saved at once; See result goes to the skills, and nothing can be answered again today', async () => {
+  await check('the third miss ends it there, saved at once; See result goes to the skills, and nothing can be answered again today', async () => {
     const it = await open('test-edge');
     const run = it.test();
     const before = find<HTMLElement>('.foil60')?.style.width;
     answer(it, false);
     const ends = it.events().filter((event) => event.type === 'end' && event.run.id === run);
     const wrong: (string | false)[] = [
-      is(/^Not quite, second miss/.test((find('#sheet')?.textContent ?? '').trim()), 'the sheet', find('#sheet')?.textContent),
+      is(/^Not quite, third miss/.test((find('#sheet')?.textContent ?? '').trim()), 'the sheet', find('#sheet')?.textContent),
       is(find('#sheet #go')?.textContent === 'See result', 'the button', find('#sheet #go')?.textContent),
       is(find<HTMLElement>('.foil60')?.style.width === before, 'the bar moved', [before, find<HTMLElement>('.foil60')?.style.width]),
       is(ends.length === 1 && ends[0]?.type === 'end' && ends[0].result === 'failed', 'the end', ends),
     ];
     goOn(it);
-    wrong.push(is(at().startsWith('test-end ') && find('h1')?.textContent === '9 right', 'where it went', [at(), find('h1')?.textContent]));
+    wrong.push(is(at().startsWith('test-end ') && find('h1')?.textContent === '8 right', 'where it went', [at(), find('h1')?.textContent]));
     it.go({ name: 'test', params: { section: section.id, run: 'another' } });
     wrong.push(is(at() === `test-end #/test-end?run=${encodeURIComponent(run)}`, 'a second try today', at()));
     it.go({ name: 'test', params: { section: section.id } });
@@ -298,7 +300,7 @@ window.proveMastery = async () => {
     return wrong;
   });
 
-  await check('a try closed on its second miss, before its result was saved, has it saved as it is opened again', async () => {
+  await check('a try closed on its third miss, before its result was saved, has it saved as it is opened again', async () => {
     const wrong: (string | false)[] = [];
     for (const name of ['test', 'test-end'] as const) {
       const it = await open('test-edge');
@@ -307,20 +309,20 @@ window.proveMastery = async () => {
       if (question) it.store.record(THEORY.id, { type: 'answer', run: { kind: 'test', id: run, section: section.id }, questionId: question.id, correct: false });
       it.go(name === 'test' ? { name, params: { section: section.id, run } } : { name, params: { run } });
       const ends = it.events().flatMap((event) => (event.type === 'end' && event.run.id === run ? [event.result] : []));
-      wrong.push(is(ends.join() === 'failed' && at().startsWith('test-end ') && find('h1')?.textContent === '9 right', name, [ends, at()]));
+      wrong.push(is(ends.join() === 'failed' && at().startsWith('test-end ') && find('h1')?.textContent === '8 right', name, [ends, at()]));
       it.shell.stop();
     }
     return wrong;
   });
 
-  await check('a wrong last answer with no misses passes on 19, and the bar fills without its sound', async () => {
+  await check('a wrong last answer with no misses passes on 11, and the bar fills without its sound', async () => {
     const it = await open('test-last');
     const run = it.test();
     answer(it, false);
     const ended = it.events().find((event) => event.type === 'end' && event.run.id === run);
     const wrong = [is(ended?.type === 'end' && ended.result === 'passed', 'the end', ended), is(find<HTMLElement>('.foil60')?.style.width === '100%', 'the bar', find<HTMLElement>('.foil60')?.style.width), is(!it.heard.includes('barFull'), 'it sounds like a right answer', it.heard)];
     goOn(it);
-    wrong.push(is(find('h1')?.textContent === '19 of 20' && find('.blur51') !== null, 'the reveal', at()));
+    wrong.push(is(find('h1')?.textContent === '11 of 12' && find('.blur51') !== null, 'the reveal', at()));
     it.shell.stop();
     return wrong;
   });
@@ -331,8 +333,8 @@ window.proveMastery = async () => {
     const it = await open('test-ready');
     for (let n = 0; n < 3; n += 1) {
       const run = { kind: 'test', id: `fit-${n}`, section: section.id } as const;
-      const items = buildTest(section, run.id, 20);
-      for (const place of n === 0 ? [0, 3, 6, 9, 12, 15, 17, 18, 19] : n === 1 ? [1, 4, 7, 10, 13] : [2, 5, 8, 11]) {
+      const items = buildTest(section, run.id, POLICY.test.questions, POLICY.test.byEar);
+      for (const place of n === 0 ? [0, 3, 6, 9, 10, 11] : n === 1 ? [1, 4, 7, 10] : [2, 5, 8, 11]) {
         // The question at each place comes first in a list of its own.
         const item = items[place];
         if (!item) continue;
@@ -386,7 +388,7 @@ window.proveMastery = async () => {
   await check("a chord or note heard by ear sets its key once, its label plays the key again, and the sheet's button stops whatever was playing", async () => {
     const it = await open('test-ready');
     const run = { kind: 'test', id: 'by-ear', section: section.id } as const;
-    const item = buildTest(section, run.id, 20).find(({ question }) => question.kind === 'hearNote' || question.kind === 'hearBass' || (question.kind === 'nameChord' && question.presentation !== 'see'));
+    const item = buildTest(section, run.id, POLICY.test.questions, POLICY.test.byEar).find(({ question }) => question.kind === 'hearNote' || question.kind === 'hearBass' || (question.kind === 'nameChord' && question.presentation !== 'see'));
     if (!item) return ['the test asks nothing by ear'];
     it.store.record(THEORY.id, { type: 'start', run, questions: [item.choices ? { id: item.question.id, choices: item.choices } : { id: item.question.id }] });
     it.go({ name: 'test', params: { section: section.id, run: run.id } });
@@ -484,23 +486,25 @@ window.proveMastery = async () => {
   });
 
   // ---- the miss screen ----
-  await check('the miss screen: every question is a dot in its skill, the missed ones marked, and it fits with two long rows missed', async () => {
+  await check('the miss screen: every question is a dot in its skill, the missed ones marked, and it fits with three long rows missed', async () => {
     const wrong: (string | false)[] = [];
     for (let n = 0; n < 6; n += 1) {
       const it = await open('test-ready');
       const run = { kind: 'test', id: `miss-${n}`, section: section.id } as const;
-      const items = buildTest(section, run.id, 20);
+      const items = buildTest(section, run.id, POLICY.test.questions, POLICY.test.byEar);
       it.store.record(THEORY.id, { type: 'start', run, questions: items.map(({ question, choices }) => (choices ? { id: question.id, choices } : { id: question.id })) });
-      const last = [1, 4, 9, 12, 17, 19][n] ?? 1;
-      const first = Math.max(0, last - 1 - n);
-      items.slice(0, last + 1).forEach(({ question }, place) => it.store.record(THEORY.id, { type: 'answer', run, questionId: question.id, correct: place !== first && place !== last }));
+      // Three misses end it: an early one, and the last two answers.
+      const last = [2, 4, 7, 9, 10, 11][n] ?? 2;
+      const first = Math.max(0, last - 2 - n);
+      const missed = [first, last - 1, last];
+      items.slice(0, last + 1).forEach(({ question }, place) => it.store.record(THEORY.id, { type: 'answer', run, questionId: question.id, correct: !missed.includes(place) }));
       it.store.record(THEORY.id, { type: 'end', run, result: 'failed' });
       it.arrive(run.id);
       it.clock.advance(3000);
       const dots = (of: string) => all(`.dots50 ${of}`).length;
-      wrong.push(is(find('h1')?.textContent === `${last - 1} right`, 'the heading', find('h1')?.textContent));
-      wrong.push(is(dots('i') === 20 && dots('.right') === last - 1 && dots('.miss') === 2 && dots('.left') === 19 - last, `dots after ${last + 1}`, [dots('i'), dots('.right'), dots('.miss'), dots('.left')]));
-      const skills = new Set([first, last].map((place) => skillOfQuestion((items[place] as (typeof items)[number]).question)));
+      wrong.push(is(find('h1')?.textContent === `${last - 2} right`, 'the heading', find('h1')?.textContent));
+      wrong.push(is(dots('i') === 12 && dots('.right') === last - 2 && dots('.miss') === 3 && dots('.left') === 11 - last, `dots after ${last + 1}`, [dots('i'), dots('.right'), dots('.miss'), dots('.left')]));
+      const skills = new Set(missed.map((place) => skillOfQuestion((items[place] as (typeof items)[number]).question)));
       wrong.push(is(all('.miss53').length === skills.size && all('.lab53').length === skills.size, 'rows marked', all('.miss53').map((row) => row.textContent)));
       wrong.push(is(/^Practice [a-z]/.test(find('#go')?.getAttribute('aria-label') ?? '') && find<HTMLAnchorElement>('#go')?.hash === `#/practice?section=${section.id}`, 'Practice', find('#go')?.outerHTML));
       wrong.push(is(!/review/i.test(words()), 'it mentions review', words()));
@@ -625,6 +629,9 @@ window.proveMastery = async () => {
   // ---- practice ----
   await check('a practice lesson asks six about what was missed, brings a miss back, and is the day\'s lesson; then the stats and the streak', async () => {
     const it = await open('test-failed');
+    // The test that failed kept its own day. The practice lesson is played the day after, where it is the day's first.
+    const kept = streakOn(it.events(), it.store.today()).todayDone;
+    it.clock.advance(24 * 60 * MINUTE);
     const missed = it.events().filter((event) => event.type === 'answer' && event.run.kind === 'test' && !event.correct).flatMap((event) => (event.type === 'answer' ? [event.questionId] : []));
     const skills = new Set(missed.flatMap((id) => { const question = questionById(id); return question ? [skillOfQuestion(question)] : []; }));
     const before = streakOn(it.events(), it.store.today());
@@ -635,6 +642,7 @@ window.proveMastery = async () => {
     const ids = start?.type === 'start' ? start.questions.map(({ id }) => id) : [];
     const about = ids.map((id) => { const question = questionById(id); return Boolean(question && skills.has(skillOfQuestion(question))); });
     const wrong: (string | false)[] = [
+      is(kept, 'a finished test keeps its day', kept),
       is(/^practice #\/practice\?run=.+&section=|^practice #\/practice\?section=.+&run=/.test(address), 'the address', address),
       is(start?.run.kind === 'practice' && ids.length === 8 && ids[1] === missed[0] && ids[3] === missed[1], 'the list', [ids, missed]),
       is(about.map((one) => (one ? 'M' : 'O')).join('') === 'MMOMMOMM', 'the order', about),
@@ -780,7 +788,8 @@ window.proveMastery = async () => {
   await check('section 2 has a test of its own: its card, its questions, and a miss that leaves section 1 alone', async () => {
     const course = withStandIn(THEORY);
     const it = await open('section-2-done', { course });
-    it.clock.advance(1);
+    // Its test opens four days after its checkpoint.
+    it.clock.advance(POLICY.test.opensAfterDays * 24 * 60 * MINUTE);
     it.go({ name: 'songbook', params: { section: STAND_IN.id } });
     it.clock.advance(500);
     const card = [find('.fly57c h2')?.textContent, find<HTMLAnchorElement>('#way')?.hash];
@@ -791,10 +800,10 @@ window.proveMastery = async () => {
     it.clock.advance(600);
     const start = it.events().filter((event) => event.type === 'start').at(-1);
     const keys = start?.type === 'start' ? start.questions.map(({ id }) => id.split(':')[2]) : [];
-    answer(it, false);
-    goOn(it);
-    answer(it, false);
-    goOn(it);
+    for (let miss = 0; miss < POLICY.test.missesToFail; miss += 1) {
+      answer(it, false);
+      goOn(it);
+    }
     const ended = [at().startsWith('test-end '), find('h1')?.textContent];
     const status = [STAND_IN.id, section.id].map((id) => testStatus(it.events(), id, it.store.today()).state);
     press('#close');
@@ -803,7 +812,7 @@ window.proveMastery = async () => {
     const back = find('.fly57c .facetop')?.textContent;
     const gold = mastered(it.events(), section.id, it.store.today());
     it.shell.stop();
-    return [is(card.join() === `Come, Thou Fount,#/test?section=${STAND_IN.id}`, 'the card', card), is(title === 'Come, Thou Fount', 'the page', title), is(keys.length === 20 && keys.filter((name) => name === 'G').length > 12, 'the questions', keys), is(ended.join() === 'true,0 right', 'the end', ended), is(status.join() === 'used,ready' && !gold, 'each section', status), is(back === 'Key of GNext try tomorrow', 'its card after', back)];
+    return [is(card.join() === `Come, Thou Fount,#/test?section=${STAND_IN.id}`, 'the card', card), is(title === 'Come, Thou Fount', 'the page', title), is(keys.length === 12 && keys.filter((name) => name === 'G').length > 7, 'the questions', keys), is(ended.join() === 'true,0 right', 'the end', ended), is(status.join() === 'used,ready' && !gold, 'each section', status), is(back === 'Key of GNext try tomorrow', 'its card after', back)];
   });
 
   return lines;

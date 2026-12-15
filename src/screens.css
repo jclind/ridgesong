@@ -1445,7 +1445,8 @@ a.sec60 { text-decoration: none; }
   .card47 h2 { margin-top: 4px; }
   .facts47 { margin-top: 14px; }
   .top53 { margin-top: 8px; }
-  .rows53 { margin-top: 12px; }
+  /* Three missed rows, each two lines tall on a narrow screen, fit a 320 by 568 page with 1 px to spare. */
+  .rows53 { margin-top: 10px; }
   .go53 { margin-top: 10px; }
   .tune47 { margin-top: 4px; }
   .tune47 .mini { width: 270px; }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent, Run } from '../../src/core/events';
 import { STORAGE_KEY } from '../../src/core/storage';
-import { POLICY, lastMissed, mastered, mayAnswer, streakOn, testStatus, testTries, testTry, tryAnswers } from '../../src/progress';
+import { POLICY, lastMissed, mastered, mayAnswer, streakOn, testOpens, testStatus, testTries, testTry, testWaits, tryAnswers } from '../../src/progress';
 import { createStore } from '../../src/store/store';
 import { answer, day, end, range, runs } from '../support/log';
 import { fakeLocks, origin } from '../support/origin';
@@ -17,30 +17,30 @@ describe('one try per card per local day', () => {
   });
 
   it('a try that failed today uses the day, and tomorrow is ready again', () => {
-    const { run, events } = tried(6, day(0), [2, 6]);
+    const { run, events } = tried(6, day(0), [2, 4, 6]);
     const log = [...events, end(run, day(0), 'failed')];
-    expect(testStatus(log, '1', day(0))).toEqual({ state: 'used', try: { runId: run.id, section: '1', day: day(0), answered: 6, misses: 2, verdict: 'failed', recorded: true } });
+    expect(testStatus(log, '1', day(0))).toEqual({ state: 'used', try: { runId: run.id, section: '1', day: day(0), answered: 6, misses: 3, verdict: 'failed', recorded: true } });
     expect(testStatus(log, '1', day(1))).toEqual({ state: 'ready' });
   });
 
   it('is per card: a try at one section\'s test leaves another section\'s alone', () => {
-    const { events } = tried(6, day(0), [2, 6]);
+    const { events } = tried(6, day(0), [2, 4, 6]);
     expect(testStatus(events, '2', day(0))).toEqual({ state: 'ready' });
     expect(testTries(events, '2', day(0))).toEqual([]);
   });
 
   it('reads the stored date strings: a try stored on one day uses that day, whatever its timestamps say', () => {
-    const { events } = tried(6, day(0), [2, 6]);
+    const { events } = tried(6, day(0), [2, 4, 6]);
     const tomorrowByClock = events.map((event) => ({ ...event, at: event.at + 86_400_000 }));
     expect(testStatus(tomorrowByClock, '1', day(0)).state).toBe('used');
     expect(testStatus(tomorrowByClock, '1', day(1)).state).toBe('ready');
   });
 
   it('the number of tries a day is a setting', () => {
-    const first = tried(6, day(0), [2, 6]);
+    const first = tried(6, day(0), [2, 4, 6]);
     const two = { ...POLICY.test, triesPerDay: 2 };
     expect(testStatus(first.events, '1', day(0), two)).toEqual({ state: 'ready' });
-    const second = tried(3, day(0), [1, 2]);
+    const second = tried(3, day(0), [1, 2, 3]);
     expect(testStatus([...first.events, ...second.events], '1', day(0), two)).toMatchObject({ state: 'used', try: { runId: second.run.id } });
   });
 
@@ -55,7 +55,7 @@ describe('one try per card per local day', () => {
 
 describe('two tries started on one day in two tabs', () => {
   it('a try still open in one tab cannot go on once the day\'s try has failed in the other', () => {
-    const failed = tried(2, day(0), [1, 2]);
+    const failed = tried(3, day(0), [1, 2, 3]);
     const open = tried(1, day(0));
     for (const log of [[...failed.events, ...open.events], [...open.events, ...failed.events]]) {
       expect(testStatus(log, '1', day(0))).toMatchObject({ state: 'used', try: { runId: failed.run.id, verdict: 'failed' } });
@@ -150,27 +150,27 @@ describe('a test still open on screen after midnight belongs to yesterday', () =
 });
 
 describe('the test\'s own rules', () => {
-  it('the second miss ends it, whether or not the end was written', () => {
-    const { run, events } = tried(9, day(0), [3, 9]);
-    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'failed', recorded: false, misses: 2 });
+  it('the third miss ends it, whether or not the end was written', () => {
+    const { run, events } = tried(9, day(0), [3, 6, 9]);
+    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'failed', recorded: false, misses: 3 });
     expect(testStatus(events, '1', day(0)).state).toBe('used');
   });
 
   it('a question answered in two tabs at once counts once, by its first answer', () => {
-    const { run, events } = tried(4, day(0), [3, 4]);
+    const { run, events } = tried(5, day(0), [3, 4, 5]);
     const twice = [...tried(3, day(0), [3], run).events, answer(run, day(0), false, 'v1:spellChord:C:3'), answer(run, day(0), true, 'v1:spellChord:C:4')];
     expect(testTry(twice, '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 4, misses: 1 });
     expect(tryAnswers(twice, { runId: run.id, day: day(0) }).map(({ correct }) => correct)).toEqual([true, true, false, true]);
-    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'failed', answered: 4 });
+    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'failed', answered: 5 });
   });
 
-  it('one miss does not end it', () => {
-    const { run, events } = tried(19, day(0), [3]);
-    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 19 });
+  it('two misses do not end it', () => {
+    const { run, events } = tried(11, day(0), [3, 7]);
+    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 11, misses: 2 });
   });
 
-  it('twenty answers with fewer than two misses pass, and the card is mastered from then on', () => {
-    const { run, events } = tried(20, day(0), [3]);
+  it('twelve answers with fewer than three misses pass, and the card is mastered from then on', () => {
+    const { run, events } = tried(12, day(0), [3, 7]);
     expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'passed', recorded: false });
     const log = [...events, end(run, day(0), 'passed')];
     expect(testTry(log, '1', run.id, day(0))).toMatchObject({ verdict: 'passed', recorded: true });
@@ -189,17 +189,29 @@ describe('the test\'s own rules', () => {
 
   it('the length and the miss that ends it are settings', () => {
     const { run, events } = tried(5, day(0), [2]);
-    expect(testTry(events, '1', run.id, day(0), { questions: 5, missesToFail: 2, triesPerDay: 1 })).toMatchObject({ verdict: 'passed' });
-    expect(testTry(events, '1', run.id, day(0), { questions: 20, missesToFail: 1, triesPerDay: 1 })).toMatchObject({ verdict: 'failed' });
+    expect(testTry(events, '1', run.id, day(0), { ...POLICY.test, questions: 5, missesToFail: 2 })).toMatchObject({ verdict: 'passed' });
+    expect(testTry(events, '1', run.id, day(0), { ...POLICY.test, questions: 20, missesToFail: 1 })).toMatchObject({ verdict: 'failed' });
   });
 
-  it('a test does not count as the day\'s lesson', () => {
-    const { run, events } = tried(20, day(0));
-    expect(streakOn([...events, end(run, day(0), 'passed')], day(0)).current).toBe(0);
+  it('a try has as many questions as the list it saved, so one begun under an older rule ends where its own list does', () => {
+    const { run, events } = tried(12, day(0), [3]);
+    const listed = (count: number): ProgressEvent => ({ id: `list-${count}`, day: day(0), at: 0, type: 'start', run, questions: range(1, count).map((number) => ({ id: `v1:spellChord:C:${number}` })) });
+    // Twelve answers finish a try with no list, and one whose list is twelve long. A list of twenty has eight to go.
+    expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'passed', answered: 12 });
+    expect(testTry([listed(12), ...events], '1', run.id, day(0))).toMatchObject({ verdict: 'passed' });
+    expect(testTry([listed(20), ...events], '1', run.id, day(0))).toMatchObject({ verdict: 'open', answered: 12 });
+    expect(testTry([listed(20), ...tried(20, day(0), [3], run).events], '1', run.id, day(0))).toMatchObject({ verdict: 'passed', answered: 20 });
+  });
+
+  it('a finished test counts as the day\'s lesson, passed or failed, and one left unfinished does not', () => {
+    const { run, events } = tried(12, day(0));
+    expect(streakOn([...events, end(run, day(0), 'passed')], day(0)).current).toBe(1);
+    expect(streakOn([...events, end(run, day(0), 'failed')], day(0)).current).toBe(1);
+    expect(streakOn(events, day(0)).current).toBe(0);
   });
 
   it('lists every try in the order they started', () => {
-    const first = tried(4, day(0), [1, 2]);
+    const first = tried(4, day(0), [1, 2, 3]);
     const second = tried(20, day(3));
     const third = tried(2, day(5));
     const log = [...third.events, ...second.events, ...first.events];
@@ -225,13 +237,13 @@ describe('whether an open try may take its next answer', () => {
   });
 
   it("may not once the day's try is over, the day is over, or the card is mastered", () => {
-    expect(mayAnswer(tried(5, day(0), [1, 5], other).events, '1', run.id, day(0), 0)).toBe(false);
+    expect(mayAnswer(tried(5, day(0), [1, 3, 5], other).events, '1', run.id, day(0), 0)).toBe(false);
     expect(mayAnswer(tried(5, day(0), [], run).events, '1', run.id, day(1), 5)).toBe(false);
     expect(mayAnswer(tried(20, day(0), [], other).events, '1', run.id, day(3), 0)).toBe(false);
   });
 
   it('is about its own section alone', () => {
-    const { events } = tried(5, day(0), [1, 5], runs.test('2'));
+    const { events } = tried(5, day(0), [1, 3, 5], runs.test('2'));
     expect(mayAnswer(events, '1', run.id, day(0), 0)).toBe(true);
   });
 });
@@ -250,5 +262,42 @@ describe('what a try got wrong', () => {
     expect(lastMissed(log, '1', day(2))).toEqual(['v1:spellChord:C:1', 'v1:spellChord:C:3']);
     expect(lastMissed(log, '2', day(2))).toEqual([]);
     expect(lastMissed([...log, ...tried(20, day(2), [7]).events], '1', day(2))).toEqual([]);
+  });
+});
+
+describe('when a section\'s test opens', () => {
+  const section = { id: '1', lessons: [{ id: 'chord-1' }, { id: 'checkpoint' }] };
+  const passedOn = (on: number, id = '1') => end(runs.checkpoint('checkpoint', id), day(on), 'passed');
+
+  it('is four days after its checkpoint was first passed', () => {
+    expect(POLICY.test.opensAfterDays).toBe(4);
+    const log = [passedOn(0), passedOn(2)];
+    expect(testOpens(log, section)).toBe(day(4));
+    expect([0, 1, 3, 4, 5, 40].map((on) => testWaits(log, section, day(on)))).toEqual([4, 3, 1, 0, 0, 0]);
+  });
+
+  it('is not held back by a checkpoint that failed, a lesson, or another section\'s checkpoint', () => {
+    const log = [end(runs.checkpoint(), day(0), 'failed'), end(runs.lesson(), day(0)), passedOn(0, '2')];
+    expect(testOpens(log, section)).toBeNull();
+    expect(testWaits(log, section, day(0))).toBe(0);
+    expect(testOpens([], section)).toBeNull();
+  });
+
+  it('counts the checkpoint of a section this one replaces whole, and of no other', () => {
+    const heir = { ...section, id: 'new', replaces: [{ section: '1', lessons: {}, whole: true }, { section: '2', lessons: {} }] };
+    expect(testOpens([passedOn(1)], heir)).toBe(day(5));
+    expect(testOpens([passedOn(1, '2')], heir)).toBeNull();
+  });
+
+  it('lets a try already under way today go on', () => {
+    const { events } = tried(3, day(1));
+    expect(testWaits([passedOn(0), ...events], section, day(1))).toBe(0);
+    // Tomorrow that try is over, and the wait is back.
+    expect(testWaits([passedOn(0), ...events], section, day(2))).toBe(2);
+  });
+
+  it('the wait is a setting', () => {
+    expect(testWaits([passedOn(0)], section, day(0), { ...POLICY.test, opensAfterDays: 0 })).toBe(0);
+    expect(testWaits([passedOn(0)], section, day(0), { ...POLICY.test, opensAfterDays: 7 })).toBe(7);
   });
 });

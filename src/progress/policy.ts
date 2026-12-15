@@ -11,11 +11,16 @@ export interface CheckpointRule {
 }
 
 export interface TestRule {
+  /** How many questions a test asks. A try that saved its own list has that list's count, whatever this says by then. */
   readonly questions: number;
+  /** How many of them are answered by ear, where the section has that many to ask. */
+  readonly byEar: number;
   /** The miss that ends the test. */
   readonly missesToFail: number;
   /** Tries a card allows in one local day. */
   readonly triesPerDay: number;
+  /** Days from the day the checkpoint was passed to the first day the test can be taken. */
+  readonly opensAfterDays: number;
 }
 
 export interface FreezeRule {
@@ -50,10 +55,11 @@ export interface ProgressPolicy {
 }
 
 export const POLICY: ProgressPolicy = {
-  // A lesson, a review lesson, or a practice lesson keeps the streak. The warm-up and a test don't.
-  dayLesson: { lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: false },
+  // A lesson, a review lesson, a practice lesson, or a mastery test that was finished keeps the streak. The warm-up doesn't.
+  dayLesson: { lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: true },
   failedCheckpoint: { inksStop: false, retry: 'at-once', countsAsDayLesson: true, missesGoToReview: true },
   freezes: { atStart: 2, most: 2, lessonDaysToEarn: 7 },
   checkpoint: { questions: 10, right: 8 },
-  test: { questions: 20, missesToFail: 2, triesPerDay: 1 },
+  // Half by ear, and four days after the checkpoint, so the card is mastered on what stayed and not on what was just played.
+  test: { questions: 12, byEar: 6, missesToFail: 3, triesPerDay: 1, opensAfterDays: 4 },
 };

@@ -14,7 +14,6 @@ import type { Cancel, Mount } from '../core/controller';
 import type { CourseSpec } from '../engine/course';
 import { nextUp } from '../lesson/next';
 import { CLOCK, TOMORROW } from '../mastery/miss';
-import { POLICY } from '../progress/policy';
 import { esc, stillness } from '../shell/parts';
 import type { AppRoute, SongbookRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
@@ -41,11 +40,15 @@ const FOLD = '<svg class="fold65" viewBox="0 0 24 24" aria-hidden="true"><path c
 
 const done = ({ done: count, total }: TurningSlot) => `${count} of ${total} lessons done`;
 
+/** When a test that isn't open yet opens, as the card's corner says it. */
+export const opensIn = (days: number): string => (days === 1 ? 'Test opens tomorrow' : `Test opens in ${days} days`);
+
 /** What an earned card's corner says about its mastery test. */
 function corner(mastery: Mastery | undefined): string {
   if (mastery?.state === 'mastered') return BADGE;
-  if (mastery?.state === 'open') return `<span>Question ${mastery.answered + 1} of ${POLICY.test.questions}</span>`;
+  if (mastery?.state === 'open') return `<span>Question ${mastery.answered + 1} of ${mastery.questions}</span>`;
   if (mastery?.state === 'missed') return `<span class="next62">${CLOCK}${TOMORROW}</span>`;
+  if (mastery?.state === 'waiting') return `<span class="next62">${CLOCK}${opensIn(mastery.days)}</span>`;
   return mastery ? FOLD : '';
 }
 
@@ -71,7 +74,7 @@ function thumb(slot: Slot, at: number): string {
 function said(slot: Slot): string {
   if (slot.kind === 'earned') {
     const { mastery } = slot.test ?? {};
-    const how = mastery?.state === 'mastered' ? ', mastered' : mastery?.state === 'missed' ? `. ${TOMORROW}` : mastery?.state === 'open' ? `. Question ${mastery.answered + 1} of ${POLICY.test.questions}` : '';
+    const how = mastery?.state === 'mastered' ? ', mastered' : mastery?.state === 'missed' ? `. ${TOMORROW}` : mastery?.state === 'open' ? `. Question ${mastery.answered + 1} of ${mastery.questions}` : mastery?.state === 'waiting' ? `. ${opensIn(mastery.days)}` : '';
     return `${slot.title}, key of ${slot.key}${how}`;
   }
   return slot.kind === 'turning' ? `Section ${slot.section}, face down` : `Section ${slot.section}, key of ${slot.key}, not earned`;

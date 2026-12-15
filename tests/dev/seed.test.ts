@@ -7,7 +7,7 @@ import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
 import { buildTest, dueQuestionIds } from '../../src/engine';
 import { nextUp } from '../../src/lesson/next';
 import { openRun } from '../../src/lesson/run';
-import { POLICY, checkpointScore, checkpointVerdict, mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, firstVisitOver, lessonsDone } from '../../src/progress';
+import { POLICY, checkpointScore, checkpointVerdict, mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, testWaits, firstVisitOver, lessonsDone } from '../../src/progress';
 import { createStore } from '../../src/store/store';
 import { memoryBackend } from '../../src/dev/memory-backend';
 import { firstVisit } from '../../src/first/place';
@@ -217,20 +217,31 @@ describe('the seeded states', () => {
     expect(streak(seeded)).toMatchObject({ current: 0, freezes: 0, best: 3, todayDone: false });
   });
 
+  it('test-waiting: the section was finished yesterday, and its test opens in three days', async () => {
+    const waiting = await make('test-waiting');
+    expect(nextLesson(waiting.events, SECTION_1)).toBeNull();
+    expect(testWaits(waiting.events, SECTION_1, waiting.today)).toBe(POLICY.test.opensAfterDays - 1);
+    expect(testWaits(waiting.events, SECTION_1, day(3))).toBe(0);
+  });
+
   it('test-ready, test-last, and test-edge: today\'s try not begun, on its last question, and one miss from failing', async () => {
     const ready = await make('test-ready');
     expect(testStatus(ready.events, SECTION_1.id, ready.today)).toEqual({ state: 'ready' });
     expect(nextLesson(ready.events, SECTION_1)).toBeNull();
+    // It opens today, four days after the checkpoint, and a review lesson on each day between kept the streak whole.
+    expect(testWaits(ready.events, SECTION_1, ready.today)).toBe(0);
+    expect(testWaits(ready.events, SECTION_1, day(-1))).toBe(1);
+    expect(streak(ready)).toMatchObject({ freezes: 2, todayDone: false });
     const last = await make('test-last');
     expect(testStatus(last.events, SECTION_1.id, last.today)).toMatchObject({ state: 'resume', try: { answered: POLICY.test.questions - 1, misses: 0 } });
     const edge = await make('test-edge');
-    expect(testStatus(edge.events, SECTION_1.id, edge.today)).toMatchObject({ state: 'resume', try: { answered: 10, misses: 1 } });
+    expect(testStatus(edge.events, SECTION_1.id, edge.today)).toMatchObject({ state: 'resume', try: { answered: 10, misses: POLICY.test.missesToFail - 1 } });
   });
 
   it('a seeded test asks what a real one does, and has its list saved', async () => {
     const { events } = await make('test-failed');
     const start = events.find((event) => event.type === 'start' && event.run.kind === 'test');
-    expect(start?.type === 'start' ? start.questions.map(({ id }) => id) : []).toEqual(buildTest(SECTION_1, start?.run.id ?? '', POLICY.test.questions).map(({ question }) => question.id));
+    expect(start?.type === 'start' ? start.questions.map(({ id }) => id) : []).toEqual(buildTest(SECTION_1, start?.run.id ?? '', POLICY.test.questions, POLICY.test.byEar).map(({ question }) => question.id));
   });
 
   it('test-open: today\'s try resumes at question six', async () => {
@@ -258,7 +269,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'move-to-g', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'heard-change', 'read-chart', 'tune-and-home', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'move-to-g', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'heard-change', 'read-chart', 'tune-and-home', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

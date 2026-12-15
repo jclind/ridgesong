@@ -35,9 +35,10 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `freeze-used` | One missed day, covered by a freeze. One freeze left. |
 | `freezes-gone` | Two missed days, each covered. Streak 5, no freezes, the next in 3 days of lessons. |
 | `streak-lost` | Three lessons, then three missed days. Streak 0, no freezes. |
-| `test-ready` | Section finished yesterday, its mastery test not tried. |
-| `test-last` | On the mastery test's twentieth question, no misses. It passes on either answer. |
-| `test-edge` | On the mastery test's eleventh question, one miss. Another ends it. |
+| `test-waiting` | Section finished yesterday. Its mastery test opens in three days, and its card offers a practice lesson. |
+| `test-ready` | Section finished four days ago, a review lesson each day since. Its mastery test opens today, not tried. |
+| `test-last` | On the mastery test's twelfth question, no misses. It passes on either answer. |
+| `test-edge` | On the mastery test's eleventh question, two misses. Another ends it. |
 | `test-open` | Today's mastery test try is five questions in. |
 | `test-failed` | Today's try failed. Next try tomorrow. |
 | `mastered` | Mastery test passed today. |

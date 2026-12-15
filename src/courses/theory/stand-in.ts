@@ -157,7 +157,8 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'stand-in-checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
-    slots: [ask(build(...FIVE)), ask(hear(...FIVE)), ask(see(...FIVE)), ask(build(...FIVE)), ask(hearNote(EVERY)), ask(build(...FIVE)), ask(moveBack), ask(hear(...FIVE)), ask(MIXED_CHANGES), ask(build(...FIVE))],
+    // Half by ear: two chords, a change with a chord left out, a low note, and a note.
+    slots: [ask(hear(...FIVE)), ask(build(...FIVE)), ask(MISSING), ask(see(...FIVE)), ask(lowNote(...FIVE)), ask(build(...FIVE)), ask(moveBack), ask(hear(...FIVE)), ask(MIXED_CHANGES), ask(hearNote(EVERY))],
     reviews: [],
   },
 ];

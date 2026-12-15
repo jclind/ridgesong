@@ -47,8 +47,15 @@ function dealer(section: SectionSpec, random: Random) {
   };
 }
 
-/** `count` questions shared out among everything a section teaches, the last few about its tune when it has questions on one. */
-function spread(section: SectionSpec, count: number, tune: number, random: Random): readonly Question[] {
+/** The skills answered by ear, apart from the tune, and the ones that aren't. */
+const BY_EAR: readonly Skill[] = ['hearChord', 'hearNote'];
+const BY_SIGHT: readonly Skill[] = ['build', 'find', 'name'];
+
+/**
+ * `count` questions shared out among everything a section teaches, the last few about its tune when it has questions on one.
+ * With `byEar`, that many are answered by ear, the tune's among them, where the section has them to ask.
+ */
+function spread(section: SectionSpec, count: number, tune: number, random: Random, byEar?: number): readonly Question[] {
   const deal = dealer(section, random);
   const draw = (skill: Skill, most: number) => {
     const drawn: Question[] = [];
@@ -58,6 +65,26 @@ function spread(section: SectionSpec, count: number, tune: number, random: Rando
   const last = draw('tune', Math.min(tune, count));
   const groups = new Map<Skill, Question[]>(SHARING.map((skill) => [skill, []]));
   let wanted = count - last.length;
+  /** Takes up to `most` questions from `skills`, one from each in turn. */
+  const share = (skills: readonly Skill[], most: number) => {
+    let left = Math.min(most, wanted);
+    for (let took = true; took && left > 0; ) {
+      took = false;
+      for (const skill of skills) {
+        const [question] = left > 0 ? draw(skill, 1) : [];
+        if (!question) continue;
+        groups.get(skill)?.push(question);
+        left -= 1;
+        wanted -= 1;
+        took = true;
+      }
+    }
+  };
+  // The ear's share first, then as many by sight as are left. Whatever either couldn't fill is shared out below.
+  if (byEar !== undefined) {
+    share(BY_EAR, Math.max(0, byEar - last.length));
+    share(BY_SIGHT, count - Math.max(byEar, last.length));
+  }
   for (let took = true; took && wanted > 0; ) {
     took = false;
     for (const skill of SHARING) {
@@ -96,10 +123,13 @@ const asked = (section: SectionSpec, questions: readonly Question[], random: Ran
     return choices ? { question, choices, review: false } : { question, review: false };
   });
 
-/** A mastery test: `count` different questions, from every skill the section teaches. `seed` is the run's ID. */
-export function buildTest(section: SectionSpec, seed: string, count: number): readonly LessonItem[] {
+/**
+ * A mastery test: `count` different questions, from every skill the section teaches, `byEar` of them answered by ear
+ * where the section has that many. `seed` is the run's ID.
+ */
+export function buildTest(section: SectionSpec, seed: string, count: number, byEar?: number): readonly LessonItem[] {
   const random = seededRandom(`${seed}:${section.id}:test`);
-  return asked(section, spread(section, count, TUNE.test, random), random);
+  return asked(section, spread(section, count, TUNE.test, random, byEar), random);
 }
 
 /**

@@ -86,11 +86,11 @@ describe("section 2's stand-in", () => {
     }
   });
 
-  it('has a checkpoint with the mix of section 1, and a daily review of ten', () => {
+  it('has a checkpoint that is half by ear, and a daily review of ten', () => {
     for (let run = 0; run < 20; run++) {
       const asked = buildLesson(STAND_IN, 'stand-in-checkpoint', [], DAY, `run-${run}`).items.map(({ question }) => question);
-      expect(asked.filter(isListening)).toHaveLength(3);
-      expect(asked.filter((question) => question.kind === 'spellChord' || question.kind === 'followChange')).toHaveLength(5);
+      expect(asked.filter(isListening)).toHaveLength(5);
+      expect(asked.filter((question) => question.kind === 'spellChord' || question.kind === 'followChange')).toHaveLength(3);
     }
     expect(buildDailyReview(STAND_IN, [], DAY, 'a', [SECTION_1]).items).toHaveLength(LESSON_LENGTH);
   });

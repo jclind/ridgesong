@@ -14,10 +14,18 @@ describe('the day\'s lesson', () => {
     }
   });
 
-  it('the warm-up and a test do not', () => {
-    for (const event of [done.warmup(day(0)), done.test(day(0), 'passed'), done.test(day(0), 'failed')]) {
-      expect(countsAsDayLesson(event), `${event.run.kind} ${event.type === 'end' ? event.result : ''}`).toBe(false);
-      expect(streakOn([event], day(0))).toMatchObject({ current: 0, todayDone: false });
+  it('the warm-up does not', () => {
+    const event = done.warmup(day(0));
+    expect(countsAsDayLesson(event)).toBe(false);
+    expect(streakOn([event], day(0))).toMatchObject({ current: 0, todayDone: false });
+  });
+
+  it('a mastery test that was finished counts, passed or failed, and whether it does is a setting', () => {
+    const without = { ...POLICY, dayLesson: { ...POLICY.dayLesson, test: false } };
+    for (const event of [done.test(day(0), 'passed'), done.test(day(0), 'failed')]) {
+      expect(countsAsDayLesson(event), event.type === 'end' ? event.result : '').toBe(true);
+      expect(streakOn([event], day(0))).toMatchObject({ current: 1, todayDone: true });
+      expect(countsAsDayLesson(event, without)).toBe(false);
     }
   });
 

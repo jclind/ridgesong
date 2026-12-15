@@ -1,13 +1,13 @@
 /**
  * Section 1 from its first page to its last, in the production build, with real taps and
  * nothing seeded: a first visit, the eight lessons, the checkpoint and its card, the
- * mastery test, and what is left when there is nothing new to learn. Every answer is
- * right. The other checks hold the misses, and each page's own cases.
+ * card waiting for its mastery test, and what is left when there is nothing new to learn.
+ * Every answer is right. The other checks hold the misses, the test, and each page's own cases.
  */
 import { sleep, until } from './lib.mjs';
 import { learner } from './learner.mjs';
 
-const NAME = 'section 1 from the first visit to the mastered card, in the production build: every lesson, the checkpoint, the test, and home with a review left';
+const NAME = 'section 1 from the first visit to its card, in the production build: every lesson, the checkpoint, the card waiting for its test, and home with a review left';
 
 /** `production` is the address of a build with no dev hook, so nothing here can seed it. */
 export async function proveJourney({ tab, production, note }) {
@@ -136,32 +136,20 @@ export async function proveJourney({ tab, production, note }) {
     const afterSection = await ends();
     expect(afterSection.join() === ['warmup completed', ...lessons.map(() => 'lesson completed'), 'checkpoint passed'].join(), 'what is saved after the section', afterSection);
 
-    // ---- home with the section done, and the mastery test from its card ----
+    // ---- home with the section done, and its card, whose mastery test opens four days on ----
+    // A production build has no clock to move, so the test itself is played in the check build: mastery.mjs.
     const rest = await home();
     const waiting = await text('.card');
     await me.press('#tab-songbook');
     await at('#/songbook');
     await shown('#way');
-    const offer = await text('#way');
-    await sleep(500);
-    await me.press('#way');
-    await at('#/test');
-    await shown('#start');
-    await sleep(600);
-    await me.press('#start');
-    await until(() => me.has('.foil60'), 'question 1 of the test');
-    await sleep(500);
-    const tested = await play('#/test');
-    await until(() => me.has('.blur51'), 'the reveal');
-    await shown('.end48 #go', 20_000);
-    const reveal = [await text('h1'), await me.has('.songcard14 .foil40, .songcard14.foil40')];
-    await sleep(600);
-    await me.press('.end48 #go');
-    await until(() => me.has('.fly57c'), 'the songbook');
     await sleep(800);
     const card = async () => [await text('.fly57c .facetop'), await text('#way'), await me.has('.fly57c .foil40')];
-    const mastered = await card();
-    expect(rest.card.endsWith(': Review') && offer === 'Take the mastery test' && tested === 20 && reveal.join() === '20 of 20,true' && mastered.join() === 'Key of CMastered,Practice,true', 'home after the section, and the mastery test: offered on the card, twenty questions, the reveal, and a foil card with practice under it', { home: rest, waiting, offer, tested, reveal, mastered });
+    const earned = await card();
+    await tab.evaluate('location.hash = "#/test?section=" + args', section);
+    await sleep(900);
+    const early = await hash();
+    expect(rest.card.endsWith(': Review') && earned.join() === 'Key of CTest opens in 4 days,Practice,false' && early.startsWith('#/songbook'), 'home after the section, and its card: the mastery test opens in four days, a practice lesson is offered, and the test has no way in yet', { home: rest, waiting, earned, early });
 
     // ---- every answer says what was given, and a question on the lesson screen how long it took ----
     const answers = (await me.events()).filter((event) => event.type === 'answer' && !event.questionId.includes(':startTune:'));
@@ -172,11 +160,11 @@ export async function proveJourney({ tab, production, note }) {
       return !shaped || !timed;
     });
     const names = answers.filter((event) => event.questionId.includes(':nameTune:')).map((event) => event.given?.label);
-    expect(answers.length > 100 && bare.length === 0 && names.join() === [me.tunes.warmup, me.tunes[section]].join(), 'every answer saved with what was given, and each question with how long it took', { answers: answers.length, bare: bare.slice(0, 3), names });
+    expect(answers.length > 90 && bare.length === 0 && names.join() === [me.tunes.warmup, me.tunes[section]].join(), 'every answer saved with what was given, and each question with how long it took', { answers: answers.length, bare: bare.slice(0, 3), names });
 
     // ---- what is left ----
     const saved = await ends();
-    expect(saved.at(-1) === 'test passed' && saved.length === afterSection.length + 1, 'what is saved at the end', saved);
+    expect(saved.at(-1) === 'checkpoint passed' && saved.length === afterSection.length, 'what is saved at the end', saved);
     await load();
     await me.press('#tab-songbook');
     await at('#/songbook');
@@ -189,10 +177,10 @@ export async function proveJourney({ tab, production, note }) {
     await at('#/review');
     await until(() => me.has('.go12 #go:disabled'), 'a review question');
     const review = await text('.prompt');
-    expect(kept.join() === mastered.join() && end.button === rest.button && endCard === waiting && Boolean(review), 'after a reload: the foil card, and home offering a review lesson', { kept, end, endCard, review });
+    expect(kept.join() === earned.join() && end.button === rest.button && endCard === waiting && Boolean(review), 'after a reload: the card as it was, and home offering a review lesson', { kept, end, endCard, review });
 
     const wrong = facts.filter(([ok]) => !ok).map(([, what, got]) => `${what}: ${JSON.stringify(got)}`);
-    note(wrong.length === 0, NAME, wrong.length ? wrong : `${warmup + played.reduce((sum, one) => sum + one.asked, 0) + tested} questions. Saved: ${saved.join(', ')}. Home then says: ${end.card}`);
+    note(wrong.length === 0, NAME, wrong.length ? wrong : `${warmup + played.reduce((sum, one) => sum + one.asked, 0)} questions. Saved: ${saved.join(', ')}. Home then says: ${end.card}`);
   } catch (error) {
     const wrong = facts.filter(([ok]) => !ok).map(([, what, got]) => `${what}: ${JSON.stringify(got)}`);
     note(false, NAME, [...wrong, `${error.message}, at ${await hash()}: ${(await text('.screen'))?.slice(0, 200)}`]);

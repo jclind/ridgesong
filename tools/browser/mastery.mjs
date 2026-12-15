@@ -70,18 +70,18 @@ export async function proveMastery({ chrome, tab, base, note }) {
   };
   await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 
-  await check('from the card, twenty questions with one missed, the reveal, and back to a card that stays foil', async () => {
+  await check('from the card, twelve questions with one missed, the reveal, and back to a card that stays foil', async () => {
     await open('test-ready');
     const at = await section();
     await go(`#/songbook?section=${at}`);
     const before = await card();
     await startFromCard();
     const widths = [];
-    for (let i = 0; i < 20; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       const ask = await me.answer(i !== 6);
-      if (i === 19) await sleep(1200);
+      if (i === 11) await sleep(1200);
       widths.push(await bar());
-      if (i < 19) {
+      if (i < 11) {
         await me.goOn(ask);
         await sleep(400);
       }
@@ -106,11 +106,30 @@ export async function proveMastery({ chrome, tab, base, note }) {
     const back = await hash();
     return [
       [before === 'Key of C | Take the mastery test | false', 'the card before', before],
-      [widths.length === 20 && widths.every((width, i) => i === 0 || width >= widths[i - 1]) && widths.at(-1) === 100, 'the bar', widths],
-      [won === 'passed' && start.questions.length === 20 && new Set(start.questions.map(({ id }) => id)).size === 20, 'the try', [won, start.questions]],
-      [pass === '19 of 20,true,true', 'the reveal', pass],
+      [widths.length === 12 && widths.every((width, i) => i === 0 || width >= widths[i - 1]) && widths.at(-1) === 100, 'the bar', widths],
+      [won === 'passed' && start.questions.length === 12 && new Set(start.questions.map(({ id }) => id)).size === 12, 'the try', [won, start.questions]],
+      [pass === '11 of 12,true,true', 'the reveal', pass],
       [after === 'Key of CMastered | Practice | true' && again === after, 'the card after, and reloaded', [after, again]],
       [!/test/.test(back), 'Back went to a page of the test', back],
+    ];
+  });
+
+  await check('a test that is not open yet: the card says when it opens and offers a practice lesson, and no address starts a try', async () => {
+    await open('test-waiting');
+    const at = await section();
+    await go(`#/songbook?section=${at}`);
+    const before = await card();
+    const tries = [];
+    for (const address of [`#/test?section=${at}`, `#/test?section=${at}&run=early`]) {
+      await go(address);
+      await sleep(400);
+      tries.push(await hash());
+    }
+    const none = (await saved('answer', 'test')).length + (await saved('start', 'test')).length;
+    return [
+      [before === 'Key of CTest opens in 3 days | Practice | false', 'the card', before],
+      [tries.every((address) => address.startsWith('#/songbook')), 'where the test\'s addresses go', tries],
+      [none === 0, 'nothing saved', none],
     ];
   });
 
@@ -138,18 +157,18 @@ export async function proveMastery({ chrome, tab, base, note }) {
     return [
       [same, 'question 1 after a reload', first],
       [here.join() === there.join() && here.join() === resumed.join(), 'reloaded, and opened from the card', [here, there, resumed]],
-      [back[0].startsWith('#/songbook') && back[1] === 'Key of CQuestion 4 of 20 | Finish the mastery test | false', 'Back', back],
+      [back[0].startsWith('#/songbook') && back[1] === 'Key of CQuestion 4 of 12 | Finish the mastery test | false', 'Back', back],
       [(await hash()).startsWith('#/songbook'), 'closed', await hash()],
     ];
   });
 
-  await check('closed on the answer that decides it, the try is settled: a second miss, and a pass with its reveal unseen', async () => {
+  await check('closed on the answer that decides it, the try is settled: a third miss, and a pass with its reveal unseen', async () => {
     const wrong = [];
     await openRun('test-edge');
     await me.answer(false);
     const failed = await ends();
     await reload();
-    wrong.push([failed === 'failed' && (await hash()).startsWith('#/test-end') && (await text('h1')) === '9 right', 'the second miss', [failed, await hash()]]);
+    wrong.push([failed === 'failed' && (await hash()).startsWith('#/test-end') && (await text('h1')) === '8 right', 'the third miss', [failed, await hash()]]);
     await openRun('test-last');
     await me.answer(true);
     const passed = await ends();
@@ -165,12 +184,12 @@ export async function proveMastery({ chrome, tab, base, note }) {
     return wrong;
   });
 
-  await check('failed at the second miss, no address gives another try today, and the practice lesson is the day kept', async () => {
+  await check('failed at the third miss, no address gives another try today, and the practice lesson after it goes from its stats to home, the day already kept by the test', async () => {
     await open('test-ready');
     const at = await section();
     await go(`#/songbook?section=${at}`);
     await startFromCard();
-    await play([true, false, true, false]);
+    await play([true, false, true, false, false]);
     await until(async () => (await hash()).startsWith('#/test-end'), 'the miss screen');
     const ended = await hash();
     const said = [await text('h1'), await text('.next53'), await text('#go')].join();
@@ -207,9 +226,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await until(async () => (await hash()).startsWith('#/lesson-end'), 'the stats');
     await sleep(2500);
     const stats = await text('.screen');
-    await me.press('#ldgo');
-    await until(async () => (await hash()).includes('page=streak'), 'the streak');
-    await sleep(5000);
+    // The failed test was the day's lesson, so the practice lesson has no streak page to show.
     await me.press('#ldgo');
     await until(async () => (await hash()) === '#/', 'home');
     await sleep(1500);
@@ -326,25 +343,42 @@ export async function proveMastery({ chrome, tab, base, note }) {
     return [[seen.took > 2500 && seen.took < 3300, 'the hit, in ms', seen], [seen.rate >= 20 && seen.turns >= 30, 'frames', seen]];
   });
 
-  await check('section 2, once it is finished, has a test of its own', async () => {
+  await check('section 2, once it is finished, has a test of its own, four days after its checkpoint', async () => {
     await open('section-2-done');
     const at = await section();
     await go(`#/songbook?section=${at}`);
-    const before = await card();
-    await startFromCard();
-    const first = (await text('.prompt')) ?? '';
-    await play([false, true, false]);
-    await until(async () => (await hash()).startsWith('#/test-end'), 'the miss screen');
-    const heading = await text('h1');
-    await sleep(600);
-    await me.press('#close');
-    await sleep(700);
-    const after = await card();
-    await me.press('#slot-1');
-    await sleep(700);
-    const other = await card();
+    const early = await card();
+    let before;
+    let first;
+    let heading;
+    let after;
+    let other;
+    try {
+      // The app's date moves four days on, over the same saved progress. The offset lasts in this tab until it is cleared.
+      await tab.goto('about:blank');
+      await tab.goto(`${base}?days=4#/songbook?section=${at}`);
+      await settled();
+      await sleep(800);
+      before = await card();
+      await startFromCard();
+      first = (await text('.prompt')) ?? '';
+      await play([false, true, false, false]);
+      await until(async () => (await hash()).startsWith('#/test-end'), 'the miss screen');
+      heading = await text('h1');
+      await sleep(600);
+      await me.press('#close');
+      await sleep(700);
+      after = await card();
+      await me.press('#slot-1');
+      await sleep(700);
+      other = await card();
+    } finally {
+      // The date goes back, whatever happened, so the checks after this one run today.
+      await tab.evaluate('sessionStorage.removeItem("ridgesong.dev.clockOffset")');
+    }
     return [
-      [before === 'Key of G | Take the mastery test | false' && first !== '', 'its card', [before, first]],
+      [early === 'Key of GTest opens in 4 days | Practice | false', 'its card on the day of the checkpoint', early],
+      [before === 'Key of G | Take the mastery test | false' && Boolean(first), 'its card', [before, first]],
       [heading === '1 right', 'the miss screen', heading],
       [after === 'Key of GNext try tomorrow | Practice | false', 'its card after', after],
       [other === 'Key of C | Take the mastery test | false', "section 1's card", other],

@@ -8,7 +8,7 @@
  */
 import { LESSON_LENGTH, lessonPool, opensAt, ridgeOf, sectionPool } from './course';
 import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
-import { answerMode, createQuestion, isTested } from './questions';
+import { answerMode, createQuestion, isListening, isTested } from './questions';
 import type { Question, QuestionSpec } from './questions';
 import { chordByNumber } from './chords';
 import { scale } from './keys';
@@ -96,6 +96,11 @@ export function sectionProblems(section: SectionSpec): string[] {
       }
     });
     if (!sound) return;
+    // A checkpoint can't be passed by building alone: half its places are answered by ear, whatever each draws.
+    if (lesson.kind === 'checkpoint') {
+      const byEar = lesson.slots.filter((slot) => slot.pool.every((spec) => isListening(createQuestion(spec)))).length;
+      if (byEar * 2 < lesson.slots.length) problems.push(`${here} is a checkpoint with ${byEar} of its ${lesson.slots.length} places by ear, and half have to be.`);
+    }
     for (const question of lessonPool(lesson)) {
       if (lesson.kind === 'checkpoint' && !isTested(question)) problems.push(`${here} is a checkpoint and asks ${question.id}, which only teaches.`);
       const about = section.ideasOf(question);

@@ -10,20 +10,20 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 
 | Setting | Default | What it decides |
 |---|---|---|
-| `dayLesson` | lesson, checkpoint, review, practice: yes. warm-up, test: no | Which finished runs keep the streak |
+| `dayLesson` | lesson, checkpoint, review, practice, test: yes. warm-up: no | Which finished runs keep the streak |
 | `failedCheckpoint.inksStop` | `false` | Whether a failed checkpoint inks its stop on the path |
 | `failedCheckpoint.retry` | `'at-once'` | When a failed checkpoint can be taken again. The other value is `'next-day'` |
 | `failedCheckpoint.countsAsDayLesson` | `true` | Whether a failed checkpoint keeps the streak |
 | `failedCheckpoint.missesGoToReview` | `true` | Whether a failed checkpoint's misses come due in review |
 | `freezes` | 2 at the start, 2 at most, 7 lesson days to earn one | The freeze reserve |
 | `checkpoint` | 10 questions, 8 right | A checkpoint's pass rule, when its section brings none |
-| `test` | 20 questions, out at miss 2, 1 try a day | The mastery test |
+| `test` | 12 questions, 6 by ear, out at miss 3, 1 try a day, open 4 days after the checkpoint | The mastery test |
 
 ## The rules and their tests
 
 | Rule | Function | Test file |
 |---|---|---|
-| A finished lesson, review lesson, or practice lesson is the day's lesson. The warm-up and a test aren't. | `countsAsDayLesson`, `lessonDays` | `tests/progress/streak.test.ts` |
+| A finished lesson, review lesson, practice lesson, or mastery test is the day's lesson. The warm-up isn't. | `countsAsDayLesson`, `lessonDays` | `tests/progress/streak.test.ts` |
 | The streak rises one a day. A missed day uses a freeze, which keeps the number. With none left, the streak ends. | `streakOn` | `tests/progress/streak.test.ts` |
 | A freeze returns after seven days with a lesson. Missed days pause the count. Nothing banks while two are held. | `streakOn` | `tests/progress/streak.test.ts` |
 | Missed days are taken in date order. | `streakOn` | `tests/progress/streak.test.ts` |
@@ -38,9 +38,11 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | What a try answered, and what the last failed one missed, for the miss screen and the practice lesson. | `tryAnswers`, `lastMissed` | `tests/progress/mastery.test.ts` |
 | A question answered in two tabs at once counts once, by its first answer. | `testTries`, `tryAnswers` | `tests/progress/mastery.test.ts` |
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
+| A try has as many questions as the list it saved when it began, so a rule that changes the count leaves a try under way alone. | `testTries` | `tests/progress/mastery.test.ts` |
+| A test opens some days after its checkpoint was first passed, or the checkpoint of a section it replaces whole. A try under way that day goes on. | `testOpens`, `testWaits` | `tests/progress/mastery.test.ts` |
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
 | A lesson of a section that a rewritten one replaces counts as the lesson its map names. With `whole`, a passed old checkpoint finishes the new section and a mastered old card is a mastered new one. | `lessonsDone`, `masteredSection`, `wholeFrom` | `tests/progress/path.test.ts` |
-| Saved progress from every course that shipped loses nothing under the course as it is now. | all of the above, with `streakOn` | `tests/progress/lineage.test.ts` |
+| Saved progress from every course that shipped loses nothing under the course as it is now. A rule may add a day to a streak. It may not shorten one or cost a freeze. | all of the above, with `streakOn` | `tests/progress/lineage.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |
 | The daily review is offered once the course has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
 
