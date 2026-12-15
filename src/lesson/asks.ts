@@ -93,6 +93,8 @@ export interface TuneAsk extends AskBase {
   readonly words: readonly string[];
   /** The stop asked about, counting from 0. */
   readonly stop: number;
+  /** The stops that start a line of the words, for the words drawn as lines. Left out, they are one line. */
+  readonly lines?: readonly number[];
   /** The chord under it, on the lesson keyboard. */
   readonly target: readonly number[];
   readonly choices: readonly Choice[];

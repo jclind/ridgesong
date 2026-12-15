@@ -206,6 +206,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** The chords that set the key are the ones playing. */
   let keying = false;
   let playing = false;
+  /** The stop of a tune that is lit, so a redraw while it plays keeps it lit. */
+  let litStop = -1;
   let shownAt = 0;
   /** When the question on screen first showed, in ms, and the keys checked for each of its chords so far. */
   let askedAt = 0;
@@ -243,6 +245,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     sound.hush();
     cueAt = -1;
     playing = false;
+    litStop = -1;
   };
   const twoFrames = (run: () => void) => void clock.frame(() => void clock.frame(run));
 
@@ -404,6 +407,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   // ---- A question about a tune: it plays over its chords, its stops lighting as it goes.
+  /** Lights the stop that is sounding, on the ridge and in the line of words. */
+  const lightStop = () => {
+    if (litStop < 0) return;
+    find(`.tune47 .st[data-i="${litStop}"]`)?.classList.add('lit');
+    find(`.sung86 [data-w="${litStop}"]`)?.classList.add('lit86');
+  };
   function hum(Q: TuneAsk) {
     quiet();
     const busy = (on: boolean) => {
@@ -411,14 +420,17 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       find('#again')?.classList.toggle('playing', on);
       if (tuneLook !== 'all') find('#again')?.setAttribute('aria-label', on ? 'Stop' : 'Play again');
     };
-    const unlight = () => el.querySelectorAll('.tune47 .lit, .sung86 .lit86').forEach((stop) => stop.classList.remove('lit', 'lit86'));
+    const unlight = () => {
+      litStop = -1;
+      el.querySelectorAll('.tune47 .lit, .sung86 .lit86').forEach((stop) => stop.classList.remove('lit', 'lit86'));
+    };
     busy(true);
     playTune(Q.tune, {
       ...TUNE, sound, later: (seconds, run) => later(run, seconds),
       stop: (i) => {
         unlight();
-        find(`.tune47 .st[data-i="${i}"]`)?.classList.add('lit');
-        find(`.sung86 [data-w="${i}"]`)?.classList.add('lit86');
+        litStop = i;
+        lightStop();
       },
       end: () => {
         unlight();
@@ -428,7 +440,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
   const tuneLook = look.tune ?? 'all';
   /** A tune's words as a line: a syllable that carries on a word starts with a hyphen, and joins the one before it. */
-  const sung = (Q: TuneAsk) => Q.words.map((word, i) => (word ? `${word.startsWith('-') || i === 0 ? '' : ' '}<span data-w="${i}"${i === Q.stop ? ' class="ask86"' : ''}>${esc(word.replace(/^-/, ''))}</span>` : '')).join('');
+  const sung = (Q: TuneAsk) => {
+    const starts = Q.lines ?? [0];
+    const word = (text: string, i: number, first: boolean) => (text ? `${text.startsWith('-') || first ? '' : ' '}<span data-w="${i}"${i === Q.stop ? ' class="ask86"' : ''}>${esc(text.replace(/^-/, ''))}</span>` : '');
+    return starts.map((from, n) => {
+      const to = starts[n + 1] ?? Q.words.length;
+      return `<span class="ln86${Q.stop >= from && Q.stop < to ? ' has86' : ''}">${Q.words.slice(from, to).map((text, k) => word(text, from + k, k === 0)).join('')}</span>`;
+    }).join('');
+  };
   const tuneHTML = (Q: TuneAsk) => {
     const words = Q.words.map((word) => word.replace(/^-/, ''));
     const ridge = cardRidge(Q.tune.notes.map(([midi]) => midi), { height: 96, lyric: { words, asked: Q.stop, show: tuneLook === 'all' ? 'all' : tuneLook === 'one' ? 'asked' : 'none' }, label: `${Q.title} as a ridge, the stop on "${words[Q.stop] ?? ''}" ringed` });
@@ -650,8 +669,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** Marks what is drawn with where the playing has got to. The dot runs over the phrase, and an ending lights where it is drawn. */
   const markHome = (Q: HomeAsk) => {
     const n = Q.chords.length;
-    find('#again')?.classList.toggle('playing', playing);
-    find('#again')?.setAttribute('aria-label', playing ? 'Stop' : 'Play again');
+    const again = find('#again:not(.gone82)');
+    again?.classList.toggle('playing', playing);
+    again?.setAttribute('aria-label', playing ? 'Stop' : 'Play again');
     el.querySelectorAll<HTMLElement>('.head82').forEach((head) => {
       // Written out twice, the phrase moves a dot on each line until an ending is its own line's.
       const mine = homeLook !== 'lines' || soundsAs === undefined || head.closest('[data-a]')?.getAttribute('data-a') === soundsAs;
@@ -677,12 +697,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     markHome(Q);
     chords.forEach((c, k) => later(() => {
       set(k);
-      chord(c, 0, end && k === chords.length - 1 ? 1.6 : 0.95, 0.15);
+      chord(c, 0, 0.95, 0.15);
     }, k * CHANGE_STEP));
     later(() => {
       playing = false;
       set(-1);
-    }, (chords.length - 1) * CHANGE_STEP + (end ? 2 : 1.5));
+    }, (chords.length - 1) * CHANGE_STEP + 1.5);
   }
   function homeHTML(Q: HomeAsk): { material: string; stage: string } {
     const n = Q.chords.length;
@@ -697,30 +717,31 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // An ending as it is marked once the answer is checked: the right one, a wrong pick, or the one left alone.
     const mark = (value: string) => (!st.checked ? (value === got ? ' on85' : '') : value === Q.answer ? (ok ? ' right' : ' fix') : value === got ? ' wrong85' : ' dim85');
     const said = (choice: { value: string; name: string }) => `Ending on ${esc(choice.value)}, ${esc(choice.name)}.${st.checked ? (choice.value === Q.answer ? ' This one is home.' : choice.value === got ? ' Your pick.' : '') : ' Plays the phrase with this ending.'}`;
+    const gone = st.checked === true && why(Q) !== '';
+    const again = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
+    const plays = st.checked ? '' : SOUNDS;
     if (homeLook === 'fork') {
-      const ends = Q.choices.map((choice) => `<button class="slot82 end85${mark(choice.value)}${cueAt === n && soundsAs === choice.value ? ' sounds85' : ''}" data-a="${esc(choice.value)}" aria-pressed="${choice.value === got}" aria-label="${said(choice)}"${st.checked ? ' tabindex="-1"' : ''}><b>${esc(choice.value)}</b><small>${esc(choice.name)}</small></button>`).join('');
+      const ends = Q.choices.map((choice) => `<button class="slot82 end85${mark(choice.value)}${cueAt === n && soundsAs === choice.value ? ' sounds85' : ''}" data-a="${esc(choice.value)}" aria-pressed="${choice.value === got}" aria-label="${said(choice)}"${st.checked ? ' tabindex="-1"' : ''}><i class="dot85" aria-hidden="true"></i>${plays}<b>${esc(choice.value)}</b><small>${esc(choice.name)}</small></button>`).join('');
       const fork = '<span class="fork85" aria-hidden="true"><svg viewBox="0 0 26 140" preserveAspectRatio="none"><path d="M0 70h7c6 0 6 -38 12 -38h7M7 70c6 0 6 38 12 38h7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></span>';
       const row = `<div class="slots82" role="group" aria-label="The phrase, before its last chord">${head(true)}${Q.numbers.map((number, place) => `<div class="place82">${given(number, place)}</div>`).join('')}</div>`;
-      return { material: `<div class="change82 home85 fork85w"><div class="forkrow85">${row}${fork}<div class="ends85" role="group" aria-label="Endings">${ends}</div></div></div>`, stage: '' };
+      return { material: `<div class="change82 home85 fork85w"><div class="forkrow85">${row}${fork}<div class="ends85" role="group" aria-label="Endings">${ends}</div></div>${again}</div>`, stage: '' };
     }
     if (homeLook === 'lines') {
       const line = (choice: { value: string; name: string }) => {
         const mine = soundsAs === undefined || soundsAs === choice.value;
-        const end = `<div class="place82"><span class="slot82 end85${st.checked ? (choice.value === Q.answer ? (ok ? ' right' : ' fix') : '') : ''}"><b>${esc(choice.value)}</b></span></div>`;
-        return `<button class="line85${mark(choice.value)}" data-a="${esc(choice.value)}" aria-pressed="${choice.value === got}" aria-label="${said(choice)}"${st.checked ? ' tabindex="-1"' : ''}><span class="slots82">${head(mine)}${Q.numbers.map((number) => `<span class="place82"><span class="slot82 given"><b>${esc(number)}</b></span></span>`).join('')}${end}</span></button>`;
+        const end = `<span class="place82"><span class="slot82 last85${st.checked ? (choice.value === Q.answer ? (ok ? ' right' : ' fix') : '') : ''}"><b>${esc(choice.value)}</b></span></span>`;
+        return `<button class="line85${mark(choice.value)}" data-a="${esc(choice.value)}" aria-pressed="${choice.value === got}" aria-label="${esc([...Q.numbers, choice.value].join(', '))}. ${said(choice)}"${st.checked ? ' tabindex="-1"' : ''}>${plays}<span class="slots82">${head(mine)}${Q.numbers.map((number) => `<span class="place82"><span class="slot82 given"><b>${esc(number)}</b></span></span>`).join('')}${end}</span></button>`;
       };
-      return { material: `<div class="change82 home85 lines85" role="group" aria-label="The phrase with each ending">${Q.choices.map(line).join('')}</div>`, stage: '' };
+      return { material: `<div class="change82 home85 lines85"><div class="pair85l" role="group" aria-label="The phrase with each ending">${Q.choices.map(line).join('')}</div>${again}</div>`, stage: '' };
     }
     const last = st.checked
       ? `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="Home is ${esc(Q.answer)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(Q.answer)}</b></span>${under(ok ? '' : got ?? '')}</div>`
       : `<div class="place82"><span class="slot82${got === null ? ' at empty' : ''}" role="img" aria-label="${got === null ? 'The last chord, not picked yet' : `The last chord, ${esc(got)}`}"><b>${esc(got ?? '?')}</b></span>${under('')}</div>`;
     const row = `<div class="slots82" role="group" aria-label="The phrase">${head(true)}${Q.numbers.map((number, place) => `<div class="place82">${given(number, place)}${under('')}</div>`).join('')}${last}</div>`;
-    const gone = st.checked === true && why(Q) !== '';
-    const again = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
     const stage = `<div class="tiles tiles82 pair85" role="group" aria-label="Endings. Each plays the phrase with its chord last.">${Q.choices.map((choice) => {
       const a = choice.value;
       const cls = st.checked ? (a === Q.answer ? (ok ? ' right' : ' fix') : a === got ? ' wrong' : ' dim') : a === got ? ' on' : '';
-      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === got}"${st.checked ? ' tabindex="-1"' : ''}>${st.checked ? '' : SOUNDS}<b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === got}"${st.checked ? ' tabindex="-1"' : ''}>${plays}<b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
     }).join('')}</div>`;
     return { material: `<div class="change82 home85">${row}${again}</div>`, stage };
   }
@@ -903,6 +924,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     paint(`${label ? `<p class="over71" id="over">${label}</p>` : ''}<h1 class="prompt"${label ? ' aria-describedby="over"' : ''}>${esc(Q.text)}</h1>${nudge}${material}<div class="stage${bounces ? ' bounce63' : ''}${turns}" id="stage"${twoKeys ? ` style="${hues}"` : ''}>${stage}</div>${go}${sheet}`);
     const back = had.again ? find('#again') : had.s !== null ? find(`[data-s="${had.s}"]${had.a === null ? '' : `[data-a="${had.a}"]`}`) : had.a !== null ? find(`[data-a="${had.a}"]`) : had.m !== null ? find(`#kb g[data-m="${had.m}"]`) : null;
     if (back && back.getAttribute('tabindex') !== '-1') back.focus({ preventScroll: true });
+    if (Q.form === 'tune') lightStop();
     if (fresh && twoKeys && st.ok) fly(Q);
     if (sheetUp) lift();
     if (waiting && keys) {
@@ -1029,6 +1051,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     stopTimers();
     cueAt = -1;
     playing = false;
+    litStop = -1;
     // Check damps whatever the piano is still ringing and gives the verdict alone. The cue
     // judges what you just checked, so each right chord of a change gets one too.
     sound.hush();
@@ -1181,6 +1204,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
             quiet();
             el.querySelectorAll('[data-c].on, .tune47 .lit, .sung86 .lit86').forEach((lit) => lit.classList.remove('on', 'lit', 'lit86'));
             find('#again')?.classList.remove('playing');
+            if (Q.form === 'tune' && tuneLook !== 'all') find('#again')?.setAttribute('aria-label', 'Play again');
             if (Q.form === 'listen') markPlaying(Q);
           } else sound.hush();
           // With fixing on, the last sheet of a change plays every chord, in order.
@@ -1384,7 +1408,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'listen') later(() => listen(Q, 'first'), HEARD);
     if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
     if (Q.form === 'chart') later(() => playChart(Q), HEARD);
-    if (Q.form === 'home') later(() => playHome(Q), HEARD);
+    if (Q.form === 'home') {
+      soundsAs = undefined;
+      later(() => playHome(Q), HEARD);
+    }
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;

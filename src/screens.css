@@ -1817,62 +1817,70 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 /* Which ending is home, drawn three ways while the designs are tried. */
 .home85 { top: 0; }
 .tiles.pair85 { grid-template-columns: 1fr 1fr; gap: 10px; }
+.home85 .sounds81 { position: absolute; color: var(--muted); }
 /* Fork: the phrase's places, then its two endings, one over the other. */
 .forkrow85 { display: flex; align-items: center; }
 .fork85 { position: relative; flex: none; align-self: stretch; width: 28px; color: #A9A99F; }
 .fork85 svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ends85 { display: flex; flex-direction: column; gap: 12px; }
-.ends85 .end85 { width: 76px; }
-.end85 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding-top: 3px; }
+.ends85 .end85 { width: 76px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding-top: 3px; }
+.ends85 .end85 .sounds81 { top: 7px; right: 7px; width: 12px; height: 10px; }
 button.end85 b { line-height: 22px; }
 button.end85 small { font-size: 13px; line-height: 16px; color: var(--muted); }
 button.end85.on85 { background: #ECEADF; --ring82: inset 0 0 0 3px var(--ink); }
-button.end85.sounds85 { background: var(--ink); color: var(--paper); }
-button.end85.sounds85 small { color: #D6D5CC; }
+button.end85.on85 .sounds81 { color: var(--ink); }
 button.end85.fix small { color: #D6D5CC; }
 button.end85.right small { color: #45453F; }
 button.end85.wrong85 { background: var(--blush); }
 button.end85.wrong85 small { color: #45453F; }
 button.end85.dim85 { background: none; --ring82: inset 0 0 0 1.5px #C9C8BF; }
 button.end85.dim85 b { color: var(--muted); }
+/* The dot leaves the row for the ending that sounds: over the upper one, under the lower one. */
+.dot85 { position: absolute; left: calc(50% - 5px); top: -16px; width: 10px; height: 10px; border-radius: 5px; background: var(--ink); opacity: 0; transition: opacity .15s; }
+.end85:last-child .dot85 { top: auto; bottom: -16px; }
+.end85.sounds85 .dot85 { opacity: 1; }
 /* Lines: the phrase written out twice, a line for each ending. */
-.lines85 { gap: 14px; }
-.line85 { padding: 26px 14px 12px; border-radius: 22px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); transition: background-color .15s, box-shadow .12s ease-out; }
+.pair85l { display: flex; flex-direction: column; gap: 14px; }
+.line85 { position: relative; padding: 20px 14px; border-radius: 22px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); transition: background-color .15s, box-shadow .12s ease-out; }
 .line85 .slots82, .line85 .place82 { display: flex; }
-.line85 .slot82.end85 { background: #FCFCF9; }
-.line85 .slot82.end85.fix { background: var(--ink); }
+.line85 .sounds81 { top: 6px; right: 12px; width: 12px; height: 10px; }
+.line85.on85 .sounds81 { color: var(--ink); }
+.line85 .slot82.last85 { background: #FCFCF9; }
+.line85 .slot82.last85.fix { background: var(--ink); }
 .line85.on85 { background: #ECEADF; box-shadow: inset 0 0 0 3px var(--ink); }
 .line85.dim85 { background: none; box-shadow: inset 0 0 0 1.5px #C9C8BF; }
 .line85.wrong85 { background: var(--blush); }
 .line85.right { background: var(--butter); }
-.line85.right .slot82.end85 { background: #FCFCF9; }
-.line85.fix { box-shadow: inset 0 0 0 3px var(--ink); }
 @media (max-width: 359px) {
-  .line85 { padding: 24px 10px 10px; }
+  .line85 { padding: 20px 10px; }
   .ends85 .end85 { width: 64px; }
+  .ends85 .end85 .sounds81 { display: none; }
 }
 /* A short screen: the two lines sit under the question, so the sheet covers neither. */
 @media (max-height: 600px) {
-  .change82.lines85 { gap: 10px; margin: 12px 0 auto; }
-  .line85 { padding: 22px 12px 8px; }
+  .change82.lines85 { margin: 12px 0 auto; }
+  .pair85l { gap: 10px; }
+  .line85 { padding: 18px 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .line85 { transition: none !important; }
+  .line85, .dot85 { transition: none !important; }
 }
 
-/* A tune's words, drawn two more ways while the designs are tried: one word under its stop, or every word in a line under the ridge. */
+/* A tune's words, drawn two more ways while the designs are tried: one word under its stop, or every word in lines under the ridge. */
 .tune86 .play82 { margin-top: 16px; }
-.sung86 { margin: 14px 0 0; max-width: 310px; font-size: 16px; line-height: 30px; color: var(--muted); text-align: center; text-wrap: balance; }
-.sung86 span { padding: 3px 0; border-radius: 8px; transition: color .1s; }
-.sung86 span.lit86 { color: var(--ink); }
-.sung86 span.ask86 { padding: 3px 7px; margin: 0 2px; color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1.5px var(--ink); }
-.sung86 span.ask86.lit86 { background: var(--ink); color: var(--paper); }
+.tune86 .word47.ask { font-size: 14px; }
+.sung86 { margin: 12px 0 0; font-size: 16px; line-height: 26px; color: var(--muted); text-align: center; }
+.sung86 .ln86 { display: block; }
+.sung86 span[data-w] { padding: 3px 0; border-radius: 4px; transition: color .1s, background-color .1s, box-shadow .1s; }
+.sung86 span.lit86 { color: var(--ink); background: var(--butter); box-shadow: -3px 0 0 var(--butter), 3px 0 0 var(--butter); }
+.sung86 span.ask86 { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 @media (max-height: 600px) {
   .tune86 .play82 { margin-top: 4px; width: auto; height: 36px; padding: 0 16px; font-size: 15px; }
   .over71 ~ .tune86 .play82 { align-self: flex-end; }
-  .sung86 { margin-top: 2px; font-size: 14px; line-height: 24px; }
-  .sung86 span.ask86 { padding: 2px 6px; }
+  /* Only the line that holds the word asked about. */
+  .sung86 { margin-top: 2px; font-size: 15px; line-height: 24px; }
+  .sung86 .ln86:not(.has86) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sung86 span { transition: none !important; }
+  .sung86 span[data-w] { transition: none !important; }
 }
