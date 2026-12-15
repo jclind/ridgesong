@@ -73,6 +73,8 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     const tools = createDevTools({ localStorage: win.localStorage, sessionStorage: win.sessionStorage, deviceNow: () => Date.now() }, course);
     const events = await tools.seed(wanted.state);
     const ended = events.filter((event) => event.type === 'end').at(-1);
+    // The section a place is opened for: the last run that ended in one. A review lesson names none, and one can come after the checkpoint.
+    const about = events.filter((event) => event.type === 'end' && 'section' in event.run).at(-1);
     if (wanted.arrives && ended) note = { run: ended.run.id, firstToday: true };
     const to = (name: string, place: Readonly<Record<string, string>>) => `#/${name}?${new URLSearchParams(place).toString()}`;
     // A checkpoint or a test left open is where the app opens.
@@ -84,7 +86,7 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
     else if (wanted.opens === 'about') hash = '#/about';
     else if (wanted.opens === 'streak-page') hash = '#/streak';
-    else if (wanted.opens && wanted.opens !== 'lesson' && ended && 'section' in ended.run) hash = to(wanted.opens, { section: ended.run.section });
+    else if (wanted.opens && wanted.opens !== 'lesson' && about && 'section' in about.run) hash = to(wanted.opens, { section: about.run.section });
   }
   win.history.replaceState(null, '', `${win.location.pathname}${rest ? `?${rest}` : ''}${hash}`);
   return note;
