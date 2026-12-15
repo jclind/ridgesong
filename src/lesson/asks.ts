@@ -138,7 +138,23 @@ export interface ChartAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk | ChartAsk;
+/**
+ * A phrase stops before its last chord. The learner tries each ending, which plays the
+ * phrase whole, and picks the one that sounds like home.
+ */
+export interface HomeAsk extends AskBase {
+  readonly form: 'home';
+  /** The phrase before its last chord: each chord as it sounds, and its number. */
+  readonly chords: readonly (readonly number[])[];
+  readonly numbers: readonly string[];
+  /** What each ending sounds, in the choices' order. */
+  readonly endings: readonly (readonly number[])[];
+  readonly choices: readonly Choice[];
+  readonly answer: string;
+  readonly right: string;
+  readonly wrong: string;
+}
+export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk | ChartAsk | HomeAsk;
 
 /** What the Check button and a wrong chord do. The designs call these Press, Play it, and the ripple that repeats. */
 export interface LessonLook {
@@ -148,6 +164,19 @@ export interface LessonLook {
   readonly fix: 'none' | 'copy';
   /** `again`: the waiting keys ripple, and ripple once more every few seconds. */
   readonly guide: 'none' | 'again';
+  /**
+   * How the question about home is drawn, while its designs are tried side by side. `row`:
+   * the places a heard change has, the last one open, over a tile for each ending. `fork`:
+   * the phrase's places, then the two endings one over the other, each a button. `lines`:
+   * the phrase written out twice, once with each ending, each line a button.
+   */
+  readonly home?: 'row' | 'fork' | 'lines';
+  /**
+   * How a tune's words are drawn, while the designs are tried side by side. `all`: a word
+   * under every stop. `one`: only the word asked about. `line`: the words in a line under
+   * the ridge, each lighting as it is sung.
+   */
+  readonly tune?: 'all' | 'one' | 'line';
 }
 export const PICKED_LOOK: LessonLook = { win: 'press', fix: 'copy', guide: 'again' };
 export const PLAIN_LOOK: LessonLook = { win: 'none', fix: 'none', guide: 'none' };

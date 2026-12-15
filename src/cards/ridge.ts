@@ -23,7 +23,7 @@ export interface CardRidge {
   /** `earned`, `locked`, or how many stops are done. */
   readonly state?: 'earned' | 'locked' | number;
   /** The word under each stop, a stop with none left empty, and the stop that is asked about, which is ringed. */
-  readonly lyric?: { readonly words: readonly string[]; readonly asked: number };
+  readonly lyric?: { readonly words: readonly string[]; readonly asked: number; readonly show?: 'all' | 'asked' | 'none' };
 }
 
 /** The room the words take under the ridge, and how far down it they sit. */
@@ -52,10 +52,10 @@ export function cardRidge(notes: readonly number[], { label = '', width: w = 310
       const word = lyric.words[i] ?? '';
       // The words at the two ends stay inside the drawing.
       const [at, anchor] = i === points.length - 1 ? [w, 'end'] : i === 0 && word.length > 2 ? [0, 'start'] : [x, 'middle'];
-      return word ? `<text class="word47${i === lyric.asked ? ' ask' : ''}" x="${at}" y="${h + WORDS.at}" text-anchor="${anchor}">${esc(word)}</text>` : '';
+      return word && (i === lyric.asked ? lyric.show !== 'none' : (lyric.show ?? 'all') === 'all') ? `<text class="word47${i === lyric.asked ? ' ask' : ''}" x="${at}" y="${h + WORDS.at}" text-anchor="${anchor}">${esc(word)}</text>` : '';
     }).join('')}`
     : '';
-  const tall = words ? h + WORDS.room : h;
+  const tall = words && lyric?.show !== 'none' ? h + WORDS.room : h;
   return `<svg class="mini" viewBox="0 0 ${w} ${tall}" width="${w}" height="${tall}" ${said}>${butter}`
     + `<path d="${line}" fill="none" stroke="${locked ? '#A9A99F' : 'var(--ink)'}" stroke-width="${weight}"${locked ? ' stroke-dasharray="3 4"' : ''} stroke-linecap="round"/>`
     + `<line x1="0" x2="${w}" y1="${tenth(h - 0.6)}" y2="${tenth(h - 0.6)}" stroke="${locked ? '#C9C8BF' : 'var(--ink)'}" stroke-width="1.2"/>${stops}${words}</svg>`;
