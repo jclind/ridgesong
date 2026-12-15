@@ -114,18 +114,21 @@ const BUNS: readonly (readonly [number, number])[] = [
 ];
 const BUNS_WORDS = ['Hot', 'cross', 'buns', 'Hot', 'cross', 'buns', 'One', 'a', 'pen', '-ny', 'Two', 'a', 'pen', '-ny', 'Hot', 'cross', 'buns'];
 const UNDER: readonly (readonly [number, string])[] = [[0, '1'], [1, '5'], [2, '1'], [4, '1'], [5, '5'], [6, '1'], [8, '1'], [10, '5'], [12, '1'], [13, '5'], [14, '1']];
-const tuneAsk = (stop: number, answer: string, right: string, wrong: string): Ask => ({
+const tuneAsk = (stop: number, answer: string, right: string, wrong: string, beat = 0.4, up = 12): Ask => ({
   form: 'tune', id: null, key: 'C', text: `Which chord is under "${BUNS_WORDS[stop] ?? ''}"?`, title: 'Hot Cross Buns',
-  tune: { notes: BUNS, beat: 0.4, chords: UNDER.map(([beat, number]) => ({ beat, notes: LOW[number] ?? [] })) }, words: BUNS_WORDS, stop, lines: [0, 6, 14],
+  tune: { notes: BUNS.map(([midi, beats]) => [midi + up, beats] as const), beat, chords: UNDER.map(([beat, number]) => ({ beat, notes: LOW[number] ?? [] })) }, words: BUNS_WORDS, stop, lines: [0, 6, 14],
   target: answer === '5' ? G : C, choices: [{ value: '1', name: 'C' }, { value: '5', name: 'G' }], answer, right, wrong,
 });
-const TUNES: readonly Ask[] = [tuneAsk(4, '5', 'G, B, D pulls back toward home.', "It's 5. G, B, D pulls back toward home."), tuneAsk(16, '1', 'C, E, G is home.', "It's 1. C, E, G is home.")];
+const tunesAt = (beat?: number, up?: number): readonly Ask[] => [tuneAsk(4, '5', 'G, B, D pulls back toward home.', "It's 5. G, B, D pulls back toward home.", beat, up), tuneAsk(16, '1', 'C, E, G is home.', "It's 1. C, E, G is home.", beat, up)];
+const TUNES = tunesAt();
 
 const SAMPLES: Readonly<Record<string, SampleLesson>> = {
   // The chord under a word of a tune, in a lesson.
   tune: { asks: TUNES, look: PICKED_LOOK, again: false, report: true },
   'tune-one': { asks: TUNES, look: { ...PICKED_LOOK, tune: 'one' }, again: false, report: true },
   'tune-line': { asks: TUNES, look: { ...PICKED_LOOK, tune: 'line' }, again: false, report: true },
+  'tune-slow': { asks: tunesAt(0.5), look: { ...PICKED_LOOK, tune: 'line' }, again: false, report: true },
+  'tune-low': { asks: tunesAt(0.4, 0), look: { ...PICKED_LOOK, tune: 'line' }, again: false, report: true },
   // Which ending is home, in each of its trial layouts.
   'home-row': { asks: HOMES, look: { ...PICKED_LOOK, home: 'row' }, again: false, report: true },
   'home-fork': { asks: HOMES, look: { ...PICKED_LOOK, home: 'fork' }, again: false, report: true },

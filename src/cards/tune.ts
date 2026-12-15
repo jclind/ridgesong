@@ -75,7 +75,9 @@ export function playTune({ notes, stops, beat, chords = [], arranged }: CardTune
     beats += length;
   });
   chords.forEach((chord, i) => {
-    const length = ((chords[i + 1]?.beat ?? beats) - chord.beat) * beat + CHORD_OVER;
+    // It rings into the next one, by no more than half its own time, so quick changes don't pile up.
+    const own = ((chords[i + 1]?.beat ?? beats) - chord.beat) * beat;
+    const length = own + Math.min(CHORD_OVER, own / 2);
     chord.notes.forEach((midi, k) => sound.note(midi, { when: chord.beat * beat + k * ROLL, length, level: CHORD_LEVEL, shape: 'ring' }));
   });
   // The last note is left to ring.

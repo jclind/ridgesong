@@ -426,7 +426,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     };
     busy(true);
     playTune(Q.tune, {
-      ...TUNE, sound, later: (seconds, run) => later(run, seconds),
+      // A note lasts a beat and a half at least, so a quick tune's notes don't run into each other.
+      ...TUNE, least: Math.min(TUNE.least, Math.round(Q.tune.beat * 150) / 100), sound, later: (seconds, run) => later(run, seconds),
       stop: (i) => {
         unlight();
         litStop = i;
