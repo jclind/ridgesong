@@ -36,7 +36,14 @@ export async function learner(tab) {
     // The warm-up's questions are in no run's list. Each has its own words, so the screen's say which it is.
     if (await tab.evaluate('return location.hash.startsWith("#/first?page=questions")')) return warmupAsks().find((ask) => ask.text === heading) ?? null;
     if (run === null) return null;
-    const asks = await asksOf(text, run);
+    // A run's list is saved as its first question shows, which can be a moment after the question is drawn.
+    const asks = await until(async () => {
+      try {
+        return await asksOf(await saved(), run);
+      } catch {
+        return null;
+      }
+    }, `run ${run} to start`);
     const tries = new Map();
     for (const event of await savedEvents(text)) if (event.type === 'answer' && event.run.id === run) tries.set(event.questionId, event.correct);
     // The first not answered, and after those the first missed one. With its sheet up it is the last that was.

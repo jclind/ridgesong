@@ -75,6 +75,16 @@ describe('askFor on every question a lesson can ask', () => {
     expect(ask.steps[1]?.wrong).toBe("It's F, A, C.");
   });
 
+  it('puts both chords of a question in two keys on the keys from their roots, as the sheet names them', () => {
+    for (const degree of [1, 2, 4, 5, 6] as const) {
+      const ask = askFor({ question: createQuestion({ kind: 'transposeChord', sourceKey: 'C', targetKey: 'G', degree }), review: false });
+      if (ask.form !== 'keys') throw new Error('not on the keys');
+      expect(ask.steps).toHaveLength(2);
+      // The 1 in C is C, E, G on the keys, and not G, C, E as it is spaced to be heard.
+      for (const step of ask.steps) expect(step.right, `degree ${degree}`).toBe(`In ${step.key ?? ''} the ${step.label} chord is ${letters(step.want)}.`);
+    }
+  });
+
   it('asks a tune question with its section, whose tune it is, and refuses one without', () => {
     const tunes = SECTION_1.testOnly.map(createQuestion).filter((question) => question.kind === 'tuneChord');
     expect(tunes.length).toBeGreaterThan(0);

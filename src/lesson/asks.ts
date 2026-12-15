@@ -235,7 +235,8 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
       return {
         ...base, form: 'keys',
         steps: [
-          { want: onKeyboard(question.sourceNotes), label: question.sourceChord, key: keyName(question.sourceKey), ...slips(0), ...first },
+          // From its notes in stacking order, as the second chord is, so the keys and the tab read as the sheet does: C, E, G.
+          { want: onKeyboard(chordByNumber(question.sourceKey, question.sourceChord).pitchClasses), label: question.sourceChord, key: keyName(question.sourceKey), ...slips(0), ...first },
           { want: onKeyboard(question.answer), label: question.targetChord, key: keyName(question.targetKey), ...slips(1), ...(words[1] ?? first) },
         ],
       };
