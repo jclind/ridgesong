@@ -23,6 +23,22 @@ describe('the cards', () => {
     expect(cardTexts([chart(['G', 'C', 'D', 'G'], 1), chart(['G', 'C', 'D', 'G'], 2), chart(['G', 'Em', 'C', 'D']), chart(['G', 'D', 'C', 'G'])]).map((card) => card.more)).toEqual(['Key of G: C', 'Key of G: D', 'Key of G: G Em C D', 'Key of G: G D C G']);
   });
 
+  it('say which phrase was asked about when two questions about home read the same', () => {
+    const home = (numbers: string[]): Ask => ({ form: 'home', id: null, key: 'C', text: 'Which ending sounds like home?', chords: [], numbers, endings: [], choices: [], answer: '1', right: '', wrong: '' });
+    expect(cardTexts([home(['1', '4', '5'])]).map((card) => card.more)).toEqual(['Key of C']);
+    expect(cardTexts([home(['1', '4', '5']), home(['6m', '5', '4'])]).map((card) => card.more)).toEqual(['Key of C: 1 4 5', 'Key of C: 6m 5 4']);
+  });
+
+  it('mark a question answered by ear with the ear, and any other with the keys', () => {
+    const home: Ask = { form: 'home', id: null, key: 'C', text: 'Which ending sounds like home?', chords: [], numbers: [], endings: [], choices: [], answer: '1', right: '', wrong: '' };
+    const tune: Ask = { form: 'tune', id: null, key: 'C', text: 'Which chord is under "cross"?', title: 'Hot Cross Buns', tune: { notes: [], beat: 0.4 }, words: [], stop: 0, target: [], choices: [], answer: '5', right: '', wrong: '' };
+    const mark = (ask: Ask) => /<span class="dot60b"><svg[^>]*>(.*?)<\/svg>/.exec(reviewHTML([ask], false, (text) => text))?.[1];
+    const [ear, keysMark] = [mark(heard('Which chord is this?', [60])), mark(keys('Tap 6 in C'))];
+    expect(ear).not.toBe(keysMark);
+    expect([mark(home), mark(tune)]).toEqual([ear, ear]);
+    expect(mark(shown('Which chord is this?', [60]))).toBe(keysMark);
+  });
+
   it('say the key, so the same words in two keys read apart', () => {
     const inKey = (ask: Ask, key: string): Ask => ({ ...ask, key });
     expect(cardTexts([inKey(keys('Tap the 6'), 'G'), inKey(keys('Tap the 6'), 'A minor'), inKey(shown('Which chord is this?', [62]), 'C'), inKey(shown('Which chord is this?', [64]), 'C')]).map((card) => card.more)).toEqual(['Key of G', 'Key of A minor', 'Key of C: D', 'Key of C: E']);
