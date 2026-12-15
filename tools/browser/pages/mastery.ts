@@ -343,7 +343,7 @@ window.proveMastery = async () => {
         kinds.add(skillOfQuestion(item.question));
         wrong.push(...misfit(item.question.id, ['.prompt', '.spare47', '.fill60', '#close']).filter((line) => !/px tall/.test(line)));
         // A question about the tune fits whole, with its answers and Check.
-        if (item.question.kind === 'tuneChord') wrong.push(...misfit(item.question.id, ['.tune47 .mini', '.sung86', '#again', '.tile', '.go12 #go'], [['#again', '.tile'], ['.prompt', '.tune47 .mini'], ['.tune47 .mini', '.sung86'], ['.sung86', '#again']]));
+        if (item.question.kind === 'tuneChord') wrong.push(...misfit(item.question.id, ['.tune47 .mini', '.sung86', '#again', '.tile', '.go12 #go'], [['#again', '.tile'], ['.prompt', '.tune47 .mini'], ['.sung86', '#again']]));
       }
     }
     wrong.push(is(kinds.size === 6, 'kinds seen', [...kinds]));

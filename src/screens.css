@@ -1818,7 +1818,14 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .sung86 .ln86 { display: block; }
 .sung86 span[data-w] { padding: 3px 0; border-radius: 4px; transition: color .1s, background-color .1s, box-shadow .1s; }
 .sung86 span.lit86 { color: var(--ink); background: var(--butter); box-shadow: -3px 0 0 var(--butter), 3px 0 0 var(--butter); }
+.sung86 span.lit86.jl86 { box-shadow: 3px 0 0 var(--butter); }
+.sung86 span.lit86.jr86 { box-shadow: -3px 0 0 var(--butter); }
+.sung86 span.lit86.jl86.jr86 { box-shadow: none; }
 .sung86 span.ask86 { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+/* On all but a tall screen, four answers sit in one row, so the ridge, its words, and its button fit over them with no scroll. */
+@media (max-height: 700px) {
+  .tune86 ~ .stage .tiles:not(.three) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+}
 @media (max-height: 600px) {
   .tune86 .play82 { margin-top: 4px; width: auto; height: 36px; padding: 0 16px; font-size: 15px; }
   .over71 ~ .tune86 .play82 { align-self: flex-end; }

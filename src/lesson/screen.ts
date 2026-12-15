@@ -440,7 +440,13 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** A tune's words as a line: a syllable that carries on a word starts with a hyphen, and joins the one before it. */
   const sung = (Q: TuneAsk) => {
     const starts = Q.lines ?? [0];
-    const word = (text: string, i: number, first: boolean) => (text ? `${text.startsWith('-') || first ? '' : ' '}<span data-w="${i}"${i === Q.stop ? ' class="ask86"' : ''}>${esc(text.replace(/^-/, ''))}</span>` : '');
+    // A part of a word touches its neighbor, so its highlight stops at that side and covers no letter of it.
+    const joins = (i: number) => (Q.words.slice(i + 1).find((next) => next !== '') ?? '').startsWith('-');
+    const word = (text: string, i: number, first: boolean) => {
+      if (!text) return '';
+      const marks = [i === Q.stop ? 'ask86' : '', text.startsWith('-') ? 'jl86' : '', joins(i) ? 'jr86' : ''].filter(Boolean).join(' ');
+      return `${text.startsWith('-') || first ? '' : ' '}<span data-w="${i}"${marks ? ` class="${marks}"` : ''}>${esc(text.replace(/^-/, ''))}</span>`;
+    };
     return starts.map((from, n) => {
       const to = starts[n + 1] ?? Q.words.length;
       return `<span class="ln86${Q.stop >= from && Q.stop < to ? ' has86' : ''}">${Q.words.slice(from, to).map((text, k) => word(text, from + k, k === 0)).join('')}</span>`;

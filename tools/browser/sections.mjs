@@ -385,7 +385,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     return [
       [playing.lines.join(' / ') === 'Hot cross buns Hot cross buns / One a penny Two a penny / Hot cross buns' && playing.asked === said && playing.ringed === 1 && playing.stops === tune.words.length, 'the words', playing],
       [playing.button === 'Stop' && playing.lit !== null && stopped.button === 'Play again' && stopped.lit === null, 'the button', [playing, stopped]],
-      [missed.includes(`It's ${tune.answer}.`) && saved[0]?.[0] === tune.id && saved[0]?.[1] === false && typeof picked === 'string' && picked !== tune.answer, 'the tune, saved', [missed, saved[0]]],
+      [missed.includes(`is the ${tune.answer} chord.`) && saved[0]?.[0] === tune.id && saved[0]?.[1] === false && typeof picked === 'string' && picked !== tune.answer, 'the tune, saved', [missed, saved[0]]],
       [first.given === home.numbers.join(' ') && first.last === '?:at+empty' && first.tiles === home.choices.map(({ value }) => `${value}:false`).join(' ') && first.check === true, 'the phrase', first],
       [tried.last === `${other}:` && tried.tiles === home.choices.map(({ value }) => `${value}:${value === other}`).join(' ') && tried.check === false, 'an ending tried', tried],
       [done.last === `${home.answer}:right` && done.was === '' && heard, 'the phrase, marked', done],
