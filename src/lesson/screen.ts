@@ -914,7 +914,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   const shortScreen = () => (doc.defaultView?.matchMedia('(max-height: 600px)').matches ?? false);
 
   // The answers slide up by the part of the sheet that sits above the Check button, and 12 px
-  // more, never past the material above them. The sheet rises at the same time.
+  // more, never past the material above them that is still showing. The sheet rises at the same time.
   function lift() {
     const stageEl = must('#stage');
     const sheetEl = must('#sheet');
@@ -928,7 +928,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const hint = stageEl.querySelector<HTMLElement>('.hint12')?.offsetHeight ?? 0;
       // A short screen has a shorter sheet, and the answers also move up through their own space above. That leaves the sheet's 12 px over the keys.
       const spare = shortScreen() ? SPACE : 0;
-      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16 + spare;
+      // A play button that went as the sheet came is the last thing above them, and leaves them its room.
+      const gone = above.lastElementChild instanceof HTMLElement && above.lastElementChild.matches('.play82.gone82') ? above.lastElementChild : null;
+      const freed = gone ? gone.offsetHeight + (parseFloat(getComputedStyle(gone).marginTop) || 0) : 0;
+      const room = stageEl.offsetTop + hint - (above.offsetTop + above.offsetHeight) - 16 + spare + freed;
       const by = Math.max(0, Math.min(Math.round(goEl.getBoundingClientRect().top - sheetEl.getBoundingClientRect().top) + 12, room));
       twoFrames(() => {
         if (stageEl.isConnected) stageEl.style.transform = `translateY(-${by}px)`;
