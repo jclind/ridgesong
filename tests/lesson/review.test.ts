@@ -17,6 +17,12 @@ describe('the cards', () => {
     ]);
   });
 
+  it('say which chord of a chart was asked about, or which chart was moved, when two read the same', () => {
+    const chart = (bars: string[], asked?: number): Ask => ({ form: 'chart', id: null, key: 'G', text: asked === undefined ? 'Move this chart to C' : 'Which number is this chord?', bars, chords: [], numbers: [], ...(asked === undefined ? { into: 'C' } : { asked }), choices: [], answer: [], right: '', wrong: '' });
+    expect(cardTexts([chart(['G', 'C', 'D', 'G'], 1)]).map((card) => card.more)).toEqual(['Key of G']);
+    expect(cardTexts([chart(['G', 'C', 'D', 'G'], 1), chart(['G', 'C', 'D', 'G'], 2), chart(['G', 'Em', 'C', 'D']), chart(['G', 'D', 'C', 'G'])]).map((card) => card.more)).toEqual(['Key of G: C', 'Key of G: D', 'Key of G: G Em C D', 'Key of G: G D C G']);
+  });
+
   it('say the key, so the same words in two keys read apart', () => {
     const inKey = (ask: Ask, key: string): Ask => ({ ...ask, key });
     expect(cardTexts([inKey(keys('Tap the 6'), 'G'), inKey(keys('Tap the 6'), 'A minor'), inKey(shown('Which chord is this?', [62]), 'C'), inKey(shown('Which chord is this?', [64]), 'C')]).map((card) => card.more)).toEqual(['Key of G', 'Key of A minor', 'Key of C: D', 'Key of C: E']);

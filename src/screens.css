@@ -1799,3 +1799,17 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 
 /* A hearing question: one place, and before a low note its chord, as three note heads. */
 .slot82.lead83 { color: var(--muted); }
+
+/* A chord chart: its letters in the squares of a heard change, the answer under the bar asked about, and a second row for the key it is moved to. */
+.chart84 { top: 0; }
+.chart84 .slot82.given b { font-weight: 600; }
+.chart84 .slot82.given.asked84 { background: #FCFCF9; --ring82: inset 0 0 0 2.5px var(--ink); }
+/* Each bar's number, under its letter once the answer is checked. */
+.num84 { height: 20px; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--muted); visibility: hidden; }
+.num84.shown84 { visibility: visible; }
+.into84 { display: flex; align-items: center; height: 32px; margin: 26px 0 22px; }
+/* A chart's tiles sit in one row, four as well as three, so the sheet covers none of them. */
+.tiles.row84:not(.three) { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+@media (max-height: 600px) {
+  .into84 { margin: 10px 0 20px; }
+}

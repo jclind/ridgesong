@@ -20,6 +20,10 @@ export function skillOfQuestion(question: Question): Skill {
       return 'hearNote';
     case 'nameChord':
       return question.presentation === 'see' ? 'name' : 'hearChord';
+    // A chart is read by sight: a chord's name to its number, or to its name in another key.
+    case 'readChart':
+    case 'moveChart':
+      return 'name';
     case 'fillChange':
     case 'pickChange':
       return 'hearChord';

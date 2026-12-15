@@ -33,6 +33,9 @@ describe('askFor on every question a lesson can ask', () => {
           for (const want of ask.answer) expect(ask.choices.map((choice) => choice.value)).toContain(want);
           expect(ask.shown).toHaveLength(ask.chords.length);
           expect(ask.right).not.toBe('');
+        } else if (ask.form === 'chart') {
+          for (const want of ask.answer) expect(ask.choices.map((choice) => choice.value)).toContain(want);
+          expect(ask.right).not.toBe('');
         } else {
           expect(ask.choices.map((choice) => choice.value)).toContain(ask.answer);
           expect(ask.right).not.toBe('');

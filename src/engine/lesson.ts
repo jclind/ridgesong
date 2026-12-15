@@ -5,6 +5,8 @@
  */
 import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
+import { chordByNumber } from './chords';
+import type { ChordNumber } from './chords';
 import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
 import { answerMode, createQuestion, familyMembers, heardNotes, isListening, questionById, reviewKey } from './questions';
@@ -40,17 +42,19 @@ const byNumber = (a: string, b: string) => parseInt(a, 10) - parseInt(b, 10) || 
 /**
  * The answer tiles for a label question asked at lesson number `at`: the right answer and
  * up to three others. A change named by ear has one set of tiles for all its chords: the
- * chords it holds, and other taught chords up to four. For a chord, the others are chords the section has taught by then
+ * chords it holds, and other taught chords up to four. A chart that is moved has the same, each by its name in the new key. For a chord, the others are chords the section has taught by then
  * and no other, so a tile never names a chord the learner hasn't met. The one exception is
  * a lesson with a single chord taught, which borrows the next chord the section teaches so
  * there is something to choose between.
  * Returns `undefined` for a question answered by tapping.
  */
 export function choicesFor(section: SectionSpec, at: number, question: Question, random: Random): readonly string[] | undefined {
-  if (question.kind === 'pickChange') {
-    const own = [...new Set<string>(question.answer)];
+  if (question.kind === 'pickChange' || question.kind === 'moveChart') {
+    const own = [...new Set<string>(question.steps)];
     const rest = section.chords.filter((item) => !own.includes(item.chord) && taughtIn(section, item.idea) <= at).map((item) => item.chord);
-    return [...own, ...shuffled(rest, random).slice(0, Math.max(0, CHOICES - own.length))].sort(byNumber);
+    const numbers = [...own, ...shuffled(rest, random).slice(0, Math.max(0, CHOICES - own.length))].sort(byNumber);
+    // A moved chart's tiles are the same chords by name, in the key it is moved to.
+    return question.kind === 'moveChart' ? numbers.map((chord) => chordByNumber(question.targetKey, chord as ChordNumber).name) : numbers;
   }
   if (answerMode(question) !== 'label') return undefined;
   const answer = question.answer as string;

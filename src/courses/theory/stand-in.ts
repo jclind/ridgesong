@@ -50,7 +50,10 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'followChange':
     case 'fillChange':
     case 'pickChange':
+    case 'readChart':
       return question.key === KEY && question.steps.every(known) ? [...new Set(question.steps.map(chordIdea))] : null;
+    case 'moveChart':
+      return question.sourceKey === KEY && question.targetKey === BACK && question.steps.every(known) ? ['back', ...new Set(question.steps.map(chordIdea))] : null;
     case 'transposeChord':
       return question.sourceKey === KEY && question.targetKey === BACK && known(question.sourceChord) ? ['back', chordIdea(question.sourceChord)] : null;
     case 'hearBass':
@@ -82,6 +85,11 @@ const missing = (...changes: [Taught[], number][]) => all(changes, ([steps, plac
 const named = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'pickChange', key: KEY, steps: list }));
 const MISSING = missing([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '5', '1'], 1], [['4', '5', '1'], 0]);
 const NAMED = named(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '5', '6m', '4'], ['6m', '4', '1', '5']);
+// A chart is read, one bar's number asked for. Or it is moved back to C, a chord's name for each bar.
+const read = (...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => ({ kind: 'readChart', key: KEY, steps, bar }));
+const moved = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'moveChart', sourceKey: KEY, targetKey: BACK, steps: list }));
+const READ = read([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '6m', '4', '5'], 1], [['6m', '4', '1', '5'], 0]);
+const MOVED = moved(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '6m', '4', '5'], ['6m', '4', '1', '5']);
 
 // Notes on the lesson keyboard, middle C (60) up to E (76).
 const G: Record<Taught, readonly number[]> = { '1': [67, 71, 74], '2m': [69, 72, 76], '4': [60, 64, 67], '5': [62, 66, 69], '6m': [64, 67, 71] };
@@ -133,7 +141,7 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'stand-in-back', title: 'Move it back to C', kind: 'lesson', teaches: ['back'],
     teach: { title: 'Move it back to C', text: 'Make C home again and the numbers move with it. 1 is C, 4 is F, and 5 is G.', parts: [partInC('1'), partInC('4'), partInC('5')] },
-    slots: [ask(moveBack), ask(moveBack), ask(hear(...MINORS)), ask(moveBack), ask(hear(...MINORS)), orReview(build(...FIVE)), orReview(hear(...MAJORS)), orReview(build(...FIVE)), ask(MIXED_CHANGES), ask(hearNote(EVERY))],
+    slots: [ask(moveBack), ask(READ), ask(MOVED), ask(moveBack), ask(hear(...MINORS)), orReview(build(...FIVE)), orReview(hear(...MAJORS)), ask(MOVED), ask(MIXED_CHANGES), ask(hearNote(EVERY))],
     reviews: [...FIVE.map(chordIdea), 'seven', 'scale', 'home'],
   },
   {

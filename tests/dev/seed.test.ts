@@ -152,7 +152,7 @@ describe('the seeded states', () => {
     expect(streak(seeded)).toMatchObject({ current: lessons.length + 1, todayDone: true });
   });
 
-  it('section-2-partway, heard-change, section-2-last, section-2-done: section 2, for a course that has one', async () => {
+  it('section-2-partway, heard-change, read-chart, section-2-last, section-2-done: section 2, for a course that has one', async () => {
     const two = withStandIn(THEORY);
     const inTwo = (name: string) => seed(name, { course: two, now: NOW, timeZone: ZONE });
     const partway = await inTwo('section-2-partway');
@@ -165,6 +165,12 @@ describe('the seeded states', () => {
     expect(opened?.run).toMatchObject({ kind: 'lesson', section: STAND_IN.id, lesson: 'stand-in-hear' });
     expect(opened?.type === 'start' ? opened.questions.slice(0, 2).map(({ id }) => id.split(':')[1]) : []).toEqual(['fillChange', 'pickChange']);
     expect(heard.events.some((event) => event.type === 'answer' && event.run.id === opened?.run.id)).toBe(false);
+    // A lesson open on a chart to read, one question in, with a chart to move after it.
+    const chart = await inTwo('read-chart');
+    const reading = chart.events.filter((event) => event.type === 'start').at(-1);
+    expect(reading?.run).toMatchObject({ kind: 'lesson', section: STAND_IN.id, lesson: 'stand-in-back' });
+    expect(reading?.type === 'start' ? reading.questions.slice(1, 3).map(({ id }) => id.split(':')[1]) : []).toEqual(['readChart', 'moveChart']);
+    expect(chart.events.filter((event) => event.type === 'answer' && event.run.id === reading?.run.id)).toHaveLength(1);
     const last = await inTwo('section-2-last');
     const run = last.events.filter((event) => event.type === 'start').at(-1)?.run;
     expect(run).toMatchObject({ kind: 'checkpoint', section: STAND_IN.id });
@@ -246,7 +252,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'move-to-g', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'heard-change', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'move-to-g', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'heard-change', 'read-chart', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });
