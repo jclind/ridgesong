@@ -27,6 +27,8 @@ export interface SlotSpec {
   readonly pool: readonly QuestionSpec[];
   /** True when a due review takes this place if one is waiting. */
   readonly yields?: boolean;
+  /** The answer tiles this place shows, where the lesson means to narrow them. They are used when the drawn question's answer is one of them, and a review that takes the place keeps its own. */
+  readonly tiles?: readonly string[];
 }
 
 export const LESSON_LENGTH = 10;

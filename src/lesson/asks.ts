@@ -6,7 +6,7 @@ import { lessonTune, wholeTune } from '../cards/section';
 import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
-import type { ChordNumber } from '../engine/chords';
+import type { ChordNumber, Degree } from '../engine/chords';
 import type { CourseSpec, SectionSpec, TeachSpec } from '../engine/course';
 import { changeWords, choiceName, keySlips, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
@@ -15,7 +15,7 @@ import type { Key } from '../engine/keys';
 import { pitchClass } from '../engine/pitch';
 import { voiceRooted } from '../engine/progressions';
 import type { VoicedChord } from '../engine/progressions';
-import { COMPARED } from '../engine/questions';
+import { COMPARED, createQuestion } from '../engine/questions';
 import type { TuneChordQuestion } from '../engine/questions';
 import { TUNES } from '../engine/tunes';
 import type { Tune } from '../engine/tunes';
@@ -199,6 +199,12 @@ function keysOf(section: SectionSpec): readonly Key[] {
 /** How far over its chords the first visit's tune plays when a lesson asks about them. A section's tune sits an octave over its own. */
 const OVER_CHORDS = 12;
 
+/** The note a heard note question sounds for a scale number. */
+function heardNote(key: Key, degree: Degree): number {
+  const question = createQuestion({ kind: 'hearNote', key, degree });
+  return question.kind === 'hearNote' ? question.midi : 0;
+}
+
 /** A tune and its chords moved from the key they are written in to the key a question asks in, by the shorter way, up or down. */
 function inKey(tune: CardTune, from: Key, to: Key): CardTune {
   if (from === to) return tune;
@@ -218,8 +224,8 @@ function askedTune(question: TuneChordQuestion, section: SectionSpec | undefined
   const extra = course?.tunes?.find((one) => one.id === question.tune);
   if (extra) return { title: extra.title, tune: inKey(lessonTune(extra, TUNES[question.tune]), extra.key, question.key) };
   const first = course?.warmup?.tune;
-  if (first?.id !== question.tune || first.key !== question.key || !first.chords) throw new Error(`No tune to ask ${question.id} about`);
-  return { title: first.title, tune: { notes: first.notes.map(([midi, beats]) => [midi + OVER_CHORDS, beats] as const), beat: first.beat, chords: first.chords } };
+  if (first?.id !== question.tune || !first.chords) throw new Error(`No tune to ask ${question.id} about`);
+  return { title: first.title, tune: inKey({ notes: first.notes.map(([midi, beats]) => [midi + OVER_CHORDS, beats] as const), beat: first.beat, chords: first.chords }, first.key, question.key) };
 }
 
 /**
@@ -278,9 +284,10 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
     case 'fillChange':
     case 'pickChange': {
       const whole = question.kind === 'pickChange';
+      const given = question.kind === 'pickChange' ? question.given ?? [] : [];
       return {
         ...base, form: 'change', cadence: whole ? midiOf(question.cadence) : [], cadenceLabels: whole ? numbersOf(question.cadence) : [],
-        chords: question.chords, shown: question.steps.map((step, place) => (whole || place === question.missing ? null : step)), answer: question.steps,
+        chords: question.chords, shown: question.steps.map((step, place) => (question.kind === 'pickChange' ? (given.includes(place) ? step : null) : place === question.missing ? null : step)), answer: question.steps,
         choices, ...first,
       };
     }
@@ -289,7 +296,12 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
     case 'moveChart':
       return { ...base, form: 'chart', bars: question.names, chords: question.chords, numbers: question.steps, into: keyName(question.targetKey), moved: question.moved, choices, answer: question.answer, ...first };
     case 'hearNote':
-      return { ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)], choices, answer: question.answer, ...first };
+      return {
+        ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)],
+        // A compared note's tiles each play their own note, where the note itself sounds.
+        ...(question.presentation === 'compare' ? { compare: choices.map(({ value }) => [inRange(heardNote(question.key, Number(value) as Degree))]) } : {}),
+        choices, answer: question.answer, ...first,
+      };
     case 'tuneChord': {
       const { title, tune } = askedTune(question, section, course);
       const sung: Tune = TUNES[question.tune];

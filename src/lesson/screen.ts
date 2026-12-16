@@ -705,19 +705,21 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** The row of places a heard change has, the last one open, over a tile for each ending. */
   function homeHTML(Q: HomeAsk): { material: string; stage: string } {
     const got = st.a ?? null;
-    const ok = got === Q.answer;
+    // Which ending is home is the ear's own call, so the ending that was picked is the one that stands.
+    const home = got ?? Q.answer;
+    const ok = got !== null;
     const under = (was: string) => `<small class="was82">${was ? `<i>You: ${esc(was)}</i>` : ''}</small>`;
     const given = (number: string, place: number) => `<span class="slot82 given" role="img" aria-label="Chord ${place + 1}, ${esc(number)}"><b>${esc(number)}</b></span>`;
     const head = `<i class="head82${cueAt >= 0 ? ' on' : ''}" style="--k:${Math.max(0, cueAt)}" aria-hidden="true"></i>`;
     const gone = st.checked === true && why(Q) !== '';
     const again = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
     const last = st.checked
-      ? `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="Home is ${esc(Q.answer)}.${ok ? '' : ` You picked ${esc(got ?? '')}.`}"><b>${esc(Q.answer)}</b></span>${under(ok ? '' : got ?? '')}</div>`
+      ? `<div class="place82"><span class="slot82 ${ok ? 'right' : 'fix'}" role="img" aria-label="You picked ${esc(home)}."><b>${esc(home)}</b></span>${under('')}</div>`
       : `<div class="place82"><span class="slot82${got === null ? ' at empty' : ''}" role="img" aria-label="${got === null ? 'The last chord, not picked yet' : `The last chord, ${esc(got)}`}"><b>${esc(got ?? '?')}</b></span>${under('')}</div>`;
     const row = `<div class="slots82" role="group" aria-label="The phrase">${head}${Q.numbers.map((number, place) => `<div class="place82">${given(number, place)}${under('')}</div>`).join('')}${last}</div>`;
     const stage = `<div class="tiles tiles82 pair85" role="group" aria-label="Endings. Each plays the phrase with its chord last.">${Q.choices.map((choice) => {
       const a = choice.value;
-      const cls = st.checked ? (a === Q.answer ? (ok ? ' right' : ' fix') : a === got ? ' wrong' : ' dim') : a === got ? ' on' : '';
+      const cls = st.checked ? (a === home ? ' right' : ' dim') : a === got ? ' on' : '';
       return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === got}"${st.checked ? ' tabindex="-1"' : ''}>${st.checked ? '' : SOUNDS}<b>${esc(a)}</b><small>${esc(choice.name)}</small></button>`;
     }).join('')}</div>`;
     return { material: `<div class="change82 home85">${row}${again}</div>`, stage };
@@ -1036,7 +1038,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'keys') lastKey = stepOf(Q).key ?? Q.key ?? lastKey;
     else lastKey = Q.key ?? lastKey;
     st.checked = true;
-    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : Q.form === 'chart' ? chartOpen(Q).every((bar) => st.slots?.[bar] === chartWant(Q, bar)) : st.a === Q.answer;
+    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : Q.form === 'chart' ? chartOpen(Q).every((bar) => st.slots?.[bar] === chartWant(Q, bar)) : Q.form === 'home' ? st.a !== undefined : st.a === Q.answer;
     st.bounce = st.ok;
     stopTimers();
     cueAt = -1;
@@ -1186,7 +1188,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         }
         if (target.closest('#hear')) {
           if (Q.form === 'change') return playChange(Q);
-          if (Q.form === 'home') return playHome(Q, Q.answer);
+          if (Q.form === 'home') return playHome(Q, st.a ?? Q.answer);
           // A chart that was read gives the chord asked about. One that was moved plays in its new key.
           if (Q.form === 'chart') return Q.asked === undefined ? playChart(Q, Q.moved ?? Q.chords) : playChart(Q, [Q.chords[Q.asked] ?? []], Q.asked);
           // What a play button or the key's label started stops whole, so the rest of it can't sound over the answer.

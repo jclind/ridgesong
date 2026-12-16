@@ -12,7 +12,8 @@ import type { Handoff } from '../core/handoff';
 import { questionId } from '../core/question-id';
 import type { CourseSpec } from '../engine/course';
 import type { Finished, TryEnded } from '../lesson/next';
-import { checkpointEnds, checkpointScore } from '../progress/checkpoint';
+import { isHeardId } from '../engine/questions';
+import { checkpointEnds, checkpointScore, lostByEar } from '../progress/checkpoint';
 import { POLICY } from '../progress/policy';
 import { HOME } from '../shell/routes';
 import type { AppRoute, CheckpointEndRoute } from '../shell/routes';
@@ -58,8 +59,9 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
     const leave = (id: string) => finished.leave({ run: id, firstToday: streak !== undefined });
 
     if (ended.result !== 'passed') {
+      const score = checkpointScore(log(), run, isHeardId);
       climbPage(el, ctx, {
-        got: Math.min(POLICY.checkpoint.right - 1, checkpointScore(log(), run).right), goal: POLICY.checkpoint.right,
+        got: Math.min(POLICY.checkpoint.right - 1, score.right), goal: POLICY.checkpoint.right, byEar: lostByEar(score),
         topic: topicOf(log(), section, run), note,
         onAgain: () => go({ name: 'lesson', params: { section: section.id, lesson: spot.lesson, ...(streak === undefined ? {} : { streak }) } }),
         // The streak page waits until the learner leaves, so the climb isn't followed by a party.

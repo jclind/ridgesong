@@ -123,10 +123,9 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     // The places hold the new names, and every bar's number shows under it. The line says what stayed the same.
     case 'moveChart':
       return [{ right: `Still ${question.steps.join(', ')}, now in ${question.targetKey}.`, wrong: `It's ${question.answer.join(', ')}. Still ${question.steps.join(', ')}.` }];
-    case 'findHomeChord': {
-      const line = homeWords(question.steps, question.answer);
-      return [{ right: line, wrong: `It's ${question.answer}. ${line}` }];
-    }
+    // Which ending is home is the ear's own call, so the line is the same for either pick.
+    case 'findHomeChord':
+      return [same('Either can be home. The 1 is the brighter one, and the 6m the darker.')];
     case 'hearBass':
       return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
@@ -141,16 +140,6 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     case 'followChange':
       return question.steps.map((step) => ({ right: `${chordLetters(question.key, step)} is the ${step} chord.`, wrong: `It's ${chordLetters(question.key, step)}.` }));
   }
-}
-
-/**
- * Why a phrase comes home where it does, in numbers, since the screen holds no letters. The 5
- * pulls to the 1 whatever came before it. With no 5 before the end, a phrase settles where it began.
- */
-function homeWords(steps: readonly ChordNumber[], home: ChordNumber): string {
-  const [first, last] = [steps[0], steps[steps.length - 1]];
-  if (home === '1') return last === '5' ? (first === '6m' ? 'It starts on 6m, and the 5 still pulls back to 1.' : 'The 5 pulls back to 1.') : 'It settles on 1.';
-  return first === home ? `It starts on ${home} and settles back on it.` : `It settles on ${home}, the darker home.`;
 }
 
 /**

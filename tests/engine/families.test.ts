@@ -175,13 +175,17 @@ describe('a due family in the lesson a section keeps for review', () => {
       const asked = heard(history, seed);
       expect(asked.map(({ id }) => reviewKey(id)).sort()).toEqual(['hear:1', 'hear:4', 'hear:5']);
       expect(asked.find(({ id }) => reviewKey(id) === 'hear:1')?.id).toMatch(/^v2:nameChord:C:1:hear:(low|mid|wide)$/);
-      // A chord that isn't due is asked as the lesson has it.
-      expect(asked.filter(({ id }) => reviewKey(id) !== 'hear:1').map(({ id }) => id).sort()).toEqual(['v1:nameChord:C:4:hear', 'v1:nameChord:C:5:hear']);
+      // A chord that isn't due is asked in any of the spacings the lesson has it in.
+      for (const { id } of asked.filter((question) => reviewKey(question.id) !== 'hear:1')) expect(id).toMatch(/^(v1:nameChord:C:[45]:hear|v2:nameChord:C:[45]:hear:(low|mid|wide))$/);
     }
   });
 
-  it('asks every chord as the lesson has it when none is due', () => {
-    expect(heard([], 'a').map(({ id }) => id).sort()).toEqual(['v1:nameChord:C:1:hear', 'v1:nameChord:C:4:hear', 'v1:nameChord:C:5:hear']);
+  it('asks every chord once when none is due, in one of the spacings the lesson has', () => {
+    for (const seed of SEEDS.slice(0, 20)) {
+      const asked = heard([], seed);
+      expect(asked.map(({ id }) => reviewKey(id)).sort()).toEqual(['hear:1', 'hear:4', 'hear:5']);
+      for (const { id } of asked) expect(id).toMatch(/^(v1:nameChord:C:[145]:hear|v2:nameChord:C:[145]:hear:(low|mid|wide))$/);
+    }
   });
 });
 

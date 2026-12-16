@@ -52,15 +52,12 @@ describe('which ending is home', () => {
     for (const id of ['v1:findHomeChord:C:1-4-5', 'v1:findHomeChord:C:1-4-5:4', 'v1:findHomeChord:C:1-4:1', 'v1:findHomeChord:X:1-4-5:1', 'v1:findHomeChord:C:1--5:1', 'v1:findHomeChord:Am:1-4-5:1', 'v2:findHomeChord:C:1-4-5:1']) expect(questionById(id), id).toBeNull();
   });
 
-  it('says in numbers why the phrase comes home there, and is reviewed as itself', () => {
+  it('says the same line for either pick, since which ending is home is the ear\'s own call, and is reviewed as itself', () => {
     const words = (steps: ChordNumber[], home: ChordNumber) => sheetWords(createQuestion({ kind: 'findHomeChord', key: 'C', steps, home }))[0];
-    expect(words(['1', '4', '5'], '1')).toEqual({ right: 'The 5 pulls back to 1.', wrong: "It's 1. The 5 pulls back to 1." });
-    expect(words(['6m', '4', '5'], '1')?.right).toBe('It starts on 6m, and the 5 still pulls back to 1.');
-    expect(words(['6m', '5', '4'], '6m')).toEqual({ right: 'It starts on 6m and settles back on it.', wrong: "It's 6m. It starts on 6m and settles back on it." });
-    expect(words(['1', '5', '4'], '1')?.right).toBe('It settles on 1.');
-    expect(words(['1', '5', '4'], '6m')?.right).toBe('It settles on 6m, the darker home.');
+    const line = 'Either can be home. The 1 is the brighter one, and the 6m the darker.';
+    for (const [steps, home] of [[['1', '4', '5'], '1'], [['6m', '4', '5'], '1'], [['6m', '5', '4'], '6m']] as [ChordNumber[], ChordNumber][]) expect(words(steps, home)).toEqual({ right: line, wrong: line });
     // No letter is in the line, since the screen shows the phrase in numbers.
-    for (const line of [words(['1', '4', '5'], '1'), words(['6m', '5', '4'], '6m')]) expect(line?.wrong).not.toMatch(/[A-G]\b(?!t)/);
+    expect(line).not.toMatch(/\b[A-G]\b/);
     expect(reviewKey(question.id)).toBe(question.id);
   });
 

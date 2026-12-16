@@ -4,10 +4,12 @@
  */
 import type { RunKind } from '../core/events';
 
-/** What a checkpoint asks for a pass: enough right, and nothing else. A miss that puts that out of reach ends the try. */
+/** What a checkpoint asks for a pass: enough right, and no more than a few missed by ear. A miss that puts either out of reach ends the try. */
 export interface CheckpointRule {
   readonly questions: number;
   readonly right: number;
+  /** The most questions by ear a pass may miss. Half a checkpoint is by ear, so a learner who reads well and doesn't listen can't pass on sight alone. */
+  readonly earMisses: number;
 }
 
 export interface TestRule {
@@ -59,7 +61,7 @@ export const POLICY: ProgressPolicy = {
   dayLesson: { lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: true },
   failedCheckpoint: { inksStop: false, retry: 'at-once', countsAsDayLesson: true, missesGoToReview: true },
   freezes: { atStart: 2, most: 2, lessonDaysToEarn: 7 },
-  checkpoint: { questions: 10, right: 8 },
+  checkpoint: { questions: 10, right: 8, earMisses: 1 },
   // Half by ear, and four days after the checkpoint, so the card is mastered on what stayed and not on what was just played.
   test: { questions: 12, byEar: 6, missesToFail: 3, triesPerDay: 1, opensAfterDays: 4 },
 };

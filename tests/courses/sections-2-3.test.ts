@@ -57,9 +57,15 @@ describe('sections 2 and 3 as data', () => {
     expect([...keysOf('four-chords-in-g')]).toEqual(['G']);
   });
 
-  it("section 2 asks about section 1's tune in both keys, and about its own only in its mastery test", () => {
+  it("section 2 asks about section 1's tune in both keys and the first visit's in G, and about its own only in its mastery test", () => {
     const asked = new Set(SEEDS.flatMap((seed) => built(SECTION_2, 'tune-you-earned', seed).flatMap(({ question }) => (question.kind === 'tuneChord' ? [`${question.tune} ${question.key}`] : []))));
-    expect([...asked].sort()).toEqual(['amazing-grace C', 'amazing-grace G']);
+    expect([...asked].sort()).toEqual(['amazing-grace C', 'amazing-grace G', 'hot-cross-buns G']);
+    // Two of its words are over the 4 and two over the 1, though the tune sits on the 1 most of its length, and the other tune brings the 5.
+    for (const seed of SEEDS) {
+      const tunes = built(SECTION_2, 'tune-you-earned', seed).flatMap(({ question }) => (question.kind === 'tuneChord' ? [question] : []));
+      expect(tunes.filter(({ tune }) => tune === 'amazing-grace').map(({ answer }) => answer).sort()).toEqual(['1', '1', '4', '4']);
+      expect(tunes.filter(({ tune }) => tune === 'hot-cross-buns')).toHaveLength(1);
+    }
     expect(SECTION_2.testOnly.every((spec) => spec.kind === 'tuneChord' && spec.tune === SECTION_2.tune.id)).toBe(true);
     expect(SECTION_2.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)).some((spec) => spec.kind === 'tuneChord' && spec.tune === SECTION_2.tune.id)).toBe(false);
   });
@@ -85,24 +91,39 @@ describe('sections 2 and 3 as data', () => {
     }
   });
 
-  it('section 3 asks which ending is home in its fourth lesson and never in its checkpoint', () => {
+  it('section 3 tries a phrase with each ending once, then names the ending that was heard, and neither is in its checkpoint', () => {
     for (const seed of SEEDS) {
-      expect(kinds(built(SECTION_3, 'which-is-home', seed)).filter((kind) => kind === 'findHomeChord')).toHaveLength(4);
+      const items = built(SECTION_3, 'which-is-home', seed);
+      expect(kinds(items).slice(0, 3)).toEqual(['findHomeChord', 'fillChange', 'fillChange']);
+      expect(kinds(items).filter((kind) => kind === 'findHomeChord')).toHaveLength(1);
+      // A phrase heard whole with its last chord to name: the 1 or the 6m, and those two tiles.
+      const endings = items.filter(({ question }) => question.kind === 'fillChange' && question.missing === 3);
+      expect(endings).toHaveLength(3);
+      for (const { question, choices } of endings) {
+        expect(choices).toEqual(['1', '6m']);
+        expect(['1', '6m']).toContain(question.answer);
+      }
       expect(kinds(built(SECTION_3, 's3-checkpoint', seed))).not.toContain('findHomeChord');
+      expect(built(SECTION_3, 's3-checkpoint', seed).some(({ question }) => question.kind === 'fillChange' && question.missing === 3)).toBe(false);
     }
+    // Each opening comes with both endings, so the three numbers on the screen don't say which one sounded.
+    const pool = SECTION_3.lessons[3]?.slots[1]?.pool.flatMap((spec) => (spec.kind === 'fillChange' ? [spec] : [])) ?? [];
+    const byOpening = new Map<string, Set<string>>();
+    for (const spec of pool) byOpening.set(`${spec.key} ${spec.steps.slice(0, 3).join(' ')}`, (byOpening.get(`${spec.key} ${spec.steps.slice(0, 3).join(' ')}`) ?? new Set()).add(spec.steps[3] ?? ''));
+    expect(byOpening.size).toBe(6);
+    for (const endings of byOpening.values()) expect([...endings].sort()).toEqual(['1', '6m']);
   });
 
-  it("section 3's checkpoint hears every chord, and the 6m at least twice", () => {
+  it("section 3's checkpoint is half by ear and builds the 6m, and no place by ear says which chord it holds", () => {
+    const firsts = new Set<string>();
     for (const seed of SEEDS) {
       const items = built(SECTION_3, 's3-checkpoint', seed);
-      const byEar = items.filter(({ question }) => isListening(question));
-      expect(byEar).toHaveLength(5);
-      const heard = byEar.flatMap(({ question }) => ('steps' in question ? question.steps : 'chord' in question ? [question.chord] : []));
-      // The low note can be any chord's, so it is left out of the count.
-      const counted = byEar.filter(({ question }) => question.kind !== 'hearBass').flatMap(({ question }) => ('steps' in question ? question.steps : 'chord' in question ? [question.chord] : []));
-      for (const chord of ['1', '4', '5', '6m']) expect(heard, `${seed} ${chord}`).toContain(chord);
-      expect(counted.filter((chord) => chord === '6m').length, seed).toBeGreaterThanOrEqual(2);
+      expect(kinds(items)).toEqual(['nameChord', 'spellChord', 'pickChange', 'readChart', 'fillChange', 'spellChord', 'nameChord', 'moveChart', 'hearBass', 'nameChord']);
+      expect(items.filter(({ question }) => isListening(question))).toHaveLength(5);
+      expect(items[1]?.question).toMatchObject({ kind: 'spellChord', chord: '6m' });
+      firsts.add(String(items[0]?.question.answer));
     }
+    expect([...firsts].sort()).toEqual(['1', '4', '5', '6m']);
   });
 
   it("section 3's lesson about a tune uses one that is on no card, in the key the section's card is in", () => {

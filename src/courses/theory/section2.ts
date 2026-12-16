@@ -11,8 +11,9 @@ import type { ChordNumber, Degree } from '../../engine/chords';
 import { DEGREES } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import type { Key } from '../../engine/keys';
+import { VOICINGS } from '../../engine/progressions';
 import type { Question, QuestionSpec } from '../../engine/questions';
-import { TUNES, askableStops } from '../../engine/tunes';
+import { TUNES, askableStops, chordUnder } from '../../engine/tunes';
 
 const KEY = 'G';
 /** The key section 1 was in, which this section keeps coming back to. */
@@ -20,6 +21,8 @@ const BACK = 'C';
 const TUNE = 'ode-to-joy';
 /** Section 1's tune, which the learner has earned. */
 const GRACE = 'amazing-grace';
+/** The first visit's tune, which has the 5 that section 1's tune lacks. */
+const BUNS = 'hot-cross-buns';
 
 const THREE = ['1', '4', '5'] as const satisfies readonly ChordNumber[];
 type Taught = (typeof THREE)[number];
@@ -81,7 +84,9 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'tuneChord':
       if (!both(question.key) || !known(question.answer)) return null;
       // The section's own tune is asked about once the section is finished. Section 1's is asked about in a lesson.
-      return question.tune === TUNE ? (question.key === KEY ? ['tune', chordIdea(question.answer)] : null) : question.tune === GRACE ? ['earned-tune', chordIdea(question.answer)] : null;
+      if (question.tune === TUNE) return question.key === KEY ? ['tune', chordIdea(question.answer)] : null;
+      // Section 1 asked about the first visit's tune in C. Here it is asked about in G.
+      return question.tune === GRACE || (question.tune === BUNS && question.key === KEY) ? ['earned-tune', chordIdea(question.answer)] : null;
     // Section 3 teaches which chord is home.
     case 'findHomeChord':
       return null;
@@ -96,6 +101,10 @@ const nameNote = all(DEGREES, (degree: Degree) => ({ kind: 'nameNote', key: KEY,
 const build = all(THREE, (chord) => ({ kind: 'spellChord', key: KEY, chord }));
 const see = all(THREE, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'see' }));
 const hear = all(THREE, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'hear' }));
+/** The same chords in each of the three spacings a heard chord has. A lesson still asks each chord once. */
+const spaced: readonly QuestionSpec[] = [...hear, ...VOICINGS.flatMap((voicing) => all(THREE, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'hear', voicing })))];
+/** F#, the one black key of G, to tap and to name. */
+const SEVEN: readonly QuestionSpec[] = [{ kind: 'findNote', key: KEY, degree: 7 }, { kind: 'nameNote', key: KEY, degree: 7 }];
 const hearInC = all(THREE, (chord) => ({ kind: 'nameChord', key: BACK, chord, presentation: 'hear' }));
 /** A chord heard beside its answers, each of which can be played to compare. It is how G is first heard. */
 const compare = all(THREE, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'compare' }));
@@ -104,24 +113,44 @@ const change = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'followCh
 const missing = (...changes: [Taught[], number][]) => all(changes, ([steps, place]) => ({ kind: 'fillChange', key: KEY, steps, missing: place }));
 const read = (...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => ({ kind: 'readChart', key: KEY, steps, bar }));
 const named = (key: Key, ...steps: Taught[][]) => all(steps, (list) => ({ kind: 'pickChange', key, steps: list }));
+/** Four chords heard with two of their numbers given and two to name. */
+const twoToName = (key: Key, ...changes: [Taught[], number[]][]) => all(changes, ([steps, given]) => ({ kind: 'pickChange', key, steps, given }));
 const moved = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'moveChart', sourceKey: BACK, targetKey: KEY, steps: list }));
 
 /** Changes to build in G. */
 const CHANGES = change(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4', '5'], ['4', '5', '1'], ['5', '4', '1']);
-/** A change heard in G with one chord left out. */
-const MISSING = missing([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2], [['1', '4', '1', '5'], 1], [['1', '4', '1', '5'], 3]);
-/** A chart of four bars in G, one bar's number asked for. */
-const CHARTS = read([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2], [['1', '4', '1', '5'], 3], [['4', '1', '5', '1'], 0]);
+/** A change heard in G with one chord left out. As in section 1, each thing the screen can show has each of the three chords as what was left out. */
+const MISSING = missing(
+  [['1', '4', '5', '1'], 1], [['1', '1', '5', '1'], 1], [['1', '5', '5', '1'], 1],
+  [['1', '4', '5', '1'], 2], [['1', '4', '4', '1'], 2], [['1', '4', '1', '1'], 2],
+  [['1', '5', '4', '1'], 1], [['1', '4', '4', '1'], 1], [['1', '1', '4', '1'], 1],
+  [['1', '5', '4', '1'], 2], [['1', '5', '5', '1'], 2], [['1', '5', '1', '1'], 2],
+);
+/** A chart of four bars in G, one bar's number asked for. Each of the three numbers is the answer as often as the others. */
+const CHARTS = read(
+  [['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '4', '5', '1'], 3], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2],
+  [['4', '1', '5', '1'], 1], [['4', '1', '5', '1'], 0], [['1', '4', '1', '5'], 3], [['5', '1', '4', '1'], 1],
+);
 /** A chart in C written again in G. */
 const MOVED = moved(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4', '1', '5'], ['4', '1', '5', '1'], ['1', '1', '4', '5']);
 /** A chord built in C and then in G. */
 const MOVE_A_CHORD = all([1, 4, 5] as const, (degree) => ({ kind: 'transposeChord', sourceKey: BACK, targetKey: KEY, degree }));
-/** Four chords to name by ear. */
-const FOURS: Taught[][] = [['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4', '1', '5'], ['1', '5', '1', '4'], ['4', '1', '5', '1'], ['1', '1', '4', '5']];
+/** Four chords to name by ear. They don't all start at home, and they don't all hold each chord the same number of times, so part of one doesn't give the rest. */
+const FOURS: Taught[][] = [['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4', '1', '5'], ['1', '5', '1', '4'], ['4', '1', '5', '1'], ['1', '1', '4', '5'], ['5', '1', '4', '5'], ['4', '1', '4', '1'], ['5', '4', '1', '1']];
 const NAMED_IN_C = named(BACK, ...FOURS);
 const NAMED = named(KEY, ...FOURS);
-/** The chord under a word of section 1's tune, in the key it was earned in and in G. */
-const UNDER_GRACE = ([BACK, KEY] as const).flatMap((key) => all(askableStops(TUNES[GRACE]), (stop) => ({ kind: 'tuneChord', key, tune: GRACE, stop })));
+/** The step before naming all four: two numbers show and two are named. Each thing the screen can show has more than one answer. */
+const TWO_TO_NAME = twoToName(BACK,
+  [['1', '4', '5', '1'], [0, 3]], [['1', '5', '4', '1'], [0, 3]], [['1', '4', '4', '1'], [0, 3]], [['1', '5', '5', '1'], [0, 3]],
+  [['1', '4', '5', '1'], [0, 1]], [['1', '4', '1', '5'], [0, 1]], [['1', '4', '4', '5'], [0, 1]],
+  [['1', '4', '5', '1'], [2, 3]], [['4', '1', '5', '1'], [2, 3]], [['1', '1', '5', '1'], [2, 3]],
+);
+/** The words of section 1's tune that a question can ask about, by the chord under each. */
+const GRACE_UNDER = (chord: Taught) => askableStops(TUNES[GRACE]).filter((stop) => chordUnder(TUNES[GRACE], stop) === chord);
+/** The chord under a word of section 1's tune, in the key it was earned in and in G. Half of what is asked is under the 4, though the tune sits on the 1 most of its length. */
+const underGrace = (chord: Taught) => ([BACK, KEY] as const).flatMap((key) => all(GRACE_UNDER(chord), (stop) => ({ kind: 'tuneChord', key, tune: GRACE, stop })));
+/** The chord under a word of the first visit's tune, now in G: "cross", "buns", "One", and "Two". It has the 5. */
+const UNDER_BUNS = all([1, 2, 6, 10], (stop) => ({ kind: 'tuneChord', key: KEY, tune: BUNS, stop }));
 
 // ---- Teaching screens. Notes are on the lesson keyboard, middle C (60) up to E (76).
 
@@ -152,27 +181,28 @@ const LESSONS: readonly LessonSpec[] = [
       title: 'Spell it in G', text: 'Count up from G. Every key is white until 7, which is F#, a black key. The 5 chord has it.',
       parts: [{ label: '1 to 6', notes: [67, 69, 71, 72, 74, 76] }, { label: '7 to 1', notes: [66, 67] }, part('5')],
     },
-    slots: [ask(find), ask(nameNote), ask(build), ask(see), ask(build), ask(see), ask(build), ask(find), orReview(see), orReview(hear)],
+    // F# is asked for by name or by key, whatever else is drawn. One chord is heard between the ones built.
+    slots: [ask(SEVEN), ask(nameNote), ask(build), ask(see), ask(build), ask(hear), ask(build), ask(find), orReview(see), orReview(hear)],
     reviews: THREE.map(chordIdea),
   },
   {
     id: 'move-a-chart', title: 'Move a chart', kind: 'lesson', teaches: ['chart', 'move'],
     teach: { title: 'Move a chart', text: 'In C, the 1, 4, and 5 are C, F, and G. In G they are G, C, and D. Keep the numbers and change the names.', parts: [called('G', '1'), called('C', '4'), called('D', '5')] },
     // One chord is moved first, then a chart is read in G, and then a whole chart is moved.
-    slots: [ask(MOVE_A_CHORD), ask(CHARTS), ask(MOVED), ask(MOVE_A_CHORD), ask(CHARTS), ask(MOVED), ask(MOVED), orReview(build), orReview(hear), orReview(see)],
+    slots: [ask(MOVE_A_CHORD), ask(CHARTS), ask(MOVED), ask(MOVE_A_CHORD), ask(CHARTS), ask(MOVED), ask(hear), orReview(build), orReview(hear), orReview(see)],
     reviews: ['spelled', ...THREE.map(chordIdea), 'scale'],
   },
   {
     id: 'four-chords', title: 'Name all four', kind: 'lesson', teaches: ['four-chords'],
     teach: { title: 'Name all four', text: 'Four chords go by. Name each one in order. Play them again as often as you like, and change a pick before you check.', parts: [partInC('1'), partInC('4'), partInC('5')] },
-    // Back in C, where the ear is at home, for the first changes named whole.
-    slots: [ask(NAMED_IN_C), ask(NAMED_IN_C), ask(lowNote), ask(NAMED_IN_C), orReview(build), ask(lowNote), ask(NAMED_IN_C), orReview(MOVED), ask(lowNote), orReview(CHARTS)],
+    // Back in C, where the ear is at home. Two changes with two numbers given come first, and then changes named whole.
+    slots: [ask(TWO_TO_NAME), ask(TWO_TO_NAME), ask(lowNote), ask(NAMED_IN_C), orReview(build), ask(lowNote), ask(NAMED_IN_C), orReview(MOVED), ask(NAMED_IN_C), orReview(CHARTS)],
     reviews: ['spelled', 'chart', 'move', ...THREE.map(chordIdea), 'scale'],
   },
   {
-    // Half by ear, half review. Nothing new.
+    // Eight places by ear and two for what is due. Nothing new.
     id: 's2-practice', title: 'Practice by ear', kind: 'lesson', review: true, teaches: [],
-    slots: [ask(hear), orReview(build), ask(NAMED_IN_C), orReview(see), ask(lowNote), orReview(MOVED), ask(MISSING), orReview(CHARTS), ask(hear), orReview(find)],
+    slots: [ask(spaced), ask(NAMED_IN_C), ask(lowNote), orReview(build), ask(MISSING), ask(spaced), ask(NAMED), ask(lowNote), orReview(MOVED), ask(MISSING)],
     reviews: ['spelled', 'chart', 'move', ...THREE.map(chordIdea), 'scale'],
   },
   {
@@ -183,16 +213,16 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'tune-you-earned', title: 'A tune you earned', kind: 'lesson', teaches: ['earned-tune'],
-    teach: { title: 'A tune you earned', text: 'Amazing Grace is yours. Hear it over its chords, in C and then in G, and name the chord under a word.', parts: [partInC('1'), partInC('4')] },
-    // Between the tune's questions, a change with a chord left out and then one named whole.
-    slots: [ask(UNDER_GRACE), ask(UNDER_GRACE), ask(MISSING), ask(NAMED), ask(UNDER_GRACE), ask(UNDER_GRACE), ask(hear), orReview(build), orReview(MOVED), orReview(CHARTS)],
+    teach: { title: 'A tune you earned', text: 'Amazing Grace is yours. Hear it and Hot Cross Buns over their chords, in C or in G, and name the chord under a word.', parts: [part('1'), part('4'), part('5')] },
+    // Two words over the 4 and two over the 1, and a word of the first visit's tune, which has the 5. Between them, a change with a chord left out and then one named whole.
+    slots: [ask(underGrace('4')), ask(underGrace('1')), ask(MISSING), ask(NAMED), ask(UNDER_BUNS), ask(underGrace('4')), ask(underGrace('1')), orReview(build), orReview(MOVED), orReview(CHARTS)],
     reviews: ['spelled', 'chart', 'move', 'four-chords', ...THREE.map(chordIdea), 'scale'],
   },
   {
     // Half by ear: a chord in G, four chords named, a change with a chord left out, a low note, and a chord in C.
     // The rest: a chord to build in G, a chord to build in C and then in G, a chart to move, a chart to read, and a chord to name by sight.
     id: 's2-checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
-    slots: [ask(hear), ask(build), ask(NAMED), ask(MOVED), ask(MISSING), ask(MOVE_A_CHORD), ask(lowNote), ask(CHARTS), ask(hearInC), ask(see)],
+    slots: [ask(spaced), ask(build), ask(NAMED), ask(MOVED), ask(MISSING), ask(MOVE_A_CHORD), ask(lowNote), ask(CHARTS), ask(hearInC), ask(see)],
     reviews: [],
   },
 ];

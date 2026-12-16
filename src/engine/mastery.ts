@@ -7,7 +7,7 @@ import { sectionPool } from './course';
 import type { SectionSpec } from './course';
 import { choicesFor } from './lesson';
 import type { LessonItem } from './lesson';
-import { createQuestion, isTested } from './questions';
+import { createQuestion, isGuided, isTested } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -26,7 +26,8 @@ const MISSED_AT: readonly number[] = [1, 2, 4];
 
 /** Every question a section's card may ask: what its lessons teach, and the test's own. A question that only teaches is left out. */
 export function cardPool(section: SectionSpec): readonly Question[] {
-  return [...sectionPool(section), ...section.testOnly.map(createQuestion)].filter(isTested);
+  // A question that lets each answer be played teaches and doesn't test.
+  return [...sectionPool(section), ...section.testOnly.map(createQuestion)].filter((question) => isTested(question) && !isGuided(question));
 }
 
 /** Draws a section's questions with none repeated, and gives them out by skill. */
@@ -59,9 +60,11 @@ const BY_SIGHT: readonly Skill[] = ['build', 'find', 'name'];
  */
 function spread(section: SectionSpec, count: number, tune: number, random: Random, byEar?: number): readonly Question[] {
   const deal = dealer(section, random);
+  // A question about a tune is about the section's own tune first, which no lesson asks about.
+  const own = (question: Question) => question.kind === 'tuneChord' && question.tune === section.tune.id;
   const draw = (skill: Skill, most: number) => {
     const drawn: Question[] = [];
-    for (let question; drawn.length < most && (question = deal.draw(skill)); ) drawn.push(question);
+    for (let question; drawn.length < most && (question = deal.draw(skill, own)); ) drawn.push(question);
     return drawn;
   };
   const last = draw('tune', Math.min(tune, count));

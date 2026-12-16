@@ -108,9 +108,9 @@ describe('the seeded states', () => {
       expect(next(seeded), name).toBe(checkpoint);
       expect(start?.type === 'start' && start.questions.length, name).toBe(10);
       const score = checkpointScore(seeded.events, run);
-      expect(score, name).toEqual({ asked: 9, right });
+      expect(score, name).toEqual({ asked: 9, right, earMissed: 0 });
       expect(checkpointVerdict(score).complete, name).toBe(false);
-      expect(checkpointVerdict({ asked: 10, right }).passed, name).toBe(right === 8);
+      expect(checkpointVerdict({ asked: 10, right, earMissed: 0 }).passed, name).toBe(right === 8);
       expect(streak(seeded), name).toMatchObject({ current: lessons.length, todayDone: false });
       const section = SECTION_1.lessons.find((item) => item.id === checkpoint);
       expect(openRun(seeded.events, SECTION_1, section?.id ?? '', run, seeded.today).toSave, name).toBeNull();
@@ -188,10 +188,11 @@ describe('the seeded states', () => {
     const heard = await opened('heard-change');
     expect(heard.run).toMatchObject({ kind: 'lesson', section: SECTION_2.id, lesson: 'tune-you-earned' });
     expect([heard.answered, ...heard.kinds.slice(2, 4)]).toEqual([2, 'fillChange', 'pickChange']);
-    // The chord under a word of a tune that is on no card, and then the ending that is home.
+    // The chord under a word of a tune that is on no card, and then a phrase whose ending is named.
     const lomond = await opened('tune-and-home');
     expect(lomond.run).toMatchObject({ kind: 'lesson', section: SECTION_3.id, lesson: 'under-a-tune' });
-    expect([lomond.answered, ...lomond.kinds.slice(0, 2)]).toEqual([0, 'tuneChord', 'findHomeChord']);
+    expect([lomond.answered, ...lomond.kinds.slice(0, 2)]).toEqual([0, 'tuneChord', 'fillChange']);
+    expect(lomond.ids[1]).toMatch(/^v1:fillChange:[CG]:(1-4-5|6m-4-5|6m-5-4)-(1|6m):3$/);
     expect(lomond.ids[0]).toMatch(/^v1:tuneChord:G:loch-lomond:/);
     // The chord under a word of section 1's tune.
     const tune = await opened('earned-tune');
@@ -212,7 +213,7 @@ describe('the seeded states', () => {
       const last = await make(`section-${number}-last`);
       const run = last.events.filter((event) => event.type === 'start').at(-1)?.run;
       expect(run).toMatchObject({ kind: 'checkpoint', section: section.id });
-      expect(checkpointScore(last.events, run?.id ?? '')).toEqual({ asked: 9, right: 8 });
+      expect(checkpointScore(last.events, run?.id ?? '')).toEqual({ asked: 9, right: 8, earMissed: 0 });
       const finished = await make(`section-${number}-done`);
       expect(nextLesson(finished.events, section)).toBeNull();
       // The review is what there is to play only once the last section is done.

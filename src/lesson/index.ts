@@ -9,6 +9,7 @@ import type { Handoff } from '../core/handoff';
 import type { ProgressEvent, Run, RunEndEvent, RunId } from '../core/events';
 import { sectionsBefore } from '../engine/course';
 import type { CourseSpec, SectionSpec } from '../engine/course';
+import { isHeardId } from '../engine/questions';
 import { checkpointScore, checkpointVerdict } from '../progress/checkpoint';
 import { nextLesson } from '../progress/path';
 import { POLICY } from '../progress/policy';
@@ -113,7 +114,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
     if (run.kind === 'checkpoint') {
       // A try ends the moment its last answer is settled, so a tab closed on that answer loses nothing.
       const settle = () => {
-        const { complete, passed } = checkpointVerdict(checkpointScore(log(), run.id));
+        const { complete, passed } = checkpointVerdict(checkpointScore(log(), run.id, isHeardId));
         if (complete && !log().some(isEnd)) ctx.store.record(course.id, { type: 'end', run, result: passed ? 'passed' : 'failed' });
       };
       const over = () => {

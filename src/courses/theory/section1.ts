@@ -12,6 +12,7 @@
 import type { ChordNumber, Degree } from '../../engine/chords';
 import { DEGREES } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
+import { VOICINGS } from '../../engine/progressions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 import { AMAZING_GRACE } from './amazing-grace';
@@ -83,12 +84,20 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
 
 const all = <Item>(items: readonly Item[], make: (item: Item) => QuestionSpec): readonly QuestionSpec[] => items.map(make);
 const HOME: readonly QuestionSpec[] = [{ kind: 'findHome', key: KEY }];
-const find = all(DEGREES, (degree: Degree) => ({ kind: 'findNote', key: KEY, degree }));
+// The 1 is asked for as home, so a lesson never says "Tap the 1" twice.
+const find = all(DEGREES.filter((degree) => degree !== 1), (degree: Degree) => ({ kind: 'findNote', key: KEY, degree }));
 const nameNote = all(DEGREES, (degree: Degree) => ({ kind: 'nameNote', key: KEY, degree }));
-const hearNote = all(DEGREES, (degree: Degree) => ({ kind: 'hearNote', key: KEY, degree }));
+/** The notes this section's chords stand on, which are the only ones it asks for by ear. */
+const LOW: readonly Degree[] = [1, 4, 5];
+const LOW_TILES = LOW.map((degree) => `${degree}`);
+const hearNote = all(LOW, (degree) => ({ kind: 'hearNote', key: KEY, degree }));
+/** A note heard beside its answers, each of which can be played to compare. It is how a note is first heard. */
+const compareNote = all(LOW, (degree) => ({ kind: 'hearNote', key: KEY, degree, presentation: 'compare' }));
 const build = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'spellChord', key: KEY, chord }));
 const see = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'see' }));
 const hear = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'hear' }));
+/** The same chords in each of the three spacings a heard chord has, so a chord isn't known by one sound. A lesson still asks each chord once. */
+const spaced = (...chords: Taught[]): readonly QuestionSpec[] => [...hear(...chords), ...VOICINGS.flatMap((voicing) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'hear', voicing })))];
 /** A chord heard beside its answers, each of which can be played to compare. It is how a chord is first heard. */
 const compare = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'compare' }));
 const lowNote = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'hearBass', key: KEY, chord }));
@@ -100,12 +109,24 @@ const read = (...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => 
 const HOME_AND_BACK = change(['1', '4', '5', '1']);
 /** Changes to build on the three chords, used from the lesson after all three are known. */
 const CHANGES = change(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4', '5'], ['4', '5', '1'], ['5', '4', '1']);
-/** A change heard with one chord left out. The first and last chords are never the one left out of a change of four. */
-const MISSING = missing([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2], [['1', '4', '1', '5'], 1], [['1', '4', '1', '5'], 3]);
-/** A chart of four bars, one bar's number asked for. */
-const CHARTS = read([['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2], [['1', '4', '1', '5'], 3], [['4', '1', '5', '1'], 0]);
-/** The chord under a word of the first visit's tune: a "cross", a "buns", "One", and "Two". */
-const UNDER = all([1, 2, 6, 10, 15, 16], (stop) => ({ kind: 'tuneChord', key: KEY, tune: BUNS, stop }));
+/**
+ * A change heard with one chord left out. Each row is one thing the screen can show, such as
+ * "1 ? 5 1", with each of the three chords as what was left out. So the chords on the screen
+ * never say which one is missing, and each answer is right as often as the others.
+ */
+const MISSING = missing(
+  [['1', '4', '5', '1'], 1], [['1', '1', '5', '1'], 1], [['1', '5', '5', '1'], 1],
+  [['1', '4', '5', '1'], 2], [['1', '4', '4', '1'], 2], [['1', '4', '1', '1'], 2],
+  [['1', '5', '4', '1'], 1], [['1', '4', '4', '1'], 1], [['1', '1', '4', '1'], 1],
+  [['1', '5', '4', '1'], 2], [['1', '5', '5', '1'], 2], [['1', '5', '1', '1'], 2],
+);
+/** A chart of four bars, one bar's number asked for. Each of the three numbers is the answer as often as the others. */
+const CHARTS = read(
+  [['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '4', '5', '1'], 3], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2],
+  [['4', '1', '5', '1'], 1], [['4', '1', '5', '1'], 0], [['1', '4', '1', '5'], 3], [['5', '1', '4', '1'], 1],
+);
+/** The chord under a word of the first visit's tune: "cross", "buns", "One", and "Two", each asked about once. */
+const UNDER = all([1, 2, 6, 10], (stop) => ({ kind: 'tuneChord', key: KEY, tune: BUNS, stop }));
 
 // ---- Teaching screens. Notes are on the lesson keyboard, middle C (60) up to E (76).
 
@@ -115,6 +136,8 @@ const part = (chord: Taught): TeachPart => ({ label: chord, notes: C[chord], tog
 const named = (name: string, chord: Taught): TeachPart => ({ label: name, notes: C[chord], together: true });
 
 const ask = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool });
+/** A note by ear, with the three notes it can be as its tiles. */
+const askNote = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, tiles: LOW_TILES });
 /** A place that a due review takes when one is waiting. */
 const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: true });
 
@@ -135,15 +158,15 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'five-chord', title: 'The 5 chord', kind: 'lesson', teaches: [chordIdea('5')],
     teach: { title: 'The 5 chord', text: 'Count up to 5 from home, C to G. Stack every other note from there. It pulls back toward home.', parts: [part('1'), part('5')] },
-    // Each of the two chords is heard once beside its answers. The 1 is built and seen again, when nothing else is due.
-    slots: [ask(see('5')), ask(build('5')), ask(compare('1', '5')), ask(hearNote), orReview(build('1')), ask(compare('1', '5')), ask(hearNote), orReview(see('1')), ask(hearNote), orReview(find)],
+    // Each of the two chords is heard once beside its answers, and so is the first note. The 1 is built and seen again, when nothing else is due.
+    slots: [ask(see('5')), ask(build('5')), ask(compare('1', '5')), askNote(compareNote), orReview(build('1')), ask(compare('1', '5')), askNote(hearNote), orReview(see('1')), askNote(hearNote), orReview(find)],
     reviews: [chordIdea('1'), 'scale', 'home'],
   },
   {
     id: 'four-chord', title: 'The 4 chord', kind: 'lesson', teaches: [chordIdea('4')],
     teach: { title: 'The 4 chord', text: 'Count up to 4 from home, C to F. Stack every other note from there. It leans away from home.', parts: [part('1'), part('4')] },
     // The new chord is heard beside the 5, with the 1 there to compare. The two chords from before are heard with no help.
-    slots: [ask(see('4')), ask(build('4')), ask(compare('4', '5')), ask(hear('1', '5')), orReview(build('1', '5')), ask(compare('4', '5')), ask(HOME_AND_BACK), ask(hear('1', '5')), orReview(see('1', '5')), orReview(hearNote)],
+    slots: [ask(see('4')), ask(build('4')), ask(compare('4', '5')), ask(hear('1', '5')), orReview(build('1', '5')), ask(compare('4', '5')), ask(HOME_AND_BACK), ask(hear('1', '5')), orReview(see('1', '5')), { ...orReview(hearNote), tiles: LOW_TILES }],
     reviews: [chordIdea('1'), chordIdea('5'), 'scale', 'home'],
   },
   {
@@ -153,9 +176,9 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: [...THREE.map(chordIdea), 'scale', 'home'],
   },
   {
-    // Half by ear, half review. Nothing new.
+    // Eight places by ear and two for what is due. Nothing new.
     id: 's1-practice', title: 'Practice by ear', kind: 'lesson', review: true, teaches: [],
-    slots: [ask(hear(...THREE)), orReview(build(...THREE)), ask(lowNote(...THREE)), orReview(see(...THREE)), ask(hear(...THREE)), orReview(CHANGES), ask(lowNote(...THREE)), orReview(build(...THREE)), ask(hear(...THREE)), orReview(find)],
+    slots: [ask(spaced(...THREE)), ask(lowNote(...THREE)), askNote(hearNote), orReview(build(...THREE)), ask(spaced(...THREE)), ask(lowNote(...THREE)), askNote(hearNote), ask(spaced(...THREE)), orReview(see(...THREE)), ask(lowNote(...THREE))],
     reviews: [...THREE.map(chordIdea), 'scale', 'home'],
   },
   {
@@ -171,9 +194,10 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: [...THREE.map(chordIdea), 'scale', 'home'],
   },
   {
-    // Half by ear: each of the three chords, a change with a chord left out, and a low note. The rest: two chords to build, a change to build, a chart, and a chord to name by sight.
+    // Half by ear: two of the three chords, two changes with a chord left out, and a low note. No place says which chord it holds.
+    // The rest: two chords to build, a change to build, a chart, and a chord to name by sight.
     id: 's1-checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
-    slots: [ask(hear('1')), ask(build(...THREE)), ask(hear('4')), ask(CHARTS), ask(MISSING), ask(build(...THREE)), ask(hear('5')), ask(CHANGES), ask(lowNote(...THREE)), ask(see(...THREE))],
+    slots: [ask(spaced(...THREE)), ask(build(...THREE)), ask(MISSING), ask(CHARTS), ask(spaced(...THREE)), ask(build(...THREE)), ask(lowNote(...THREE)), ask(CHANGES), ask(MISSING), ask(see(...THREE))],
     reviews: [],
   },
 ];
@@ -189,8 +213,8 @@ export const SECTION_1: SectionSpec = {
   card: {
     words: 'A-ma-zing grace, how sweet the sound',
     beat: 0.6,
-    // 1, 1, 4, 1: the plain chords, with the 4 turned so it sits close to the 1.
-    chords: [{ beat: 1, notes: [48, 52, 55, 60] }, { beat: 4, notes: [48, 52, 55, 60] }, { beat: 7, notes: [48, 53, 57, 60] }, { beat: 10, notes: [48, 52, 55, 60] }],
+    // 1, 1, 4, 1: the plain chords, each on its own number as its low note, as lesson 4 teaches.
+    chords: [{ beat: 1, notes: [48, 52, 55, 60] }, { beat: 4, notes: [48, 52, 55, 60] }, { beat: 7, notes: [41, 48, 53, 57] }, { beat: 10, notes: [48, 52, 55, 60] }],
     names: ['Joy to the World', 'Amazing Grace', 'Twinkle, Twinkle'],
     mastered: AMAZING_GRACE,
   },
