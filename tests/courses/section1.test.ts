@@ -42,8 +42,11 @@ describe('section 1 as data', () => {
 
   it('has eight lessons in the planned order, the fifth for practice and the eighth a checkpoint', () => {
     expect(section.lessons.map((lesson) => lesson.title)).toEqual([
-      'Numbers and the 1 chord', 'The 5 chord', 'The 4 chord', 'The low note', 'Practice by ear', 'Hear a change', 'Charts and tunes', 'Checkpoint',
+      'The 1 chord', 'The 5 chord', 'The 4 chord', 'The low note', 'Practice by ear', 'Hear a change', 'Charts and tunes', 'Checkpoint',
     ]);
+    // Home's card has one line for a title on a phone 320 px wide, and a longer one pushes home past the screen. The teaching screen has room for more.
+    for (const lesson of section.lessons) expect(lesson.title.length, lesson.title).toBeLessThanOrEqual(17);
+    expect(section.lessons[0]?.teach?.title).toBe('Numbers and the 1 chord');
     expect(section.lessons.map((lesson) => lesson.id)).toEqual(['one-chord', 'five-chord', 'four-chord', 'low-note', 's1-practice', 'hear-a-change', 'charts-and-tunes', 's1-checkpoint']);
     expect(section.lessons.map((lesson) => lesson.kind)).toEqual([...Array<string>(7).fill('lesson'), 'checkpoint']);
     expect(section.lessons.map((lesson) => Boolean(lesson.teach))).toEqual([true, true, true, true, false, true, true, false]);

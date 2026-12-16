@@ -20,12 +20,12 @@ describe('the lesson behind a question', () => {
   const title = (id: QuestionId) => lessonBehind(SECTION_1, id)?.title ?? null;
 
   it('is the one that teaches its chord', () => {
-    expect([build('1'), build('5'), build('4')].map(title)).toEqual(['Numbers and the 1 chord', 'The 5 chord', 'The 4 chord']);
+    expect([build('1'), build('5'), build('4')].map(title)).toEqual(['The 1 chord', 'The 5 chord', 'The 4 chord']);
   });
 
   it("is the chord's own lesson for a chord heard, and never the practice lesson, which opens on one", () => {
     expect(SECTION_1.lessons.find((lesson) => lesson.review)?.slots[0]?.pool.map((spec) => createQuestion(spec).id)).toContain(hear('4'));
-    expect([hear('1'), hear('5'), hear('4')].map(title)).toEqual(['Numbers and the 1 chord', 'The 5 chord', 'The 4 chord']);
+    expect([hear('1'), hear('5'), hear('4')].map(title)).toEqual(['The 1 chord', 'The 5 chord', 'The 4 chord']);
   });
 
   it('is the lesson that taught the way of asking, for a low note, a change heard, a chart, and a tune', () => {
@@ -35,7 +35,7 @@ describe('the lesson behind a question', () => {
   });
 
   it('is the first lesson for a note by ear', () => {
-    expect(title(HEAR_NOTE)).toBe('Numbers and the 1 chord');
+    expect(title(HEAR_NOTE)).toBe('The 1 chord');
   });
 
   it('is found for every question the checkpoint can ask', () => {

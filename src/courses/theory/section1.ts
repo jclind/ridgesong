@@ -122,7 +122,7 @@ const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: t
 
 const LESSONS: readonly LessonSpec[] = [
   {
-    id: 'one-chord', title: 'Numbers and the 1 chord', kind: 'lesson', teaches: ['scale', chordIdea('1')],
+    id: 'one-chord', title: 'The 1 chord', kind: 'lesson', teaches: ['scale', chordIdea('1')],
     teach: {
       title: 'Numbers and the 1 chord', text: 'Count the white keys up from home. C is 1 and B is 7. Stack every other note from 1 and you have the 1 chord.',
       parts: [{ label: '1 to 7', notes: [60, 62, 64, 65, 67, 69, 71] }, part('1')],
