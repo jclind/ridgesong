@@ -1202,7 +1202,8 @@ try {
       [JSON.stringify(lessonHome), JSON.stringify(lessonTab)],
     );
     note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
-    const links = await open('production/index.html#/course', '#start').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
+    // The saved progress here has section 1 finished, so the course has no lesson to start. Its links are at its foot either way.
+    const links = await open('production/index.html#/course', '.footlink').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
     note(links.length === 1 && links[0] === 'About', 'the course links only to About off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
     await a.send('Emulation.clearDeviceMetricsOverride');
