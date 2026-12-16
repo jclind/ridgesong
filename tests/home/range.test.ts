@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses/theory';
-import { withStandIn } from '../../src/courses/theory/stand-in';
+import { withStandIn } from '../support/sample-section';
 import type { NextUp } from '../../src/lesson/next';
 import { SKIES, peaksOf, piecesOf, rangeDrawing, skyAt } from '../../src/home/range';
 import { LEFT, RIGHT, curves, stopPoints, tenth } from '../../src/home/ridge';

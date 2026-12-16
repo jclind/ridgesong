@@ -4,7 +4,7 @@
  */
 import { THEORY } from '../../src/courses';
 import { WARMUP } from '../../src/courses/theory';
-import { withStandIn } from '../../src/courses/theory/stand-in';
+import { withStandIn } from '../../tests/support/sample-section';
 import type { Ask } from '../../src/lesson/asks';
 import { askFor } from '../../src/lesson/asks';
 import { warmupAsks as asksOfWarmup } from '../../src/first/place';

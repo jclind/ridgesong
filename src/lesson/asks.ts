@@ -2,7 +2,7 @@
  * What the lesson screen shows, as data. The screen draws these and knows nothing about
  * the engine's question kinds. `askFor` turns an engine question into one.
  */
-import { wholeTune } from '../cards/section';
+import { lessonTune, wholeTune } from '../cards/section';
 import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
@@ -10,7 +10,9 @@ import type { ChordNumber } from '../engine/chords';
 import type { CourseSpec, SectionSpec, TeachSpec } from '../engine/course';
 import { changeWords, choiceName, keySlips, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
+import { scale } from '../engine/keys';
 import type { Key } from '../engine/keys';
+import { pitchClass } from '../engine/pitch';
 import { voiceRooted } from '../engine/progressions';
 import type { VoicedChord } from '../engine/progressions';
 import { COMPARED } from '../engine/questions';
@@ -197,13 +199,24 @@ function keysOf(section: SectionSpec): readonly Key[] {
 /** How far over its chords the first visit's tune plays when a lesson asks about them. A section's tune sits an octave over its own. */
 const OVER_CHORDS = 12;
 
+/** A tune and its chords moved from the key they are written in to the key a question asks in, by the shorter way, up or down. */
+function inKey(tune: CardTune, from: Key, to: Key): CardTune {
+  if (from === to) return tune;
+  const [a, b] = [scale(from)[0], scale(to)[0]];
+  if (!a || !b) return tune;
+  const by = ((((pitchClass(b) - pitchClass(a)) % 12) + 12 + 6) % 12) - 6;
+  return { ...tune, notes: tune.notes.map(([midi, beats]) => [midi + by, beats] as const), ...(tune.chords ? { chords: tune.chords.map((chord) => ({ beat: chord.beat, notes: chord.notes.map((midi) => midi + by) })) } : {}) };
+}
+
 /**
  * The tune a question is about, as it plays over its chords: the section's own, another
  * section's, or the first visit's.
  */
 function askedTune(question: TuneChordQuestion, section: SectionSpec | undefined, course: CourseSpec | undefined): { readonly title: string; readonly tune: CardTune } {
   const owner = [section, ...(course?.sections ?? [])].find((one) => one?.tune.id === question.tune);
-  if (owner) return { title: owner.tune.title, tune: wholeTune(owner) };
+  if (owner) return { title: owner.tune.title, tune: inKey(wholeTune(owner), owner.key, question.key) };
+  const extra = course?.tunes?.find((one) => one.id === question.tune);
+  if (extra) return { title: extra.title, tune: inKey(lessonTune(extra, TUNES[question.tune]), extra.key, question.key) };
   const first = course?.warmup?.tune;
   if (first?.id !== question.tune || first.key !== question.key || !first.chords) throw new Error(`No tune to ask ${question.id} about`);
   return { title: first.title, tune: { notes: first.notes.map(([midi, beats]) => [midi + OVER_CHORDS, beats] as const), beat: first.beat, chords: first.chords } };

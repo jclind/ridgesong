@@ -22,4 +22,12 @@ export const SHIPPED: readonly ShippedSection[] = [
     section: 'three-chords',
     lessons: ['one-chord', 'five-chord', 'four-chord', 'low-note', 's1-practice', 'hear-a-change', 'charts-and-tunes', 's1-checkpoint'],
   },
+  {
+    section: 'key-of-g',
+    lessons: ['hear-g', 'spell-g', 'move-a-chart', 'four-chords', 's2-practice', 'four-chords-in-g', 'tune-you-earned', 's2-checkpoint'],
+  },
+  {
+    section: 'six-minor',
+    lessons: ['six-minor', 'six-minor-in-g', 'loops', 'which-is-home', 's3-practice', 'loops-in-g', 'under-a-tune', 's3-checkpoint'],
+  },
 ];

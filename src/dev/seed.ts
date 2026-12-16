@@ -261,13 +261,23 @@ const sectionDoneYesterday = (learner: Learner) => {
   learner.sleep();
 };
 
-/** The section finished and its mastery test open today: a review lesson on each day since the checkpoint, so the streak is whole. */
-const testOpenToday = (learner: Learner) => {
+/** Through the first `count` sections, each one's checkpoint passed, the last one yesterday. */
+const sectionsDoneYesterday = (learner: Learner, count: number) => {
   sectionDoneYesterday(learner);
-  for (let day = 1; day < POLICY.test.opensAfterDays; day++) {
-    learner.review();
+  for (let done = 1; done < count; done++) {
+    throughLessons(learner);
+    learner.checkpoint(true);
     learner.sleep();
   }
+};
+
+/** Through every section the course has, the last one finished yesterday. Only then is the daily review what there is to play. */
+const courseDoneYesterday = (learner: Learner) => sectionsDoneYesterday(learner, learner.course.sections.length);
+
+/** Section 1 finished and its mastery test open today: a lesson of the next section on each day since the checkpoint, so the streak is whole. */
+const testOpenToday = (learner: Learner) => {
+  sectionDoneYesterday(learner);
+  for (let day = 1; day < POLICY.test.opensAfterDays; day++) learner.lessonADay(1, 1);
 };
 
 export const SEED_STATES: readonly SeedState[] = [
@@ -356,7 +366,7 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'section-done',
-    about: 'The checkpoint was passed today. No lesson is left and the daily review lesson is on offer.',
+    about: 'The checkpoint of section 1 was passed today. Section 2 is next.',
     play: (learner) => {
       toCheckpoint(learner);
       learner.checkpoint(true);
@@ -364,25 +374,61 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'section-2-partway',
-    about: 'Three lessons of section 2 done, the third one today. Lesson 4 is next. Needs a course with two sections.',
+    about: 'Three lessons of section 2 done, the third one today. Lesson 4 is next.',
     play: (learner) => {
       sectionDoneYesterday(learner);
       learner.lessonADay(2, 1);
       learner.lesson(1);
     },
   },
+  // Each lesson of sections 2 and 3, next with today's lesson still to play.
+  ...[2, 3].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((number): SeedState => ({
+    name: `section-${section}-lesson-${number}`,
+    about: `Section ${section - 1} finished and ${number - 1} of section ${section}'s lessons done, one a day, the last one yesterday. Its lesson ${number} is next.`,
+    play: (learner) => {
+      sectionsDoneYesterday(learner, section - 1);
+      learner.lessonADay(number - 1, 1);
+    },
+  }))),
   {
-    name: 'heard-change',
-    about: 'Five lessons of section 2 done, one a day. Its sixth is open today on its first question, a change with one chord left out. The next one names four chords by ear. Needs a course with two sections.',
+    name: 'read-chart',
+    about: 'Two lessons of section 2 done, one a day. Its third is open today on its first question, a chord chart in G with one bar to name. The next one moves a chart from C to G.',
     play: (learner) => {
       sectionDoneYesterday(learner);
-      learner.lessonADay(5, 1);
+      learner.lessonADay(2, 1);
       learner.lessonOpen(0);
     },
   },
   {
     name: 'two-keys',
-    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its first question, which builds a chord in G and then in C. Needs a course with two sections.',
+    about: 'Two lessons of section 2 done, one a day. Its third is open today on its third question, which builds a chord in C and then in G.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.lessonADay(2, 1);
+      learner.lessonOpen(2);
+    },
+  },
+  {
+    name: 'four-chords',
+    about: 'Three lessons of section 2 done, one a day. Its fourth is open today on its first question, four chords to name by ear.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.lessonADay(3, 1);
+      learner.lessonOpen(0);
+    },
+  },
+  {
+    name: 'heard-change',
+    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its fifth question, a change with one chord left out. The next one asks for the chord under a word of a tune.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.lessonADay(6, 1);
+      learner.lessonOpen(4);
+    },
+  },
+  {
+    name: 'earned-tune',
+    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its first question, the chord under a word of section 1\'s tune.',
     play: (learner) => {
       sectionDoneYesterday(learner);
       learner.lessonADay(6, 1);
@@ -390,65 +436,48 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   {
-    name: 'read-chart',
-    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its second question, a chord chart with one bar to name. The next one moves a chart to C. Needs a course with two sections.',
+    name: 'which-is-home',
+    about: 'Section 2 finished and three lessons of section 3 done, one a day. Its fourth is open today on its first question, which asks which ending sounds like home.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
-      learner.lessonADay(6, 1);
-      learner.lessonOpen(1);
+      sectionsDoneYesterday(learner, 2);
+      learner.lessonADay(3, 1);
+      learner.lessonOpen(0);
     },
   },
-  {
-    name: 'tune-and-home',
-    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its fourth question, the chord under a word of the first visit\'s tune. The next one asks which ending sounds like home. Needs a course with two sections.',
-    play: (learner) => {
-      sectionDoneYesterday(learner);
-      learner.lessonADay(6, 1);
-      learner.lessonOpen(3);
+  ...[2, 3].flatMap((section): SeedState[] => [
+    {
+      name: `section-${section}-checkpoint-next`,
+      about: `Every lesson of section ${section} done, the last one yesterday. Its checkpoint is next.`,
+      play: (learner) => {
+        sectionsDoneYesterday(learner, section - 1);
+        throughLessons(learner);
+      },
     },
-  },
-  {
-    name: 'section-2-checkpoint-next',
-    about: 'Every lesson of section 2 done, the last one yesterday. Its checkpoint is next, and one of its questions is in two keys. Needs a course with two sections.',
-    play: (learner) => {
-      sectionDoneYesterday(learner);
-      throughLessons(learner);
+    {
+      name: `section-${section}-last`,
+      about: `Section ${section}'s checkpoint is on its last question with eight right and one missed. It passes on either answer.`,
+      play: (learner) => {
+        sectionsDoneYesterday(learner, section - 1);
+        throughLessons(learner);
+        learner.checkpointOpen(1, 8);
+      },
     },
-  },
-  {
-    name: 'section-2-last',
-    about: "Section 2's checkpoint is on its last question with eight right and one missed. Needs a course with two sections.",
-    play: (learner) => {
-      sectionDoneYesterday(learner);
-      throughLessons(learner);
-      learner.checkpointOpen(1, 8);
+    {
+      name: `section-${section}-done`,
+      about: `The checkpoint of section ${section} was passed today.`,
+      play: (learner) => {
+        sectionsDoneYesterday(learner, section - 1);
+        throughLessons(learner);
+        learner.checkpoint(true);
+      },
     },
-  },
-  {
-    name: 'section-2-done',
-    about: 'The checkpoint of section 2 was passed today, and there is no section 3 to go on to. Needs a course with two sections.',
-    play: (learner) => {
-      sectionDoneYesterday(learner);
-      throughLessons(learner);
-      learner.checkpoint(true);
-    },
-  },
-  {
-    name: 'course-done',
-    about: 'Both sections were finished, the second yesterday. Today has no lesson yet, and the review is what there is to play. Needs a course with two sections.',
-    play: (learner) => {
-      sectionDoneYesterday(learner);
-      throughLessons(learner);
-      learner.checkpoint(true);
-      learner.sleep();
-    },
-  },
-  { name: 'review-due', about: 'The section was finished yesterday. Today has no lesson yet, and a review lesson would keep the streak.', play: sectionDoneYesterday },
+  ]),
+  { name: 'review-due', about: 'Every section was finished, the last one yesterday. Today has no lesson yet, and a review lesson would keep the streak.', play: courseDoneYesterday },
   {
     name: 'review-done',
-    about: 'The section was finished yesterday and today\'s review lesson is done.',
+    about: 'Every section was finished, the last one yesterday, and today\'s review lesson is done.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
+      courseDoneYesterday(learner);
       learner.review(1);
     },
   },
@@ -485,8 +514,8 @@ export const SEED_STATES: readonly SeedState[] = [
       learner.sleep(3);
     },
   },
-  { name: 'test-waiting', about: 'The section was finished yesterday. Its mastery test opens in three days, and a practice lesson is what its card offers.', play: sectionDoneYesterday },
-  { name: 'test-ready', about: 'The section was finished four days ago, with a review lesson each day since. Its mastery test opens today, and nobody has tried it.', play: testOpenToday },
+  { name: 'test-waiting', about: 'Section 1 was finished yesterday. Its mastery test opens in three days, and a practice lesson is what its card offers.', play: sectionDoneYesterday },
+  { name: 'test-ready', about: 'Section 1 was finished four days ago, with a lesson of section 2 each day since. Its mastery test opens today, and nobody has tried it.', play: testOpenToday },
   {
     name: 'test-last',
     about: 'Today\'s mastery test try is on its last question with no misses. It passes on either answer.',
@@ -505,7 +534,7 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'test-open',
-    about: 'The section is done and today\'s mastery test try is five questions in, unfinished.',
+    about: 'Section 1 is done and today\'s mastery test try is five questions in, unfinished.',
     play: (learner) => {
       testOpenToday(learner);
       learner.test('open', 5);
@@ -529,9 +558,9 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'year',
-    about: 'The section, then a review lesson every day for a year, one question missed each day. For checking that a long log stays quick.',
+    about: 'Every section, then a review lesson every day for a year, one question missed each day. For checking that a long log stays quick.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
+      courseDoneYesterday(learner);
       for (let day = 0; day < 364; day++) {
         learner.review(1);
         learner.sleep();

@@ -21,7 +21,7 @@ const REACH = 18;
 export const tenth = (n: number) => Math.round(n * 10) / 10;
 
 /** Every note of a section's tune, in order, with home near the C above middle C. */
-export function tuneNotes(section: SectionSpec): readonly number[] {
+export function tuneNotes(section: Pick<SectionSpec, 'key'> & { readonly tune: Pick<SectionSpec['tune'], 'stops'> }): readonly number[] {
   const home = scale(section.key)[0];
   const octave = home && pitchClass(home) > 5 ? 4 : 5;
   return section.tune.stops.map((stop) => scalePitch(section.key, stop.position, octave).midi);

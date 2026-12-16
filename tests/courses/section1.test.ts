@@ -36,7 +36,7 @@ const SMALL_POOL_LESSONS: readonly string[] = [];
 describe('section 1 as data', () => {
   it('is in the theory course, filed under the key saved progress uses', () => {
     expect(COURSES.theory).toBe(THEORY);
-    expect(THEORY.sections).toEqual([section]);
+    expect(THEORY.sections[0]).toBe(section);
     expect(section.key).toBe('C');
   });
 

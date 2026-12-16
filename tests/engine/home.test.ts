@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory/section1';
-import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
+import { STAND_IN, withStandIn } from '../support/sample-section';
 import { WARMUP } from '../../src/courses/theory/warmup';
 import {
   TUNES, answerMode, askableStops, buildTest, cardPool, checkAnswer, choiceName, choicesFor, chordUnder, courseProblems, createQuestion, isGuided, isListening, isTested,

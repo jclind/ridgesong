@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STAND_IN } from '../../src/courses/theory/stand-in';
+import { STAND_IN } from '../support/sample-section';
 import { ALL_KEYS, answerMode, checkAnswer, choiceName, choicesFor, createQuestion, isListening, questionById, reviewKey, seededRandom, sheetWords, skillOfQuestion, taughtIn } from '../../src/engine';
 import type { ChordNumber, Key, QuestionSpec } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';

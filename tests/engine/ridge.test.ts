@@ -60,7 +60,7 @@ describe('a ridge that is one shape twice', () => {
     expect(about({ ...SECTION_1, tune: { ...SECTION_1.tune, stops: twice } })).toEqual(["Section three-chords's ridge is one shape twice: its second half goes up and down as its first half does."]);
   });
 
-  it('is what one planned ridge is today, which the check will meet when its section is written', () => {
-    expect(PLANNED.filter(({ shape }) => repeatsItself(shape)).map(({ id }) => id)).toEqual(['4']);
+  it('is what no planned ridge is, so none meets the check when its section is written', () => {
+    expect(PLANNED.filter(({ shape }) => repeatsItself(shape)).map(({ id }) => id)).toEqual([]);
   });
 });

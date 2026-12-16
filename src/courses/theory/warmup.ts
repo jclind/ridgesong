@@ -32,6 +32,6 @@ export const WARMUP: WarmupSpec = {
       { beat: 8, notes: [48, 52, 55] }, { beat: 10, notes: [55, 59, 62] },
       { beat: 12, notes: [48, 52, 55] }, { beat: 13, notes: [55, 59, 62] }, { beat: 14, notes: [48, 52, 55] },
     ],
-    names: ['Twinkle, Twinkle', 'Hot Cross Buns', 'Ode to Joy'],
+    names: ['Twinkle, Twinkle', 'Hot Cross Buns', 'London Bridge'],
   },
 };

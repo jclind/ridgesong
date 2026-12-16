@@ -60,7 +60,7 @@ describe('no arrangement in the repo', () => {
       }
       for (const change of tune.chords) {
         expect(Object.keys(change).sort()).toEqual(['beat', 'chord']);
-        expect(['1', '4', '5']).toContain(change.chord);
+        expect(['1', '4', '5', '6m']).toContain(change.chord);
       }
       // "Amazing Grace" keeps one chord a bar at most, in bars of three.
       if (tune === TUNES['amazing-grace']) tune.chords.forEach((change, index) => expect(change.beat - (tune.chords[index - 1]?.beat ?? -3)).toBeGreaterThanOrEqual(3));

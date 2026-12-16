@@ -9,7 +9,7 @@ import type { Haptics, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { STORAGE_KEY } from '../../../src/core/storage';
 import { THEORY } from '../../../src/courses';
-import { STAND_IN, withStandIn } from '../../../src/courses/theory/stand-in';
+import { STAND_IN, withStandIn } from '../../../tests/support/sample-section';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { seed } from '../../../src/dev/seed';

@@ -58,6 +58,52 @@ export const TUNES = {
     ],
     lines: [0, 6, 14],
   },
+  /**
+   * The second line of the "Ode to Joy" tune (Beethoven, Symphony No. 9, 1824), which ends
+   * at home. Words Henry van Dyke, 1907. Four bars of four: home, the 5, home, and the 5 to home.
+   */
+  'ode-to-joy': {
+    title: 'Ode to Joy',
+    stops: [
+      stop(2, 1, 'Hearts'), stop(2, 1, 'un'), stop(3, 1, '-fold'), stop(4, 1, 'like'), stop(4, 1, 'flowers'), stop(3, 1, 'be'), stop(2, 1, '-fore'), stop(1, 1, 'thee'),
+      stop(0, 1, 'open'), stop(0, 1, '-ing'), stop(1, 1, 'to'), stop(2, 1, 'the'), stop(1, 1.5, 'sun'), stop(0, 0.5, 'a'), stop(0, 2, '-bove'),
+    ],
+    chords: [{ beat: 0, chord: '1' }, { beat: 4, chord: '5' }, { beat: 8, chord: '1' }, { beat: 12, chord: '5' }, { beat: 14, chord: '1' }],
+    lines: [0, 8],
+  },
+  /**
+   * The closing line of "Auld Lang Syne", a Scots air (words Robert Burns, 1788). A pickup
+   * note, then four bars of four: home, the 5, a bar of 6m, 4, and 5, and home.
+   */
+  'auld-lang-syne': {
+    title: 'Auld Lang Syne',
+    stops: [
+      stop(5, 1, 'Should'), stop(4, 1.5, 'auld'), stop(2, 0.5, 'ac'), stop(2, 1, '-quain'), stop(0, 1, '-tance'),
+      stop(1, 1.5, 'be'), stop(0, 0.5, 'for'), stop(1, 1, '-got'), stop(2, 1, 'and'),
+      stop(0, 1.5, 'days'), stop(-2, 0.5, 'of'), stop(-2, 1, 'auld'), stop(-3, 1, 'lang'), stop(0, 3, 'syne'),
+    ],
+    chords: [{ beat: 1, chord: '1' }, { beat: 5, chord: '5' }, { beat: 9, chord: '6m' }, { beat: 11, chord: '4' }, { beat: 12, chord: '5' }, { beat: 13, chord: '1' }],
+    lines: [0, 8],
+  },
+  /**
+   * The first half of the chorus of "The Bonnie Banks o' Loch Lomond", a Scots song first
+   * printed in 1841. A pickup note, then four bars of four, a chord every two beats:
+   * home, 6m, 4, 5, and again with home in place of the 5.
+   */
+  'loch-lomond': {
+    title: 'Loch Lomond',
+    stops: [
+      stop(-3, 1, 'Oh'), stop(0, 1, "ye'll"), stop(0, 0.75, 'take'), stop(1, 0.25, 'the'), stop(2, 1, 'high'), stop(2, 0.5, 'road'), stop(1, 0.5, 'and'),
+      stop(0, 1, "I'll"), stop(0, 0.75, 'take'), stop(-2, 0.25, 'the'), stop(-3, 1, 'low'), stop(-3, 0.5, 'road'), stop(-3, 0.5, 'and'),
+      stop(0, 1, "I'll"), stop(0, 0.5, 'be'), stop(0, 0.5, 'in'), stop(0, 1, 'Scot'), stop(2, 0.5, '-land'), stop(4, 0.5, 'a'),
+      stop(5, 2, '-fore'), stop(4, 2, 'ye'),
+    ],
+    chords: [
+      { beat: 1, chord: '1' }, { beat: 3, chord: '6m' }, { beat: 5, chord: '4' }, { beat: 7, chord: '5' },
+      { beat: 9, chord: '1' }, { beat: 11, chord: '6m' }, { beat: 13, chord: '4' }, { beat: 15, chord: '1' },
+    ],
+    lines: [0, 7, 13],
+  },
 } as const satisfies Record<string, Tune>;
 
 export type TuneId = keyof typeof TUNES;

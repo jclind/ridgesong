@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STAND_IN } from '../../src/courses/theory/stand-in';
+import { STAND_IN } from '../support/sample-section';
 import { SECTION_1 } from '../../src/courses/theory';
 import { buildLesson, checkAnswer, choicesFor, createQuestion, familyMembers, opensAt, questionById, reviewKey, seededRandom, sheetWords, taughtIn } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';

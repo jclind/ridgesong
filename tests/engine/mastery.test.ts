@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { COURSES } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { STAND_IN } from '../../src/courses/theory/stand-in';
+import { STAND_IN } from '../support/sample-section';
 import { answerMode, buildPractice, buildTest, cardPool, isListening, sectionPool, sectionProblems, skillOfQuestion } from '../../src/engine';
 import type { ArrangedNote, LessonItem, Question, SectionSpec, Skill } from '../../src/engine';
 import { POLICY } from '../../src/progress';
@@ -30,9 +30,10 @@ describe.each(SECTIONS.map((section) => [section.id, section] as const))('the ma
     for (const seed of seeds) {
       const test = buildTest(section, seed, COUNT, BY_EAR);
       expect(new Set(skills(test))).toEqual(has);
-      // Half are by ear, so the two skills by ear and the tune share six, and the three by sight have two each.
+      // Half are by ear, so the skills by ear and the tune share six, and the skills by sight share the other six evenly: two each of three, or three each of two.
       for (const skill of has) expect(skills(test).filter((one) => one === skill).length, skill).toBeGreaterThanOrEqual(1);
-      for (const skill of ['build', 'find', 'name'] as const) expect(skills(test).filter((one) => one === skill), skill).toHaveLength(2);
+      const bySight = (['build', 'find', 'name'] as const).filter((skill) => has.has(skill));
+      for (const skill of bySight) expect(skills(test).filter((one) => one === skill), skill).toHaveLength((COUNT - BY_EAR) / bySight.length);
       expect(test.filter(({ question }) => isListening(question)), seed).toHaveLength(BY_EAR);
       const onKeys = test.filter(({ question }) => answerMode(question) !== 'label').map(({ question }) => question.prompt);
       expect(new Set(onKeys).size).toBe(onKeys.length);

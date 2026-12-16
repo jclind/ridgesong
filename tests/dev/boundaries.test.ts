@@ -50,18 +50,11 @@ describe('the dev folder', () => {
     expect(main).toContain("import('./dev/haptics')");
   });
 
-  it("leaves section 2's stand-in to the entry, which asks for it in every build but production", () => {
-    for (const path of sources('src').filter((name) => name !== join('src', 'main.ts'))) {
-      const from = importsIn(readFileSync(path, 'utf8')).filter((name) => /stand-in$/.test(name));
+  it("leaves the tests' sample section to the tests: no build's code asks for it, or for anything else under tests", () => {
+    for (const path of sources('src')) {
+      const from = importsIn(readFileSync(path, 'utf8')).filter((name) => /stand-in$|sample-section$|(^|\/)tests\//.test(name));
       expect(from, path).toEqual([]);
     }
-    const main = readFileSync(join('src', 'main.ts'), 'utf8');
-    const guard = main.indexOf("if (import.meta.env.MODE !== 'production') {");
-    const asks = [...main.matchAll(/stand-in'/g)].map((match) => match.index);
-    expect(guard).toBeGreaterThan(-1);
-    expect(asks).toHaveLength(1);
-    expect(asks[0]).toBeGreaterThan(guard);
-    expect(asks[0]).toBeLessThan(main.indexOf('\n}', guard));
   });
 
   it('does nothing when imported: no module in it runs code at the top level', () => {

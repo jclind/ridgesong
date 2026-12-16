@@ -48,12 +48,7 @@ let started: ((shell: Shell, store: Store) => void) | undefined;
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
-// Section 2 is a stand-in until it's written, for previews and checks. A production build must not hold it.
-let course = THEORY;
-if (import.meta.env.MODE !== 'production') {
-  const { withStandIn } = await import('./courses/theory/stand-in');
-  course = withStandIn(THEORY);
-}
+const course = THEORY;
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
 const onPreview = /^deploy-preview-\d+--/.test(window.location.hostname);
 const checks: PageLink[] = onPreview

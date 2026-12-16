@@ -124,6 +124,16 @@ export function sectionProblems(section: SectionSpec): string[] {
   if (beat <= 0) problems.push(`${where}'s card plays its tune at no speed.`);
   const beats = tune.stops.reduce((sum, stop) => sum + stop.beats, 0);
   if (chords.some((chord, i) => chord.beat < 0 || chord.beat >= beats || chord.beat <= (chords[i - 1]?.beat ?? -1))) problems.push(`${where}'s card has a chord out of order, or past the end of its tune.`);
+  else {
+    // Under each word a question can ask about, the card plays the chord the question's answer names.
+    stopBeats(tune).forEach((starts, i) => {
+      const under = chordUnder(tune, i);
+      if (!under || !tune.stops[i]?.syllable) return;
+      const want = new Set(chordByNumber(section.key, under).pitchClasses);
+      const got = new Set((chords.filter((chord) => chord.beat <= starts).at(-1)?.notes ?? []).map(pitchClass));
+      if (got.size !== want.size || [...want].some((pc) => !got.has(pc))) problems.push(`${where}'s card doesn't play the ${under} chord under its tune's note ${i}.`);
+    });
+  }
 
   const { mastered } = section.card;
   if (mastered) {
@@ -196,6 +206,43 @@ function askedTuneProblems(tune: WarmupSpec['tune']): string[] {
   return problems;
 }
 
+/** What is wrong with the tunes a course's lessons ask about that are on no card: each is one of `TUNES`, on no card, and plays the chord each question's answer names. */
+function lessonTuneProblems(course: CourseSpec): string[] {
+  const problems: string[] = [];
+  const held = new Set([...course.sections.map((section) => section.tune.id), ...(course.warmup ? [course.warmup.tune.id] : [])]);
+  for (const id of repeats((course.tunes ?? []).map((tune) => tune.id))) problems.push(`Course ${course.id} lists the lesson tune ${id} twice.`);
+  for (const tune of course.tunes ?? []) {
+    const here = `The lesson tune ${tune.id}`;
+    if (held.has(tune.id)) problems.push(`${here} is a section's tune or the first visit's.`);
+    if (!isTuneId(tune.id)) {
+      problems.push(`${here} is a tune no question can ask about.`);
+      continue;
+    }
+    const known = TUNES[tune.id];
+    const beats = known.stops.reduce((sum, stop) => sum + stop.beats, 0);
+    if (tune.beat <= 0) problems.push(`${here} plays at no speed.`);
+    if (tune.chords.some((chord, i) => chord.beat < 0 || chord.beat >= beats || chord.beat <= (tune.chords[i - 1]?.beat ?? -1) || !chord.notes.length || !chord.notes.every(isMidi))) {
+      problems.push(`${here} has a chord out of order, past its end, or with a note that can't be played.`);
+      continue;
+    }
+    stopBeats(known).forEach((starts, i) => {
+      const under = chordUnder(known, i);
+      if (!under || !known.stops[i]?.syllable) return;
+      const want = new Set(chordByNumber(tune.key, under).pitchClasses);
+      const got = new Set((tune.chords.filter((chord) => chord.beat <= starts).at(-1)?.notes ?? []).map(pitchClass));
+      if (got.size !== want.size || [...want].some((pc) => !got.has(pc))) problems.push(`${here} doesn't play the ${under} chord under its note ${i}.`);
+    });
+  }
+  // A question about a tune needs the tune to play: a section's, the first visit's, or one listed here.
+  const playable = new Set([...held, ...(course.tunes ?? []).map((tune) => tune.id)]);
+  for (const section of course.sections) {
+    for (const spec of [...section.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)), ...section.testOnly]) {
+      if (spec.kind === 'tuneChord' && !playable.has(spec.tune)) problems.push(`Section ${section.id} asks about the tune ${spec.tune}, which the course has no way to play.`);
+    }
+  }
+  return [...new Set(problems)];
+}
+
 /** What is wrong with the sections a course's sections say they replace. */
 function lineageProblems(course: CourseSpec): string[] {
   const problems: string[] = [];
@@ -222,6 +269,14 @@ export function courseProblems(course: CourseSpec): string[] {
   for (const id of repeats(course.sections.flatMap((section) => [...new Set(section.lessons.map((lesson) => lesson.id))]))) problems.push(`Course ${course.id} has lessons called ${id} in two sections.`);
   for (const id of repeats(course.sections.map((section) => section.tune.id))) problems.push(`Course ${course.id} has two sections on the tune ${id}.`);
   for (const section of course.sections) problems.push(...sectionProblems(section));
+  // A tune's name is a surprise its section's checkpoint earns, so no other card offers it as a wrong guess, and neither does the first visit.
+  const guesses: [string, readonly string[]][] = [...course.sections.map((section): [string, readonly string[]] => [`Section ${section.id}'s card`, section.card.names]), ...(course.warmup ? [['The first visit', course.warmup.tune.names] as [string, readonly string[]]] : [])];
+  for (const section of course.sections) {
+    for (const [where, names] of guesses) {
+      if (where !== `Section ${section.id}'s card` && names.includes(section.tune.title)) problems.push(`${where} offers ${section.tune.title} as a name, which is section ${section.id}'s tune to earn.`);
+    }
+  }
+  problems.push(...lessonTuneProblems(course));
   problems.push(...lineageProblems(course));
   if (course.warmup) problems.push(...warmupProblems(course.warmup));
   return problems;

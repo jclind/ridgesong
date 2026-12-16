@@ -167,6 +167,21 @@ export interface WarmupSpec {
   readonly tune: WarmupTune;
 }
 
+/**
+ * A tune a lesson asks about that is on no card and isn't the first visit's. Its notes are
+ * the ones `TUNES` holds under the same `id`.
+ */
+export interface LessonTune {
+  readonly id: string;
+  readonly title: string;
+  /** The key it plays in when a question asks about it in that key. */
+  readonly key: MajorKey;
+  /** Seconds a beat lasts. */
+  readonly beat: number;
+  /** The chords under it, each from its beat, as MIDI notes low to high. */
+  readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+}
+
 /** A section nobody has written yet. The course lists it, and the songbook keeps its slot. */
 export interface PlannedSection {
   readonly id: SectionId;
@@ -185,6 +200,8 @@ export interface CourseSpec {
   /** What a learner who has played nothing meets first. A course with none opens on home. */
   readonly warmup?: WarmupSpec;
   readonly sections: readonly SectionSpec[];
+  /** Tunes a lesson asks about that no section's card holds. */
+  readonly tunes?: readonly LessonTune[];
   /** The sections that come after those, in order. */
   readonly planned: readonly PlannedSection[];
 }

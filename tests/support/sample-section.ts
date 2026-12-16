@@ -1,16 +1,14 @@
 /**
- * A stand-in for section 2, the key of G, until the real one is written. It is here so the
- * way from one section to the next can be seen and tried. Deploy previews and check builds
- * have it. A production build must not: the entry asks for it, and `tests/pipeline.test.ts`
- * looks for it in what is built.
+ * A sample section for the engine's tests: the key of G with five chords, and a lesson for
+ * each kind of question. It stood in for section 2 in previews until the real one was
+ * written. It is test data and no build holds it.
  *
- * Every ID here says `stand-in`, so nothing a preview saved can be taken for the real
- * section's later. Its tune stays out of `TUNES`, which ships.
+ * Every ID here says `stand-in`, so nothing in it can be taken for a real section's.
  */
-import type { ChordNumber, Degree } from '../../engine/chords';
-import type { CourseSpec, IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
-import type { Question, QuestionSpec } from '../../engine/questions';
-import type { TuneStop } from '../../engine/tunes';
+import type { ChordNumber, Degree } from '../../src/engine/chords';
+import type { CourseSpec, IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../src/engine/course';
+import type { Question, QuestionSpec } from '../../src/engine/questions';
+import type { TuneStop } from '../../src/engine/tunes';
 
 const KEY = 'G';
 const BACK = 'C';
@@ -195,5 +193,5 @@ export const STAND_IN: SectionSpec = {
   ideasOf,
 };
 
-/** A course with the stand-in on its end, in place of the first section nobody has written. */
-export const withStandIn = (course: CourseSpec): CourseSpec => ({ ...course, sections: [...course.sections, STAND_IN], planned: course.planned.slice(1) });
+/** A course of two sections: the course's first, and the sample after it. The sections nobody has written follow. */
+export const withStandIn = (course: CourseSpec): CourseSpec => ({ ...course, sections: [...course.sections.slice(0, 1), STAND_IN], planned: [{ id: '3', key: 'D', teaches: 'C#, reading chord charts', shape: [66, 69, 69, 66, 64, 62, 64, 66] }, ...course.planned] });

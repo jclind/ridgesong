@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COURSES } from '../../src/courses';
-import { SECTION_1 } from '../../src/courses/theory';
+import { SECTION_1, THEORY } from '../../src/courses/theory';
 import { LESSON_LENGTH, buildDailyReview, buildLesson, courseProblems, sectionProblems } from '../../src/engine';
 import type { LessonSpec, SectionSpec } from '../../src/engine';
 
@@ -66,8 +66,33 @@ describe('the data check names what is wrong', () => {
     expect(courseProblems({ id: 'x', title: 'X', sections: [SECTION_1, SECTION_1], planned: [] }).join('\n')).toMatch(/two sections called/);
   });
 
+  it("a card that plays the wrong chord under a word, and a guess that gives another section's tune away", () => {
+    const [, second] = THEORY.sections;
+    if (!second) throw new Error('the course has no section 2');
+    // The 5 chord's bar plays the 1.
+    const wrong = { ...second, card: { ...second.card, chords: second.card.chords.map((chord, index) => (index === 1 ? { beat: chord.beat, notes: [43, 50, 55, 59] } : chord)) } };
+    expect(sectionProblems(wrong).join('\n')).toMatch(/card doesn't play the 5 chord under its tune's note 4/);
+    const telling = { ...SECTION_1, card: { ...SECTION_1.card, names: [...SECTION_1.card.names, second.tune.title] } };
+    expect(courseProblems({ ...THEORY, sections: [telling, ...THEORY.sections.slice(1)] })).toEqual([`Section three-chords's card offers ${second.tune.title} as a name, which is section ${second.id}'s tune to earn.`]);
+    const { warmup } = THEORY;
+    if (!warmup) throw new Error('the course has no first visit');
+    expect(courseProblems({ ...THEORY, warmup: { ...warmup, tune: { ...warmup.tune, names: [...warmup.tune.names, second.tune.title] } } })).toEqual([`The first visit offers ${second.tune.title} as a name, which is section ${second.id}'s tune to earn.`]);
+  });
+
+  it('a lesson tune that is on a card, plays the wrong chord, or is missing when a lesson asks about it', () => {
+    const [extra] = THEORY.tunes ?? [];
+    if (!extra) throw new Error('the course has no lesson tune');
+    expect(courseProblems({ ...THEORY, tunes: [] }).join('\n')).toMatch(/Section six-minor asks about the tune loch-lomond, which the course has no way to play/);
+    expect(courseProblems({ ...THEORY, tunes: [extra, extra] }).join('\n')).toMatch(/lists the lesson tune loch-lomond twice/);
+    expect(courseProblems({ ...THEORY, tunes: [extra, { ...extra, id: 'amazing-grace' }] }).join('\n')).toMatch(/The lesson tune amazing-grace is a section's tune or the first visit's/);
+    expect(courseProblems({ ...THEORY, tunes: [{ ...extra, chords: extra.chords.map((chord, index) => (index === 1 ? { ...chord, notes: [43, 50, 55, 59] } : chord)) }] }).join('\n')).toMatch(/The lesson tune loch-lomond doesn't play the 6m chord under its note 4/);
+    expect(courseProblems({ ...THEORY, tunes: [{ ...extra, chords: [...extra.chords].reverse() }] }).join('\n')).toMatch(/has a chord out of order/);
+  });
+
   it('a section that replaces one the course still holds, lists none of its lessons, or maps one to a lesson it lacks', () => {
-    const course = (section: SectionSpec) => courseProblems({ id: 'x', title: 'X', sections: [section], planned: [] });
+    const { warmup } = THEORY;
+    if (!warmup) throw new Error('the course has no first visit');
+    const course = (section: SectionSpec) => courseProblems({ id: 'x', title: 'X', warmup, sections: [section], planned: [] });
     const fine: SectionSpec = { ...SECTION_1, id: 'new', replaces: [{ section: 'old', lessons: { 'old-1': 'one-chord', 'old-2': null } }] };
     expect(course(fine)).toEqual([]);
     expect(course({ ...fine, replaces: [{ section: 'new', lessons: { a: null } }] })).toEqual(['Section new replaces section new, which the course still holds.']);
