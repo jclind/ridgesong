@@ -154,7 +154,9 @@ window.proveLesson = async () => {
       });
       return;
     }
-    const pick = wrongAt === null ? ask.answer : (ask.choices.find((choice) => choice.value !== ask.answer)?.value ?? '');
+    // A change with one chord left out, and a chart with one bar asked for, each have one tile to pick, as a chord to name has.
+    const right = ask.form === 'change' ? (ask.answer[ask.shown.indexOf(null)] ?? '') : ask.form === 'chart' ? (ask.answer[0] ?? '') : ask.answer;
+    const pick = wrongAt === null ? right : (ask.choices.find((choice) => choice.value !== right)?.value ?? '');
     tap(`.tile[data-a="${pick}"]`);
     tap('#go');
     if (reportText !== null) report(reportText);
@@ -269,7 +271,7 @@ window.proveLesson = async () => {
     clock.advance(300);
     say(bar()?.inert === false, 'Continue never came');
     const tiles = [...screen().querySelectorAll('.stat b')].map((b) => b.textContent);
-    say(tiles[0] === `${right}/10` && /^\d+:\d\d$/.test(tiles[1] ?? '') && tiles[2] === `${found} of 9`, `the tiles say ${tiles.join(', ')}`);
+    say(tiles[0] === `${right}/10` && /^\d+:\d\d$/.test(tiles[1] ?? '') && tiles[2] === `${found} of 8`, `the tiles say ${tiles.join(', ')}`);
     say(said().includes(`${right} of 10`), `the stats were announced as "${said()}"`);
     const press = () => {
       tap('#ldgo');
@@ -303,7 +305,7 @@ window.proveLesson = async () => {
     say(lit() === found - 1 && chip()?.classList.contains('on') === !first && find('.idle57c') === null, 'home did not start as it was before the lesson');
     clock.advance(6000);
     say(heard.slice(from).join() === (first ? 'fill,chip' : 'fill'), `home played ${heard.slice(from).join()}`);
-    say(lit() === found && find('.ridge')?.getAttribute('aria-label') === `Section 1: ${found} of 9 lessons done`, `home shows ${lit()} stops lit`);
+    say(lit() === found && find('.ridge')?.getAttribute('aria-label') === `Section 1: ${found} of 8 lessons done`, `home shows ${lit()} stops lit`);
     say(chip()?.classList.contains('on') === true && chip()?.textContent?.trim().endsWith(String(streak)) === true && find('#start.idle57c') !== null, `home came to rest with the chip at "${chip()?.textContent}"`);
     return wrong;
   };
@@ -321,17 +323,17 @@ window.proveLesson = async () => {
     const played = heard.slice(before).filter((name) => name !== 'stats' && name !== 'five');
     const left = leave(one.id, { first: true, right: 10, found: 1, streak: 1, reload: true });
     const problems = [
-      (startOf(one.id)?.run as { lesson?: string } | undefined)?.lesson === 'scale-numbers' ? '' : 'the run was not the first lesson, scale-numbers',
+      (startOf(one.id)?.run as { lesson?: string } | undefined)?.lesson === 'one-chord' ? '' : 'the run was not the first lesson, one-chord',
       answers.length === 10 && answers.every((answer) => answer.correct) ? '' : `${answers.length} answers, ${answers.filter((answer) => !answer.correct).length} wrong`,
       answers.map((answer) => answer.questionId).join() === one.asks.map((ask) => ask.id).join() ? '' : 'the answers are not the saved questions in order',
       played.slice(0, -1).every((name) => name === 'right') && played.at(-1) === 'barFull' && played.length - 1 === one.asks.reduce((sum, ask) => sum + (ask.form === 'keys' ? ask.steps.length : 1), 0) ? '' : `the cues were ${played.join(' ')}`,
       fives === 1 ? '' : `five in a row had its moment ${fives} times`,
       ...left,
       lifted[0] === true ? '' : 'the screen opened from home lost its lift class, so the answers jump',
-      next() === 'chord-1' ? '' : `the next lesson is ${next()}`,
+      next() === 'five-chord' ? '' : `the next lesson is ${next()}`,
       ...wrongs.splice(0),
     ].filter(Boolean);
-    note(!problems.length, 'scripted run: lesson 1, "The scale numbers", answered all right: ten answers saved in the order shown, the right cue on each Check and the glass notes after the last, one end, the stats, the day\'s streak, reloaded partway and at rest, then home, where the stop lights and the chip answers, and lesson 2 is next', problems.length ? problems : [one.asks.map((ask) => ask.form).join(' ')]);
+    note(!problems.length, 'scripted run: lesson 1, "The 1 chord", answered all right: ten answers saved in the order shown, the right cue on each Check and the glass notes after the last, one end, the stats, the day\'s streak, reloaded partway and at rest, then home, where the stop lights and the chip answers, and lesson 2 is next', problems.length ? problems : [one.asks.map((ask) => ask.form).join(' ')]);
   } catch (error) {
     note(false, 'scripted run: lesson 1 answered all right', [String(error)]);
   }
@@ -367,10 +369,10 @@ window.proveLesson = async () => {
       fixable.length === 1 && fixable[0] === true ? '' : `the keys of the wrong chord could not be reached by Tab: ${fixable.join()}`,
       reports.length === 1 && reports[0]?.text === 'The keys look wrong here.' && reports[0]?.id === two.asks[2]?.id ? '' : `reports: ${JSON.stringify(reports)}`,
       ...leave(two.id, { first: false, right: 8, found: 2, streak: 1 }),
-      next() === 'chord-5' ? '' : `the next lesson is ${next()}`,
+      next() === 'four-chord' ? '' : `the next lesson is ${next()}`,
       ...wrongs.splice(0),
     ].filter(Boolean);
-    note(!problems.length, 'scripted run: lesson 2, "The 1 chord", with a wrong chord played right on its marked keys and a wrong tile: both saved as misses, both back at the end and answered right, both due again on a later day, and a report sent', problems.length ? problems : [`missed ${wrongIds.join(', ')}`]);
+    note(!problems.length, 'scripted run: lesson 2, "The 5 chord", with a wrong chord played right on its marked keys and a wrong tile: both saved as misses, both back at the end and answered right, both due again on a later day, and a report sent', problems.length ? problems : [`missed ${wrongIds.join(', ')}`]);
   } catch (error) {
     note(false, 'scripted run: lesson 2 with misses', [String(error)]);
   }
@@ -401,10 +403,10 @@ window.proveLesson = async () => {
       now.join('|') === shownBefore.join('|') ? '' : 'the saved list changed',
       answers.length === 10 && answers.slice(3).every((answer) => answer.day > (answers[0]?.day ?? '')) ? '' : `${answers.length} answers`,
       ...leave(three.id, { first: true, right: 10, found: 3, streak: 2 }),
-      next() === 'chord-4' ? '' : `the next lesson is ${next()}`,
+      next() === 'low-note' ? '' : `the next lesson is ${next()}`,
       ...wrongs.splice(0),
     ].filter(Boolean);
-    note(!problems.length, 'scripted run: lesson 3, "The 5 chord", closed after three answers and opened at its address the next day: it goes on at question 4 of the list saved the day before, and finishes', problems.length ? problems : [`saved list: ${startOf(three.id)?.questions.length} questions, still one`]);
+    note(!problems.length, 'scripted run: lesson 3, "The 4 chord", closed after three answers and opened at its address the next day: it goes on at question 4 of the list saved the day before, and finishes', problems.length ? problems : [`saved list: ${startOf(three.id)?.questions.length} questions, still one`]);
   } catch (error) {
     note(false, 'scripted run: lesson 3 picked up the next day', [String(error)]);
   }
@@ -423,7 +425,7 @@ window.proveLesson = async () => {
       ...leave(four.id, { first: false, right: 9, found: 4, streak: 2 }),
       ...wrongs.splice(0),
     ].filter(Boolean);
-    note(!problems.length, 'scripted run: lesson 4, "The 4 chord", with the second chord of a change wrong and fixed on its keys: one miss saved for the whole change, which comes back at the end', problems.length ? problems : [`the change: ${change?.text}`]);
+    note(!problems.length, 'scripted run: lesson 4, "The low note", with the second chord of a change wrong and fixed on its keys: one miss saved for the whole change, which comes back at the end', problems.length ? problems : [`the change: ${change?.text}`]);
   } catch (error) {
     note(false, 'scripted run: lesson 4 with a change missed', [String(error)]);
   }
