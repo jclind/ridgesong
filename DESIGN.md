@@ -6,7 +6,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - A free web app that teaches music theory in short lessons on one path. Answers are tapped on an on-screen piano keyboard.
 - For people who play by ear or from chord charts and lack the names.
-- The promise: after a month you can name the chords in what you play and recognize them when you hear them. Scale numbers are the method, not the goal.
+- No promise of a result. The first three sections teach four common chords, 1, 4, 5, and 6m, in C and G, by sight and by ear, and nothing claims more until a test with learners shows it. Scale numbers are the method, not the goal.
 - No sign-up and no placement quiz before the first question.
 
 ## The course
@@ -16,7 +16,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Each new idea opens with a short card: a sentence or two, a keyboard picture, a sound.
 - A cadence sets the key before every listening question.
 - Keys in order: C first, then G and D, then F and Bb, then the rest.
-- Twelve sections. Section 1 is the key of C, in nine lessons, and the ninth is a checkpoint. Section 2 has a stand-in, in deploy previews and check builds only, until it's written.
+- Twelve sections. Section 1 is three chords in C, in eight lessons: the scale numbers and the 1 chord, the 5, the 4, the low note, a practice lesson with nothing new, a change heard, charts and the chord under a tune, and a checkpoint. A section's ridge has a stop for each lesson, and its tune can have more notes than that. Section 2 has a stand-in, in deploy previews and check builds only, until it's written.
+- Section 1 was the key of C in nine lessons, with six chords and a lesson in G, until 2026-12-15. A lesson finished there counts as the lesson here that teaches the same chord, its passed checkpoint finishes this section, and its passed mastery test keeps the card mastered. `replaces` in the section's data holds the map.
 - What a finished section taught keeps coming back in the next one's lessons when it's due. Every question names its key, since two keys can come up in one lesson.
 - The app holds several courses from the start, so a second one can be added without reshaping saved progress.
 - Flats and sharps are written Bb and F#, because the music symbols fall back to another font.

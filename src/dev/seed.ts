@@ -320,6 +320,15 @@ export const SEED_STATES: readonly SeedState[] = [
       learner.lessonADay(4, 1);
     },
   },
+  // The lessons no other state stops before, each next with today's lesson still to play.
+  ...[2, 4, 6, 7].map((number): SeedState => ({
+    name: `lesson-${number}-next`,
+    about: `${number - 1} of section 1's lessons done, one a day with a miss in each, the last one yesterday. Lesson ${number} is next.`,
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(number - 1, 1);
+    },
+  })),
   { name: 'checkpoint-next', about: 'Every lesson done, the last one yesterday. The checkpoint is next.', play: toCheckpoint },
   {
     name: 'checkpoint-last',

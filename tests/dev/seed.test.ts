@@ -66,6 +66,14 @@ describe('the seeded states', () => {
     expect(dueQuestionIds(seeded.events.filter((event) => event.type === 'answer'), seeded.today).length).toBeGreaterThan(0);
   });
 
+  it('lesson-2-next, lesson-4-next, lesson-6-next, lesson-7-next: each lesson no other state stops before is next, with today still open', async () => {
+    for (const number of [2, 4, 6, 7]) {
+      const seeded = await make(`lesson-${number}-next`);
+      expect(next(seeded), `lesson ${number}`).toBe(lessons[number - 1]?.id);
+      expect(streak(seeded)).toMatchObject({ current: number - 1, todayDone: false });
+    }
+  });
+
   it('lesson-3-done: the third lesson was today', async () => {
     const seeded = await make('lesson-3-done');
     expect(next(seeded)).toBe(lessons[3]?.id);
@@ -268,7 +276,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'heard-change', 'two-keys', 'read-chart', 'tune-and-home', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', 'heard-change', 'two-keys', 'read-chart', 'tune-and-home', 'section-2-last', 'section-2-done', 'course-done', 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

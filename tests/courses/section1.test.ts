@@ -27,13 +27,11 @@ const allMissed = everything.map((question) => answer(question, false, DAY));
 const histories: readonly (readonly ReviewAnswer[])[] = [[], allMissed, everything.map((question) => answer(question, true, addDays(DAY, -1)))];
 
 /**
- * Lessons whose whole pool holds fewer than ten different questions. Today there are none:
- * add a lesson's ID here if its pool is cut below ten. A lesson repeats a question only
- * there, or in a place it marks `again`, which asks about the lesson's new chord once more.
+ * Lessons whose whole pool holds fewer than ten different questions. Only these may repeat
+ * a question. Today there are none, and none may be added: a sitting's stats and its saved
+ * answers go by question, so one asked twice in a sitting counts once.
  */
 const SMALL_POOL_LESSONS: readonly string[] = [];
-/** The questions a lesson may ask twice: those of the places it marks `again`. */
-const askedAgain = (lesson: LessonSpec) => new Set(lesson.slots.filter((slot) => slot.again).flatMap((slot) => slot.pool.map((spec) => createQuestion(spec).id)));
 
 describe('section 1 as data', () => {
   it('is in the theory course, filed under the key saved progress uses', () => {
@@ -192,28 +190,23 @@ describe('each lesson has ten questions', () => {
     expect(small).toEqual(SMALL_POOL_LESSONS);
   });
 
-  it.each(numbered)('lesson $at: ten questions, and a repeat only of what a place asks again, or if the lesson is named above', ({ lesson }) => {
-    const again = askedAgain(lesson);
+  it.each(numbered)('lesson $at: ten questions, and a repeat only if the lesson is named above', ({ lesson }) => {
     for (const history of histories) for (const seed of SEEDS) {
       const built = buildLesson(section, lesson.id, history, NEXT, seed);
       expect(built.items).toHaveLength(LESSON_LENGTH);
-      if (SMALL_POOL_LESSONS.includes(lesson.id)) continue;
-      const asked = ids(built);
-      const twice = asked.filter((id, index) => asked.indexOf(id) !== index);
-      for (const id of twice) expect(again.has(id), `${lesson.id} ${seed} repeats ${id}`).toBe(true);
-      expect(twice.length, `${lesson.id} ${seed}`).toBeLessThanOrEqual(lesson.slots.filter((slot) => slot.again).length);
+      if (!SMALL_POOL_LESSONS.includes(lesson.id)) expect(new Set(ids(built)).size, `${lesson.id} ${seed}`).toBe(LESSON_LENGTH);
     }
   });
 
-  it('asks about a new chord again in the lesson that teaches it, and never twice in a row', () => {
-    expect(numbered.filter(({ lesson }) => lesson.slots.some((slot) => slot.again)).map(({ at }) => at)).toEqual([1, 2]);
+  it('asks about a new chord by sight, on the keys, and by ear beside its answers, each once', () => {
     for (const seed of SEEDS) {
       const one = ids(buildLesson(section, 'one-chord', [], NEXT, seed));
-      expect(one.filter((id) => id === 'v1:spellChord:C:1')).toHaveLength(2);
-      expect(one.filter((id) => id === 'v1:nameChord:C:1:see')).toHaveLength(2);
+      expect(one.slice(2, 4)).toEqual(['v1:nameChord:C:1:see', 'v1:spellChord:C:1']);
       const five = ids(buildLesson(section, 'five-chord', [], NEXT, seed));
-      expect(five.filter((id) => /^v1:nameChord:C:[15]:compare$/.test(id))).toHaveLength(3);
-      for (const asked of [one, five]) asked.forEach((id, index) => expect(id, `${seed} at ${index}`).not.toBe(asked[index - 1]));
+      expect(five.slice(0, 2)).toEqual(['v1:nameChord:C:5:see', 'v1:spellChord:C:5']);
+      expect(five.filter((id) => /^v1:nameChord:C:[15]:compare$/.test(id)).sort()).toEqual(['v1:nameChord:C:1:compare', 'v1:nameChord:C:5:compare']);
+      const four = ids(buildLesson(section, 'four-chord', [], NEXT, seed));
+      expect(four.filter((id) => /:compare$/.test(id)).sort()).toEqual(['v1:nameChord:C:4:compare', 'v1:nameChord:C:5:compare']);
     }
   });
 
@@ -350,7 +343,7 @@ describe('the review lesson', () => {
 
 describe('a lesson\'s own questions', () => {
   it('are ones the learner has never had, while its pools have any', () => {
-    // Lesson 2 asks two notes by ear, and three of the seven have been heard.
+    // Lesson 2 asks three notes by ear, and three of the seven have been heard.
     const heard = ['v1:hearNote:C:1', 'v1:hearNote:C:2', 'v1:hearNote:C:3'];
     for (const seed of SEEDS) {
       const asked = ids(buildLesson(section, 'five-chord', heard.map((id) => answer(id, true, DAY)), DAY, seed));

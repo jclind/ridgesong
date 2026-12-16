@@ -117,8 +117,6 @@ const named = (name: string, chord: Taught): TeachPart => ({ label: name, notes:
 const ask = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool });
 /** A place that a due review takes when one is waiting. */
 const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: true });
-/** A place that asks its own pool again once the lesson has used it up, so a new idea is practiced more than once. */
-const again = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, again: true });
 
 // ---- The lessons, in order.
 
@@ -129,13 +127,15 @@ const LESSONS: readonly LessonSpec[] = [
       title: 'Numbers and the 1 chord', text: 'Count the white keys up from home. C is 1 and B is 7. Stack every other note from 1 and you have the 1 chord.',
       parts: [{ label: '1 to 7', notes: [60, 62, 64, 65, 67, 69, 71] }, part('1')],
     },
-    slots: [ask(find), ask(nameNote), ask(see('1')), ask(build('1')), ask(find), ask(nameNote), again(see('1')), again(build('1')), ask(find), orReview(HOME)],
+    // A lesson asks no question twice, so the new chord is seen once and built once. One that is missed comes back at the end.
+    slots: [ask(find), ask(nameNote), ask(see('1')), ask(build('1')), ask(find), ask(nameNote), ask(find), ask(nameNote), ask(find), orReview(HOME)],
     reviews: ['home'],
   },
   {
     id: 'five-chord', title: 'The 5 chord', kind: 'lesson', teaches: [chordIdea('5')],
     teach: { title: 'The 5 chord', text: 'Count up to 5 from home, C to G. Stack every other note from there. It pulls back toward home.', parts: [part('1'), part('5')] },
-    slots: [ask(see('5')), ask(build('5')), ask(compare('1', '5')), ask(hearNote), orReview(build('1')), again(compare('1', '5')), ask(hearNote), orReview(find), again(compare('1', '5')), orReview(nameNote)],
+    // Each of the two chords is heard once beside its answers. The 1 is built and seen again, when nothing else is due.
+    slots: [ask(see('5')), ask(build('5')), ask(compare('1', '5')), ask(hearNote), orReview(build('1')), ask(compare('1', '5')), ask(hearNote), orReview(see('1')), ask(hearNote), orReview(find)],
     reviews: [chordIdea('1'), 'scale', 'home'],
   },
   {
