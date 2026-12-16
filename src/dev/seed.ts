@@ -274,10 +274,14 @@ const sectionsDoneYesterday = (learner: Learner, count: number) => {
 /** Through every section the course has, the last one finished yesterday. Only then is the daily review what there is to play. */
 const courseDoneYesterday = (learner: Learner) => sectionsDoneYesterday(learner, learner.course.sections.length);
 
-/** Section 1 finished and its mastery test open today: a lesson of the next section on each day since the checkpoint, so the streak is whole. */
+/** Section 1 finished and its mastery test open today. Each day since the checkpoint has a lesson of the next section, or a review lesson where the course has no next section, so the streak is whole. */
 const testOpenToday = (learner: Learner) => {
   sectionDoneYesterday(learner);
-  for (let day = 1; day < POLICY.test.opensAfterDays; day++) learner.lessonADay(1, 1);
+  for (let day = 1; day < POLICY.test.opensAfterDays; day++) {
+    if (nextLesson(learner.events(), learner.section) !== null) learner.lesson(1);
+    else learner.review();
+    learner.sleep();
+  }
 };
 
 export const SEED_STATES: readonly SeedState[] = [

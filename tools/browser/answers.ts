@@ -4,7 +4,6 @@
  */
 import { THEORY } from '../../src/courses';
 import { WARMUP } from '../../src/courses/theory';
-import { withStandIn } from '../../tests/support/sample-section';
 import type { Ask } from '../../src/lesson/asks';
 import { askFor } from '../../src/lesson/asks';
 import { warmupAsks as asksOfWarmup } from '../../src/first/place';
@@ -12,8 +11,8 @@ import { openList } from '../../src/lesson/run';
 import { decodeDocument } from '../../src/store/codec';
 import { readableEvents } from '../../src/store/document';
 
-/** The course as a check build holds it. */
-const COURSE = withStandIn(THEORY);
+/** The course as every build holds it. */
+const COURSE = THEORY;
 
 /** Everything saved, oldest first. */
 export async function savedEvents(text: string | null) {

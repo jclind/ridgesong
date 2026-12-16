@@ -10,7 +10,7 @@ import type { Haptics, NoteOptions, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { questionId } from '../../../src/core/question-id';
 import { STORAGE_KEY } from '../../../src/core/storage';
-import { THEORY } from '../../../src/courses';
+import { THEORY as WHOLE } from '../../../src/courses';
 import { courseMount } from '../../../src/course-page';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
@@ -24,6 +24,10 @@ import { songbookMount } from '../../../src/songbook';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { createStore } from '../../../src/store/store';
 import { streakMount } from '../../../src/streak';
+import { oneSection } from '../../../tests/support/sample-section';
+
+/** These checks are about a screen at a place in a course, and most of them at the place where the course ends. They play a course of one section, so the end is a checkpoint away. */
+const THEORY = oneSection(WHOLE);
 
 interface Line {
   readonly ok: boolean;
