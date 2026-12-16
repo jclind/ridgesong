@@ -14,10 +14,28 @@ describe('the day\'s lesson', () => {
     }
   });
 
-  it('the warm-up and a test do not', () => {
-    for (const event of [done.warmup(day(0)), done.test(day(0), 'passed'), done.test(day(0), 'failed')]) {
-      expect(countsAsDayLesson(event), `${event.run.kind} ${event.type === 'end' ? event.result : ''}`).toBe(false);
-      expect(streakOn([event], day(0))).toMatchObject({ current: 0, todayDone: false });
+  it('the warm-up does not', () => {
+    const event = done.warmup(day(0));
+    expect(countsAsDayLesson(event)).toBe(false);
+    expect(streakOn([event], day(0))).toMatchObject({ current: 0, todayDone: false });
+  });
+
+  it('counting a test can spend a freeze that not counting it left held, and the streak it keeps is the longer one', () => {
+    // A checkpoint, three days off, a failed test on day 4, a review on days 5 to 10, a day off, and a review on day 12.
+    const log = [done.checkpoint(day(0), 'passed'), done.test(day(4), 'failed'), ...range(5, 10).map((on) => done.review(day(on))), done.review(day(12))];
+    const without = { ...POLICY, dayLesson: { ...POLICY.dayLesson, test: false } };
+    // Without the test, the seventh day with a lesson is day 12: the day off before it ended the streak, and the freeze it earns is held.
+    expect(streakOn(log, day(12), without)).toMatchObject({ current: 1, freezes: 1 });
+    // With it, the seventh is day 10, and the freeze it earns covers day 11. The streak runs from day 4.
+    expect(streakOn(log, day(12))).toMatchObject({ current: 8, freezes: 0, coveredDays: expect.arrayContaining([day(11)]) as unknown });
+  });
+
+  it('a mastery test that was finished counts, passed or failed, and whether it does is a setting', () => {
+    const without = { ...POLICY, dayLesson: { ...POLICY.dayLesson, test: false } };
+    for (const event of [done.test(day(0), 'passed'), done.test(day(0), 'failed')]) {
+      expect(countsAsDayLesson(event), event.type === 'end' ? event.result : '').toBe(true);
+      expect(streakOn([event], day(0))).toMatchObject({ current: 1, todayDone: true });
+      expect(countsAsDayLesson(event, without)).toBe(false);
     }
   });
 

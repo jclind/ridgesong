@@ -21,6 +21,8 @@ const TUNE = { test: 3, practice: 1 } as const;
 /** A practice lesson's questions in order: `M` from the skills that were missed, `O` from the others. */
 const PRACTICE = ['M', 'M', 'O', 'M', 'M', 'O', 'M', 'M'] as const;
 export const PRACTICE_LENGTH = PRACTICE.length;
+/** The `M` places, counting from 0, that bring a missed question back: the second, fourth, and seventh questions. */
+const MISSED_AT: readonly number[] = [1, 2, 4];
 
 /** Every question a section's card may ask: what its lessons teach, and the test's own. A question that only teaches is left out. */
 export function cardPool(section: SectionSpec): readonly Question[] {
@@ -47,8 +49,15 @@ function dealer(section: SectionSpec, random: Random) {
   };
 }
 
-/** `count` questions shared out among everything a section teaches, the last few about its tune when it has questions on one. */
-function spread(section: SectionSpec, count: number, tune: number, random: Random): readonly Question[] {
+/** The skills answered by ear, apart from the tune, and the ones that aren't. */
+const BY_EAR: readonly Skill[] = ['hearChord', 'hearNote'];
+const BY_SIGHT: readonly Skill[] = ['build', 'find', 'name'];
+
+/**
+ * `count` questions shared out among everything a section teaches, the last few about its tune when it has questions on one.
+ * With `byEar`, that many are answered by ear, the tune's among them, where the section has them to ask.
+ */
+function spread(section: SectionSpec, count: number, tune: number, random: Random, byEar?: number): readonly Question[] {
   const deal = dealer(section, random);
   const draw = (skill: Skill, most: number) => {
     const drawn: Question[] = [];
@@ -58,6 +67,26 @@ function spread(section: SectionSpec, count: number, tune: number, random: Rando
   const last = draw('tune', Math.min(tune, count));
   const groups = new Map<Skill, Question[]>(SHARING.map((skill) => [skill, []]));
   let wanted = count - last.length;
+  /** Takes up to `most` questions from `skills`, one from each in turn. */
+  const share = (skills: readonly Skill[], most: number) => {
+    let left = Math.min(most, wanted);
+    for (let took = true; took && left > 0; ) {
+      took = false;
+      for (const skill of skills) {
+        const [question] = left > 0 ? draw(skill, 1) : [];
+        if (!question) continue;
+        groups.get(skill)?.push(question);
+        left -= 1;
+        wanted -= 1;
+        took = true;
+      }
+    }
+  };
+  // The ear's share first, then as many by sight as are left. Whatever either couldn't fill is shared out below.
+  if (byEar !== undefined) {
+    share(BY_EAR, Math.max(0, byEar - last.length));
+    share(BY_SIGHT, count - Math.max(byEar, last.length));
+  }
   for (let took = true; took && wanted > 0; ) {
     took = false;
     for (const skill of SHARING) {
@@ -96,16 +125,19 @@ const asked = (section: SectionSpec, questions: readonly Question[], random: Ran
     return choices ? { question, choices, review: false } : { question, review: false };
   });
 
-/** A mastery test: `count` different questions, from every skill the section teaches. `seed` is the run's ID. */
-export function buildTest(section: SectionSpec, seed: string, count: number): readonly LessonItem[] {
+/**
+ * A mastery test: `count` different questions, from every skill the section teaches, `byEar` of them answered by ear
+ * where the section has that many. `seed` is the run's ID.
+ */
+export function buildTest(section: SectionSpec, seed: string, count: number, byEar?: number): readonly LessonItem[] {
   const random = seededRandom(`${seed}:${section.id}:test`);
-  return asked(section, spread(section, count, TUNE.test, random), random);
+  return asked(section, spread(section, count, TUNE.test, random, byEar), random);
 }
 
 /**
  * A practice lesson: six questions from the skills `missed` is about and two from others.
- * The missed questions come second and fourth, after one like them, and two skills take
- * turns. With nothing missed it is a little of everything.
+ * The missed questions come second and fourth, after one like them, and a third comes
+ * seventh. Two skills take turns. With nothing missed it is a little of everything.
  */
 export function buildPractice(section: SectionSpec, seed: string, missed: readonly Question[]): readonly LessonItem[] {
   const random = seededRandom(`${seed}:${section.id}:practice`);
@@ -134,7 +166,10 @@ export function buildPractice(section: SectionSpec, seed: string, missed: readon
     }
     // The skill missed first is on the second question, so it is on every other one from there.
     const skill = skills[(mine + skills.length - 1) % skills.length] as Skill;
-    const again = mine === 1 || mine === 2 ? owed.findIndex((question) => skillOfQuestion(question) === skill) : -1;
+    // A third miss, which a test now allows before it ends, comes back seventh. One with no turn of its own skill left takes the turn it has.
+    const turn = MISSED_AT.includes(mine) && owed.length > 0;
+    const own = turn ? owed.findIndex((question) => skillOfQuestion(question) === skill) : -1;
+    const again = turn && own < 0 ? 0 : own;
     const [question] = again < 0 ? [] : owed.splice(again, 1);
     chosen.push(question ?? draw([skill, ...skills, ...others], ({ kind }) => kinds.has(kind)));
     mine += 1;

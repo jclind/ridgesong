@@ -13,7 +13,7 @@ const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonl
   home: { files: ['index.ts', 'move.ts', 'range.ts', 'ridge.ts', 'slide.ts'], from: ['../lesson/next', '../tabs'] },
   'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../lesson/next', '../streak/octave', '../streak/weeks'] },
   mastery: { files: ['blur.ts', 'index.ts', 'intro.ts', 'miss.ts', 'pass.ts', 'skills.ts'], from: ['../cards/face', '../cards/handle', '../cards/section', '../cards/tune', '../lesson/asks', '../lesson/next', '../lesson/run', '../lesson/screen'] },
-  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../tabs'] },
+  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../streak/weeks', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'rest.ts', 'weeks.ts'], from: ['../lesson/next'] },
   tabs: { files: ['index.ts'], from: [] },
 };

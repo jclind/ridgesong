@@ -42,7 +42,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A day is the learner's local day, stored at the moment of the answer.
 - One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.
 - The checkpoint passes at 8 right of 10, and nothing else counts. The third miss ends the try at once, and no miss comes back in it. It can be taken again right away, as often as the learner likes. A try that failed still counts as the day's lesson, and its misses come due in review as any miss does. No screen mentions that.
-- The mastery test is 20 questions. The second miss ends it. Each card allows one try a day, and a try is used when its first question is answered. Neither the test nor a try that fails keeps the streak. A practice lesson does.
+- The mastery test is 12 questions, 6 of them by ear. The third miss ends it. It opens four days after the checkpoint is passed, so the card is mastered on what stayed and not on what was just played. Each card allows one try a day, and a try is used when its first question is answered. A test that was finished keeps the streak, passed or failed, and so does a practice lesson. Changed 2026-12-15 from 20 questions, out at the second miss, open at once, and no streak.
+- A checkpoint is half by ear, so it can't be passed by building alone.
 - No hearts, no leaderboards, and no usage counting.
 
 ## The first visit
@@ -158,17 +159,20 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ### The way in
 
-- A section's card in the songbook gets a button under it once the section is finished, the one filled button on the screen. It says Take the mastery test, Finish the mastery test for a try left partway today with a butter star, and Practice once today's try is used or the card is mastered.
-- The card's corner says how it stands: turned up, with gold under it, before the first try of the day, Question 6 of 20, Next try tomorrow, or a Mastered tag. Every card has one line or one button under it, the same height, so the strip doesn't move from card to card. The first visit's tune has no test, and says Your first tune.
-- The page before a test shows the card, and three facts: 20 questions, 1 miss allowed, 1 try a day. Start begins it, and Practice first is a quiet link above Start. Opening this page uses nothing.
+- A section's card in the songbook gets a button under it once the section is finished, the one filled button on the screen. It says Take the mastery test, Finish the mastery test for a try left partway today with a butter star, and Practice before the test opens, once today's try is used, or once the card is mastered.
+- The card's corner says how it stands: turned up, with gold under it, while a try is free and none is begun, Question 6 of 12 for one left partway, or a Mastered tag. The card's slot in the strip has the same corner from the day the test opens until the card is mastered, and never before, so gold always means a test that has opened.
+- A card with no try to take today says when the next one is beside its button, and not on the card: the test button's star, hollow, then Mastery test in ink over Opens Friday or Next try tomorrow in gray, with a smaller Practice button at the row's end. The day a test opens is said by its name, and tomorrow on the last day, since the wait is shorter than a week. The words are on two lines on every phone, so the row keeps its shape whatever the day's name. Picked on 2026-12-15 over a clock and words in the card's corner, a quarter rest for each day, a corner that turned a little each day, a line under the button, and a grayed button with a lock.
+- Until the test opens, its address goes to the card. Every card has one row under it, the same height, so the strip doesn't move from card to card. The first visit's tune has no test, and says Your first tune.
+- The page before a test shows the card, and three facts: 12 questions, 2 misses allowed, 1 try a day. Start begins it, and Practice first is a quiet link above Start. Opening this page uses nothing.
 
 ### The test
 
-- The questions are drawn fresh each try from everything the section teaches, shared evenly among its skills, and the last three are about its tune: the tune plays, the stop of one word is ringed, and the learner names the chord under it.
-- The bar is the lesson's, with one circle after it, which fills on the first miss. The bar moves on every question answered, right or missed, because it shows how far the test is. A miss moves it without the swell.
+- The questions are drawn fresh each try from everything the section teaches. Half are by ear, shared between hearing chords, hearing notes, and the tune, and half are by sight, shared between building, finding, and naming. The last three are about its tune: the tune plays, the stop of one word is ringed, and the learner names the chord under it.
+- The bar is the lesson's, with a circle after it for each miss allowed, which fill as misses come. The bar moves on every question answered, right or missed, because it shows how far the test is. A miss moves it without the swell.
 - A right answer's sheet says so and nothing more. A wrong one's gives the answer and can play it. It never asks for the fix a lesson asks for: a fix walks the learner through the answer, and a test has no hints. A change ends at its first wrong chord.
-- The sheet says Not quite, no misses left after the first miss and Not quite, second miss after the next, with See result in Continue's place. The test ends there, whatever is left.
-- A wrong answer on question 20 with no miss before it passes, at 19 of 20.
+- The sheet says Not quite, 1 miss left after the first miss, Not quite, no misses left after the second, and Not quite, third miss after the next, with See result in Continue's place. The test ends there, whatever is left.
+- A wrong answer on question 12 with fewer than two misses before it passes, at 11 of 12 with none.
+- A try has as many questions as the list it saved when it began, so one begun under an older rule ends where its own list does.
 - Every answer is saved as given, and the result with the answer that decides it. A try reloaded, left, or opened in a second tab goes on from its next question. Two tabs get one try between them: the first answer takes the day's try, and the other tab goes to it.
 - A try not finished by midnight has failed, and it was that day's. A tap on a test left open past midnight saves nothing and shows that try's result, and the new day's try is free.
 
@@ -188,7 +192,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ### The practice lesson
 
-- Eight questions in the lesson's own screen, six about the skills missed and two about others. The questions missed come back second and fourth. With no miss to work from, it is a spread over the whole section.
+- Eight questions in the lesson's own screen, six about the skills missed and two about others. The questions missed come back second and fourth, and a third one seventh. With no miss to work from, it is a spread over the whole section.
 - It has no miss limit, and a missed question comes back at the end as in any lesson. It can be played at any time once the section is finished, as often as the learner likes, and it counts as the day's lesson. The stats say Practice done.
 
 ## Home

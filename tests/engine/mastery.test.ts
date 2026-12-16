@@ -2,21 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { COURSES } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { STAND_IN } from '../../src/courses/theory/stand-in';
-import { answerMode, buildPractice, buildTest, cardPool, sectionPool, sectionProblems, skillOfQuestion } from '../../src/engine';
+import { answerMode, buildPractice, buildTest, cardPool, isListening, sectionPool, sectionProblems, skillOfQuestion } from '../../src/engine';
 import type { ArrangedNote, LessonItem, Question, SectionSpec, Skill } from '../../src/engine';
 import { POLICY } from '../../src/progress';
 
 const SECTIONS: readonly SectionSpec[] = [...Object.values(COURSES).flatMap((course) => course.sections), STAND_IN];
 const COUNT = POLICY.test.questions;
+const BY_EAR = POLICY.test.byEar;
 const seeds = Array.from({ length: 60 }, (_, index) => `run-${index}`);
 const ids = (items: readonly LessonItem[]) => items.map(({ question }) => question.id);
 const skills = (items: readonly LessonItem[]) => items.map(({ question }) => skillOfQuestion(question));
 
 describe.each(SECTIONS.map((section) => [section.id, section] as const))('the mastery test of section %s', (_id, section) => {
-  it('is twenty different questions, all from what the section teaches', () => {
+  it('is twelve different questions, all from what the section teaches', () => {
+    expect(COUNT).toBe(12);
     const taught = new Set([...sectionPool(section).map(({ id }) => id), ...cardPool(section).map(({ id }) => id)]);
     for (const seed of seeds) {
-      const test = buildTest(section, seed, COUNT);
+      const test = buildTest(section, seed, COUNT, BY_EAR);
       expect(test).toHaveLength(COUNT);
       expect(new Set(ids(test)).size, seed).toBe(COUNT);
       for (const { question } of test) expect(taught.has(question.id), question.id).toBe(true);
@@ -26,9 +28,12 @@ describe.each(SECTIONS.map((section) => [section.id, section] as const))('the ma
   it('asks every skill the section teaches, as evenly as its questions allow, and never reads the same twice', () => {
     const has = new Set(cardPool(section).map(skillOfQuestion));
     for (const seed of seeds) {
-      const test = buildTest(section, seed, COUNT);
+      const test = buildTest(section, seed, COUNT, BY_EAR);
       expect(new Set(skills(test))).toEqual(has);
-      for (const skill of has) expect(skills(test).filter((one) => one === skill).length, skill).toBeGreaterThanOrEqual(2);
+      // Half are by ear, so the two skills by ear and the tune share six, and the three by sight have two each.
+      for (const skill of has) expect(skills(test).filter((one) => one === skill).length, skill).toBeGreaterThanOrEqual(1);
+      for (const skill of ['build', 'find', 'name'] as const) expect(skills(test).filter((one) => one === skill), skill).toHaveLength(2);
+      expect(test.filter(({ question }) => isListening(question)), seed).toHaveLength(BY_EAR);
       const onKeys = test.filter(({ question }) => answerMode(question) !== 'label').map(({ question }) => question.prompt);
       expect(new Set(onKeys).size).toBe(onKeys.length);
     }
@@ -38,16 +43,16 @@ describe.each(SECTIONS.map((section) => [section.id, section] as const))('the ma
     const tune = cardPool(section).filter((question) => skillOfQuestion(question) === 'tune').length;
     const last = Math.min(3, tune);
     for (const seed of seeds) {
-      const all = skills(buildTest(section, seed, COUNT));
+      const all = skills(buildTest(section, seed, COUNT, BY_EAR));
       expect(all.slice(COUNT - last)).toEqual(Array.from({ length: last }, () => 'tune'));
       expect(all.slice(0, COUNT - last)).not.toContain('tune');
     }
-    expect(ids(buildTest(section, 'a', COUNT))).toEqual(ids(buildTest(section, 'a', COUNT)));
-    expect(new Set(seeds.map((seed) => ids(buildTest(section, seed, COUNT)).join())).size).toBe(seeds.length);
+    expect(ids(buildTest(section, 'a', COUNT, BY_EAR))).toEqual(ids(buildTest(section, 'a', COUNT, BY_EAR)));
+    expect(new Set(seeds.map((seed) => ids(buildTest(section, seed, COUNT, BY_EAR)).join())).size).toBe(seeds.length);
   });
 
   it('gives every question answered on tiles its own answer among them', () => {
-    for (const { question, choices } of buildTest(section, 'tiles', COUNT)) {
+    for (const { question, choices } of buildTest(section, 'tiles', COUNT, BY_EAR)) {
       if (answerMode(question) !== 'label') continue;
       expect(choices).toContain(question.answer);
       expect(new Set(choices).size).toBe(choices?.length);
@@ -57,8 +62,8 @@ describe.each(SECTIONS.map((section) => [section.id, section] as const))('the ma
   it('gives a practice lesson of eight, the missed questions second and fourth, in the order missed, missed, other', () => {
     const asked = new Set<Skill>(cardPool(section).map(skillOfQuestion));
     for (const seed of seeds) {
-      const test = buildTest(section, seed, COUNT).map(({ question }) => question);
-      for (const missed of [[test[0], test[1]], [test[4], test[19]], [test[7], test[12]]] as Question[][]) {
+      const test = buildTest(section, seed, COUNT, BY_EAR).map(({ question }) => question);
+      for (const missed of [[test[0], test[1]], [test[4], test[11]], [test[7], test[9]]] as Question[][]) {
         const practice = buildPractice(section, `${seed}-p`, missed);
         const mine = new Set(missed.map(skillOfQuestion));
         expect(practice).toHaveLength(8);
@@ -128,5 +133,43 @@ describe("a mastered card's arrangement", () => {
     ['a stop the tune lacks', [{ ...note, stop: 40 }], /at 0/],
   ] as [string, readonly ArrangedNote[], RegExp][])('is refused with %s', (_name, mastered, problem) => {
     expect(problems(mastered)).toMatch(problem);
+  });
+});
+
+describe('how much of a mastery test is by ear', () => {
+  const byEar = (items: readonly LessonItem[]) => items.filter(({ question }) => isListening(question)).length;
+
+  it('is as many as asked for, the tune counted, where the section has them', () => {
+    for (const seed of seeds.slice(0, 20)) {
+      for (const want of [3, 6, 9]) {
+        expect(byEar(buildTest(SECTION_1, seed, 12, want)), `${seed} ${want}`).toBe(want);
+        expect(byEar(buildTest(STAND_IN, seed, 12, want)), `${seed} ${want}`).toBe(want);
+      }
+      // The tune's three are by ear whatever is asked for.
+      expect(byEar(buildTest(SECTION_1, seed, 12, 0)), seed).toBe(3);
+    }
+  });
+
+  it('with none asked for, shares every skill alike, as a practice lesson does', () => {
+    const all = skills(buildTest(SECTION_1, 'even', 13));
+    for (const skill of ['build', 'hearChord', 'find', 'name', 'hearNote'] as const) expect(all.filter((one) => one === skill), skill).toHaveLength(2);
+  });
+});
+
+describe('a practice lesson after three misses', () => {
+  it('brings all three back, second, fourth, and seventh, each once, whatever skills they are and whichever skill has the turn', () => {
+    for (const section of SECTIONS) {
+      for (const seed of seeds.slice(0, 30)) {
+        const test = buildTest(section, seed, COUNT, BY_EAR).map(({ question }) => question);
+        for (const places of [[0, 1, 2], [2, 6, 11], [9, 10, 11], [0, 5, 10]]) {
+          const missed = places.map((place) => test[place] as Question);
+          const practice = ids(buildPractice(section, `${seed}-three`, missed));
+          expect(practice).toHaveLength(8);
+          expect(new Set(practice).size, practice.join()).toBe(8);
+          for (const { id } of missed) expect(practice.filter((one) => one === id), `${seed} ${places.join()} ${id}`).toHaveLength(1);
+          expect(missed.map(({ id }) => practice.indexOf(id)).sort((a, b) => a - b)).toEqual([1, 3, 6]);
+        }
+      }
+    }
   });
 });

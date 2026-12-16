@@ -10,14 +10,19 @@ import type { ProgressEvent, SectionId } from '../core/events';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
 import { sectionNow } from '../lesson/next';
-import { masteredSection, testStatus } from '../progress/mastery';
+import { masteredSection, testStatus, testWaits } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
+import { POLICY } from '../progress/policy';
 
 /**
- * Where a card's mastery test stands. `ready`: today's try is free. `open`: it's under way,
- * with `answered` questions behind it. `missed`: it's used. `mastered`: the test was passed.
+ * Where a card's mastery test stands. `waiting`: it opens in `days` days, some days after the
+ * checkpoint. `ready`: today's try is free. `open`: it's under way, with `answered` of
+ * `questions` behind it. `missed`: it's used. `mastered`: the test was passed.
  */
-export type Mastery = { readonly state: 'ready' | 'missed' | 'mastered' } | { readonly state: 'open'; readonly answered: number };
+export type Mastery =
+  | { readonly state: 'ready' | 'missed' | 'mastered' }
+  | { readonly state: 'waiting'; readonly days: number }
+  | { readonly state: 'open'; readonly answered: number; readonly questions: number };
 
 /** A tune the learner has. The first visit's has no section, and no test. */
 export interface EarnedSlot extends CardFace {
@@ -46,10 +51,19 @@ export interface EmptySlot {
 }
 export type Slot = EarnedSlot | TurningSlot | EmptySlot;
 
+/** How many questions a run saved when it started, or `undefined` for a run that saved none. */
+function listOf(events: readonly ProgressEvent[], run: string): number | undefined {
+  for (const event of events) if (event.type === 'start' && event.run.id === run && event.questions.length > 0) return event.questions.length;
+  return undefined;
+}
+
 function masteryOf(events: readonly ProgressEvent[], section: SectionSpec, today: LocalDate): Mastery {
   if (masteredSection(events, section, today)) return { state: 'mastered' };
   const status = testStatus(events, section.id, today);
-  if (status.state === 'resume') return { state: 'open', answered: status.try.answered };
+  // A try begun under an older rule has that rule's count of questions, which its saved list holds.
+  if (status.state === 'resume') return { state: 'open', answered: status.try.answered, questions: listOf(events, status.try.runId) ?? POLICY.test.questions };
+  const days = testWaits(events, section, today);
+  if (days > 0) return { state: 'waiting', days };
   return { state: status.state === 'used' ? 'missed' : 'ready' };
 }
 

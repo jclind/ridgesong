@@ -74,8 +74,12 @@ function lost(events: readonly ProgressEvent[], earned: Earned, course: CourseSp
     const section = live(id) ?? heir(id);
     if (!section || !masteredSection(events, section, today)) out.push(`the mastered card of section ${id} is gone`);
   }
+  // A rule can add to a streak: since 2026-12-15 a finished mastery test is a day's lesson, and one taken before then counts too.
+  // It can't shorten one. A longer streak may have spent a freeze to get there, and with the same streak no freeze is gone.
   const { current, best, freezes, coveredDays } = streakOn(events, today);
-  if (current !== earned.streak.current || best !== earned.streak.best || freezes !== earned.streak.freezes || coveredDays.join() !== earned.streak.coveredDays.join()) out.push('the streak changed');
+  const longer = current > earned.streak.current;
+  const kept = current >= earned.streak.current && best >= earned.streak.best && (longer || (freezes >= earned.streak.freezes && coveredDays.every((covered) => earned.streak.coveredDays.includes(covered))));
+  if (!kept) out.push('the streak got shorter, or lost a freeze with nothing to show for it');
   for (const id of earned.answered) {
     const kind = parseQuestionId(id)?.kind;
     if (!(kind && NEVER_ASKED.has(kind)) && !questionById(id)) out.push(`the answer to ${id} can't be read for review`);
@@ -97,6 +101,18 @@ describe('saved progress from every shipped course', () => {
       expect(() => slotsOf(events, THEORY, fixture.today)).not.toThrow();
     });
   }
+});
+
+describe('a rule that came after a log was recorded', () => {
+  it('counts a mastery test already taken as its day\'s lesson, which adds a day to those streaks and takes none away', async () => {
+    for (const state of ['mastered', 'test-failed']) {
+      const fixture = fixtures.find((item) => item.folder === '2026-12-c' && item.state === state);
+      if (!fixture) throw new Error(`the ${state} fixture is missing`);
+      // Each took its test on a day with no lesson, which was no part of a streak when the log was recorded.
+      expect(fixture.earned.streak.current).toBe(9);
+      expect(streakOn(await eventsOf(fixture), fixture.today)).toMatchObject({ current: 10, best: 10, freezes: fixture.earned.streak.freezes });
+    }
+  });
 });
 
 describe('the check itself', () => {

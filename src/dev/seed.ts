@@ -231,7 +231,7 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
       const rule = POLICY.test;
       const section = lastDone();
       const run: Run = { kind: 'test', id: runId(), section: section.id };
-      const items = buildTest(section, run.id, rule.questions);
+      const items = buildTest(section, run.id, rule.questions, rule.byEar);
       if (outcome === 'open') return answerList(run, items, missed, Math.min(answered, rule.questions - 1));
       // A failed one has three right, then misses until it ends.
       const misses = outcome === 'passed' ? [] : Array.from({ length: rule.missesToFail }, (_, index) => 3 + index);
@@ -259,6 +259,15 @@ const sectionDoneYesterday = (learner: Learner) => {
   toCheckpoint(learner);
   learner.checkpoint(true);
   learner.sleep();
+};
+
+/** The section finished and its mastery test open today: a review lesson on each day since the checkpoint, so the streak is whole. */
+const testOpenToday = (learner: Learner) => {
+  sectionDoneYesterday(learner);
+  for (let day = 1; day < POLICY.test.opensAfterDays; day++) {
+    learner.review();
+    learner.sleep();
+  }
 };
 
 export const SEED_STATES: readonly SeedState[] = [
@@ -459,28 +468,29 @@ export const SEED_STATES: readonly SeedState[] = [
       learner.sleep(3);
     },
   },
-  { name: 'test-ready', about: 'The section was finished yesterday, and nobody has tried its mastery test.', play: sectionDoneYesterday },
+  { name: 'test-waiting', about: 'The section was finished yesterday. Its mastery test opens in three days, and a practice lesson is what its card offers.', play: sectionDoneYesterday },
+  { name: 'test-ready', about: 'The section was finished four days ago, with a review lesson each day since. Its mastery test opens today, and nobody has tried it.', play: testOpenToday },
   {
     name: 'test-last',
     about: 'Today\'s mastery test try is on its last question with no misses. It passes on either answer.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
+      testOpenToday(learner);
       learner.test('open', POLICY.test.questions - 1);
     },
   },
   {
     name: 'test-edge',
-    about: 'Today\'s mastery test try is on question eleven with one miss. Another ends it.',
+    about: 'Today\'s mastery test try is on question eleven with two misses. Another ends it.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
-      learner.test('open', 10, 1);
+      testOpenToday(learner);
+      learner.test('open', 10, POLICY.test.missesToFail - 1);
     },
   },
   {
     name: 'test-open',
     about: 'The section is done and today\'s mastery test try is five questions in, unfinished.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
+      testOpenToday(learner);
       learner.test('open', 5);
     },
   },
@@ -488,7 +498,7 @@ export const SEED_STATES: readonly SeedState[] = [
     name: 'test-failed',
     about: 'Today\'s mastery test try failed. The next try is tomorrow.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
+      testOpenToday(learner);
       learner.test('failed');
     },
   },
@@ -496,7 +506,7 @@ export const SEED_STATES: readonly SeedState[] = [
     name: 'mastered',
     about: 'The mastery test was passed today. The card is mastered.',
     play: (learner) => {
-      sectionDoneYesterday(learner);
+      testOpenToday(learner);
       learner.test('passed');
     },
   },

@@ -6,6 +6,7 @@
  * it is given, so a try that is closed or reloaded resumes at the next question the same
  * day. A try that isn't finished when its day ends has failed. Nothing is written for that.
  */
+import { addDays, daysBetween } from '../core/day';
 import type { LocalDate } from '../core/day';
 import type { AnswerEvent, ProgressEvent, RunId, SectionId } from '../core/events';
 import type { QuestionId } from '../core/question-id';
@@ -43,6 +44,11 @@ function counted(answers: readonly AnswerEvent[]): readonly AnswerEvent[] {
  * A try's verdict is its `end` event's result when it has one. Without one: failed at the
  * miss that ends the test, passed once every question is answered, failed when its day is
  * over, and open otherwise. Only answers given on the try's own day count toward it.
+ *
+ * A try has as many questions as the list it saved when it started, so one begun under an
+ * older rule ends where its own list does. The rule's count stands in for a try with no list,
+ * and for one with an answer its list doesn't hold: a build that can't read a saved list asks
+ * its own, which is as long as the rule says.
  */
 export function testTries(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): readonly TestTry[] {
   const byRun = new Map<RunId, AnswerEvent[]>();
@@ -58,13 +64,21 @@ export function testTries(events: readonly ProgressEvent[], section: SectionId, 
     const run = runOfKind(end, 'test');
     if (run && run.section === section && end.result !== 'completed' && !results.has(run.id)) results.set(run.id, end.result);
   }
+  const lists = new Map<RunId, ReadonlySet<QuestionId>>();
+  for (const event of events) {
+    if (event.type !== 'start') continue;
+    const run = runOfKind(event, 'test');
+    if (run && run.section === section && !lists.has(run.id)) lists.set(run.id, new Set(event.questions.map(({ id }) => id)));
+  }
   const tries: (TestTry & { readonly startedAt: number })[] = [];
   for (const [runId, all] of byRun) {
     const first = all.reduce((early, answer) => (answer.day < early.day || (answer.day === early.day && byTime(answer, early) < 0) ? answer : early));
     const own = counted(all.filter((answer) => answer.day === first.day));
     const misses = own.filter((answer) => !answer.correct).length;
     const result = results.get(runId);
-    const verdict: TryVerdict = result ?? (misses >= rule.missesToFail ? 'failed' : own.length >= rule.questions ? 'passed' : first.day < today ? 'failed' : 'open');
+    const list = lists.get(runId);
+    const length = list?.size && own.every(({ questionId }) => list.has(questionId)) ? list.size : rule.questions;
+    const verdict: TryVerdict = result ?? (misses >= rule.missesToFail ? 'failed' : own.length >= length ? 'passed' : first.day < today ? 'failed' : 'open');
     tries.push({ runId, section, day: first.day, answered: own.length, misses, verdict, recorded: result !== undefined, startedAt: first.at });
   }
   tries.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.startedAt - b.startedAt || (a.runId < b.runId ? -1 : 1)));
@@ -103,6 +117,31 @@ export function testStatus(events: readonly ProgressEvent[], section: SectionId,
  */
 export function testTry(events: readonly ProgressEvent[], section: SectionId, runId: RunId, today: LocalDate, rule: TestRule = POLICY.test): TestTry | null {
   return testTries(events, section, today, rule).find((item) => item.runId === runId) ?? null;
+}
+
+/**
+ * The first day a section's test can be taken: so many days after its checkpoint was first
+ * passed, or the checkpoint of a section it replaces whole. `null` when the log holds no such
+ * pass, which leaves the test to whatever else says the section is done.
+ */
+export function testOpens(events: readonly ProgressEvent[], section: SectionOutline, rule: TestRule = POLICY.test): LocalDate | null {
+  const own = new Set<SectionId>([section.id, ...wholeFrom(section)]);
+  let passed: LocalDate | null = null;
+  for (const end of endsIn(events)) {
+    const run = runOfKind(end, 'checkpoint');
+    if (run && own.has(run.section) && end.result === 'passed' && (passed === null || end.day < passed)) passed = end.day;
+  }
+  return passed === null ? null : addDays(passed, rule.opensAfterDays);
+}
+
+/**
+ * How many days are left before a section's test opens, and 0 once it has. A try under way
+ * today goes on whatever this says: it was begun when the test was open to it.
+ */
+export function testWaits(events: readonly ProgressEvent[], section: SectionOutline, today: LocalDate, rule: TestRule = POLICY.test): number {
+  const opens = testOpens(events, section, rule);
+  if (opens === null || opens <= today) return 0;
+  return testStatus(events, section.id, today, rule).state === 'resume' ? 0 : daysBetween(today, opens);
 }
 
 /** True once any try at the section's test has passed. The card stays mastered. */

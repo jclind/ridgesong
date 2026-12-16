@@ -1239,11 +1239,13 @@ a.sec60 { text-decoration: none; }
   .stage57c { height: clamp(176px, var(--screen-room) - 473px, 262px); }
 }
 @media (max-height: 650px) {
-  .stage57c { height: clamp(176px, var(--screen-room) - 375px, 262px); }
+  .stage57c { height: clamp(176px, var(--screen-room) - 377px, 262px); }
 }
 :where([data-screen="songbook"]) .songcard14 .mini { min-height: 0; }
+/* The shortest phones have a smaller count, which gives the card the 2 px back. */
 @media (max-height: 580px) {
   .prompt.first.count57c { margin-top: 10px; font-size: 24px; }
+  .stage57c { height: clamp(176px, var(--screen-room) - 375px, 262px); }
 }
 
 /* The streak's count is its page's heading, in the weight its words had. The key starts at the edge. */
@@ -1430,8 +1432,6 @@ a.sec60 { text-decoration: none; }
 .tune47 .ask47 { pointer-events: none; }
 
 /* The songbook: what a finished section's card and its slot say about the test. */
-.next62 { display: inline-flex; align-items: center; gap: 5px; }
-.next62 svg { flex: none; width: 14px; height: 14px; }
 .thumb57c.foil62 { background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0) 0 6px, rgba(255, 255, 255, .42) 6px 12px) var(--butter); }
 .thumb57c.foil62 { box-shadow: inset 0 0 0 2.5px var(--ink); }
 .thumb57c.foil62 .mini path[fill]:not([fill="none"]) { fill: var(--ink); }
@@ -1445,7 +1445,8 @@ a.sec60 { text-decoration: none; }
   .card47 h2 { margin-top: 4px; }
   .facts47 { margin-top: 14px; }
   .top53 { margin-top: 8px; }
-  .rows53 { margin-top: 12px; }
+  /* Three missed rows, each two lines tall on a narrow screen, fit a 320 by 568 page with 1 px to spare. */
+  .rows53 { margin-top: 10px; }
   .go53 { margin-top: 10px; }
   .tune47 { margin-top: 4px; }
   .tune47 .mini { width: 270px; }
@@ -1848,3 +1849,10 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 @media (prefers-reduced-motion: reduce) {
   .tiles.sunk87 { transition: none !important; }
 }
+
+/* ---- round 88 ---- */
+/* A card with no try to take today: the test's name and when the next try is, beside a smaller button in the button's own row. Two lines on every phone, so the row keeps its shape whatever the day's name. */
+.ctl57c:has(.when88) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.when88 { order: -1; display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--ink); white-space: nowrap; }
+.when88 > span > span { display: block; font-size: 14px; line-height: 18px; font-weight: 400; color: var(--muted); }
+.star88 { flex: none; }

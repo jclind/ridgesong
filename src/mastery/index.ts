@@ -20,7 +20,7 @@ import type { Finished } from '../lesson/next';
 import { openList } from '../lesson/run';
 import type { OpenedRun } from '../lesson/run';
 import { lessonScreen } from '../lesson/screen';
-import { lastMissed, masteredSection, mayAnswer, testStatus, testTries, testTry, tryAnswers } from '../progress/mastery';
+import { lastMissed, masteredSection, mayAnswer, testStatus, testWaits, testTries, testTry, tryAnswers } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
 import { POLICY } from '../progress/policy';
 import { keepsTheDay } from '../progress/streak';
@@ -107,6 +107,8 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       // A try that's over has its own page, whatever day it was on.
       if (mine && mine.verdict !== 'open') return endOf(mine.runId);
       if (masteredSection(log(), of, today())) return card(of);
+      // The test opens some days after the checkpoint. Until then the card is where to wait, and to practice.
+      if (testWaits(log(), of, today()) > 0) return card(of);
       const status = testStatus(log(), of.id, today());
       if (status.state === 'used') return endOf(status.try.runId);
       if (status.state === 'resume' && status.try.runId !== open) return testOf(of, status.try.runId);
@@ -126,7 +128,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
     }
 
     const run: Run = { kind: 'test', id: runId, section: section.id };
-    const opened = openList(log(), run.id, () => buildTest(section, run.id, POLICY.test.questions));
+    const opened = openList(log(), run.id, () => buildTest(section, run.id, POLICY.test.questions, POLICY.test.byEar));
     let answered = opened.answers.size;
     const over = () => {
       const now = testTry(log(), section.id, run.id, today());
@@ -208,7 +210,8 @@ export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndR
     missPage(el, ctx, {
       questions: asked.flatMap((id) => questionById(id) ?? []), answers, plays,
       songbook: ctx.nav.href(card(section)), practice: ctx.nav.href(practiceOf(section)), test: ctx.nav.href(testOf(section)),
-      ready: () => !masteredSection(log(), section, today()) && testStatus(log(), section.id, today()).state !== 'used',
+      // A try from before the test had a day to open on can sit inside the wait. Then the practice lesson is the way on.
+      ready: () => !masteredSection(log(), section, today()) && testStatus(log(), section.id, today()).state !== 'used' && testWaits(log(), section, today()) === 0,
     });
     return passOn;
   };

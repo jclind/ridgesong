@@ -62,23 +62,44 @@ describe("the songbook's slots", () => {
   });
 
   it("say where an earned card's mastery test stands today", () => {
+    // The checkpoint is passed on day 9, so the test opens on day 13.
     const won = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
-    const card = (log: readonly ProgressEvent[], on = day(10)) => {
+    const card = (log: readonly ProgressEvent[], on = day(13)) => {
       const slot = slotsOf([...won, ...log], THEORY, on)[1];
       return slot?.kind === 'earned' ? slot.test : undefined;
     };
     const run = runs.test(SECTION_1.id);
-    const answers = (count: number, wrong = 0) => range(1, count).map((n) => answer(run, day(10), n > wrong, `v1:test:${n}`));
+    const answers = (count: number, wrong = 0, on = day(13)) => range(1, count).map((n) => answer(run, on, n > wrong, `v1:test:${n}`));
     expect(card([])).toEqual({ section: SECTION_1.id, mastery: { state: 'ready' } });
-    expect(card(answers(7, 1))?.mastery).toEqual({ state: 'open', answered: 7 });
-    expect(card(answers(5, 2))?.mastery).toEqual({ state: 'missed' });
+    expect(card(answers(7, 1))?.mastery).toEqual({ state: 'open', answered: 7, questions: 12 });
+    expect(card(answers(5, 3))?.mastery).toEqual({ state: 'missed' });
     // A new day brings a new try, and finishes the one left partway.
-    expect(card(answers(5, 2), day(11))?.mastery).toEqual({ state: 'ready' });
-    expect(card(answers(7, 1), day(11))?.mastery).toEqual({ state: 'ready' });
-    for (const on of [day(10), day(400)]) expect(card([...answers(20, 1), end(run, day(10), 'passed')], on)?.mastery).toEqual({ state: 'mastered' });
+    expect(card(answers(5, 3), day(14))?.mastery).toEqual({ state: 'ready' });
+    expect(card(answers(7, 1), day(14))?.mastery).toEqual({ state: 'ready' });
+    for (const on of [day(13), day(400)]) expect(card([...answers(12, 1), end(run, day(13), 'passed')], on)?.mastery).toEqual({ state: 'mastered' });
     // The first visit's tune has no test, and a failed try takes nothing from the card.
     expect(slotsOf(won, THEORY)[0]).not.toHaveProperty('test');
-    expect(slotsOf([...won, ...answers(5, 2)], THEORY, day(10))[1]).toMatchObject({ kind: 'earned', title: 'Amazing Grace' });
+    expect(slotsOf([...won, ...answers(5, 3)], THEORY, day(13))[1]).toMatchObject({ kind: 'earned', title: 'Amazing Grace' });
+  });
+
+  it('say how many days are left before a test opens, four days after the checkpoint', () => {
+    const won = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const mastery = (on: number, log: readonly ProgressEvent[] = []) => {
+      const slot = slotsOf([...won, ...log], THEORY, day(on))[1];
+      return slot?.kind === 'earned' ? slot.test?.mastery : undefined;
+    };
+    expect([9, 10, 12, 13].map((on) => mastery(on))).toEqual([{ state: 'waiting', days: 4 }, { state: 'waiting', days: 3 }, { state: 'waiting', days: 1 }, { state: 'ready' }]);
+    // A try begun before the wait was a rule goes on that day, with the count of questions it saved, and is over the next.
+    const run = runs.test(SECTION_1.id);
+    const begun: ProgressEvent[] = [
+      { id: 'list', day: day(10), at: 0, type: 'start', run, questions: range(1, 20).map((n) => ({ id: `v1:test:${n}` })) },
+      ...range(1, 6).map((n) => answer(run, day(10), true, `v1:test:${n}`)),
+    ];
+    expect(mastery(10, begun)).toEqual({ state: 'open', answered: 6, questions: 20 });
+    expect(mastery(11, begun)).toEqual({ state: 'waiting', days: 2 });
+    // A card mastered before the wait stays mastered.
+    const early = runs.test(SECTION_1.id);
+    expect(mastery(10, [...range(1, 20).map((n) => answer(early, day(9), true, `v1:test:${n}`)), end(early, day(9), 'passed')])).toEqual({ state: 'mastered' });
   });
 
   it('play a mastered card by its arrangement once there is one, and no other card', () => {
