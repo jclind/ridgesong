@@ -179,7 +179,8 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'under-a-tune', title: '6m under a tune', kind: 'lesson', teaches: ['under-a-tune'],
     teach: { title: '6m under a tune', text: `Here is ${TUNES[LESSON_TUNE].title}. Its chords go around 1, 6m, 4, and 5. Hear it and name the chord under a word.`, parts: [partInG('1'), partInG(SIX), partInG('4'), partInG('5')] },
-    slots: [ask(UNDER), ask(UNDER), ask(LOOPS_IN_G), ask(UNDER), ask(missing(KEY, ...SIX_MISSING)), ask(UNDER), ask(EVERY_HEAR), orReview(EVERY_BUILD), orReview(MOVED), orReview(read(KEY, ...SIX_CHARTS))],
+    // Between the tune's questions: which ending is home, a loop to name, and a change with a chord left out.
+    slots: [ask(UNDER), ask(HOMES), ask(UNDER), ask(LOOPS_IN_G), ask(UNDER), ask(missing(KEY, ...SIX_MISSING)), ask(UNDER), orReview(EVERY_BUILD), orReview(MOVED), orReview(read(KEY, ...SIX_CHARTS))],
     reviews: ['loops', chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {

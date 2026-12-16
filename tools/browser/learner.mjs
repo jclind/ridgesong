@@ -18,7 +18,7 @@ async function answers() {
 }
 
 export async function learner(tab) {
-  const { asksOf, savedEvents, warmupAsks, tuneTitles, firstSection } = await answers();
+  const { asksOf, savedEvents, warmupAsks, tuneTitles, firstSection, secondSection } = await answers();
   const saved = () => tab.evaluate('return localStorage.getItem("ridgesong.progress")');
   const spot = (selector) => until(() => tab.evaluate('const el = document.querySelector(args); if (!el || el.disabled || el.closest("[inert]") || document.querySelector(".came62")) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector), `${selector} to press`);
   const mouse = async (point) => {
@@ -110,5 +110,5 @@ export async function learner(tab) {
       }
     }
   }
-  return { press, mouse, spot, has, key, now, answer, goOn, events: async () => savedEvents(await saved()), tunes: tuneTitles(), firstSection: firstSection() };
+  return { press, mouse, spot, has, key, now, answer, goOn, events: async () => savedEvents(await saved()), tunes: tuneTitles(), firstSection: firstSection(), secondSection: secondSection() };
 }

@@ -158,7 +158,8 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'move-a-chart', title: 'Move a chart', kind: 'lesson', teaches: ['chart', 'move'],
     teach: { title: 'Move a chart', text: 'In C, the 1, 4, and 5 are C, F, and G. In G they are G, C, and D. Keep the numbers and change the names.', parts: [called('G', '1'), called('C', '4'), called('D', '5')] },
-    slots: [ask(CHARTS), ask(MOVED), ask(MOVE_A_CHORD), ask(CHARTS), ask(MOVED), ask(MOVE_A_CHORD), ask(MOVED), orReview(build), orReview(hear), orReview(see)],
+    // One chord is moved first, then a chart is read in G, and then a whole chart is moved.
+    slots: [ask(MOVE_A_CHORD), ask(CHARTS), ask(MOVED), ask(MOVE_A_CHORD), ask(CHARTS), ask(MOVED), ask(MOVED), orReview(build), orReview(hear), orReview(see)],
     reviews: ['spelled', ...THREE.map(chordIdea), 'scale'],
   },
   {
@@ -183,13 +184,15 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'tune-you-earned', title: 'A tune you earned', kind: 'lesson', teaches: ['earned-tune'],
     teach: { title: 'A tune you earned', text: 'Amazing Grace is yours. Hear it over its chords, in C and then in G, and name the chord under a word.', parts: [partInC('1'), partInC('4')] },
-    slots: [ask(UNDER_GRACE), ask(UNDER_GRACE), ask(NAMED), ask(UNDER_GRACE), ask(MISSING), ask(UNDER_GRACE), ask(hear), orReview(build), orReview(MOVED), orReview(CHARTS)],
+    // Between the tune's questions, a change with a chord left out and then one named whole.
+    slots: [ask(UNDER_GRACE), ask(UNDER_GRACE), ask(MISSING), ask(NAMED), ask(UNDER_GRACE), ask(UNDER_GRACE), ask(hear), orReview(build), orReview(MOVED), orReview(CHARTS)],
     reviews: ['spelled', 'chart', 'move', 'four-chords', ...THREE.map(chordIdea), 'scale'],
   },
   {
-    // Half by ear: a chord in G, four chords named, a change with a chord left out, a low note, and a chord in C. The rest: two chords to build in G, a chart to move, a chart to read, and a chord to name by sight.
+    // Half by ear: a chord in G, four chords named, a change with a chord left out, a low note, and a chord in C.
+    // The rest: a chord to build in G, a chord to build in C and then in G, a chart to move, a chart to read, and a chord to name by sight.
     id: 's2-checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
-    slots: [ask(hear), ask(build), ask(NAMED), ask(MOVED), ask(MISSING), ask(build), ask(lowNote), ask(CHARTS), ask(hearInC), ask(see)],
+    slots: [ask(hear), ask(build), ask(NAMED), ask(MOVED), ask(MISSING), ask(MOVE_A_CHORD), ask(lowNote), ask(CHARTS), ask(hearInC), ask(see)],
     reviews: [],
   },
 ];

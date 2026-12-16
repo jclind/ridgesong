@@ -163,31 +163,36 @@ describe('the seeded states', () => {
     expect(nextLesson((await make('section-3-lesson-1')).events, SECTION_2)).toBeNull();
   });
 
-  it('read-chart, two-keys, four-chords, heard-change, earned-tune, which-is-home: a lesson open on one kind of question', async () => {
+  it('read-chart, two-keys, four-chords, heard-change, earned-tune, tune-and-home, which-is-home: a lesson open on one kind of question', async () => {
     const opened = async (name: string) => {
       const seeded = await make(name);
       const start = seeded.events.filter((event) => event.type === 'start').at(-1);
       const answered = seeded.events.filter((event) => event.type === 'answer' && event.run.id === start?.run.id).length;
       return { run: start?.run, kinds: start?.type === 'start' ? start.questions.map(({ id }) => id.split(':')[1]) : [], ids: start?.type === 'start' ? start.questions.map(({ id }) => id) : [], answered };
     };
-    // A chart to read in G, with a chart to move after it.
-    const chart = await opened('read-chart');
-    expect(chart.run).toMatchObject({ kind: 'lesson', section: SECTION_2.id, lesson: 'move-a-chart' });
-    expect([chart.answered, ...chart.kinds.slice(0, 2)]).toEqual([0, 'readChart', 'moveChart']);
-    // The same lesson two questions in, on a chord to build in C and then in G.
+    // A lesson open on a chord to build in C and then in G, with nothing answered.
     const keys = await opened('two-keys');
     expect(keys.run).toMatchObject({ kind: 'lesson', section: SECTION_2.id, lesson: 'move-a-chart' });
-    expect(keys.answered).toBe(2);
-    expect(keys.ids[2]).toMatch(/^v1:transposeChord:C:G:/);
+    expect(keys.answered).toBe(0);
+    expect(keys.ids[0]).toMatch(/^v1:transposeChord:C:G:/);
+    // The same lesson one question in, on a chart to read in G, with a chart to move after it.
+    const chart = await opened('read-chart');
+    expect(chart.run).toMatchObject({ kind: 'lesson', section: SECTION_2.id, lesson: 'move-a-chart' });
+    expect([chart.answered, ...chart.kinds.slice(1, 3)]).toEqual([1, 'readChart', 'moveChart']);
     // Four chords to name by ear, in C.
     const four = await opened('four-chords');
     expect(four.run).toMatchObject({ kind: 'lesson', section: SECTION_2.id, lesson: 'four-chords' });
     expect(four.answered).toBe(0);
     expect(four.ids[0]).toMatch(/^v1:pickChange:C:/);
-    // A change with a chord left out, and then the chord under a word of a tune.
+    // A change with a chord left out, and then four chords to name.
     const heard = await opened('heard-change');
     expect(heard.run).toMatchObject({ kind: 'lesson', section: SECTION_2.id, lesson: 'tune-you-earned' });
-    expect([heard.answered, ...heard.kinds.slice(4, 6)]).toEqual([4, 'fillChange', 'tuneChord']);
+    expect([heard.answered, ...heard.kinds.slice(2, 4)]).toEqual([2, 'fillChange', 'pickChange']);
+    // The chord under a word of a tune that is on no card, and then the ending that is home.
+    const lomond = await opened('tune-and-home');
+    expect(lomond.run).toMatchObject({ kind: 'lesson', section: SECTION_3.id, lesson: 'under-a-tune' });
+    expect([lomond.answered, ...lomond.kinds.slice(0, 2)]).toEqual([0, 'tuneChord', 'findHomeChord']);
+    expect(lomond.ids[0]).toMatch(/^v1:tuneChord:G:loch-lomond:/);
     // The chord under a word of section 1's tune.
     const tune = await opened('earned-tune');
     expect(tune.run).toMatchObject({ kind: 'lesson', section: SECTION_2.id, lesson: 'tune-you-earned' });
@@ -294,7 +299,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'read-chart', 'two-keys', 'four-chords', 'heard-change', 'earned-tune', 'which-is-home', ...[2, 3].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

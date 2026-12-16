@@ -35,5 +35,8 @@ export const warmupAsks = (): readonly Ask[] => asksOfWarmup(WARMUP);
 /** What each tune is called: the warm-up's, and a section's under the section's ID. A screen names one only once it's earned, so a check that has to pick the name gets it here. */
 export const tuneTitles = (): Readonly<Record<string, string>> => ({ warmup: WARMUP.tune.title, ...Object.fromEntries(COURSE.sections.map((section) => [section.id, section.tune.title])) });
 
+/** The section after the first: its ID, and the title of its first lesson. */
+export const secondSection = () => ({ id: COURSE.sections[1]?.id ?? '', first: COURSE.sections[1]?.lessons[0]?.title ?? '' });
+
 /** The stops of the course's first section, in order: each one's title and kind. */
 export const firstSection = () => ({ id: COURSE.sections[0]?.id ?? '', stops: (COURSE.sections[0]?.lessons ?? []).map(({ title, kind }) => ({ title, kind })) });

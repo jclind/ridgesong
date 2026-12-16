@@ -147,7 +147,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
   });
 
   await check('a chord that is right for the key just played in gets no second try in a checkpoint', async () => {
-    // Section 1 is all in one key. Section 2's checkpoint has a question in two, a chord built in G and then in C.
+    // Section 1 is all in one key. Section 2's checkpoint has a question in two, a chord built in C and then in G.
     await open('section-2-checkpoint-next');
     await me.press('#start');
     await until(() => me.has('.foil60'), 'question 1');

@@ -67,7 +67,7 @@ describe('sections 2 and 3 as data', () => {
   it("section 2's checkpoint is half by ear: a chord in G, four chords, a missing chord, a low note, and a chord in C", () => {
     for (const seed of SEEDS) {
       const items = built(SECTION_2, 's2-checkpoint', seed);
-      expect(kinds(items)).toEqual(['nameChord', 'spellChord', 'pickChange', 'moveChart', 'fillChange', 'spellChord', 'hearBass', 'readChart', 'nameChord', 'nameChord']);
+      expect(kinds(items)).toEqual(['nameChord', 'spellChord', 'pickChange', 'moveChart', 'fillChange', 'transposeChord', 'hearBass', 'readChart', 'nameChord', 'nameChord']);
       expect(items.filter(({ question }) => isListening(question))).toHaveLength(5);
       expect(items[8]?.question).toMatchObject({ key: 'C', presentation: 'hear' });
       expect(items.every(({ review }) => !review)).toBe(true);

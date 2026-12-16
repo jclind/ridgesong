@@ -27,11 +27,12 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `section-done` | Section 1's checkpoint passed today. Section 2 is next. |
 | `section-2-partway` | Three lessons of section 2 done, the third today. |
 | `section-2-lesson-1` to `section-2-lesson-7`, `section-3-lesson-1` to `section-3-lesson-7` | That lesson is next, everything before it done, one a day. Today open. |
-| `read-chart` | Section 2's third lesson is open today on its first question, a chord chart in G with one bar to name. The next moves a chart from C to G. |
-| `two-keys` | The same lesson, open on its third question, a chord to build in C and then in G. |
+| `two-keys` | Section 2's third lesson is open today on its first question, a chord to build in C and then in G. |
+| `read-chart` | The same lesson, open on its second question, a chord chart in G with one bar to name. The next moves a chart from C to G. |
 | `four-chords` | Section 2's fourth lesson is open today on its first question, four chords to name by ear. |
-| `heard-change` | Section 2's seventh lesson is open today on its fifth question, a change heard with one chord left out. The next asks for the chord under a word of a tune. |
+| `heard-change` | Section 2's seventh lesson is open today on its third question, a change heard with one chord left out. The next names four chords by ear. |
 | `earned-tune` | The same lesson, open on its first question, the chord under a word of section 1's tune. |
+| `tune-and-home` | Section 3's seventh lesson is open today on its first question, the chord under a word of a tune that is on no card. The next asks which ending sounds like home. |
 | `which-is-home` | Section 3's fourth lesson is open today on its first question, which asks which ending sounds like home. |
 | `section-2-checkpoint-next`, `section-3-checkpoint-next` | Every lesson of that section done, the last one yesterday. Its checkpoint is next. |
 | `section-2-last`, `section-3-last` | On the tenth question of that section's checkpoint, eight right. |

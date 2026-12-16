@@ -395,8 +395,8 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   }))),
   {
-    name: 'read-chart',
-    about: 'Two lessons of section 2 done, one a day. Its third is open today on its first question, a chord chart in G with one bar to name. The next one moves a chart from C to G.',
+    name: 'two-keys',
+    about: 'Two lessons of section 2 done, one a day. Its third is open today on its first question, which builds a chord in C and then in G.',
     play: (learner) => {
       sectionDoneYesterday(learner);
       learner.lessonADay(2, 1);
@@ -404,12 +404,12 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   {
-    name: 'two-keys',
-    about: 'Two lessons of section 2 done, one a day. Its third is open today on its third question, which builds a chord in C and then in G.',
+    name: 'read-chart',
+    about: 'Two lessons of section 2 done, one a day. Its third is open today on its second question, a chord chart in G with one bar to name. The next one moves a chart from C to G.',
     play: (learner) => {
       sectionDoneYesterday(learner);
       learner.lessonADay(2, 1);
-      learner.lessonOpen(2);
+      learner.lessonOpen(1);
     },
   },
   {
@@ -423,11 +423,11 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'heard-change',
-    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its fifth question, a change with one chord left out. The next one asks for the chord under a word of a tune.',
+    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its third question, a change with one chord left out. The next one names four chords by ear.',
     play: (learner) => {
       sectionDoneYesterday(learner);
       learner.lessonADay(6, 1);
-      learner.lessonOpen(4);
+      learner.lessonOpen(2);
     },
   },
   {
@@ -435,6 +435,15 @@ export const SEED_STATES: readonly SeedState[] = [
     about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its first question, the chord under a word of section 1\'s tune.',
     play: (learner) => {
       sectionDoneYesterday(learner);
+      learner.lessonADay(6, 1);
+      learner.lessonOpen(0);
+    },
+  },
+  {
+    name: 'tune-and-home',
+    about: 'Section 2 finished and six lessons of section 3 done, one a day. Its seventh is open today on its first question, the chord under a word of a tune that is on no card. The next one asks which ending sounds like home.',
+    play: (learner) => {
+      sectionsDoneYesterday(learner, 2);
       learner.lessonADay(6, 1);
       learner.lessonOpen(0);
     },
