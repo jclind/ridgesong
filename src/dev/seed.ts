@@ -408,6 +408,14 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   {
+    name: 'section-2-checkpoint-next',
+    about: 'Every lesson of section 2 done, the last one yesterday. Its checkpoint is next, and one of its questions is in two keys. Needs a course with two sections.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      throughLessons(learner);
+    },
+  },
+  {
     name: 'section-2-last',
     about: "Section 2's checkpoint is on its last question with eight right and one missed. Needs a course with two sections.",
     play: (learner) => {

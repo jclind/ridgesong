@@ -30,6 +30,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `two-keys` | Six lessons of section 2 done. Its seventh is open today on its first question, a chord to build in G and then in C. Needs a course with a section 2. |
 | `read-chart` | Six lessons of section 2 done. Its seventh is open today on its second question, a chord chart with one bar to name. The next moves a chart to C. |
 | `tune-and-home` | Six lessons of section 2 done. Its seventh is open today on its fourth question, the chord under a word of the first visit's tune. The next asks which ending sounds like home. |
+| `section-2-checkpoint-next` | Every lesson of section 2 done, the last one yesterday. Its checkpoint is next. Needs a course with a section 2. |
 | `section-2-last` | On the tenth question of section 2's checkpoint, eight right. |
 | `section-2-done` | Section 2's checkpoint passed today. |
 | `review-due` | Section finished yesterday. Today open. |
