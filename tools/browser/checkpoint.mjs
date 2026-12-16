@@ -147,27 +147,29 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
   });
 
   await check('a chord that is right for the key just played in gets no second try in a checkpoint', async () => {
-    await open('checkpoint-next');
+    // Section 1 is all in one key. Section 2's checkpoint has a question in two, a chord built in G and then in C.
+    await open('section-2-checkpoint-next');
     await me.press('#start');
     await until(() => me.has('.foil60'), 'question 1');
     // The run's start reaches the log a moment after question 1 shows.
     await sleep(500);
-    // The first question on the keys in another key than the one before it, with every one before it answered right.
-    const keyOf = (one) => (one.form === 'keys' ? one.steps.at(-1).key : undefined) ?? one.key;
+    // The question in two keys, with every one before it answered right. On its second chord, the chord in its first key is the one that was just played.
     let ask = await me.now();
-    let last = keyOf(ask);
     let slip;
     for (let i = 0; i < 9; i += 1) {
-      slip = ask.form === 'keys' ? (ask.steps[0].slips ?? []).find((other) => other.key === last) : undefined;
+      slip = ask.form === 'keys' && ask.steps.length > 1 ? (ask.steps[1].slips ?? []).find((other) => other.key === ask.steps[0].key) : undefined;
       if (slip) break;
-      last = keyOf(ask);
       await sleep(500);
       await me.goOn(await me.answer(true));
       await sleep(400);
       ask = await me.now();
     }
-    if (!slip) return [[false, 'a question on the keys in a new key', ask.text]];
+    if (!slip) return [[false, 'a question in two keys', ask.text]];
     await sleep(500);
+    for (const note of ask.steps[0].want) await me.press(`#kb .hz[data-m="${note}"]`);
+    await me.press('.go12 #go');
+    await until(() => tab.evaluate('return Boolean(document.querySelectorAll(".one76")[1]?.classList.contains("now") && document.querySelector(".go12 #go")?.disabled)'), 'the second chord');
+    await sleep(700);
     for (const note of slip.want) await me.press(`#kb .hz[data-m="${note}"]`);
     await me.press('.go12 #go');
     await until(() => me.has('#sheet'), 'the sheet');
@@ -203,7 +205,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
       [widths.join() === '21,21,33,44,55,55,66,78,89,89', 'the bar', widths],
       [heading === '1 more to the top' && dots === 7, 'the climb', [heading, dots]],
       [page.includes('page=streak'), 'the streak page on the way home', page],
-      [home.join() === '#/,8,Checkpoint,Take the checkpoint', 'home', home],
+      [home.join() === '#/,7,Checkpoint,Take the checkpoint', 'home', home],
     ];
   });
 

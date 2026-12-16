@@ -339,7 +339,8 @@ window.proveMastery = async () => {
     for (let n = 0; n < 3; n += 1) {
       const run = { kind: 'test', id: `fit-${n}`, section: section.id } as const;
       const items = buildTest(section, run.id, POLICY.test.questions, POLICY.test.byEar);
-      for (const place of n === 0 ? [0, 3, 6, 9, 10, 11] : n === 1 ? [1, 4, 7, 10] : [2, 5, 8, 11]) {
+      // One test whole, which holds every skill, and a few places of two more.
+      for (const place of n === 0 ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : n === 1 ? [1, 4, 7, 10] : [2, 5, 8, 11]) {
         // The question at each place comes first in a list of its own.
         const item = items[place];
         if (!item) continue;
@@ -713,16 +714,20 @@ window.proveMastery = async () => {
     const list = start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [];
     const seen: boolean[] = [];
     const tops = new Set<number>();
-    for (let place = 3; place < 10; place += 1) {
+    // The lesson is open on its fifth question, the first of the three that come back.
+    const FROM = 4;
+    let missed = false;
+    for (let place = FROM; place < 10; place += 1) {
       seen.push(label() !== null);
       tops.add(top());
-      // The fourth is missed. With the marked keys left unplayed, only a question on tiles can be.
-      const miss = place === 3 && typeof asked(it)?.answer === 'string';
-      wrong.push(is(place !== 3 || miss, 'the fourth is on tiles', asked(it)?.id));
+      // One is missed: the first that is on tiles. With the marked keys left unplayed, only a question on tiles can be.
+      const miss: boolean = !missed && typeof asked(it)?.answer === 'string';
+      if (miss) missed = true;
       answer(it, !miss);
       goOn(it);
     }
-    wrong.push(is(seen.join() === list.slice(3).join() && list.filter(Boolean).length === 3, 'labels', [seen, list]), is(tops.size === 1, 'the prompt moved', [...tops]));
+    wrong.push(is(missed, 'a question on tiles to miss', list));
+    wrong.push(is(seen[0] === true && seen.join() === list.slice(FROM).join() && list.filter(Boolean).length === 3, 'labels', [seen, list]), is(tops.size === 1, 'the prompt moved', [...tops]));
     wrong.push(is(find('h1')?.textContent === 'Review mistakes', 'the mistakes', find('h1')?.textContent));
     // The slide is over, so nothing of the page's own may start to move it again.
     const moves = getComputedStyle(find('.body60b') as HTMLElement).animationName;
@@ -744,7 +749,7 @@ window.proveMastery = async () => {
     const start = it.events().filter((event) => event.type === 'start').at(-1);
     const list = start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [];
     it.shell.stop();
-    return [is(card.join() === 'Lesson 7 of 9, review,Hear 1, 4 and 5', 'the card', card), is(list.join() === [0, 1, 0, 1, 0, 1, 0, 1, 0, 1].map(Boolean).join(), 'its questions', list)];
+    return [is(card.join() === 'Lesson 5 of 8, review,Practice by ear', 'the card', card), is(list.join() === [0, 1, 0, 1, 0, 1, 0, 1, 0, 1].map(Boolean).join(), 'its questions', list)];
   });
 
   await check("with no lesson left, home starts a review: ten questions that end on the tune, picked back up where it was left, and the day's lesson", async () => {
@@ -772,7 +777,7 @@ window.proveMastery = async () => {
     }
     it.clock.advance(3000);
     const stats = [find('h1')?.textContent, find('.ldsub')?.textContent, ...all('.stat b').map((one) => one.textContent)];
-    wrong.push(is(stats[0] === 'Review done' && stats[1] === 'The key of C' && stats[2] === '10/10' && stats[4] === '9 of 9', 'the stats', stats));
+    wrong.push(is(stats[0] === 'Review done' && stats[1] === 'Three chords in C' && stats[2] === '10/10' && stats[4] === '8 of 8', 'the stats', stats));
     press('#ldgo');
     it.clock.advance(7000);
     wrong.push(is(at().includes('page=streak'), 'the streak', at()));

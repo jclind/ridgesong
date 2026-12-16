@@ -162,6 +162,8 @@ const CHANGES: Readonly<Record<string, string>> = {
   '1 5 4': 'Home, the pull, then away. It ends up in the air.',
   '4 5 1': 'Away, the pull back, then home.',
   '5 4 1': 'The pull, away, then home.',
+  '1 4 5 1': 'Home, away, the pull back, then home.',
+  '1 5 4 1': 'Home, the pull, away, then home.',
   '1 6m 4': 'Home, a darker turn, then away.',
   '6m 4 5': 'Dark, away, then the pull back.',
   '2m 5 1': 'Dark, the pull, then home.',

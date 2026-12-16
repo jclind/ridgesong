@@ -116,7 +116,7 @@ window.proveHome = async () => {
 
   await check('someone who has only finished the first visit: home has lesson 1, no note lit, and a streak of 0, and the streak page has nothing missed and nothing to play', async () => {
     const { shell, clock, heard } = await open('warmed-up');
-    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().small === 'Lesson 1 of 9' && card().button === 'Complete your streak' && card().href === '#/lesson' && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 0, 'stops lit', all('.ridge [data-m]').length), is(butter() === 'to the flag', 'the butter', butter())];
+    const home = [is(chip().count === '0' && chip().on === false, 'the chip', chip()), is(card().small === 'Lesson 1 of 8' && card().button === 'Complete your streak' && card().href === '#/lesson' && card().ring, 'the card', card()), is(all('.ridge [data-m]').length === 0, 'stops lit', all('.ridge [data-m]').length), is(butter() === 'to the flag', 'the butter', butter())];
     home.push(...(await misfit()));
     home.push(is(document.documentElement.scrollHeight <= window.innerHeight, 'home is taller than the screen', document.documentElement.scrollHeight));
     clock.advance(500);
@@ -182,7 +182,7 @@ window.proveHome = async () => {
     const left = seen[0]?.getBoundingClientRect().left ?? NaN;
     return [find('#course > span')?.textContent, seen.length, seen[0]?.querySelector('small')?.textContent, dots.findIndex((dot) => dot.classList.contains('on')), Math.round(left - (find('.range69')?.getBoundingClientRect().left ?? 0))].join(' | ');
   };
-  const FIRST = 'Key of C | 1 | Lesson 3 of 9 | 0 | 20';
+  const FIRST = 'Key of C | 1 | Lesson 3 of 8 | 0 | 20';
   const SECOND = 'Key of G | 1 | Section 2 | 1 | 20';
   const THIRD = 'Key of D | 1 | Section 3 | 2 | 20';
 
@@ -281,10 +281,10 @@ window.proveHome = async () => {
   await check('a lesson finished elsewhere, such as in another tab, shows on home as it is saved', async () => {
     const { shell, store } = await open('lesson-3-next');
     const before = card().small;
-    store.record(THEORY.id, { type: 'end', run: { kind: 'lesson', id: 'elsewhere', section: 'c', lesson: 'chord-5' }, result: 'completed' });
+    store.record(THEORY.id, { type: 'end', run: { kind: 'lesson', id: 'elsewhere', section: 'three-chords', lesson: 'four-chord' }, result: 'completed' });
     const after = card().small;
     shell.stop();
-    return [is(before === 'Lesson 3 of 9' && after === 'Lesson 4 of 9' && chip().on === null, 'the card', [before, after])];
+    return [is(before === 'Lesson 3 of 8' && after === 'Lesson 4 of 8' && chip().on === null, 'the card', [before, after])];
   });
 
   await check('a freeze used keeps the count, and the day it covered is gray on the streak page', async () => {
@@ -320,22 +320,22 @@ window.proveHome = async () => {
     return [is(heard.join() === 'week', 'heard', heard), is(dark === 1 && left === 0, 'keys dark during and after', [dark, left]), is(repeat.defaultPrevented, 'a repeat got through', repeat.key), is(said === 'This week: 3 days.', 'said', said)];
   });
 
-  await check('at the checkpoint, the flag is on the ninth stop and the card starts it, and after a failed try home is the same', async () => {
+  await check('at the checkpoint, the flag is on the last stop and the card starts it, and after a failed try home is the same', async () => {
     const before = await open('checkpoint-next');
     const untried = [card(), find('.ridge')?.innerHTML];
     before.shell.nav.go({ name: 'streak' });
     const streak = find('#start')?.textContent;
     before.shell.stop();
     const { shell } = await open('checkpoint-failed');
-    const home = [is(JSON.stringify([card(), find('.ridge')?.innerHTML]) === JSON.stringify(untried), 'after a failed try', [card(), untried[0]]), is(all('.ridge [data-m]').length === 8 && find('.ridge .here') !== null, 'the ridge', all('.ridge [data-m]').length), ...(await misfit())];
-    home.push(is(card().small === 'Lesson 9 of 9' && card().title === 'Checkpoint' && card().button === 'Take the checkpoint', 'the card names it', card()), is(streak === 'Start lesson 9', "the streak page's button", streak), is(chip().on === true, "a failed try is the day's lesson", chip()));
+    const home = [is(JSON.stringify([card(), find('.ridge')?.innerHTML]) === JSON.stringify(untried), 'after a failed try', [card(), untried[0]]), is(all('.ridge [data-m]').length === 7 && find('.ridge .here') !== null, 'the ridge', all('.ridge [data-m]').length), ...(await misfit())];
+    home.push(is(card().small === 'Lesson 8 of 8' && card().title === 'Checkpoint' && card().button === 'Take the checkpoint', 'the card names it', card()), is(streak === 'Start lesson 8', "the streak page's button", streak), is(chip().on === true, "a failed try is the day's lesson", chip()));
     shell.stop();
     return home;
   });
 
   await check('with every stop done and today done, the ridge is full, there is no flag, and the button is the quiet one', async () => {
     const { shell } = await open('section-done');
-    const home = [is(card().small === 'Until section 2 is ready' && !card().ring && find('#start')?.classList.contains('ghost') === true, 'the card', card()), is(all('.ridge [data-m]').length === 9 && find('.ridge .here') === null && find('.sweep')?.getAttribute('width') === '400', 'the ridge', all('.ridge [data-m]').length), is(chip().on === true, 'the chip', chip()), ...(await misfit())];
+    const home = [is(card().small === 'Until section 2 is ready' && !card().ring && find('#start')?.classList.contains('ghost') === true, 'the card', card()), is(all('.ridge [data-m]').length === 8 && find('.ridge .here') === null && find('.sweep')?.getAttribute('width') === '400', 'the ridge', all('.ridge [data-m]').length), is(chip().on === true, 'the chip', chip()), ...(await misfit())];
     shell.stop();
     return home;
   });

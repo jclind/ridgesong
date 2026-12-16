@@ -56,7 +56,7 @@ describe('the daily review lesson', () => {
     expect(reviewOffered([], [])).toBe(false);
   });
 
-  it('for section 1 as it is written: after the eight lessons and a passed checkpoint', () => {
+  it('for section 1 as it is written: after the seven lessons and a passed checkpoint', () => {
     const log: ProgressEvent[] = [];
     for (const lesson of SECTION_1.lessons) {
       expect(reviewOffered(log, THEORY.sections)).toBe(false);
@@ -64,7 +64,7 @@ describe('the daily review lesson', () => {
       const run = lesson.kind === 'checkpoint' ? runs.checkpoint(lesson.id, SECTION_1.id) : runs.lesson(lesson.id, SECTION_1.id);
       log.push(end(run, day(log.length), lesson.kind === 'checkpoint' ? 'passed' : 'completed'));
     }
-    expect(lessonsDone(log, SECTION_1).size).toBe(9);
+    expect(lessonsDone(log, SECTION_1).size).toBe(8);
     expect(reviewOffered(log, THEORY.sections)).toBe(true);
   });
 });

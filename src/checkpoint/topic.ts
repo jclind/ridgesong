@@ -6,12 +6,12 @@ import type { LessonSpec, SectionSpec } from '../engine/course';
 import { createQuestion, questionById } from '../engine/questions';
 
 /**
- * The lesson a question comes from. A lesson opens on the thing it is about, so a question
- * that opens one belongs to it. Any other belongs to the lesson that taught the newest of
- * the ideas in it.
+ * The lesson a question comes from. A lesson that teaches something opens on the thing it is
+ * about, so a question that opens one belongs to it. Any other belongs to the lesson that
+ * taught the newest of the ideas in it. A practice lesson teaches nothing, so no question is its.
  */
 export function lessonBehind(section: SectionSpec, id: QuestionId): LessonSpec | null {
-  const opens = section.lessons.find((lesson) => lesson.kind === 'lesson' && lesson.slots[0]?.pool.some((spec) => createQuestion(spec).id === id));
+  const opens = section.lessons.find((lesson) => lesson.kind === 'lesson' && !lesson.review && lesson.slots[0]?.pool.some((spec) => createQuestion(spec).id === id));
   if (opens) return opens;
   const question = questionById(id);
   const ideas = question && section.ideasOf(question);

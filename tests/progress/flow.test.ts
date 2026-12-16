@@ -74,7 +74,7 @@ describe('section 1 from the first visit to the daily review', () => {
     store.record(COURSE, { type: 'end', run: first, result: 'failed' });
     expect(nextLesson(store.events(COURSE), SECTION_1)).toBe(checkpoint.id);
     expect(reviewOffered(store.events(COURSE), THEORY.sections)).toBe(false);
-    expect(streak()).toMatchObject({ current: 9, todayDone: true });
+    expect(streak()).toMatchObject({ current: 8, todayDone: true });
     expect(mayTakeCheckpoint(store.events(COURSE), SECTION_1.id, checkpoint.id, store.today())).toBe(true);
 
     // Taken again right away, and passed with two missed.
@@ -84,23 +84,23 @@ describe('section 1 from the first visit to the daily review', () => {
     store.record(COURSE, { type: 'end', run: second, result: 'passed' });
     expect(nextLesson(store.events(COURSE), SECTION_1)).toBeNull();
     expect(reviewOffered(store.events(COURSE), THEORY.sections)).toBe(true);
-    expect(streak().current).toBe(9);
+    expect(streak().current).toBe(8);
     await store.settled();
 
     // A reload in the middle changes nothing.
     store = await open();
-    expect(streak().current).toBe(9);
+    expect(streak().current).toBe(8);
     expect(nextLesson(store.events(COURSE), SECTION_1)).toBeNull();
 
     // A week of days after the section: a review lesson on each keeps the streak, with one day skipped.
     for (const offset of [1, 2, 3, 5, 6, 7]) {
-      clock.now = Date.parse('2026-12-15T15:00:00Z') + offset * 24 * HOUR;
+      clock.now = Date.parse('2026-12-14T15:00:00Z') + offset * 24 * HOUR;
       const run: Run = { kind: 'review', id: runId() };
       expect(built(run).items).toHaveLength(10);
       answerAll(run);
       store.record(COURSE, { type: 'end', run, result: 'completed' });
     }
-    expect(streak()).toMatchObject({ current: 15, freezes: 1, frozenDays: ['2026-12-19'], nextFreezeIn: 4, todayDone: true });
+    expect(streak()).toMatchObject({ current: 14, freezes: 1, frozenDays: ['2026-12-18'], nextFreezeIn: 4, todayDone: true });
     await store.settled();
     expect(store.problem()).toBeNull();
 

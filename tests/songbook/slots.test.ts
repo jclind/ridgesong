@@ -8,7 +8,7 @@ import { slotsOf as slotsOn } from '../../src/songbook/slots';
 import { answer, day, done, end, range, runs } from '../support/log';
 
 const lesson = (index: number, on = 0) => end(runs.lesson(SECTION_1.lessons[index]?.id ?? '', SECTION_1.id), day(on));
-const checkpoint = runs.checkpoint(SECTION_1.lessons[8]?.id ?? '', SECTION_1.id);
+const checkpoint = runs.checkpoint(SECTION_1.lessons.at(-1)?.id ?? '', SECTION_1.id);
 /** The slots two weeks on, which no test here is about. */
 const slotsOf = (events: readonly ProgressEvent[], course: CourseSpec, today = day(14)) => slotsOn(events, course, today);
 const turning = (slots: ReturnType<typeof slotsOf>) => slots.find((slot) => slot.kind === 'turning');
@@ -28,28 +28,28 @@ describe("the songbook's slots", () => {
   });
 
   it("count the section's finished lessons, each once, and leave its tune face down however many there are", () => {
-    const log = range(0, 7).map((i) => lesson(i, i));
-    expect(turning(slotsOf([], THEORY))).toMatchObject({ section: 1, done: 0, total: 9 });
+    const log = range(0, 6).map((i) => lesson(i, i));
+    expect(turning(slotsOf([], THEORY))).toMatchObject({ section: 1, done: 0, total: 8 });
     expect(turning(slotsOf([...log.slice(0, 3), lesson(2, 4)], THEORY))).toMatchObject({ done: 3 });
-    expect(turning(slotsOf(log, THEORY))).toMatchObject({ done: 8 });
+    expect(turning(slotsOf(log, THEORY))).toMatchObject({ done: 7 });
     // A failed checkpoint turns nothing over.
-    expect(turning(slotsOf([...log, end(checkpoint, day(9), 'failed')], THEORY))).toMatchObject({ done: 8 });
+    expect(turning(slotsOf([...log, end(checkpoint, day(9), 'failed')], THEORY))).toMatchObject({ done: 7 });
   });
 
   it("turn a section's tune face up once its checkpoint is passed, with the chords and the speed of its card", () => {
-    const all = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const all = [...range(0, 6).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
     const slots = slotsOf(all, THEORY);
     expect(turning(slots)).toBeUndefined();
     expect(slots[1]).toEqual({
       kind: 'earned', key: 'C', title: 'Amazing Grace', words: 'A-ma-zing grace, how sweet the sound', beat: 0.6, chords: SECTION_1.card.chords,
-      notes: [[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]], test: { section: SECTION_1.id, mastery: { state: 'ready' } },
+      notes: [[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]], stops: [0, 1, 2, 4, 5, 6, 7, 8], test: { section: SECTION_1.id, mastery: { state: 'ready' } },
     });
     expect(slots.filter((slot) => slot.kind === 'earned')).toHaveLength(2);
   });
 
   it('leave a written section quiet until it is reached, then face down, then turned', () => {
     const two = withStandIn(THEORY);
-    const one = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const one = [...range(0, 6).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
     const kinds = (log: Parameters<typeof slotsOf>[0]) => slotsOf(log, two).slice(0, 4).map((slot) => slot.kind);
     expect(slotsOf([], two)).toHaveLength(13);
     expect(kinds([])).toEqual(['earned', 'turning', 'empty', 'empty']);
@@ -63,7 +63,7 @@ describe("the songbook's slots", () => {
 
   it("say where an earned card's mastery test stands today", () => {
     // The checkpoint is passed on day 9, so the test opens on day 13.
-    const won = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const won = [...range(0, 6).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
     const card = (log: readonly ProgressEvent[], on = day(13)) => {
       const slot = slotsOf([...won, ...log], THEORY, on)[1];
       return slot?.kind === 'earned' ? slot.test : undefined;
@@ -83,7 +83,7 @@ describe("the songbook's slots", () => {
   });
 
   it('say how many days are left before a test opens, four days after the checkpoint', () => {
-    const won = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const won = [...range(0, 6).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
     const mastery = (on: number, log: readonly ProgressEvent[] = []) => {
       const slot = slotsOf([...won, ...log], THEORY, day(on))[1];
       return slot?.kind === 'earned' ? slot.test?.mastery : undefined;
@@ -103,7 +103,7 @@ describe("the songbook's slots", () => {
   });
 
   it('play a mastered card by its arrangement once there is one, and no other card', () => {
-    const won = [...range(0, 7).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
+    const won = [...range(0, 6).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
     const arranged = [{ midi: 60, start: 0, length: 2, level: 0.2, stop: 0 }];
     const course = { ...THEORY, sections: [{ ...SECTION_1, card: { ...SECTION_1.card, mastered: arranged } }] };
     const pass = [...won, end(runs.test(SECTION_1.id), day(10), 'passed')];

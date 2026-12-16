@@ -260,7 +260,7 @@ window.proveFirst = async () => {
     it.clock.advance(800);
     wrong.push(is(find('#streak.begun63')?.getAttribute('aria-label') === '0 day streak, one lesson starts it. Open streak' && find('#streak.on') === null, 'the streak with two keys lit', find('#streak')?.outerHTML.slice(0, 160)));
     wrong.push(is(find('#start.idle57c') !== null, 'home at rest', find('#start')?.className));
-    wrong.push(is(it.at().screen === 'home' && it.at().hash === '#/' && find('.card small')?.textContent === 'Lesson 1 of 9' && find('#start')?.getAttribute('href') === '#/lesson', 'Continue led to', [it.at(), find('.card small')?.textContent]));
+    wrong.push(is(it.at().screen === 'home' && it.at().hash === '#/' && find('.card small')?.textContent === 'Lesson 1 of 8' && find('#start')?.getAttribute('href') === '#/lesson', 'Continue led to', [it.at(), find('.card small')?.textContent]));
     // Two events saved in one millisecond have no order between them, so the list is sorted.
     const expected = 'start, findHome:C wrong, findNote:C:2 right, nameNote:C:3 right, findNote:C:5 right, findHome:C right, startTune:hot-cross-buns right, nameTune:hot-cross-buns wrong, nameTune:hot-cross-buns right, end';
     const sorted = (list: string) => list.split(', ').sort().join();

@@ -103,10 +103,10 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       const last = frames.at(-1);
       console.log(`       ${order.map((name) => `${name} ${ms(name)}`).join(', ')}`);
       return [
-        [began.join() === 'Key of C,Section 1 doneThe key of C,8' && inked === 9, 'it began as', [began, inked]],
+        [began.join() === 'Key of C,Section 1 doneThree chords in C,7' && inked === 8, 'it began as', [began, inked]],
         [ms('slide') > 1600 && ms('start') > 5200 && ms('start') < 6300 && ms('rolled') < 7600, 'the slide, Start, and the streak, in ms', beats],
         [order.every((name, i) => i === 0 || beats[name] > beats[order[i - 1]]), 'the streak was not last', beats],
-        [frames.every(({ streak }) => streak === '8') && (await text('#streak')).trim() === '9', 'the streak in the move, and after', [frames[0].streak, last.streak]],
+        [frames.every(({ streak }) => streak === '7') && (await text('#streak')).trim() === '8', 'the streak in the move, and after', [frames[0].streak, last.streak]],
         [Math.abs(frames[0].butter - poured) < 2 && Math.abs(last.butter - arrived) < 2 && Math.abs(arrived - flag) < 0.5, 'the butter set off, arrived, and the flag, in px', [frames[0].butter, poured, last.butter, arrived, flag]],
         [flow.every((x, i) => i === 0 || x >= flow[i - 1] - 0.01) && frames.every(({ butter }) => butter > 0 && butter < across), 'the butter ran back, or off the screen', [Math.min(...frames.map(({ butter }) => butter)), Math.max(...frames.map(({ butter }) => butter))]],
         [frames.length > 40 && Math.max(...sizes) < 0.05, 'the most a ridge changed size or height, in px', [frames.length, Math.max(...sizes)]],
@@ -159,7 +159,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       }
       await sleep(120);
       const now = await home();
-      if (when > 400) wrong.push([await tab.evaluate('const s = document.querySelector("#streak"); return s.classList.contains("on") && s.textContent.trim() === "9"'), `the streak, ${way} after ${when} ms`, await text('#streak')]);
+      if (when > 400) wrong.push([await tab.evaluate('const s = document.querySelector("#streak"); return s.classList.contains("on") && s.textContent.trim() === "8"'), `the streak, ${way} after ${when} ms`, await text('#streak')]);
       if (when < 400) wrong.push([now !== SECOND && (await hash()) === '#/', `a tap after ${when} ms`, now]);
       else wrong.push([now === SECOND, `${way} after ${when} ms`, now]);
     }
@@ -182,7 +182,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const end = await home();
     streak.push((await text('#streak')).trim());
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    return [[held.join() === 'Key of C,9' && slid === 0 && end === SECOND && streak.join() === '8,true,9', 'it went', [held, slid, end, streak]]];
+    return [[held.join() === 'Key of C,8' && slid === 0 && end === SECOND && streak.join() === '7,true,8', 'it went', [held, slid, end, streak]]];
   });
 
   await check('on a phone four times as slow it slides smoothly and ends on time', async () => {
@@ -204,7 +204,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await open('section-done', '#/course');
     const rows = await tab.evaluate('return [...document.querySelectorAll(".list36 > li")].map((row) => row.className.split(" ").filter((name) => /done|open$|soon|label/.test(name)).join("+"))');
     const now = [await text('.row16.open .rowtext'), await text('#start')];
-    await me.press('#section-c-row');
+    await me.press('#section-three-chords-row');
     await sleep(500);
     const list = await tab.evaluate('return [...document.querySelectorAll(".lessons36 a")].map((link) => link.textContent)');
     await me.press('.lessons36 li:nth-child(1) a');
@@ -225,8 +225,8 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     return [
       [rows.join() === `done,open,label57,${Array(10).fill('soon57').join()}`, 'the rows', rows],
       [now.join() === 'Key of GLesson 1 of 8,Start', 'the open row', now],
-      [list.length === 8 && list[0] === '1The scale numbers', 'its lessons', list],
-      [/lesson=scale-numbers/.test(at) && /section=c/.test(at), 'the lesson', at],
+      [list.length === 7 && list[0] === '1The 1 chord', 'its lessons', list],
+      [/lesson=one-chord/.test(at) && /section=three-chords/.test(at), 'the lesson', at],
       [after.join() === `${SECOND},false`, 'home', after],
     ];
   });
@@ -394,8 +394,12 @@ export async function proveSections({ chrome, tab, base, production, note }) {
   });
 
   await check('a question in two keys: its two tabs, the letters that fly up to one, and the slide to the other', async () => {
-    await open('move-to-g');
+    await open('two-keys');
     await me.press('#start');
+    // The lesson is at its start, so its teaching screen comes first, and its first question is the one in two keys.
+    await until(async () => (await text('#go'))?.trim() === 'Got it', 'the teaching screen');
+    await sleep(400);
+    await me.press('#go');
     await until(() => me.has('#two76'), 'the tabs');
     await sleep(600);
     const look = () => tab.evaluate('return [document.querySelector(".key72").textContent, ...[...document.querySelectorAll(".one76")].map((one) => one.textContent + (one.classList.contains("now") ? "*" : "")), Math.round((document.querySelector(".strip76 i").getBoundingClientRect().left - document.querySelector("#two76").getBoundingClientRect().left) / document.querySelector(".one76").offsetWidth)].join()');
@@ -409,15 +413,19 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const after = await look();
     const ran = await tab.evaluate('return [window.ran.filter((name) => name === "fly76").length, window.ran.includes("tab76")].join()');
     return [
-      [before === `Key of C,${names[0]}*,${names[1]},0` && /^\d in C,\d in G$/.test(names.join()), 'before', before],
-      [after === `Key of G,${names[0]}${letters[0]},${names[1]}${letters[1]}*,1`, 'after', after],
+      [before === `Key of G,${names[0]}*,${names[1]},0` && /^\d in G,\d in C$/.test(names.join()), 'before', before],
+      [after === `Key of C,${names[0]}${letters[0]},${names[1]}${letters[1]}*,1`, 'after', after],
       [ran === '6,true', 'what moved', ran],
     ];
   });
 
   await check('a chord that is right for the key just played in: the key is pointed out, nothing is marked or saved, and the same chord again is marked', async () => {
-    await open('move-to-g');
+    await open('two-keys');
     await me.press('#start');
+    // The lesson is at its start, so its teaching screen comes first, and its first question is the one in two keys.
+    await until(async () => (await text('#go'))?.trim() === 'Got it', 'the teaching screen');
+    await sleep(400);
+    await me.press('#go');
     await until(() => me.has('#two76'), 'the tabs');
     await sleep(600);
     const ask = await me.now();
@@ -426,7 +434,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       await me.press('.go12 #go');
     };
     const answers = async () => (await me.events()).filter((event) => event.type === 'answer').length;
-    // The first tab is in C, and so is everything before it. The chord in C on the second tab, in G, is the one that was just played.
+    // The first tab is in G, and so is every lesson of the section before it. The chord in G on the second tab, in C, is the one that was just played.
     const slip = (ask.steps[1].slips ?? []).find((other) => other.key === ask.steps[0].key);
     if (!slip) return [[false, 'the chord in the key before', ask.steps[1]]];
     await keys(ask.steps[0].want);
@@ -441,26 +449,30 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await until(() => me.has('#sheet'), 'the sheet');
     const marked = await tab.evaluate('return [document.querySelector(".sheet12 .shead b")?.textContent.trim(), Boolean(document.querySelector(".slip81")), Boolean(document.querySelector(".key72.look81"))]');
     return [
-      [nudged.join('|') === `false|true|${slip.line}|0|true` && /^That's the \d chord in C\. This one is in G\.$/.test(slip.line), 'after the first', nudged],
+      [nudged.join('|') === `false|true|${slip.line}|0|true` && /^That's the \d chord in G\. This one is in C\.$/.test(slip.line), 'after the first', nudged],
       [kept === before, 'answers saved by then', [before, kept]],
       [marked.join() === 'Not quite,false,false', 'after the second', marked],
     ];
   });
 
   await check('a chord that is right for a key the learner has not just been in is a miss like any other', async () => {
-    await open('move-to-g');
+    await open('two-keys');
     await me.press('#start');
+    // The lesson is at its start, so its teaching screen comes first, and its first question is the one in two keys.
+    await until(async () => (await text('#go'))?.trim() === 'Got it', 'the teaching screen');
+    await sleep(400);
+    await me.press('#go');
     await until(() => me.has('#two76'), 'the tabs');
     await sleep(600);
     const ask = await me.now();
-    // The first tab is in C, with nothing in G before it. The chord in G is also a chord of C, so it says nothing about the key.
+    // The first tab is in G, with nothing in C since the section began. A chord in C played there says nothing about which key the learner read.
     const [other] = ask.steps[0].slips ?? [];
     if (!other) return [[false, 'the chord in the other key', ask.steps[0]]];
     for (const note of other.want) await me.press(`#kb .hz[data-m="${note}"]`);
     await me.press('.go12 #go');
     await until(() => me.has('#sheet'), 'the sheet');
     const marked = await tab.evaluate('return [document.querySelector(".sheet12 .shead b")?.textContent.trim(), Boolean(document.querySelector(".slip81")), Boolean(document.querySelector(".key72.look81"))]');
-    return [[other.key === 'G' && marked.join() === 'Not quite,false,false', 'the sheet', [other.key, marked]]];
+    return [[other.key === 'C' && marked.join() === 'Not quite,false,false', 'the sheet', [other.key, marked]]];
   });
 
   await check('from section 1\'s last question to section 2\'s first lesson, every page in order', async () => {

@@ -119,21 +119,25 @@ describe('the check itself', () => {
   const mastered = fixtures.find((item) => item.folder === '2026-12-c' && item.state === 'mastered');
   const [first] = THEORY.sections;
 
-  it('fails a course that gives section 1 a new ID and no map', async () => {
+  it('fails a course whose section 1 says nothing of section c, which the learner finished', async () => {
     if (!mastered || !first) throw new Error('the mastered fixture or section 1 is missing');
     const events = await eventsOf(mastered);
-    const renamed: CourseSpec = { ...THEORY, sections: [{ ...first, id: 'three-chords' }] };
-    const found = lost(events, mastered.earned, renamed, mastered.today);
+    const { replaces: map, ...alone } = first;
+    expect(map?.[0]?.section).toBe('c');
+    const found = lost(events, mastered.earned, { ...THEORY, sections: [alone] }, mastered.today);
     expect(found).toContain('the stop c/chord-1 has no place in the course');
     expect(found).toContain('the card of section c is gone');
     expect(found).toContain('the mastered card of section c is gone');
   });
 
-  it('passes the same course once it replaces section c whole', async () => {
-    if (!mastered || !first) throw new Error('the mastered fixture or section 1 is missing');
+  it("fails it with one lesson left out of the map, or with the old checkpoint no longer finishing the section", async () => {
+    const [old] = first?.replaces ?? [];
+    if (!mastered || !first || !old) throw new Error('the mastered fixture, section 1, or its map is missing');
     const events = await eventsOf(mastered);
-    const lessons = Object.fromEntries(first.lessons.map((lesson) => [lesson.id, lesson.id]));
-    const moved: CourseSpec = { ...THEORY, sections: [{ ...first, id: 'three-chords', replaces: [{ section: 'c', lessons, whole: true }] }] };
-    expect(lost(events, mastered.earned, moved, mastered.today)).toEqual([]);
+    const { 'chord-1': dropped, ...rest } = old.lessons;
+    expect(dropped).toBe('one-chord');
+    expect(lost(events, mastered.earned, { ...THEORY, sections: [{ ...first, replaces: [{ ...old, lessons: rest }] }] }, mastered.today)).toContain('the stop c/chord-1 has no place in the course');
+    const part: CourseSpec = { ...THEORY, sections: [{ ...first, replaces: [{ section: old.section, lessons: old.lessons }] }] };
+    expect(lost(events, mastered.earned, part, mastered.today)).toEqual(['the card of section c is gone', 'the mastered card of section c is gone']);
   });
 });

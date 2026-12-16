@@ -19,6 +19,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `lesson-3-next` | Two lessons, on the two days before today. Streak 2, today open. |
 | `lesson-3-done` | Three lessons, the third today. Streak 3, today kept. |
 | `lesson-3-open` | The third lesson left today after four questions. Home's button says Resume. |
+| `lesson-2-next`, `lesson-4-next`, `lesson-6-next`, `lesson-7-next` | That lesson of section 1 is next, every lesson before it done, one a day. Today open. |
 | `checkpoint-next` | Every lesson done, the last one yesterday. |
 | `checkpoint-last` | On the checkpoint's tenth question, eight right. |
 | `checkpoint-edge` | On the checkpoint's tenth question, seven right and two missed. |
@@ -26,8 +27,10 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `section-done` | Checkpoint passed today. Review lesson on offer, or section 2 where there is one. |
 | `section-2-partway` | Three lessons of section 2 done, the third today. Needs a course with a section 2. |
 | `heard-change` | Five lessons of section 2 done. Its sixth is open today on its first question, a change heard with one chord left out. The next names four chords by ear. |
+| `two-keys` | Six lessons of section 2 done. Its seventh is open today on its first question, a chord to build in G and then in C. Needs a course with a section 2. |
 | `read-chart` | Six lessons of section 2 done. Its seventh is open today on its second question, a chord chart with one bar to name. The next moves a chart to C. |
 | `tune-and-home` | Six lessons of section 2 done. Its seventh is open today on its fourth question, the chord under a word of the first visit's tune. The next asks which ending sounds like home. |
+| `section-2-checkpoint-next` | Every lesson of section 2 done, the last one yesterday. Its checkpoint is next. Needs a course with a section 2. |
 | `section-2-last` | On the tenth question of section 2's checkpoint, eight right. |
 | `section-2-done` | Section 2's checkpoint passed today. |
 | `review-due` | Section finished yesterday. Today open. |

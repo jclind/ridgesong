@@ -253,10 +253,10 @@ window.provePlaces = async () => {
   await check('the course: lesson 1 to start, then the next one to go on with, then the checkpoint', async () => {
     const wrong: (string | false)[] = [];
     const cases = [
-      ['warmed-up', 'Lesson 1 of 9', 'Next', 'Complete your streak', '#/lesson', 0],
-      ['lesson-3-next', 'Lesson 3 of 9', 'Next', 'Continue', '#/lesson', 2],
-      ['checkpoint-next', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
-      ['checkpoint-failed', 'Lesson 9 of 9', 'Next', 'Take the checkpoint', '#/lesson', 8],
+      ['warmed-up', 'Lesson 1 of 8', 'Next', 'Complete your streak', '#/lesson', 0],
+      ['lesson-3-next', 'Lesson 3 of 8', 'Next', 'Continue', '#/lesson', 2],
+      ['checkpoint-next', 'Lesson 8 of 8', 'Next', 'Take the checkpoint', '#/lesson', 7],
+      ['checkpoint-failed', 'Lesson 8 of 8', 'Next', 'Take the checkpoint', '#/lesson', 7],
     ] as const;
     for (const [state, small, tag, label, href, inked] of cases) {
       const { shell } = await open(state, { hash: '#/course' });
@@ -304,7 +304,7 @@ window.provePlaces = async () => {
     const wrong: (string | false)[] = [];
     for (const hash of ['#/', '#/course']) {
       const { shell, store } = await open('lesson-3-next', { hash });
-      const run = { kind: 'lesson', id: 'elsewhere', section: 'c', lesson: 'chord-5' } as const;
+      const run = { kind: 'lesson', id: 'elsewhere', section: 'three-chords', lesson: 'four-chord' } as const;
       const says = [find('#start')?.textContent];
       store.record(THEORY.id, { type: 'answer', run, questionId: questionId('spellChord', 'C', '5'), correct: true });
       says.push(find('#start')?.textContent);
@@ -373,11 +373,11 @@ window.provePlaces = async () => {
 
   await check("a card that isn't earned plays nothing and gives nothing away: section 1's, face down with its ridge part inked, and one still to come", async () => {
     const wrong: (string | false)[] = [];
-    for (const [state, done] of [['warmed-up', 0], ['lesson-3-next', 2], ['checkpoint-next', 8]] as const) {
+    for (const [state, done] of [['warmed-up', 0], ['lesson-3-next', 2], ['checkpoint-next', 7]] as const) {
       const { shell, heard, other, clock } = await open(state, { hash: '#/songbook' });
       tap('#slot-1');
       wrong.push(is(card()?.querySelector('.qmark') !== null && card()?.querySelector('h2') === null && button() === null && find('#way')?.textContent === 'Finish section 1 to turn it over' && find('#way')?.getAttribute('href') === '#/lesson', `${state}, section 1`, card()?.textContent));
-      wrong.push(is(card()?.querySelectorAll('.st[fill="var(--ink)"]').length === done && find('#slot-1')?.style.getPropertyValue('--p') === (done / 9).toFixed(3) && find('#slot-1')?.getAttribute('aria-label') === `Section 1, face down, ${done} of 9 lessons done`, `${state}, lessons done`, find('#slot-1')?.outerHTML));
+      wrong.push(is(card()?.querySelectorAll('.st[fill="var(--ink)"]').length === done && find('#slot-1')?.style.getPropertyValue('--p') === (done / 8).toFixed(3) && find('#slot-1')?.getAttribute('aria-label') === `Section 1, face down, ${done} of 8 lessons done`, `${state}, lessons done`, find('#slot-1')?.outerHTML));
       wrong.push(...(await misfit(`${state}, section 1`, { scrolls: false })));
       for (const el of card()?.querySelectorAll('*') ?? []) el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       tap('#slot-8');
@@ -397,7 +397,7 @@ window.provePlaces = async () => {
     tap('#slot-1');
     find('#way')?.focus();
     const before = find('#way')?.getAttribute('href');
-    const run = { kind: 'lesson', id: 'begun elsewhere', section: 'c', lesson: 'chord-5' } as const;
+    const run = { kind: 'lesson', id: 'begun elsewhere', section: 'three-chords', lesson: 'four-chord' } as const;
     void store.record(THEORY.id, { type: 'start', run, questions: [{ id: 'v1:x' }] });
     void store.record(THEORY.id, { type: 'answer', run, questionId: 'v1:x', correct: true });
     const after = find('#way')?.getAttribute('href') ?? '';
@@ -595,19 +595,19 @@ window.provePlaces = async () => {
   });
 
   await check('a lesson finished in another tab shows as it is saved, on both, and the keyboard keeps its place', async () => {
-    const finish = (store: Awaited<ReturnType<typeof open>>['store'], lesson: string) => void store.record(THEORY.id, { type: 'end', run: { kind: 'lesson', id: `elsewhere ${lesson}`, section: 'c', lesson }, result: 'completed' });
+    const finish = (store: Awaited<ReturnType<typeof open>>['store'], lesson: string) => void store.record(THEORY.id, { type: 'end', run: { kind: 'lesson', id: `elsewhere ${lesson}`, section: 'three-chords', lesson }, result: 'completed' });
     const course = await open('lesson-3-next', { hash: '#/course' });
     find('#start')?.focus();
-    finish(course.store, 'chord-5');
-    const wrong = [is(find('.row16.open small')?.textContent === 'Lesson 4 of 9' && document.activeElement?.id === 'start' && chip().on === true, 'the course', [find('.row16.open small')?.textContent, document.activeElement?.id])];
+    finish(course.store, 'four-chord');
+    const wrong = [is(find('.row16.open small')?.textContent === 'Lesson 4 of 8' && document.activeElement?.id === 'start' && chip().on === true, 'the course', [find('.row16.open small')?.textContent, document.activeElement?.id])];
     course.shell.stop();
     const book = await open('lesson-3-next', { hash: '#/songbook' });
     tap('#play');
     find('#slot-1')?.focus();
-    finish(book.store, 'chord-5');
-    wrong.push(is(find('#slot-1')?.style.getPropertyValue('--p') === '0.333' && document.activeElement?.id === 'slot-1' && button() === 'Stop', 'the songbook', [find('#slot-1')?.outerHTML, document.activeElement?.id, button()]));
+    finish(book.store, 'four-chord');
+    wrong.push(is(find('#slot-1')?.style.getPropertyValue('--p') === '0.375' && document.activeElement?.id === 'slot-1' && button() === 'Stop', 'the songbook', [find('#slot-1')?.outerHTML, document.activeElement?.id, button()]));
     tap('#slot-1');
-    finish(book.store, 'chord-4');
+    finish(book.store, 'low-note');
     wrong.push(is(all('.fly57c').length === 1 && card()?.querySelectorAll('.st[fill="var(--ink)"]').length === 4, 'its open card', all('.fly57c').length));
     book.shell.stop();
     return wrong;

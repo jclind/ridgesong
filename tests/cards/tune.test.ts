@@ -104,11 +104,15 @@ describe("section 1's tune", () => {
 });
 
 describe('the tune of a section with fewer lessons than its tune has notes', () => {
-  const section = { ...SECTION_1, lessons: SECTION_1.lessons.filter(({ id }) => id !== 'hear-1-4-5'), ridge: [0, 1, 2, 4, 5, 6, 7, 8] };
+  const section = SECTION_1;
+  /** The same section with a stop on every note. */
+  const { ridge: picked, ...every } = SECTION_1;
 
   it('plays all nine notes on its card and draws the eight that are stops', () => {
     const tune = sectionTune(section);
-    expect(tune.notes).toEqual(sectionTune(SECTION_1).notes);
+    expect(picked).toEqual([0, 1, 2, 4, 5, 6, 7, 8]);
+    expect(tune.notes).toEqual(sectionTune(every).notes);
+    expect(tune.notes).toHaveLength(9);
     expect(ridgeNotes(tune)).toEqual([67, 72, 76, 76, 74, 72, 69, 67]);
     expect(play(tune).lit.map(([stop]) => stop)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
@@ -119,8 +123,8 @@ describe('the tune of a section with fewer lessons than its tune has notes', () 
   });
 
   it('keeps every note where a question puts a word under each', () => {
-    expect(wholeTune(section)).toEqual(sectionTune(SECTION_1));
-    expect(sectionTune(SECTION_1).stops).toBeUndefined();
+    expect(wholeTune(section)).toEqual(sectionTune(every));
+    expect(sectionTune(every).stops).toBeUndefined();
   });
 });
 
