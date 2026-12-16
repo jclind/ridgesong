@@ -169,20 +169,19 @@ describe('a due family in a lesson', () => {
 describe('a due family in the lesson a section keeps for review', () => {
   const heard = (history: readonly ReviewAnswer[], seed: string) => buildLesson(SECTION_1, 's1-practice', history, NEXT, seed).items.map((item) => item.question).filter((question) => question.kind === 'nameChord' && question.presentation === 'hear');
 
-  it('comes back in a by-ear place once, as another of its questions, and no chord is asked in the same spacing twice', () => {
+  it('does not fill its by-ear places with the chord that is due: a place by ear draws any chord, in a spacing it has not asked', () => {
     const history = [answer('v1:nameChord:C:1:hear', false)];
-    for (const seed of SEEDS.slice(0, 20)) {
+    const ones: number[] = [];
+    for (const seed of SEEDS.slice(0, 40)) {
       const asked = heard(history, seed);
       expect(asked).toHaveLength(4);
       expect(new Set(asked.map(({ id }) => id)).size).toBe(4);
-      // The due chord is there, in a spacing other than the one it was missed in.
-      expect(asked.some(({ id }) => /^v2:nameChord:C:1:hear:(low|mid|wide)$/.test(id))).toBe(true);
       for (const { id } of asked) expect(id).toMatch(/^v2:nameChord:C:[145]:hear:(low|mid|wide)$/);
+      ones.push(asked.filter(({ id }) => reviewKey(id) === 'hear:1').length);
     }
-    // What is due comes first once. After that the places draw any chord, so the due one doesn't fill them all.
-    const ones = SEEDS.map((seed) => heard(history, seed).filter(({ id }) => reviewKey(id) === 'hear:1').length);
-    expect(Math.min(...ones)).toBe(1);
-    expect(ones.filter((count) => count === 4)).toHaveLength(0);
+    // The due chord is one of three, as often as the others, and never all four places.
+    expect(Math.max(...ones)).toBeLessThan(4);
+    expect(new Set(ones).size).toBeGreaterThan(1);
   });
 
   it('asks four chords by ear when none is due, any of the three in any spacing, so the last is not known from the ones before', () => {

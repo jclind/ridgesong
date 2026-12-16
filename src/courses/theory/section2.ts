@@ -56,8 +56,10 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
       return question.key === KEY ? ['scale'] : null;
     case 'findNote':
     case 'nameNote':
-    case 'hearNote':
       return question.key === KEY ? ['scale'] : null;
+    // A note alone is heard in section 1, in C, on that section's three tiles. This section asks for none, so a due one comes back as section 1 has it.
+    case 'hearNote':
+      return null;
     case 'spellChord':
       return question.key === KEY && known(question.chord) ? ['spelled', chordIdea(question.chord)] : null;
     case 'nameChord':
@@ -103,8 +105,8 @@ const see = all(THREE, (chord) => ({ kind: 'nameChord', key: KEY, chord, present
 /** A chord heard, in each of the three spacings a heard chord has, all with its own number as the low note. A lesson can ask a chord twice, in another spacing. */
 const heardIn = (key: Key): readonly QuestionSpec[] => VOICINGS.flatMap((voicing) => all(THREE, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear', voicing })));
 const hear = heardIn(KEY);
-/** F#, the one black key of G, to tap and to name. */
 const hearInC = heardIn(BACK);
+/** F#, the one black key of G, to tap and to name. */
 const SEVEN: readonly QuestionSpec[] = [{ kind: 'findNote', key: KEY, degree: 7 }, { kind: 'nameNote', key: KEY, degree: 7 }];
 /** A chord heard beside its answers, each of which can be played to compare. It is how G is first heard. */
 const compare = all(THREE, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'compare' }));
@@ -125,6 +127,9 @@ const MISSING = missing(
   [['1', '4', '5', '1'], 2], [['1', '4', '4', '1'], 2], [['1', '4', '1', '1'], 2],
   [['1', '5', '4', '1'], 1], [['1', '4', '4', '1'], 1], [['1', '1', '4', '1'], 1],
   [['1', '5', '4', '1'], 2], [['1', '5', '5', '1'], 2], [['1', '5', '1', '1'], 2],
+  // Two that show only the 1, so the 4 and the 5 have no number on the screen to be matched to by sound.
+  [['1', '4', '1', '1'], 1], [['1', '5', '1', '1'], 1], [['1', '1', '1', '1'], 1],
+  [['1', '1', '4', '1'], 2], [['1', '1', '5', '1'], 2], [['1', '1', '1', '1'], 2],
 );
 /** A chart of four bars in G, one bar's number asked for. Each of the three numbers is the answer as often as the others. */
 const CHARTS = read(
@@ -147,9 +152,10 @@ const NAMED = named(KEY, ...FOURS);
  * none of these changes is one a lesson asks for whole, so an answer here isn't an answer there.
  */
 const TWO: [Taught[], number[]][] = [
-  [['1', '4', '4', '1'], [0, 3]], [['1', '5', '5', '1'], [0, 3]], [['1', '1', '5', '1'], [0, 3]], [['1', '4', '1', '1'], [0, 3]],
+  // Each pair differs in one place, so which sounds repeat doesn't settle the answer.
+  [['1', '4', '4', '1'], [0, 3]], [['1', '5', '5', '1'], [0, 3]], [['1', '1', '5', '1'], [0, 3]], [['1', '1', '4', '1'], [0, 3]], [['1', '4', '1', '1'], [0, 3]], [['1', '5', '1', '1'], [0, 3]],
   [['1', '4', '4', '5'], [0, 1]], [['1', '4', '5', '5'], [0, 1]], [['1', '4', '1', '4'], [0, 1]],
-  [['4', '4', '5', '1'], [2, 3]], [['5', '4', '5', '1'], [2, 3]], [['1', '1', '5', '1'], [2, 3]],
+  [['4', '4', '5', '1'], [2, 3]], [['5', '4', '5', '1'], [2, 3]], [['4', '5', '5', '1'], [2, 3]],
 ];
 const TWO_TO_NAME = twoToName(BACK, ...TWO);
 const TWO_IN_G = twoToName(KEY, ...TWO);

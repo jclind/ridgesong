@@ -120,6 +120,9 @@ const MISSING = missing(
   [['1', '4', '5', '1'], 2], [['1', '4', '4', '1'], 2], [['1', '4', '1', '1'], 2],
   [['1', '5', '4', '1'], 1], [['1', '4', '4', '1'], 1], [['1', '1', '4', '1'], 1],
   [['1', '5', '4', '1'], 2], [['1', '5', '5', '1'], 2], [['1', '5', '1', '1'], 2],
+  // Two that show only the 1, so the 4 and the 5 have no number on the screen to be matched to by sound.
+  [['1', '4', '1', '1'], 1], [['1', '5', '1', '1'], 1], [['1', '1', '1', '1'], 1],
+  [['1', '1', '4', '1'], 2], [['1', '1', '5', '1'], 2], [['1', '1', '1', '1'], 2],
 );
 /** A chart of four bars, one bar's number asked for. Each of the three numbers is the answer as often as the others. */
 const CHARTS = read(

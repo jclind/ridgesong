@@ -19,7 +19,7 @@ import { COMPARED, createQuestion } from '../engine/questions';
 import type { TuneChordQuestion } from '../engine/questions';
 import { TUNES } from '../engine/tunes';
 import type { Tune } from '../engine/tunes';
-import { inRange, onKeyboard } from './keys';
+import { HIGH, LOW, inRange, onKeyboard } from './keys';
 
 /** An answer tile: the number to pick, and the small name under it. */
 export interface Choice {
@@ -199,6 +199,12 @@ function keysOf(section: SectionSpec): readonly Key[] {
 /** How far over its chords the first visit's tune plays when a lesson asks about them. A section's tune sits an octave over its own. */
 const OVER_CHORDS = 12;
 
+/** A chord's three keys from its root, as its lesson teaches it, when all three are on the keyboard. `null` when the chord has to be turned over to fit. */
+function fromRoot(key: Key, chord: ChordNumber): readonly number[] | null {
+  const rooted = voiceRooted(key, chord, COMPARED).midi;
+  return rooted.length === 3 && rooted.every((midi) => midi >= LOW && midi <= HIGH) ? rooted : null;
+}
+
 /** The note a heard note question sounds for a scale number. */
 function heardNote(key: Key, degree: Degree): number {
   const question = createQuestion({ kind: 'hearNote', key, degree });
@@ -267,7 +273,7 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
     case 'nameNote':
       return { ...base, form: 'shown', shown: [inRange(question.midi)], choices, answer: question.answer, ...first };
     case 'nameChord':
-      if (question.presentation === 'see') return { ...base, form: 'shown', shown: onKeyboard(question.notes), choices, answer: question.answer, ...first };
+      if (question.presentation === 'see') return { ...base, form: 'shown', shown: fromRoot(question.key, question.chord) ?? onKeyboard(question.notes), choices, answer: question.answer, ...first };
       return {
         ...base, form: 'listen', what: 'chord', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence),
         ...(question.voicing || question.presentation === 'compare' ? { target: onKeyboard(chordByNumber(question.key, question.chord).pitchClasses), voiced: question.notes } : { target: onKeyboard(question.notes) }),

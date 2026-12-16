@@ -94,16 +94,24 @@ const asksAgain = (question: Question) => isTested(question) && !isGuided(questi
 
 /** A question about a note's number by sight: home, a note to tap, or a note to name. */
 const isNoteNumber = (question: Question) => question.kind === 'findHome' || question.kind === 'findNote' || question.kind === 'nameNote';
+/** What a review is one of, where a lesson should take one of them before a second: a note's number, or a word of one tune. `null` for anything else. */
+const bunch = (question: Question) => (isNoteNumber(question) ? 'note' : question.kind === 'tuneChord' ? `tune:${question.tune}` : null);
+
 /**
  * The reviews a lesson may take, in the order to take them. A second review about a note's
- * number, and any after it, waits behind everything else, so the white keys of an early
- * lesson don't fill a later lesson's review places while a chord or a change is due.
+ * number, or about a word of the same tune, waits behind everything else. So the white keys
+ * of an early lesson, or three words of one tune, don't fill a later lesson's review places
+ * while a chord or a change is due.
  */
 function fewNotes<Item extends { readonly question: Question }>(list: readonly Item[]): Item[] {
-  let notes = 0;
+  const seen = new Set<string>();
   const late: Item[] = [];
   const first = list.filter((entry) => {
-    if (!isNoteNumber(entry.question) || ++notes <= 1) return true;
+    const kind = bunch(entry.question);
+    if (kind === null || !seen.has(kind)) {
+      if (kind !== null) seen.add(kind);
+      return true;
+    }
     late.push(entry);
     return false;
   });
@@ -216,10 +224,11 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const familyOf = (question: Question) => reviewKey(question.id);
   /** The questions of a pool to draw from first. */
   const first = (pool: readonly Question[]) => {
-    // What is due comes first in a review lesson, once: a due chord isn't then asked in every spacing it has.
+    // A place by ear draws any question of its pool. What is due, or never had, would make its answer the thing just missed or the new chord, and the ear would have nothing to tell apart.
+    if (pool.every(isListening)) return pool;
+    // By sight, what is due comes first in a review lesson, once, and then a question never had.
     const ahead = lesson.review ? pool.filter((question) => dueNow.has(familyOf(question)) && !asked.has(familyOf(question))) : [];
-    // A question never had comes first, except by ear: there the new chord would always be the answer, and the ear would have nothing to tell apart.
-    const unmet = pool.every(isListening) ? [] : pool.filter((question) => !met.has(familyOf(question)));
+    const unmet = pool.filter((question) => !met.has(familyOf(question)));
     return ahead.length ? ahead : unmet.length ? unmet : pool;
   };
   /**

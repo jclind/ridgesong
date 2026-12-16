@@ -95,8 +95,8 @@ describe('sections 2 and 3 as data', () => {
       if (second.some(({ question }) => question.kind === 'nameChord' && question.presentation === 'hear' && question.chord === '6m')) alone += 1;
       second.forEach(({ question }, place) => { if (question.kind === 'nameChord' && question.presentation === 'hear') places[place]?.add(question.chord); });
     }
-    // Nearly every sitting hears the 6m alone, and each place by ear has held more than one chord.
-    expect(alone / SEEDS.length).toBeGreaterThanOrEqual(0.9);
+    // Most sittings hear the 6m alone, and each place by ear has held more than one chord. It is one of three chords in four places, in every spacing, so neither the place nor the spacing says which.
+    expect(alone / SEEDS.length).toBeGreaterThanOrEqual(0.8);
     for (const seen of places.filter((one) => one.size > 0)) expect(seen.size).toBeGreaterThanOrEqual(2);
   });
 

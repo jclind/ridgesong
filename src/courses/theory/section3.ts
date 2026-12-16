@@ -116,7 +116,8 @@ const LOOPS_IN_G = named(KEY, ...LOOP_STEPS);
 const TWO: [Taught[], number[]][] = [
   [['1', '5', '5', '4'], [0, 3]], [['1', '6m', '6m', '4'], [0, 3]], [['1', '6m', '5', '4'], [0, 3]], [['1', '1', '6m', '4'], [0, 3]],
   [['1', '6m', '4', '4'], [0, 1]], [['1', '6m', '5', '1'], [0, 1]], [['1', '6m', '6m', '5'], [0, 1]],
-  [['4', '4', '1', '5'], [2, 3]], [['6m', '6m', '1', '5'], [2, 3]], [['4', '6m', '1', '5'], [2, 3]],
+  [['4', '4', '1', '5'], [2, 3]], [['6m', '6m', '1', '5'], [2, 3]], [['4', '6m', '1', '5'], [2, 3]], [['5', '6m', '1', '5'], [2, 3]],
+  [['1', '4', '6m', '4'], [0, 3]],
 ];
 const TWO_TO_NAME = twoToName(FIRST, ...TWO);
 const TWO_IN_G = twoToName(KEY, ...TWO);
@@ -136,6 +137,8 @@ const SIX_MISSING: [Taught[], number][] = [
   [['1', '6m', '4', '5'], 1], [['1', '1', '4', '5'], 1], [['1', '4', '4', '5'], 1], [['1', '5', '4', '5'], 1],
   [['1', '5', '6m', '4'], 2], [['1', '5', '1', '4'], 2], [['1', '5', '5', '4'], 2], [['1', '5', '4', '4'], 2],
   [['6m', '4', '1', '5'], 1], [['6m', '6m', '1', '5'], 1], [['6m', '1', '1', '5'], 1], [['6m', '5', '1', '5'], 1],
+  // One that shows neither the 4 nor the 6m, so the two that share notes have no number on the screen to be matched to by sound.
+  [['1', '4', '1', '5'], 1], [['1', '6m', '1', '5'], 1], [['1', '5', '1', '5'], 1], [['1', '1', '1', '5'], 1],
 ];
 /**
  * A phrase heard whole, its last chord left out: the 1 or the 6m. Each opening comes with
@@ -158,8 +161,8 @@ const HEAR_OLD = inKeys(KEYS, (key) => hear(key, ...OLD));
 const EVERY_BUILD = inKeys(KEYS, (key) => build(key, ...FOUR));
 const EVERY_SEE = inKeys(KEYS, (key) => see(key, ...FOUR));
 const EVERY_HEAR = inKeys(KEYS, (key) => hear(key, ...FOUR));
-/** Chords heard alone with the new one more often than not: the 6m in every spacing, and the 1 and the 4, which it shares notes with, in one. */
-const MOSTLY_SIX = inKeys(KEYS, (key) => [...hear(key, SIX), ...all(['1', '4'] as const, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear', voicing: 'mid' }))]);
+/** The new chord and the two it shares notes with, each in every spacing, so neither the key nor the spacing says which one it is. */
+const SIX_OR_NEAR = (...keys: Key[]) => inKeys(keys, (key) => hear(key, SIX, '1', '4'));
 const HEARD_ENDINGS = inKeys(KEYS, (key) => missing(key, ...ENDINGS));
 const EVERY_MISSING = inKeys(KEYS, (key) => missing(key, ...SIX_MISSING));
 const EVERY_LOW = inKeys(KEYS, (key) => lowNote(key, ...FOUR));
@@ -192,15 +195,15 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'six-minor-in-g', title: '6m in G', kind: 'lesson', teaches: ['six-in-g'],
     teach: { title: '6m in G', text: 'In G, count up to 6 and you land on E. Stack every other note for E minor. Same number, same dark sound.', parts: [partInG('1'), partInG(SIX)] },
-    // The 6m is heard with no help now, among the two chords it is most often taken for. No place says which chord it holds, and the 6m is the likeliest in each.
-    slots: [ask(see(KEY, SIX)), ask(build(KEY, SIX)), ask(MOSTLY_SIX), ask(change(KEY, ...SIX_CHANGES)), ask(MOSTLY_SIX), ask(read(KEY, ...SIX_CHARTS)), ask(MOSTLY_SIX), orReview(build(FIRST, SIX)), orReview(SEE_OLD), orReview(BUILD_OLD)],
+    // The 6m is heard with no help now, among the two chords it is most often taken for. Four places, and none says which chord it holds.
+    slots: [ask(see(KEY, SIX)), ask(build(KEY, SIX)), ask(SIX_OR_NEAR(KEY)), ask(SIX_OR_NEAR(KEY)), ask(change(KEY, ...SIX_CHANGES)), ask(SIX_OR_NEAR(KEY)), ask(SIX_OR_NEAR(KEY)), orReview(build(FIRST, SIX)), orReview(SEE_OLD), orReview(BUILD_OLD)],
     reviews: [chordIdea(SIX), ...KNOWN],
   },
   {
     id: 'loops', title: 'The common loops', kind: 'lesson', teaches: ['loops'],
     teach: { title: 'The common loops', text: 'Many songs go around four chords. The best known loop is 1, 5, 6m, 4. Start it on the 6m and it turns darker.', parts: [part('1'), part('5'), part(SIX), part('4')] },
     // Two loops with two numbers given come first, and then loops named whole, with a chart between them.
-    slots: [ask(TWO_TO_NAME), ask(TWO_TO_NAME), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(MOSTLY_SIX), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(EVERY_SEE)],
+    slots: [ask(TWO_TO_NAME), ask(TWO_TO_NAME), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(SIX_OR_NEAR(FIRST, KEY)), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(EVERY_SEE)],
     reviews: [chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {
@@ -217,9 +220,9 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: ['loops', chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {
-    // The same loops, now in G: one with two numbers given, two whole, two charts to move, a low note, and a chord alone. Nothing new, so no teaching screen.
+    // The same loops, now in G: one with two numbers given, two whole, a chart to move and one to read, a low note, and a chord alone. It has no teaching screen: its one new thing is a chart with the 6m moved, which section 2 taught for the other chords.
     id: 'loops-in-g', title: 'Loops in G', kind: 'lesson', teaches: [],
-    slots: [ask(TWO_IN_G), ask(LOOPS_IN_G), ask(EVERY_LOW), ask(MOVED), ask(LOOPS_IN_G), ask(EVERY_HEAR), ask(MOVED), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(read(KEY, ...SIX_CHARTS))],
+    slots: [ask(TWO_IN_G), ask(LOOPS_IN_G), ask(EVERY_LOW), ask(MOVED), ask(LOOPS_IN_G), ask(EVERY_HEAR), ask(read(KEY, ...SIX_CHARTS)), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(MOVED)],
     reviews: ['loops', chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {

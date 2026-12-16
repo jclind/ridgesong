@@ -33,6 +33,8 @@ export function cardPool(section: SectionSpec): readonly Question[] {
 /** Draws a section's questions with none repeated, and gives them out by skill. */
 function dealer(section: SectionSpec, random: Random) {
   const used = new Set<string>();
+  let whole = false;
+  const isWhole = (question: Question) => question.kind === 'pickChange' && !question.given;
   const decks = new Map<Skill, Question[]>();
   for (const question of shuffled(cardPool(section), random)) decks.set(skillOfQuestion(question), [...(decks.get(skillOfQuestion(question)) ?? []), question]);
   // Two questions answered on the keys can read the same, such as finding home and finding 1. One of them is enough.
@@ -42,8 +44,12 @@ function dealer(section: SectionSpec, random: Random) {
     use: (question: Question) => void used.add(question.id).add(reads(question)),
     /** A fresh question of a skill, one that `first` likes if there is one, or `undefined` when the skill has none left. */
     draw(skill: Skill, first: (question: Question) => boolean = () => false): Question | undefined {
-      const left = (decks.get(skill) ?? []).filter((question) => !used.has(question.id) && !used.has(reads(question)));
+      const fresh = (decks.get(skill) ?? []).filter((question) => !used.has(question.id) && !used.has(reads(question)));
+      // One change named whole is enough for a test or a practice lesson: four chords right at once, where one miss by ear is all a pass allows.
+      const light = whole ? fresh.filter((question) => !isWhole(question)) : fresh;
+      const left = light.length ? light : fresh;
       const drawn = left.find(first) ?? left[0];
+      if (drawn && isWhole(drawn)) whole = true;
       if (drawn) used.add(drawn.id).add(reads(drawn));
       return drawn;
     },

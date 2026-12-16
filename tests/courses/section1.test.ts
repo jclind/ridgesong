@@ -341,9 +341,11 @@ describe('the review lesson', () => {
     expect(reviewsOf([])).toEqual([]);
   });
 
-  it('by ear, asks what is due first', () => {
+  it('by ear, draws any question of its pool, so what was just missed is not what comes first', () => {
+    // The low notes of the 1 and the 5 were missed. The lesson's two low notes are not those two every time.
     const missed = ['v1:hearBass:C:1', 'v1:hearBass:C:5'];
-    for (const seed of SEEDS) expect(ids(buildLesson(section, lesson.id, missed.map((id) => answer(id, false, DAY)), NEXT, seed))).toEqual(expect.arrayContaining(missed));
+    const lows = new Set(SEEDS.map((seed) => ids(buildLesson(section, lesson.id, missed.map((id) => answer(id, false, DAY)), NEXT, seed)).filter((id) => id.startsWith('v1:hearBass:')).sort().join()));
+    expect(lows.size).toBe(3);
   });
 
   it('leaves out what it may not ask yet', () => {

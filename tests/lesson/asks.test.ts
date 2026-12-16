@@ -141,6 +141,19 @@ describe('askFor on every question a lesson can ask', () => {
     }
   });
 
+  it('shows a chord to name from its root, as its lesson teaches it, where its three keys fit the keyboard', () => {
+    const shown = (key: 'C' | 'G', chord: '1' | '4' | '5' | '6m') => {
+      const ask = askFor({ question: createQuestion({ kind: 'nameChord', key, chord, presentation: 'see' }), choices: ['1', '4', '5', '6m'], review: false });
+      return ask.form === 'shown' ? ask.shown : [];
+    };
+    // E minor is E, G, B, low to high, and not G, B, E.
+    expect(shown('G', '6m')).toEqual([64, 67, 71]);
+    expect(shown('C', '6m')).toEqual([69, 72, 76]);
+    expect(shown('C', '1')).toEqual([60, 64, 67]);
+    expect(shown('G', '5')).toEqual([62, 66, 69]);
+    for (const key of ['C', 'G'] as const) for (const chord of ['1', '4', '5', '6m'] as const) expect(shown(key, chord).every((midi) => midi >= 60 && midi <= 76), `${key} ${chord}`).toBe(true);
+  });
+
   it('draws every note of the tune under a tune question, whichever of them the section has stops on', () => {
     const picked = { ...SECTION_1, ridge: [0, 1, 2, 4, 5, 6, 7, 8] };
     for (const question of SECTION_1.testOnly.map(createQuestion).filter((one) => one.kind === 'tuneChord')) {
