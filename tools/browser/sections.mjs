@@ -343,7 +343,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     ];
   });
 
-  await check('the chord under a word of a tune, then the ending that sounds like home, each saved with what was picked', async () => {
+  await check('the chord under a word of a tune, then a phrase whose ending is named, each saved with what was picked', async () => {
     await open('tune-and-home');
     await me.press('#start');
     // The lesson is at its start, so its teaching screen comes first.
@@ -366,7 +366,41 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await sleep(300);
     const missed = await tab.evaluate('return document.querySelector("#sheet")?.textContent ?? ""');
     await me.goOn(tune);
-    // The phrase is a row of places with the last one open. Each tile plays the phrase with its ending, and is the pick.
+    // A phrase plays whole, with its last place open and the two endings as its tiles.
+    await until(() => me.has('.change82'), 'the phrase');
+    const ending = await me.now();
+    const look = () => tab.evaluate(`return {
+      places: [...document.querySelectorAll('.slot82')].map((one) => (one.classList.contains('given') ? 'given' : one.classList.contains('at') ? 'at' : one.classList.contains('right') ? 'right' : one.classList.contains('fix') ? 'fix' : 'held')).join(),
+      tiles: [...document.querySelectorAll('.tile')].map((one) => one.dataset.a).join(),
+    }`);
+    const first = await look();
+    await me.answer(true);
+    await sleep(300);
+    const done = await look();
+    const saved = (await me.events()).filter((event) => event.type === 'answer').slice(-2).map((event) => [event.questionId, event.correct, event.given]);
+    const picked = saved[0]?.[2]?.label;
+    const said = (tune.words[tune.stop] ?? '').replace(/^-/, '');
+    // The words as they are sung, a line of them to a row: a part of a word joins the part before it.
+    const starts = tune.lines ?? [0];
+    const sung = starts.map((from, index) => tune.words.slice(from, starts[index + 1]).filter((word) => word !== '').reduce((line, word) => (word.startsWith('-') ? line + word.slice(1) : `${line} ${word}`.trim()), '')).join(' / ');
+    const last = ending.answer.at(-1);
+    return [
+      [playing.lines.join(' / ') === sung && playing.asked === said && playing.ringed === 1 && playing.stops === tune.words.length, 'the words', playing],
+      [playing.button === 'Stop' && playing.lit !== null && stopped.button === 'Play again' && stopped.lit === null, 'the button', [playing, stopped]],
+      [missed.includes(`is the ${tune.answer} chord.`) && saved[0]?.[0] === tune.id && saved[0]?.[1] === false && typeof picked === 'string' && picked !== tune.answer, 'the tune, saved', [missed, saved[0]]],
+      [ending.shown.slice(0, 3).every((shown) => shown !== null) && ending.shown[3] === null && first.places === 'given,given,given,at' && first.tiles === '1,6m' && ['1', '6m'].includes(last), 'the phrase', [ending.shown, first]],
+      [done.places === 'given,given,given,right', 'the ending, marked', done],
+      [saved[1]?.[0] === ending.id && saved[1]?.[1] === true && JSON.stringify(saved[1]?.[2]) === JSON.stringify({ label: last }), 'the ending, saved', saved[1]],
+    ];
+  });
+
+  await check('which ending is home: each ending can be tried, either pick stands, and it is saved as right with what was picked', async () => {
+    await open('which-is-home');
+    await me.press('#start');
+    // The lesson is at its start, so its teaching screen comes first.
+    await until(async () => (await text('#go'))?.trim() === 'Got it', 'the teaching screen');
+    await sleep(400);
+    await me.press('#go');
     await until(() => me.has('.home85'), 'the phrase');
     const home = await me.now();
     const row = () => tab.evaluate(`
@@ -374,31 +408,24 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       const last = places.at(-1);
       return {
         given: places.filter((one) => one.classList.contains('given')).map((one) => one.textContent).join(' '), last: last.textContent + ':' + ['at', 'empty', 'right', 'fix'].filter((mark) => last.classList.contains(mark)).join('+'),
-        tiles: [...document.querySelectorAll('.pair85 .tile')].map((one) => one.dataset.a + ':' + one.getAttribute('aria-pressed')).join(' '), check: document.querySelector('.go12 #go')?.disabled, was: document.querySelector('.home85 .was82 i')?.textContent ?? '',
+        tiles: [...document.querySelectorAll('.pair85 .tile')].map((one) => one.dataset.a + ':' + ['right', 'fix', 'wrong', 'dim'].filter((mark) => one.classList.contains(mark)).join('+')).join(' '), check: document.querySelector('.go12 #go')?.disabled,
       };`);
     const first = await row();
+    // The ending the course once marked wrong is the one picked.
     const other = home.choices.map(({ value }) => value).find((value) => value !== home.answer);
     await me.press(`.pair85 .tile[data-a="${other}"]`);
     await until(() => me.has('.home85 .head82.on'), 'the phrase playing');
-    const tried = await row();
-    await me.answer(true);
+    await me.press('.go12 #go');
+    await until(() => me.has('#sheet'), 'the sheet');
     await sleep(300);
     const done = await row();
-    const heard = await me.has('#sheet #hear');
-    const saved = (await me.events()).filter((event) => event.type === 'answer').slice(-2).map((event) => [event.questionId, event.correct, event.given]);
-    const picked = saved[0]?.[2]?.label;
-    const said = (tune.words[tune.stop] ?? '').replace(/^-/, '');
-    // The words as they are sung, a line of them to a row: a part of a word joins the part before it.
-    const starts = tune.lines ?? [0];
-    const sung = starts.map((from, index) => tune.words.slice(from, starts[index + 1]).filter((word) => word !== '').reduce((line, word) => (word.startsWith('-') ? line + word.slice(1) : `${line} ${word}`.trim()), '')).join(' / ');
+    const sheet = await tab.evaluate('return [document.querySelector(".sheet12 .shead b")?.textContent.trim() ?? "", document.querySelector("#sheet")?.textContent ?? ""]');
+    const saved = (await me.events()).filter((event) => event.type === 'answer').at(-1);
     return [
-      [playing.lines.join(' / ') === sung && playing.asked === said && playing.ringed === 1 && playing.stops === tune.words.length, 'the words', playing],
-      [playing.button === 'Stop' && playing.lit !== null && stopped.button === 'Play again' && stopped.lit === null, 'the button', [playing, stopped]],
-      [missed.includes(`is the ${tune.answer} chord.`) && saved[0]?.[0] === tune.id && saved[0]?.[1] === false && typeof picked === 'string' && picked !== tune.answer, 'the tune, saved', [missed, saved[0]]],
-      [first.given === home.numbers.join(' ') && first.last === '?:at+empty' && first.tiles === home.choices.map(({ value }) => `${value}:false`).join(' ') && first.check === true, 'the phrase', first],
-      [tried.last === `${other}:` && tried.tiles === home.choices.map(({ value }) => `${value}:${value === other}`).join(' ') && tried.check === false, 'an ending tried', tried],
-      [done.last === `${home.answer}:right` && done.was === '' && heard, 'the phrase, marked', done],
-      [saved[1]?.[0] === home.id && saved[1]?.[1] === true && JSON.stringify(saved[1]?.[2]) === JSON.stringify({ label: home.answer }), 'the ending, saved', saved[1]],
+      [first.given === home.numbers.join(' ') && first.last === '?:at+empty' && first.check === true, 'the phrase', first],
+      [done.last === `${other}:right` && done.tiles === home.choices.map(({ value }) => `${value}:${value === other ? 'right' : 'dim'}`).join(' '), 'the pick stands', done],
+      [!/Not quite/.test(sheet[0]) && sheet[1].includes('Either can be home.'), 'the sheet', sheet],
+      [saved?.questionId === home.id && saved?.correct === true && JSON.stringify(saved?.given) === JSON.stringify({ label: other }), 'saved', saved],
     ];
   });
 

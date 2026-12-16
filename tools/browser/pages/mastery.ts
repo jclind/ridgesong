@@ -743,7 +743,7 @@ window.proveMastery = async () => {
     return wrong;
   });
 
-  await check("a section's review lesson says so on home, and half of it comes from before", async () => {
+  await check("a section's review lesson says so on home, and two of its ten places come from before", async () => {
     const it = await open('review-lesson-next', { hash: '#/' });
     it.clock.advance(600);
     const card = [find('.card small')?.textContent, find('.card h2')?.textContent];
@@ -752,7 +752,7 @@ window.proveMastery = async () => {
     const start = it.events().filter((event) => event.type === 'start').at(-1);
     const list = start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [];
     it.shell.stop();
-    return [is(card.join() === 'Lesson 5 of 8, review,Practice by ear', 'the card', card), is(list.join() === [0, 1, 0, 1, 0, 1, 0, 1, 0, 1].map(Boolean).join(), 'its questions', list)];
+    return [is(card.join() === 'Lesson 5 of 8, review,Practice by ear', 'the card', card), is(list.join() === [0, 0, 0, 1, 0, 0, 0, 0, 1, 0].map(Boolean).join(), 'its questions', list)];
   });
 
   await check("with no lesson left, home starts a review: ten questions that end on the tune, picked back up where it was left, and the day's lesson", async () => {

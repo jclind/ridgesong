@@ -214,7 +214,8 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     await me.press('#start');
     await until(() => me.has('.foil60'), 'question 1');
     let full = 0;
-    for (const right of [true, true, false, true, true, true, false, true, true, true]) {
+    // One of the two misses is by ear, the third question, and one by sight, the sixth. Two by ear would end the try.
+    for (const right of [true, true, false, true, true, false, true, true, true, true]) {
       await sleep(500);
       const ask = await me.answer(right);
       await sleep(900);
