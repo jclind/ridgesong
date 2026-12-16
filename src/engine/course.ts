@@ -251,8 +251,14 @@ export function sectionsBefore(course: CourseSpec, section: SectionSpec): readon
   return course.sections.slice(0, Math.max(0, course.sections.findIndex((item) => item.id === section.id)));
 }
 
+/** A lesson's and a section's questions, worked out once each. Course data doesn't change while the app runs, and a section's lessons hold a few hundred specs between them. */
+const LESSON_POOLS = new WeakMap<LessonSpec, readonly Question[]>();
+const SECTION_POOLS = new WeakMap<SectionSpec, readonly Question[]>();
+
 /** Every different question a lesson's slots can draw. */
 export function lessonPool(lesson: LessonSpec): readonly Question[] {
+  const known = LESSON_POOLS.get(lesson);
+  if (known) return known;
   const seen = new Map<string, Question>();
   for (const slot of lesson.slots) {
     for (const spec of slot.pool) {
@@ -260,12 +266,18 @@ export function lessonPool(lesson: LessonSpec): readonly Question[] {
       seen.set(question.id, question);
     }
   }
-  return [...seen.values()];
+  const pool = [...seen.values()];
+  LESSON_POOLS.set(lesson, pool);
+  return pool;
 }
 
 /** Every different question the section's lessons can draw. The mastery test's own questions are not in it. */
 export function sectionPool(section: SectionSpec): readonly Question[] {
+  const known = SECTION_POOLS.get(section);
+  if (known) return known;
   const seen = new Map<string, Question>();
   for (const lesson of section.lessons) for (const question of lessonPool(lesson)) seen.set(question.id, question);
-  return [...seen.values()];
+  const pool = [...seen.values()];
+  SECTION_POOLS.set(section, pool);
+  return pool;
 }
