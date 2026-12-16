@@ -814,10 +814,10 @@ window.proveMastery = async () => {
     press('#close');
     await wait(50);
     it.clock.advance(500);
-    const back = find('.fly57c .facetop')?.textContent;
+    const back = [find('.fly57c .facetop')?.textContent, find('.when88')?.textContent].join(' / ');
     const gold = mastered(it.events(), section.id, it.store.today());
     it.shell.stop();
-    return [is(card.join() === `Come, Thou Fount,#/test?section=${STAND_IN.id}`, 'the card', card), is(title === 'Come, Thou Fount', 'the page', title), is(keys.length === 12 && keys.filter((name) => name === 'G').length > 7, 'the questions', keys), is(ended.join() === 'true,0 right', 'the end', ended), is(status.join() === 'used,ready' && !gold, 'each section', status), is(back === 'Key of GNext try tomorrow', 'its card after', back)];
+    return [is(card.join() === `Come, Thou Fount,#/test?section=${STAND_IN.id}`, 'the card', card), is(title === 'Come, Thou Fount', 'the page', title), is(keys.length === 12 && keys.filter((name) => name === 'G').length > 7, 'the questions', keys), is(ended.join() === 'true,0 right', 'the end', ended), is(status.join() === 'used,ready' && !gold, 'each section', status), is(back === 'Key of G / Mastery test Next try tomorrow', 'its card after', back)];
   });
 
   return lines;
