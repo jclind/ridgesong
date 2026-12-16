@@ -17,7 +17,7 @@ import type { Skill } from './skills';
 /** The skills that share out a test, the ones to get a spare question first. The tune is not among them: it comes at the end. */
 const SHARING: readonly Skill[] = ['build', 'hearChord', 'find', 'name', 'hearNote'];
 /** How many questions about the tune end a test, and how many are in a practice lesson on everything. */
-const TUNE = { test: 3, practice: 1 } as const;
+const TUNE = { test: 1, practice: 1 } as const;
 /** A practice lesson's questions in order: `M` from the skills that were missed, `O` from the others. */
 const PRACTICE = ['M', 'M', 'O', 'M', 'M', 'O', 'M', 'M'] as const;
 export const PRACTICE_LENGTH = PRACTICE.length;

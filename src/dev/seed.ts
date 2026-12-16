@@ -14,7 +14,7 @@ import type { LessonId, ProgressEvent, Run, RunResult } from '../core/events';
 import type { QuestionId } from '../core/question-id';
 import { STORAGE_KEY } from '../core/storage';
 import type { Store } from '../core/storage';
-import { buildDailyReview, buildLesson, buildPractice, buildTest, inputsForRun, questionById, sectionsBefore } from '../engine';
+import { buildDailyReview, buildLesson, buildPractice, buildTest, inputsForRun, isListening, questionById, sectionsBefore } from '../engine';
 import type { BuiltLesson, CourseSpec, LessonItem, SectionSpec } from '../engine';
 import { nameTuneId, startTuneId, warmupList } from '../first/place';
 import { sectionNow } from '../lesson/next';
@@ -232,10 +232,17 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
       const section = lastDone();
       const run: Run = { kind: 'test', id: runId(), section: section.id };
       const items = buildTest(section, run.id, rule.questions, rule.byEar);
-      if (outcome === 'open') return answerList(run, items, missed, Math.min(answered, rule.questions - 1));
-      // A failed one has three right, then misses until it ends.
-      const misses = outcome === 'passed' ? [] : Array.from({ length: rule.missesToFail }, (_, index) => 3 + index);
-      answerList(run, items, misses, outcome === 'passed' ? rule.questions : 3 + misses.length);
+      // A try left open misses no more by ear than a pass allows, so it is still open: its misses are by sight, and then one by ear.
+      const bySight = items.flatMap((item, index) => (isListening(item.question) ? [] : [index]));
+      const heard = items.flatMap((item, index) => (isListening(item.question) ? [index] : []));
+      if (outcome === 'open') {
+        const most = Math.min(answered, rule.questions - 1);
+        const places = [...bySight.filter((index) => index < most).slice(0, Math.max(0, missed - rule.earMisses)), ...heard.filter((index) => index < most).slice(0, rule.earMisses)].slice(0, missed);
+        return answerList(run, items, places, most);
+      }
+      // A failed one has three right, then misses by sight until it ends.
+      const misses = outcome === 'passed' ? [] : bySight.filter((index) => index >= 3).slice(0, rule.missesToFail);
+      answerList(run, items, misses, outcome === 'passed' ? rule.questions : (misses.at(-1) ?? 0) + 1);
       end(run, outcome);
     },
   };

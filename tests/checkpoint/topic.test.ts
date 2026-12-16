@@ -24,8 +24,10 @@ describe('the lesson behind a question', () => {
   });
 
   it("is the chord's own lesson for a chord heard, and never the practice lesson, which opens on one", () => {
-    expect(SECTION_1.lessons.find((lesson) => lesson.review)?.slots[0]?.pool.map((spec) => createQuestion(spec).id)).toContain(hear('4'));
+    // The practice lesson opens on a chord heard, in one of its spacings.
+    expect(SECTION_1.lessons.find((lesson) => lesson.review)?.slots[0]?.pool.map((spec) => createQuestion(spec).id)).toContain('v2:nameChord:C:4:hear:mid');
     expect([hear('1'), hear('5'), hear('4')].map(title)).toEqual(['The 1 chord', 'The 5 chord', 'The 4 chord']);
+    expect(title('v2:nameChord:C:4:hear:mid')).toBe('The 4 chord');
   });
 
   it('is the lesson that taught the way of asking, for a low note, a change heard, a chart, and a tune', () => {

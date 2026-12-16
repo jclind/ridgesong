@@ -19,6 +19,8 @@ export interface TestRule {
   readonly byEar: number;
   /** The miss that ends the test. */
   readonly missesToFail: number;
+  /** The most questions by ear a pass may miss, as a checkpoint has. One more ends the test. */
+  readonly earMisses: number;
   /** Tries a card allows in one local day. */
   readonly triesPerDay: number;
   /** Days from the day the checkpoint was passed to the first day the test can be taken. */
@@ -63,5 +65,5 @@ export const POLICY: ProgressPolicy = {
   freezes: { atStart: 2, most: 2, lessonDaysToEarn: 7 },
   checkpoint: { questions: 10, right: 8, earMisses: 1 },
   // Half by ear, and four days after the checkpoint, so the card is mastered on what stayed and not on what was just played.
-  test: { questions: 12, byEar: 6, missesToFail: 3, triesPerDay: 1, opensAfterDays: 4 },
+  test: { questions: 12, byEar: 6, missesToFail: 3, earMisses: 1, triesPerDay: 1, opensAfterDays: 4 },
 };

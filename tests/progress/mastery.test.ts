@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent, Run } from '../../src/core/events';
+import type { QuestionId } from '../../src/core/question-id';
 import { STORAGE_KEY } from '../../src/core/storage';
 import { POLICY, lastMissed, mastered, mayAnswer, streakOn, testOpens, testStatus, testTries, testTry, testWaits, tryAnswers } from '../../src/progress';
 import { createStore } from '../../src/store/store';
@@ -11,6 +12,24 @@ function tried(count: number, on = day(0), missed: readonly number[] = [], run: 
   return { run, events: range(1, count).map((number) => answer(run, on, !missed.includes(number), `v1:spellChord:C:${number}`)) };
 }
 
+describe('a test allows one miss by ear', () => {
+  const heard = (id: string) => id.includes(':hear');
+  it('ends at the second miss by ear when the screen says which questions are by ear, and at the third miss of any kind', () => {
+    const run = runs.test('1');
+    const answers = (marks: readonly [QuestionId, boolean][]) => marks.map(([id, right]) => answer(run, day(0), right, id));
+    const twoByEar = answers([['v1:spellChord:C:1', true], ['v1:nameChord:C:4:hear', false], ['v1:spellChord:C:4', true], ['v1:hearNote:C:5', false]]);
+    expect(testTry(twoByEar, '1', run.id, day(0), POLICY.test, heard)).toMatchObject({ verdict: 'failed', misses: 2, earMisses: 2, recorded: false });
+    // Nobody said which are by ear: the count of misses alone decides, and two is not three.
+    expect(testTry(twoByEar, '1', run.id, day(0))).toMatchObject({ verdict: 'open', misses: 2, earMisses: 0 });
+    // One by ear and one by sight leaves it open.
+    const one = answers([['v1:spellChord:C:1', false], ['v1:nameChord:C:4:hear', false], ['v1:spellChord:C:4', true]]);
+    expect(testTry(one, '1', run.id, day(0), POLICY.test, heard)).toMatchObject({ verdict: 'open', misses: 2, earMisses: 1 });
+    // A result already written stands, whatever the rule would say.
+    const ended = [...twoByEar, end(run, day(0), 'passed')];
+    expect(testTry(ended, '1', run.id, day(0), POLICY.test, heard)).toMatchObject({ verdict: 'passed', recorded: true });
+  });
+});
+
 describe('one try per card per local day', () => {
   it('a card with no try today is ready', () => {
     expect(testStatus([], '1', day(0))).toEqual({ state: 'ready' });
@@ -19,7 +38,7 @@ describe('one try per card per local day', () => {
   it('a try that failed today uses the day, and tomorrow is ready again', () => {
     const { run, events } = tried(6, day(0), [2, 4, 6]);
     const log = [...events, end(run, day(0), 'failed')];
-    expect(testStatus(log, '1', day(0))).toEqual({ state: 'used', try: { runId: run.id, section: '1', day: day(0), answered: 6, misses: 3, verdict: 'failed', recorded: true } });
+    expect(testStatus(log, '1', day(0))).toEqual({ state: 'used', try: { runId: run.id, section: '1', day: day(0), answered: 6, misses: 3, earMisses: 0, verdict: 'failed', recorded: true } });
     expect(testStatus(log, '1', day(1))).toEqual({ state: 'ready' });
   });
 
@@ -106,13 +125,13 @@ describe('each answer is saved as it is given', () => {
     clock.now += 3_600_000;
     const after = await open();
     const status = testStatus(after.events('theory'), '1', after.today());
-    expect(status).toEqual({ state: 'resume', try: { runId: run.id, section: '1', day: '2026-12-07', answered: 7, misses: 1, verdict: 'open', recorded: false } });
+    expect(status).toEqual({ state: 'resume', try: { runId: run.id, section: '1', day: '2026-12-07', answered: 7, misses: 1, earMisses: 0, verdict: 'open', recorded: false } });
   });
 
   it('left unfinished at the day\'s end, it counts as failed, with nothing written for that', () => {
     const { run, events } = tried(7, day(0), [4]);
     expect(testTry(events, '1', run.id, day(0))).toMatchObject({ verdict: 'open' });
-    expect(testTry(events, '1', run.id, day(1))).toEqual({ runId: run.id, section: '1', day: day(0), answered: 7, misses: 1, verdict: 'failed', recorded: false });
+    expect(testTry(events, '1', run.id, day(1))).toEqual({ runId: run.id, section: '1', day: day(0), answered: 7, misses: 1, earMisses: 0, verdict: 'failed', recorded: false });
     expect(events.some((event) => event.type === 'end')).toBe(false);
     expect(mastered(events, '1', day(1))).toBe(false);
   });
@@ -132,7 +151,7 @@ describe('a test still open on screen after midnight belongs to yesterday', () =
     clock.now += 20 * 60_000;
     expect(store.today()).toBe('2026-12-08');
     const stale = testTry(store.events('theory'), '1', run.id, store.today());
-    expect(stale).toEqual({ runId: run.id, section: '1', day: '2026-12-07', answered: 5, misses: 0, verdict: 'failed', recorded: false });
+    expect(stale).toEqual({ runId: run.id, section: '1', day: '2026-12-07', answered: 5, misses: 0, earMisses: 0, verdict: 'failed', recorded: false });
     // It records nothing, so today's try is unused, and a new run today is a new try.
     expect(testStatus(store.events('theory'), '1', store.today())).toEqual({ state: 'ready' });
     const fresh = runs.test();

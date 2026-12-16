@@ -143,14 +143,64 @@ describe('the steps up to the hard questions', () => {
 });
 
 describe('a mastery test', () => {
-  it('asks nothing that lets each answer be played first, and ends on three words of the section\'s own tune', () => {
+  it('asks nothing that lets each answer be played first, ends on one word of the section\'s own tune, and allows one miss by ear', () => {
+    expect(POLICY.test).toMatchObject({ questions: 12, byEar: 6, missesToFail: 3, earMisses: 1 });
     for (const section of THEORY.sections) {
       expect(cardPool(section).some(isGuided), section.id).toBe(false);
       for (const seed of SEEDS.slice(0, 30)) {
         const test = buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar);
         expect(test.some(({ question }) => isGuided(question)), section.id).toBe(false);
-        for (const { question } of test.slice(-3)) expect(question, `${section.id} ${seed}`).toMatchObject({ kind: 'tuneChord', tune: section.tune.id });
+        expect(test.at(-1)?.question, `${section.id} ${seed}`).toMatchObject({ kind: 'tuneChord', tune: section.tune.id });
+        // The rest of its by-ear half is chords, changes, and low notes, with no tune of two chords to lean on.
+        expect(test.filter(({ question }) => question.kind === 'tuneChord'), `${section.id} ${seed}`).toHaveLength(1);
+        expect(test.filter(({ question }) => isListening(question)), `${section.id} ${seed}`).toHaveLength(POLICY.test.byEar);
       }
+    }
+  });
+});
+
+describe('what the first answer gives away about the next', () => {
+  it('is nothing for a chord by ear: where a lesson hears three or more chords alone, the same chord can come twice', () => {
+    const [first, second, third] = THEORY.sections;
+    if (!first || !second || !third) throw new Error('the course has fewer than three sections');
+    for (const [section, lesson] of [[first, 's1-practice'], [second, 'hear-g'], [third, 's3-practice']] as const) {
+      const twice = SEEDS.filter((seed) => {
+        const heard = built(section, lesson, seed).flatMap(({ question }) => (question.kind === 'nameChord' && question.presentation === 'hear' ? [question.chord] : []));
+        return new Set(heard).size < heard.length;
+      });
+      expect(twice.length, `${section.id} ${lesson}`).toBeGreaterThan(SEEDS.length / 10);
+    }
+  });
+
+  it('is nothing in section 3 for the chord that is new: no place by ear holds the 6m every time', () => {
+    const [, , third] = THEORY.sections;
+    if (!third) throw new Error('no section 3');
+    for (const lesson of third.lessons) {
+      const places = Array.from({ length: 10 }, () => new Set<string>());
+      for (const seed of SEEDS) built(third, lesson.id, seed).forEach(({ question }, place) => { if ((question.kind === 'nameChord' && question.presentation === 'hear') || question.kind === 'hearBass') places[place]?.add(String(question.answer)); });
+      places.forEach((seen, place) => { if (seen.size > 0) expect(seen.size, `${lesson.id} place ${place + 1}`).toBeGreaterThanOrEqual(2); });
+    }
+  });
+
+  it('a heard note has the tiles 1, 4, and 5 wherever section 1 asks it: in a lesson, as a review in a later section, and in its mastery test', () => {
+    const [first, second] = THEORY.sections;
+    if (!first || !second) throw new Error('no sections 1 and 2');
+    const missed = [1, 4, 5].map((degree) => ({ questionId: `v1:hearNote:C:${degree}` as const, correct: false, day: '2026-12-15' as const }));
+    const tiles = new Set<string>();
+    for (const seed of SEEDS.slice(0, 20)) {
+      for (const { question, choices, review } of buildLesson(second, 'spell-g', missed, '2026-12-16', seed, [first]).items) if (question.kind === 'hearNote' && review) tiles.add((choices ?? []).join());
+      for (const { question, choices } of buildTest(first, seed, POLICY.test.questions, POLICY.test.byEar)) if (question.kind === 'hearNote') tiles.add((choices ?? []).join());
+    }
+    expect([...tiles]).toEqual(['1,4,5']);
+  });
+
+  it('a question that lets each answer be played first never comes back as a review', () => {
+    const [first, second] = THEORY.sections;
+    if (!first || !second) throw new Error('no sections 1 and 2');
+    const missed = ['v1:nameChord:C:1:compare', 'v1:nameChord:C:5:compare', 'v1:nameChord:C:4:compare', 'v1:hearNote:C:4:compare'].map((questionId) => ({ questionId, correct: false, day: '2026-12-15' as const }));
+    for (const seed of SEEDS.slice(0, 20)) {
+      for (const lesson of ['low-note', 's1-practice', 'hear-a-change']) expect(buildLesson(first, lesson, missed, '2026-12-16', seed).items.some(({ question }) => isGuided(question)), lesson).toBe(false);
+      expect(buildLesson(second, 'spell-g', missed, '2026-12-16', seed, [first]).items.some(({ question, review }) => review && isGuided(question))).toBe(false);
     }
   });
 });

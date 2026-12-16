@@ -83,9 +83,8 @@ const all = <Item>(items: readonly Item[], make: (item: Item) => QuestionSpec): 
 const inKeys = (keys: readonly Key[], make: (key: Key) => readonly QuestionSpec[]) => keys.flatMap(make);
 const build = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'spellChord', key, chord }));
 const see = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'see' }));
-const hear = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear' }));
-/** The same chords in each of the three spacings a heard chord has. A lesson still asks each chord once. */
-const spaced = (key: Key, ...chords: Taught[]): readonly QuestionSpec[] => [...hear(key, ...chords), ...VOICINGS.flatMap((voicing) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear', voicing })))];
+/** A chord heard, in each of the three spacings a heard chord has, all with its own number as the low note. A lesson can ask a chord twice, in another key or spacing. */
+const hear = (key: Key, ...chords: Taught[]): readonly QuestionSpec[] => VOICINGS.flatMap((voicing) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear', voicing })));
 /** A chord heard beside its answers, each of which can be played to compare. It is how the 6m is first heard. */
 const compare = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'compare' }));
 const lowNote = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'hearBass', key, chord }));
@@ -109,12 +108,18 @@ const LOOP_STEPS: Taught[][] = [
 ];
 const LOOPS = named(FIRST, ...LOOP_STEPS);
 const LOOPS_IN_G = named(KEY, ...LOOP_STEPS);
-/** The step before a loop named whole: two numbers show and two are named. Each thing the screen can show has more than one answer. */
-const TWO_TO_NAME = twoToName(FIRST,
-  [['1', '5', '6m', '4'], [0, 3]], [['1', '6m', '5', '4'], [0, 3]], [['1', '6m', '6m', '4'], [0, 3]],
-  [['1', '6m', '4', '5'], [0, 1]], [['1', '6m', '5', '4'], [0, 1]], [['1', '6m', '1', '5'], [0, 1]],
-  [['6m', '4', '1', '5'], [2, 3]], [['1', '6m', '1', '5'], [2, 3]], [['4', '4', '1', '5'], [2, 3]],
-);
+/**
+ * The step before a loop named whole: two numbers show and two are named. Each thing the
+ * screen can show has more than one answer, a place to name can hold a chord that is showing,
+ * and none of these changes is one a lesson asks for whole.
+ */
+const TWO: [Taught[], number[]][] = [
+  [['1', '5', '5', '4'], [0, 3]], [['1', '6m', '6m', '4'], [0, 3]], [['1', '6m', '5', '4'], [0, 3]], [['1', '1', '6m', '4'], [0, 3]],
+  [['1', '6m', '4', '4'], [0, 1]], [['1', '6m', '5', '1'], [0, 1]], [['1', '6m', '6m', '5'], [0, 1]],
+  [['4', '4', '1', '5'], [2, 3]], [['6m', '6m', '1', '5'], [2, 3]], [['4', '6m', '1', '5'], [2, 3]],
+];
+const TWO_TO_NAME = twoToName(FIRST, ...TWO);
+const TWO_IN_G = twoToName(KEY, ...TWO);
 /** Changes to build with the 6m in them. */
 const SIX_CHANGES: Taught[][] = [['1', '6m'], ['6m', '4'], ['1', '6m', '4'], ['6m', '4', '5'], ['6m', '4', '1']];
 /** A chart with the 6m in it, one bar's number asked for. Each of the four numbers is the answer as often as the others, so the one minor name doesn't give it away. */
@@ -152,7 +157,9 @@ const SEE_OLD = inKeys(KEYS, (key) => see(key, ...OLD));
 const HEAR_OLD = inKeys(KEYS, (key) => hear(key, ...OLD));
 const EVERY_BUILD = inKeys(KEYS, (key) => build(key, ...FOUR));
 const EVERY_SEE = inKeys(KEYS, (key) => see(key, ...FOUR));
-const EVERY_HEAR = inKeys(KEYS, (key) => spaced(key, ...FOUR));
+const EVERY_HEAR = inKeys(KEYS, (key) => hear(key, ...FOUR));
+/** Chords heard alone with the new one more often than not: the 6m in every spacing, and the 1 and the 4, which it shares notes with, in one. */
+const MOSTLY_SIX = inKeys(KEYS, (key) => [...hear(key, SIX), ...all(['1', '4'] as const, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear', voicing: 'mid' }))]);
 const HEARD_ENDINGS = inKeys(KEYS, (key) => missing(key, ...ENDINGS));
 const EVERY_MISSING = inKeys(KEYS, (key) => missing(key, ...SIX_MISSING));
 const EVERY_LOW = inKeys(KEYS, (key) => lowNote(key, ...FOUR));
@@ -185,15 +192,15 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'six-minor-in-g', title: '6m in G', kind: 'lesson', teaches: ['six-in-g'],
     teach: { title: '6m in G', text: 'In G, count up to 6 and you land on E. Stack every other note for E minor. Same number, same dark sound.', parts: [partInG('1'), partInG(SIX)] },
-    // The 6m is heard with no help now, and so are two of the chords it can be taken for. A lesson asks each chord by ear once, so the three places hold three chords.
-    slots: [ask(see(KEY, SIX)), ask(build(KEY, SIX)), ask(inKeys(KEYS, (key) => hear(key, SIX))), ask(change(KEY, ...SIX_CHANGES)), ask(HEAR_OLD), ask(read(KEY, ...SIX_CHARTS)), ask(HEAR_OLD), orReview(build(FIRST, SIX)), orReview(SEE_OLD), orReview(BUILD_OLD)],
+    // The 6m is heard with no help now, among the two chords it is most often taken for. No place says which chord it holds, and the 6m is the likeliest in each.
+    slots: [ask(see(KEY, SIX)), ask(build(KEY, SIX)), ask(MOSTLY_SIX), ask(change(KEY, ...SIX_CHANGES)), ask(MOSTLY_SIX), ask(read(KEY, ...SIX_CHARTS)), ask(MOSTLY_SIX), orReview(build(FIRST, SIX)), orReview(SEE_OLD), orReview(BUILD_OLD)],
     reviews: [chordIdea(SIX), ...KNOWN],
   },
   {
     id: 'loops', title: 'The common loops', kind: 'lesson', teaches: ['loops'],
     teach: { title: 'The common loops', text: 'Many songs go around four chords. The best known loop is 1, 5, 6m, 4. Start it on the 6m and it turns darker.', parts: [part('1'), part('5'), part(SIX), part('4')] },
     // Two loops with two numbers given come first, and then loops named whole, with a chart between them.
-    slots: [ask(TWO_TO_NAME), ask(TWO_TO_NAME), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(EVERY_HEAR), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(EVERY_SEE)],
+    slots: [ask(TWO_TO_NAME), ask(TWO_TO_NAME), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(LOOPS), ask(read(FIRST, ...SIX_CHARTS)), ask(MOSTLY_SIX), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(EVERY_SEE)],
     reviews: [chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {
@@ -210,9 +217,9 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: ['loops', chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {
-    // The same loops, now in G: two to name, two charts to move, the low note under the 6m, a chord alone, and a chart to read. Nothing new, so no teaching screen.
+    // The same loops, now in G: one with two numbers given, two whole, two charts to move, a low note, and a chord alone. Nothing new, so no teaching screen.
     id: 'loops-in-g', title: 'Loops in G', kind: 'lesson', teaches: [],
-    slots: [ask(LOOPS_IN_G), ask(MOVED), ask(inKeys(KEYS, (key) => lowNote(key, SIX))), ask(LOOPS_IN_G), ask(MOVED), ask(EVERY_HEAR), ask(read(KEY, ...SIX_CHARTS)), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(EVERY_LOW)],
+    slots: [ask(TWO_IN_G), ask(LOOPS_IN_G), ask(EVERY_LOW), ask(MOVED), ask(LOOPS_IN_G), ask(EVERY_HEAR), ask(MOVED), orReview(EVERY_BUILD), orReview(EVERY_HEAR), orReview(read(KEY, ...SIX_CHARTS))],
     reviews: ['loops', chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {
@@ -223,11 +230,12 @@ const LESSONS: readonly LessonSpec[] = [
     reviews: ['loops', chordIdea(SIX), 'six-in-g', ...KNOWN],
   },
   {
-    // Half by ear: two chords alone, a loop, a change with a chord left out, and a low note. No place says which chord it holds.
+    // Half by ear: two chords alone, two chords of a loop, a change with a chord left out, and a low note. No place says which chord it holds.
     // The rest: the 6m built, any chord built, a chart read, a chart moved, and a chord named by sight.
     id: 's3-checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
     slots: [
-      ask(EVERY_HEAR), ask(inKeys(KEYS, (key) => build(key, SIX))), ask([...LOOPS, ...LOOPS_IN_G]), ask(inKeys(KEYS, (key) => read(key, ...SIX_CHARTS))), ask(EVERY_MISSING),
+      // Two places of a loop to name, where a loop named whole would be one wrong place from spending the one miss by ear.
+      ask(EVERY_HEAR), ask(inKeys(KEYS, (key) => build(key, SIX))), ask([...TWO_TO_NAME, ...TWO_IN_G]), ask(inKeys(KEYS, (key) => read(key, ...SIX_CHARTS))), ask(EVERY_MISSING),
       ask(EVERY_BUILD), ask(EVERY_HEAR), ask(MOVED), ask(EVERY_LOW), ask(EVERY_SEE),
     ],
     reviews: [],

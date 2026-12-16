@@ -881,7 +881,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // A change with a missed chord ends grey, even when its last chord is right.
     const good = st.ok === true && !(many && st.missed.length) && !st.slipped;
     const spare = test ? test.misses - 1 - misses() : 0;
-    const left = st.out ? `${ORDINALS[misses() - 1] ?? 'last'} miss` : spare === 1 ? '1 miss left' : `${spare || 'no'} misses left`;
+    // A try that ends before its last allowed miss ended on a miss by ear, and says so.
+    const left = st.out ? `${ORDINALS[misses() - 1] ?? 'last'} miss${test && misses() < test.misses ? ' by ear' : ''}` : spare === 1 ? '1 miss left' : `${spare || 'no'} misses left`;
     const head = good && st.five ? 'Five in a row' : good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? (misses() >= 3 ? 'Not quite, third miss' : `Not quite, ${ORDINALS[misses() - 1] ?? 'last'} miss by ear`) : 'Not quite';
     const waiting = st.fixing === true && !st.fixed;
     // While a wrong chord waits to be played, the sheet's line is the instruction.

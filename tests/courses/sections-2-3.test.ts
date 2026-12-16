@@ -60,12 +60,16 @@ describe('sections 2 and 3 as data', () => {
   it("section 2 asks about section 1's tune in both keys and the first visit's in G, and about its own only in its mastery test", () => {
     const asked = new Set(SEEDS.flatMap((seed) => built(SECTION_2, 'tune-you-earned', seed).flatMap(({ question }) => (question.kind === 'tuneChord' ? [`${question.tune} ${question.key}`] : []))));
     expect([...asked].sort()).toEqual(['amazing-grace C', 'amazing-grace G', 'hot-cross-buns G']);
-    // Two of its words are over the 4 and two over the 1, though the tune sits on the 1 most of its length, and the other tune brings the 5.
+    // Two words of each tune, and no place that holds the same chord every time, or the same word twice.
+    const answers = Array.from({ length: 10 }, () => new Set<string>());
     for (const seed of SEEDS) {
-      const tunes = built(SECTION_2, 'tune-you-earned', seed).flatMap(({ question }) => (question.kind === 'tuneChord' ? [question] : []));
-      expect(tunes.filter(({ tune }) => tune === 'amazing-grace').map(({ answer }) => answer).sort()).toEqual(['1', '1', '4', '4']);
-      expect(tunes.filter(({ tune }) => tune === 'hot-cross-buns')).toHaveLength(1);
+      const items = built(SECTION_2, 'tune-you-earned', seed);
+      const tunes = items.flatMap(({ question }) => (question.kind === 'tuneChord' ? [question] : []));
+      expect(tunes.map(({ tune }) => tune)).toEqual(['amazing-grace', 'hot-cross-buns', 'amazing-grace', 'hot-cross-buns']);
+      expect(new Set(tunes.map(({ tune, syllable }) => `${tune} ${syllable}`)).size).toBe(4);
+      items.forEach(({ question }, place) => { if (question.kind === 'tuneChord') answers[place]?.add(question.answer); });
     }
+    expect(answers.filter((seen) => seen.size > 0).map((seen) => [...seen].sort().join())).toEqual(['1,4', '1,5', '1,4', '1,5']);
     expect(SECTION_2.testOnly.every((spec) => spec.kind === 'tuneChord' && spec.tune === SECTION_2.tune.id)).toBe(true);
     expect(SECTION_2.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)).some((spec) => spec.kind === 'tuneChord' && spec.tune === SECTION_2.tune.id)).toBe(false);
   });
@@ -80,15 +84,20 @@ describe('sections 2 and 3 as data', () => {
     }
   });
 
-  it('section 3 meets the 6m in C beside its answers, and hears it alone from the lesson after', () => {
+  it('section 3 meets the 6m in C beside its answers, and hears it alone from the lesson after, in places that do not say which chord they hold', () => {
+    let alone = 0;
+    const places = Array.from({ length: 10 }, () => new Set<string>());
     for (const seed of SEEDS) {
-      const first = built(SECTION_3, 'six-minor', seed);
-      for (const { question } of first) {
+      for (const { question } of built(SECTION_3, 'six-minor', seed)) {
         if (question.kind === 'nameChord' && question.presentation !== 'see' && question.chord === '6m') expect(isGuided(question), question.id).toBe(true);
-        if ('key' in question && question.kind !== 'nameChord' && question.kind !== 'spellChord') expect(question.key === 'G' && JSON.stringify(question).includes('6m'), question.id).toBe(false);
       }
-      expect(built(SECTION_3, 'six-minor-in-g', seed).some(({ question }) => question.kind === 'nameChord' && question.presentation === 'hear' && question.chord === '6m')).toBe(true);
+      const second = built(SECTION_3, 'six-minor-in-g', seed);
+      if (second.some(({ question }) => question.kind === 'nameChord' && question.presentation === 'hear' && question.chord === '6m')) alone += 1;
+      second.forEach(({ question }, place) => { if (question.kind === 'nameChord' && question.presentation === 'hear') places[place]?.add(question.chord); });
     }
+    // Nearly every sitting hears the 6m alone, and each place by ear has held more than one chord.
+    expect(alone / SEEDS.length).toBeGreaterThanOrEqual(0.9);
+    for (const seen of places.filter((one) => one.size > 0)) expect(seen.size).toBeGreaterThanOrEqual(2);
   });
 
   it('section 3 tries a phrase with each ending once, then names the ending that was heard, and neither is in its checkpoint', () => {

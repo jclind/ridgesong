@@ -42,7 +42,8 @@ describe.each(SECTIONS.map((section) => [section.id, section] as const))('the ma
 
   it('ends on the tune when there are questions on it, and is drawn fresh for each try', () => {
     const tune = cardPool(section).filter((question) => skillOfQuestion(question) === 'tune').length;
-    const last = Math.min(3, tune);
+    // One question about the tune ends it. Three of them once made half its by-ear side a matter of two chords.
+    const last = Math.min(1, tune);
     for (const seed of seeds) {
       const all = skills(buildTest(section, seed, COUNT, BY_EAR));
       expect(all.slice(COUNT - last)).toEqual(Array.from({ length: last }, () => 'tune'));
@@ -146,13 +147,13 @@ describe('how much of a mastery test is by ear', () => {
         expect(byEar(buildTest(SECTION_1, seed, 12, want)), `${seed} ${want}`).toBe(want);
         expect(byEar(buildTest(STAND_IN, seed, 12, want)), `${seed} ${want}`).toBe(want);
       }
-      // The tune's three are by ear whatever is asked for.
-      expect(byEar(buildTest(SECTION_1, seed, 12, 0)), seed).toBe(3);
+      // The tune's one is by ear whatever is asked for.
+      expect(byEar(buildTest(SECTION_1, seed, 12, 0)), seed).toBe(1);
     }
   });
 
   it('with none asked for, shares every skill alike, as a practice lesson does', () => {
-    const all = skills(buildTest(SECTION_1, 'even', 13));
+    const all = skills(buildTest(SECTION_1, 'even', 11));
     for (const skill of ['build', 'hearChord', 'find', 'name', 'hearNote'] as const) expect(all.filter((one) => one === skill), skill).toHaveLength(2);
   });
 });

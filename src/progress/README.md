@@ -17,7 +17,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | `failedCheckpoint.missesGoToReview` | `true` | Whether a failed checkpoint's misses come due in review |
 | `freezes` | 2 at the start, 2 at most, 7 lesson days to earn one | The freeze reserve |
 | `checkpoint` | 10 questions, 8 right, 1 miss by ear | A checkpoint's pass rule, when its section brings none |
-| `test` | 12 questions, 6 by ear, out at miss 3, 1 try a day, open 4 days after the checkpoint | The mastery test |
+| `test` | 12 questions, 6 by ear, out at miss 3 or at the second miss by ear, 1 try a day, open 4 days after the checkpoint | The mastery test |
 
 ## The rules and their tests
 

@@ -117,6 +117,8 @@ export interface SectionSpec {
   readonly ideas: readonly IdeaSpec[];
   /** The chords the section teaches, each with the idea that teaches it, in teaching order. Answer tiles are drawn from these. */
   readonly chords: readonly { readonly chord: ChordNumber; readonly idea: IdeaId }[];
+  /** The notes the section asks for by ear, as the tiles of a heard note, when they are fewer than four. Left out, a heard note has four of the seven numbers. */
+  readonly noteTiles?: readonly string[];
   /** Ideas taught before lesson 1, in the first visit. */
   readonly before: readonly IdeaId[];
   /** Ideas that open only when the section is finished, such as the tune itself. */

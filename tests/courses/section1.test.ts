@@ -353,13 +353,20 @@ describe('the review lesson', () => {
 });
 
 describe('a lesson\'s own questions', () => {
-  it('are ones the learner has never had, while its pools have any', () => {
-    // Lesson 2 asks three notes by ear, and three of the seven have been heard.
-    const heard = ['v1:hearNote:C:1', 'v1:hearNote:C:2', 'v1:hearNote:C:3'];
+  it('are ones the learner has never had, while its pools have any, when they are answered by sight', () => {
+    // Lesson 1 asks four notes to tap, and three of the six have been tapped.
+    const tapped = ['v1:findNote:C:2', 'v1:findNote:C:3', 'v1:findNote:C:4'];
     for (const seed of SEEDS) {
-      const asked = ids(buildLesson(section, 'five-chord', heard.map((id) => answer(id, true, DAY)), DAY, seed));
-      expect(asked.filter((id) => heard.includes(id))).toEqual([]);
+      const asked = ids(buildLesson(section, 'one-chord', tapped.map((id) => answer(id, true, DAY)), DAY, seed));
+      expect(asked.filter((id) => /findNote/.test(id)).slice(0, 3).filter((id) => tapped.includes(id))).toEqual([]);
     }
+  });
+
+  it('are any of the pool by ear, since a chord never heard would always be the answer', () => {
+    // The 1 and the 5 have been heard, and the 4 has not. The practice lesson's heard chords are not all the 4.
+    const heard = ['v2:nameChord:C:1:hear:mid', 'v2:nameChord:C:5:hear:mid'];
+    const firsts = new Set(SEEDS.map((seed) => buildLesson(section, 's1-practice', heard.map((id) => answer(id, true, DAY)), DAY, seed).items[0]?.question.answer));
+    expect([...firsts].sort()).toEqual(['1', '4', '5']);
   });
 });
 
@@ -372,10 +379,10 @@ describe('the checkpoint', () => {
       expect(new Set(asked.map(({ id }) => id)).size).toBe(10);
       expect(asked.filter(building).map(({ kind }) => kind).sort()).toEqual(['followChange', 'spellChord', 'spellChord']);
       expect(asked.filter(isListening)).toHaveLength(5);
-      // By ear: two of the three chords, two changes with a chord left out, and a low note. Which chords they are changes from one try to the next.
+      // By ear: two chords, two changes with a chord left out, and a low note. Which chords they are changes from one try to the next.
       const heard = asked.flatMap((question) => (question.kind === 'nameChord' && question.presentation === 'hear' ? [question.chord] : []));
+      // Two chords by ear, which can be one chord twice in different spacings, so the first doesn't narrow the second.
       expect(heard).toHaveLength(2);
-      expect(new Set(heard).size).toBe(2);
       expect(asked.filter(isListening).map(({ kind }) => kind).sort()).toEqual(['fillChange', 'fillChange', 'hearBass', 'nameChord', 'nameChord']);
       expect(asked.filter((question) => !isListening(question) && !building(question)).map((question) => (question.kind === 'nameChord' ? question.presentation : question.kind)).sort()).toEqual(['readChart', 'see']);
       for (const question of asked) expect(isGuided(question)).toBe(false);
