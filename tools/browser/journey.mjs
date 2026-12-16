@@ -1,6 +1,6 @@
 /**
  * Section 1 from its first page to its last, in the production build, with real taps and
- * nothing seeded: a first visit, the eight lessons, the checkpoint and its card, the
+ * nothing seeded: a first visit, the seven lessons, the checkpoint and its card, the
  * card waiting for its mastery test, and what is left when there is nothing new to learn.
  * Every answer is right. The other checks hold the misses, the test, and each page's own cases.
  */
@@ -131,7 +131,7 @@ export async function proveJourney({ tab, production, note }) {
     }
     const lessons = played.filter((one, index) => stops[index]?.kind !== 'checkpoint');
     const checkpoint = played.find((one, index) => stops[index]?.kind === 'checkpoint');
-    expect(lessons.length === 8 && lessons.every((one, index) => one.card.startsWith(`Lesson ${index + 1} of ${stops.length}`) && one.card.endsWith(`: ${stops[index]?.title}`) && one.asked === 10 && one.done === 'Lesson done'), 'each lesson: home names it, ten questions, and Lesson done', lessons);
+    expect(lessons.length === stops.length - 1 && lessons.length === 7 && lessons.every((one, index) => one.card.startsWith(`Lesson ${index + 1} of ${stops.length}`) && one.card.endsWith(`: ${stops[index]?.title}`) && one.asked === 10 && one.done === 'Lesson done'), 'each lesson: home names it, ten questions, and Lesson done', lessons);
     expect(checkpoint !== undefined && checkpoint.asked === 10 && !checkpoint.taught && checkpoint.named === 'You knew it', 'the checkpoint: ten questions, no card to teach, and its tune named', checkpoint);
     const afterSection = await ends();
     expect(afterSection.join() === ['warmup completed', ...lessons.map(() => 'lesson completed'), 'checkpoint passed'].join(), 'what is saved after the section', afterSection);
@@ -160,7 +160,7 @@ export async function proveJourney({ tab, production, note }) {
       return !shaped || !timed;
     });
     const names = answers.filter((event) => event.questionId.includes(':nameTune:')).map((event) => event.given?.label);
-    expect(answers.length > 90 && bare.length === 0 && names.join() === [me.tunes.warmup, me.tunes[section]].join(), 'every answer saved with what was given, and each question with how long it took', { answers: answers.length, bare: bare.slice(0, 3), names });
+    expect(answers.length > 80 && bare.length === 0 && names.join() === [me.tunes.warmup, me.tunes[section]].join(), 'every answer saved with what was given, and each question with how long it took', { answers: answers.length, bare: bare.slice(0, 3), names });
 
     // ---- what is left ----
     const saved = await ends();

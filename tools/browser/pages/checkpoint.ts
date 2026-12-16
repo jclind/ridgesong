@@ -21,6 +21,7 @@ import { openRun } from '../../../src/lesson/run';
 import { lessonEndMount } from '../../../src/lesson-end';
 import { startShell } from '../../../src/shell';
 import type { AppRoute } from '../../../src/shell/routes';
+import { lanternTimes } from '../../../src/core/lanterns';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { createStore } from '../../../src/store/store';
 
@@ -39,7 +40,8 @@ declare global {
 const NOON = Date.parse('2026-12-09T12:00:00Z');
 const LATE = Date.parse('2026-12-09T23:50:00Z');
 const MINUTE = 60_000;
-const LANTERNS = CUE_TIMES.lanterns;
+// The lanterns of a ridge with as many stops as section 1 has lessons.
+const LANTERNS = lanternTimes(CUE_TIMES.lanterns, THEORY.sections[0]?.lessons.length ?? 0);
 const TUNE = [67, 72, 76, 72, 76, 74, 72, 69, 67];
 /** Long enough for the celebration to be over and the card's buttons to be there, in ms. */
 const TO_CARD = LANTERNS.end * 1000 + 1600;
@@ -54,6 +56,9 @@ window.proveCheckpoint = async () => {
   const all = (selector: string) => [...screen().querySelectorAll<HTMLElement>(selector)];
   const section = THEORY.sections[0];
   if (!section) throw new Error('no section 1');
+  /** The section's checkpoint, and how many stops its ridge has. */
+  const CHECKPOINT = section.lessons.at(-1)?.id ?? '';
+  const STOPS = section.lessons.length;
 
   const open = async (state: string, { at = NOON, hash = '#/credits', latency = 0 } = {}) => {
     const { text } = await seed(state, { course: THEORY, now: at, timeZone: 'UTC' });
@@ -81,8 +86,8 @@ window.proveCheckpoint = async () => {
 
     /** A checkpoint answered with these marks, saved, and where it ended. `missing` picks the questions missed, by their place. */
     const answered = (marks: readonly boolean[], id: string) => {
-      const run = { kind: 'checkpoint', id, section: section.id, lesson: 'checkpoint' } as const;
-      const { toSave } = openRun(store.events(THEORY.id), section, 'checkpoint', id, store.today());
+      const run = { kind: 'checkpoint', id, section: section.id, lesson: CHECKPOINT } as const;
+      const { toSave } = openRun(store.events(THEORY.id), section, CHECKPOINT, id, store.today());
       if (!toSave) throw new Error('that run is saved already');
       store.record(THEORY.id, { type: 'start', run, questions: toSave });
       marks.forEach((correct, i) => {
@@ -183,7 +188,8 @@ window.proveCheckpoint = async () => {
       }
       shell.stop();
     }
-    wrong.push(is(signs.size > 3, 'the signs seen', [...signs]));
+    // The sign names the earliest lesson a miss comes from, and a try with many misses reaches back to the first.
+    wrong.push(is(signs.size >= 3, 'the signs seen', [...signs]));
     return wrong;
   });
 
@@ -316,7 +322,7 @@ window.proveCheckpoint = async () => {
     leaves.clock.advance(5000);
     press('#ldgo');
     leaves.clock.advance(1000);
-    wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === 8 && find('.ridge .here') !== null, 'then home', [at(), all('.ridge [data-m]').length]));
+    wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === STOPS - 1 && find('.ridge .here') !== null, 'then home', [at(), all('.ridge [data-m]').length]));
     leaves.clock.advance(6000);
     wrong.push(is(!leaves.heard.includes('fill') && find('#streak')?.classList.contains('on') === true, 'home inked a stop, or left the day unlit', leaves.heard));
     leaves.shell.stop();
@@ -325,7 +331,7 @@ window.proveCheckpoint = async () => {
     again.arrive(again.answered(fails(2), 'first'), { streak: 'first' });
     again.clock.advance(5000);
     press('#go');
-    wrong.push(is(/^lesson #\/lesson\?lesson=checkpoint&run=[^&]+&section=c&streak=first$/.test(at()) && !at().includes('run=first'), 'Try again', at()), is(all('.track60').length === 1 && find('.foil60')?.style.width === '10%', 'its bar', find('.foil60')?.style.width));
+    wrong.push(is(new RegExp(`^lesson #/lesson\\?lesson=${CHECKPOINT}&run=[^&]+&section=${section.id}&streak=first$`).test(at()) && !at().includes('run=first'), 'Try again', at()), is(all('.track60').length === 1 && find('.foil60')?.style.width === '10%', 'its bar', find('.foil60')?.style.width));
     // Closed before a question is answered, the streak page is still owed, and it plays.
     again.clock.advance(1000);
     press('#close, .ltop .round');
@@ -372,7 +378,7 @@ window.proveCheckpoint = async () => {
       most = Math.max(most, Math.abs(now.x - first.x), Math.abs(now.y - first.y), Math.abs(now.width - first.width), Math.abs(now.height - first.height));
       lit.push(all('.st58c').filter((stop) => stop.getAttribute('fill') !== 'var(--paper)').length);
     }
-    wrong.push(is(most === 0, 'the outline moved, in px', most), is(Math.max(...lit) === 9 && lit.every((count, i) => i === 0 || count >= (lit[i - 1] ?? 0)), 'stops lit', lit.at(-1)));
+    wrong.push(is(most === 0, 'the outline moved, in px', most), is(Math.max(...lit) === STOPS && lit.every((count, i) => i === 0 || count >= (lit[i - 1] ?? 0)), 'stops lit', lit.at(-1)));
     const ridge = (find('.face.front .mini > path') as Element).getBoundingClientRect();
     const small = find('.face.front .mini')?.getBoundingClientRect() as DOMRect;
     clock.advance((LANTERNS.end - LANTERNS.shrink) * 1000 - 5);
@@ -457,9 +463,9 @@ window.proveCheckpoint = async () => {
     clock.advance(6000);
     press('#ldgo');
     clock.advance(300);
-    wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === 8, 'home, before the stop inks', all('.ridge [data-m]').length));
+    wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === STOPS - 1, 'home, before the stop inks', all('.ridge [data-m]').length));
     clock.advance(6000);
-    wrong.push(is(all('.ridge [data-m]').length === 9 && heard.includes('fill') && find('.card small')?.textContent === 'Until section 2 is ready', 'home, with stop nine', all('.ridge [data-m]').length));
+    wrong.push(is(all('.ridge [data-m]').length === STOPS && heard.includes('fill') && find('.card small')?.textContent === 'Until section 2 is ready', 'home, with its last stop', all('.ridge [data-m]').length));
     shell.stop();
     return wrong;
   });
@@ -469,7 +475,7 @@ window.proveCheckpoint = async () => {
     arrive(answered(PASS, 'a pass'), { plays: false });
     const wrong = [is(find('.stage58c') === null && find('#play') !== null && find('.songcard14.turned') === null && heard.length === 0, 'before the name', [at(), heard])];
     wrong.push(...misfit('reloaded', ['h1', '#close', '.songcard14', '#play'], [['.songcard14', '#play']]));
-    store.record(THEORY.id, { type: 'answer', run: { kind: 'checkpoint', id: 'a pass', section: 'c', lesson: 'checkpoint' }, questionId: 'v1:nameTune:amazing-grace', correct: true });
+    store.record(THEORY.id, { type: 'answer', run: { kind: 'checkpoint', id: 'a pass', section: section.id, lesson: CHECKPOINT }, questionId: 'v1:nameTune:amazing-grace', correct: true });
     shell.nav.go({ name: 'credits' });
     // Even sent here with a note, a card that has turned stays turned.
     arrive('a pass');
@@ -481,13 +487,13 @@ window.proveCheckpoint = async () => {
     return wrong;
   });
 
-  await check('the X on the card goes home with stop nine, and a checkpoint passed again goes to the stats with no second card', async () => {
+  await check('the X on the card goes home with its last stop, and a checkpoint passed again goes to the stats with no second card', async () => {
     const { shell, clock, answered, arrive } = await open('checkpoint-next');
     arrive(answered(PASS, 'a pass'));
     clock.advance(TO_CARD);
     press('#close');
     clock.advance(6000);
-    const wrong = [is(at() === 'home #/' && all('.ridge [data-m]').length === 9, 'the X', [at(), all('.ridge [data-m]').length])];
+    const wrong = [is(at() === 'home #/' && all('.ridge [data-m]').length === STOPS, 'the X', [at(), all('.ridge [data-m]').length])];
     const again = await (async () => {
       arrive(answered(Array.from({ length: 10 }, () => true), 'again'));
       return [at(), find('.stat b')?.textContent];
@@ -497,7 +503,7 @@ window.proveCheckpoint = async () => {
     shell.nav.go({ name: 'credits' });
     arrive(answered(fails(3), 'worse'), { plays: false });
     press('#home');
-    wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === 9, 'failed after a pass', all('.ridge [data-m]').length));
+    wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === STOPS, 'failed after a pass', all('.ridge [data-m]').length));
     shell.stop();
     return wrong;
   });
