@@ -3,7 +3,9 @@
  * with its keys on the keyboard and the words for its sheet.
  */
 import { describe, expect, it } from 'vitest';
+import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
+import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
 import { buildLesson, createQuestion, lessonPool } from '../../src/engine';
 import type { Question } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';
@@ -15,9 +17,9 @@ const pc = (midi: number) => ((midi % 12) + 12) % 12;
 describe('askFor on every question a lesson can ask', () => {
   for (const lesson of lessons) {
     it(`shows each question of "${lesson.title}"`, () => {
-      const items = lessonPool(lesson).map((question: Question) => ({ question, review: false, ...(question.kind === 'nameChord' || question.kind === 'nameNote' || question.kind === 'hearNote' ? { choices: [question.answer] } : {}) }));
+      const items = lessonPool(lesson).map((question: Question) => ({ question, review: false, ...(typeof question.answer === 'string' ? { choices: [...new Set(['1', '4', '5', question.answer])] } : {}) }));
       for (const item of items) {
-        const ask = askFor(item);
+        const ask = askFor(item, { section: SECTION_1, course: THEORY });
         expect(ask.id).toBe(item.question.id);
         expect(ask.text).toBe(item.question.prompt);
         if (ask.form === 'keys') {
@@ -51,10 +53,10 @@ describe('askFor on every question a lesson can ask', () => {
     });
   }
 
-  it('turns each built lesson into ten asks with no tune question among them', () => {
+  it('turns each built lesson into ten asks, a word of the first visit\'s tune among them', () => {
     for (const lesson of lessons) {
       const built = buildLesson(SECTION_1, lesson.id, [], '2026-12-07', `seed-${lesson.id}`);
-      expect(built.items.map((item) => askFor(item))).toHaveLength(10);
+      expect(built.items.map((item) => askFor(item, { section: SECTION_1, course: THEORY }))).toHaveLength(10);
     }
   });
 
@@ -143,7 +145,10 @@ describe('the lesson keyboard', () => {
 });
 
 describe('a question played on the keys knows the same answer in the section\'s other key', () => {
-  const ask = (question: Question, section = true) => askFor({ question, review: false }, section ? { section: SECTION_1 } : {});
+  // Section 1 is all in C. The section after it is in G and moves back to C, so it has two keys to mix up.
+  const TWO_KEYS = STAND_IN;
+  const course = withStandIn(THEORY);
+  const ask = (question: Question, section = true) => askFor({ question, review: false, ...(typeof question.answer === 'string' ? { choices: [question.answer] } : {}) }, section ? { section: TWO_KEYS, course } : {});
   const slipsOf = (question: Question, section = true) => {
     const made = ask(question, section);
     return made.form === 'keys' ? made.steps.map((step) => step.slips ?? []) : [];
@@ -161,7 +166,7 @@ describe('a question played on the keys knows the same answer in the section\'s 
     expect(ask(createQuestion({ kind: 'spellChord', key: 'G', chord: '4' }), false)).not.toHaveProperty('steps.0.slips');
   });
   it('every key to press for one is on the keyboard, and never the answer itself', () => {
-    for (const lesson of lessons) {
+    for (const lesson of TWO_KEYS.lessons) {
       for (const question of lessonPool(lesson)) {
         const made = ask(question);
         if (made.form !== 'keys') continue;

@@ -21,17 +21,17 @@ describe('what the learner plays next', () => {
     expect(nextUp([...first(3), end(runs.lesson(lessons[0], SECTION_1.id), day(1))], THEORY)).toMatchObject({ stop: 3, number: 4 });
   });
 
-  it('is the checkpoint after lesson 8, and a failed try at it changes nothing at all', () => {
-    const up = nextUp(first(8), THEORY);
-    expect(up).toMatchObject({ stop: 8, number: 9, lesson: { id: checkpoint, title: 'Checkpoint' }, waitingFor: null, route: { name: 'lesson' } });
-    expect(playLabel(up)).toBe('Start lesson 9');
-    expect(nextUp([...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed')], THEORY)).toEqual(up);
+  it('is the checkpoint after lesson 7, and a failed try at it changes nothing at all', () => {
+    const up = nextUp(first(7), THEORY);
+    expect(up).toMatchObject({ stop: 7, number: 8, lesson: { id: checkpoint, title: 'Checkpoint' }, waitingFor: null, route: { name: 'lesson' } });
+    expect(playLabel(up)).toBe('Start lesson 8');
+    expect(nextUp([...first(7), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed')], THEORY)).toEqual(up);
   });
 
   it('with every stop done, has no flag and offers the review', () => {
-    const up = nextUp([...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'passed')], THEORY);
-    expect(up).toMatchObject({ stop: null, lesson: null, number: 9, waitingFor: 'section', partway: false, route: { name: 'review' } });
-    expect(up.done.size).toBe(9);
+    const up = nextUp([...first(7), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'passed')], THEORY);
+    expect(up).toMatchObject({ stop: null, lesson: null, number: 8, waitingFor: 'section', partway: false, route: { name: 'review' } });
+    expect(up.done.size).toBe(8);
     expect(playLabel(up)).toBe('Start the review');
   });
 });
@@ -39,7 +39,7 @@ describe('what the learner plays next', () => {
 describe("a lesson left partway, and what home's and the course's button says", () => {
   const two = withStandIn(THEORY);
   const says = (events: readonly ProgressEvent[], course = two) => [false, true].map((todayDone) => startWords(nextUp(events, course), { todayDone, headStart: false }));
-  const passed = [...first(8), end(runs.checkpoint(checkpoint, SECTION_1.id), day(9), 'passed')];
+  const passed = [...first(7), end(runs.checkpoint(checkpoint, SECTION_1.id), day(9), 'passed')];
   const failed = end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'failed');
 
   it("a section's first lesson says Start, whichever section, and even when today has its lesson", () => {
@@ -62,8 +62,8 @@ describe("a lesson left partway, and what home's and the course's button says", 
   });
 
   it('the checkpoint is named, the same before a try and after one that failed', () => {
-    expect(says(first(8))).toEqual(['Take the checkpoint', 'Take the checkpoint']);
-    expect(says([...first(8), failed])).toEqual(says(first(8)));
+    expect(says(first(7))).toEqual(['Take the checkpoint', 'Take the checkpoint']);
+    expect(says([...first(7), failed])).toEqual(says(first(7)));
   });
 
   it('with nothing left it starts the review, and picks one left partway back up', () => {
@@ -80,7 +80,7 @@ describe("a lesson left partway, and what home's and the course's button says", 
   });
 
   it('a lesson or a checkpoint left partway says Resume, and goes back to that sitting', () => {
-    for (const [log, run] of [[first(2), runs.lesson(lessons[2], SECTION_1.id)], [[], runs.lesson(lessons[0], SECTION_1.id)], [first(8), runs.checkpoint(checkpoint, SECTION_1.id)]] as const) {
+    for (const [log, run] of [[first(2), runs.lesson(lessons[2], SECTION_1.id)], [[], runs.lesson(lessons[0], SECTION_1.id)], [first(7), runs.checkpoint(checkpoint, SECTION_1.id)]] as const) {
       const left = [...log, answer(run, day(1), false)];
       expect(says(left)).toEqual(['Resume', 'Resume']);
       expect(nextUp(left, two)).toMatchObject({ partway: true, route: { name: 'lesson', params: { run: run.id, section: SECTION_1.id } } });
@@ -92,7 +92,7 @@ describe("a lesson left partway, and what home's and the course's button says", 
     const run = runs.lesson(lessons[2], SECTION_1.id);
     expect(says([...first(2), answer(run, day(1)), end(run, day(1))])).toEqual(['Continue', 'Keep going']);
     const [abandoned, lost] = [runs.checkpoint(checkpoint, SECTION_1.id), runs.checkpoint(checkpoint, SECTION_1.id)];
-    const log = [...first(8), answer(abandoned, day(1)), answer(lost, day(2), false), end(lost, day(2), 'failed')];
+    const log = [...first(7), answer(abandoned, day(1)), answer(lost, day(2), false), end(lost, day(2), 'failed')];
     expect(says(log)).toEqual(['Take the checkpoint', 'Take the checkpoint']);
     expect(nextUp(log, two)).toMatchObject({ partway: false, route: { name: 'lesson' } });
     // A finished lesson, or one from another section, being played again is not the next lesson.
@@ -103,7 +103,7 @@ describe("a lesson left partway, and what home's and the course's button says", 
 describe('the lesson that moves the learner on to the next section', () => {
   const two = withStandIn(THEORY);
   const pass = end(runs.checkpoint(checkpoint, SECTION_1.id), day(9), 'passed');
-  const passed = [...first(8), pass];
+  const passed = [...first(7), pass];
 
   it('is the checkpoint, the first time it is passed', () => {
     expect(nextUp(passed, two)).toMatchObject({ section: { id: STAND_IN.id }, stop: 0, number: 1, waitingFor: null });
@@ -112,7 +112,7 @@ describe('the lesson that moves the learner on to the next section', () => {
 
   it('is not a lesson before it, a failed try, or a run nobody knows', () => {
     const failed = end(runs.checkpoint(checkpoint, SECTION_1.id), day(8), 'failed');
-    const log = [...first(8), failed];
+    const log = [...first(7), failed];
     expect(movedOnFrom(log, two, failed.run.id)).toBeNull();
     expect(movedOnFrom(log, two, log[7]?.run.id ?? '')).toBeNull();
     expect(movedOnFrom(passed, two, 'no such run')).toBeNull();

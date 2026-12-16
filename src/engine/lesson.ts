@@ -164,7 +164,8 @@ function metFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
  * draws a question from its own pool that the lesson hasn't used yet, one the learner has
  * never had if there is one. When that pool is
  * used up, the place draws from the rest of the lesson's pools. A question repeats only
- * when the whole lesson has fewer than ten different questions to ask.
+ * when the whole lesson has fewer than ten different questions to ask, or in a place marked
+ * `again`, which asks its own pool once more: the least used first, and not the one just asked.
  *
  * A section's review lesson gives every yielding place to questions seen rather than heard,
  * since its other places are by ear: what is due, then what was missed on the most days, then
@@ -207,11 +208,12 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
     return freshOf(allowed.map((member) => ({ question: member })), entry, family)?.question ?? question;
   };
 
-  const draw = (pool: readonly Question[], previous: Question | undefined): Question => {
+  const draw = (pool: readonly Question[], previous: Question | undefined, again = false): Question => {
     let candidates = fresh(pool);
-    if (!candidates.length) candidates = fresh(whole);
+    // A place that asks its own pool again skips the lesson's other pools.
+    if (!candidates.length && !again) candidates = fresh(whole);
     if (!candidates.length) {
-      // Fewer than ten different questions in the whole lesson: repeat the least used, and not the one just asked.
+      // Fewer than ten different questions in the whole lesson, or a place that asks its own again: repeat the least used, and not the one just asked.
       const least = Math.min(...pool.map(used));
       const rested = pool.filter((question) => used(question) === least);
       const apart = rested.filter((question) => !previous || familyOf(question) !== familyOf(previous));
@@ -228,7 +230,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
     const review = slot.yields ? reviews[taken] : undefined;
     if (review) taken += 1;
     if (review) items.push(item(review.section, review.at, review.question, true, random));
-    else items.push(item(section, at, draw(slot.pool.map(createQuestion), items[items.length - 1]?.question), false, random));
+    else items.push(item(section, at, draw(slot.pool.map(createQuestion), items[items.length - 1]?.question, slot.again), false, random));
   }
   return { section: section.id, lesson: lessonId, items };
 }

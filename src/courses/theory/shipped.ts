@@ -18,4 +18,8 @@ export const SHIPPED: readonly ShippedSection[] = [
     section: 'c',
     lessons: ['scale-numbers', 'chord-1', 'chord-5', 'chord-4', 'minor-2-6', 'minor-3-all-six', 'hear-1-4-5', 'move-to-g', 'checkpoint'],
   },
+  {
+    section: 'three-chords',
+    lessons: ['one-chord', 'five-chord', 'four-chord', 'low-note', 's1-practice', 'hear-a-change', 'charts-and-tunes', 's1-checkpoint'],
+  },
 ];

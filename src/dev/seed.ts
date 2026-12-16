@@ -305,28 +305,19 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'review-question',
-    about: 'Three lessons done, one a day with a miss in each. Lesson 4 is open today on its fourth question, which is one of those misses.',
+    about: 'Three lessons done, one a day with a miss in each. Lesson 4 is open today on its fifth question, which is one of those misses.',
     play: (learner) => {
       learner.warmup();
       learner.lessonADay(3, 1);
-      learner.lessonOpen(3);
+      learner.lessonOpen(4);
     },
   },
   {
     name: 'review-lesson-next',
-    about: 'Six lessons done, one a day with a miss in each. The section\'s review lesson is next.',
+    about: 'Four lessons done, one a day with a miss in each. The section\'s practice lesson is next.',
     play: (learner) => {
       learner.warmup();
-      learner.lessonADay(6, 1);
-    },
-  },
-  {
-    name: 'move-to-g',
-    about: 'Seven lessons done, one a day with a miss in each. The lesson that moves to G is open today on its fourth question, which changes key partway. The next two each change it too.',
-    play: (learner) => {
-      learner.warmup();
-      learner.lessonADay(7, 1);
-      learner.lessonOpen(3);
+      learner.lessonADay(4, 1);
     },
   },
   { name: 'checkpoint-next', about: 'Every lesson done, the last one yesterday. The checkpoint is next.', play: toCheckpoint },
@@ -377,6 +368,15 @@ export const SEED_STATES: readonly SeedState[] = [
     play: (learner) => {
       sectionDoneYesterday(learner);
       learner.lessonADay(5, 1);
+      learner.lessonOpen(0);
+    },
+  },
+  {
+    name: 'two-keys',
+    about: 'Six lessons of section 2 done, one a day. Its seventh is open today on its first question, which builds a chord in G and then in C. Needs a course with two sections.',
+    play: (learner) => {
+      sectionDoneYesterday(learner);
+      learner.lessonADay(6, 1);
       learner.lessonOpen(0);
     },
   },

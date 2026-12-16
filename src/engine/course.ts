@@ -27,6 +27,8 @@ export interface SlotSpec {
   readonly pool: readonly QuestionSpec[];
   /** True when a due review takes this place if one is waiting. */
   readonly yields?: boolean;
+  /** True when this place asks its own pool again once the lesson has used it up, and doesn't draw from the lesson's other pools. A lesson asks about its new chord more than once this way. */
+  readonly again?: boolean;
 }
 
 export const LESSON_LENGTH = 10;

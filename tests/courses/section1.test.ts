@@ -6,7 +6,7 @@ import { COURSES, THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import {
   CHOICES, FEWEST_CHOICES, LESSON_LENGTH, LESSON_REVIEWS, answerMode, buildDailyReview, buildLesson, createQuestion, dueQuestionIds,
-  inputsForRun, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, reviewKey, sectionPool, seededRandom, taughtIn,
+  inputsForRun, isGuided, isListening, lessonNumber, lessonPool, mayAsk, opensAt, questionById, reviewKey, sectionPool, seededRandom, taughtIn,
   sectionProblems,
 } from '../../src/engine';
 import type { BuiltLesson, LessonSpec, Question, ReviewAnswer } from '../../src/engine';
@@ -27,10 +27,13 @@ const allMissed = everything.map((question) => answer(question, false, DAY));
 const histories: readonly (readonly ReviewAnswer[])[] = [[], allMissed, everything.map((question) => answer(question, true, addDays(DAY, -1)))];
 
 /**
- * Lessons whose whole pool holds fewer than ten different questions. Only these may repeat
- * a question. Today there are none: add a lesson's ID here if its pool is cut below ten.
+ * Lessons whose whole pool holds fewer than ten different questions. Today there are none:
+ * add a lesson's ID here if its pool is cut below ten. A lesson repeats a question only
+ * there, or in a place it marks `again`, which asks about the lesson's new chord once more.
  */
 const SMALL_POOL_LESSONS: readonly string[] = [];
+/** The questions a lesson may ask twice: those of the places it marks `again`. */
+const askedAgain = (lesson: LessonSpec) => new Set(lesson.slots.filter((slot) => slot.again).flatMap((slot) => slot.pool.map((spec) => createQuestion(spec).id)));
 
 describe('section 1 as data', () => {
   it('is in the theory course, filed under the key saved progress uses', () => {
@@ -39,13 +42,20 @@ describe('section 1 as data', () => {
     expect(section.key).toBe('C');
   });
 
-  it('has nine lessons in the proposed order, the ninth a checkpoint', () => {
+  it('has eight lessons in the planned order, the fifth for practice and the eighth a checkpoint', () => {
     expect(section.lessons.map((lesson) => lesson.title)).toEqual([
-      'The scale numbers', 'The 1 chord', 'The 5 chord', 'The 4 chord', 'Minor chords: 2 and 6',
-      'The 3 minor and all six', 'Hear 1, 4 and 5', 'Move it to G', 'Checkpoint',
+      'Numbers and the 1 chord', 'The 5 chord', 'The 4 chord', 'The low note', 'Practice by ear', 'Hear a change', 'Charts and tunes', 'Checkpoint',
     ]);
-    expect(section.lessons.map((lesson) => lesson.kind)).toEqual([...Array<string>(8).fill('lesson'), 'checkpoint']);
-    expect(new Set(section.lessons.map((lesson) => lesson.id)).size).toBe(9);
+    expect(section.lessons.map((lesson) => lesson.id)).toEqual(['one-chord', 'five-chord', 'four-chord', 'low-note', 's1-practice', 'hear-a-change', 'charts-and-tunes', 's1-checkpoint']);
+    expect(section.lessons.map((lesson) => lesson.kind)).toEqual([...Array<string>(7).fill('lesson'), 'checkpoint']);
+    expect(section.lessons.map((lesson) => Boolean(lesson.teach))).toEqual([true, true, true, true, false, true, true, false]);
+  });
+
+  it('says what a lesson finished in the section it replaced counts as', () => {
+    expect(section.replaces).toEqual([{
+      section: 'c', whole: true,
+      lessons: { 'scale-numbers': null, 'chord-1': 'one-chord', 'chord-5': 'five-chord', 'chord-4': 'four-chord', 'minor-2-6': null, 'minor-3-all-six': null, 'hear-1-4-5': null, 'move-to-g': null, checkpoint: null },
+    }]);
   });
 
   it('teaches each idea once, and "find home" before lesson 1', () => {
@@ -57,8 +67,9 @@ describe('section 1 as data', () => {
     expect(taughtIn(section, 'tune')).toBe(Infinity);
   });
 
-  it('lists the six chords it teaches, each with an idea a lesson teaches', () => {
-    expect(section.chords.map((item) => item.chord)).toEqual(['1', '2m', '3m', '4', '5', '6m']);
+  it('lists the three chords it teaches in the order it teaches them, each with an idea a lesson teaches', () => {
+    expect(section.chords.map((item) => item.chord)).toEqual(['1', '5', '4']);
+    expect(section.chords.map((item) => taughtIn(section, item.idea))).toEqual([1, 2, 3]);
     for (const item of section.chords) expect(taughtIn(section, item.idea)).toBeLessThan(Infinity);
   });
 
@@ -67,12 +78,17 @@ describe('section 1 as data', () => {
     for (const slot of lesson.slots) expect(slot.pool.length).toBeGreaterThan(0);
     for (const idea of lesson.reviews) expect(taughtIn(section, idea)).toBeLessThan(at);
     expect(new Set(lesson.reviews).size).toBe(lesson.reviews.length);
-    expect(lesson.slots.filter((slot) => slot.yields).length).toBe(lesson.kind === 'checkpoint' ? 0 : lesson.review ? 5 : LESSON_REVIEWS);
+    // The first lesson has one idea from before it to review, and the seventh has two new things to ask about.
+    const places = lesson.slots.filter((slot) => slot.yields).length;
+    if (lesson.kind === 'checkpoint') expect(places).toBe(0);
+    else if (lesson.review) expect(places).toBe(5);
+    else expect(places).toBe(at === 1 ? 1 : at === 7 ? 2 : LESSON_REVIEWS);
   });
 
   it('knows which of its questions it is about, and that others are not its own', () => {
     for (const question of everything) expect(section.ideasOf(question)?.length).toBeGreaterThan(0);
-    for (const id of ['v1:findHome:G', 'v1:spellChord:D:1', 'v1:spellChord:C:7dim', 'v1:nameChord:C:5-7:hear', 'v1:hearNote:G:3', 'v1:followChange:C:1:7dim', 'v1:transposeChord:C:D:1']) {
+    // Among them, what the section it replaced taught and this one leaves to a later section: the minor chords and the key of G.
+    for (const id of ['v1:findHome:G', 'v1:spellChord:D:1', 'v1:spellChord:C:7dim', 'v1:nameChord:C:5-7:hear', 'v1:hearNote:G:3', 'v1:followChange:C:1:7dim', 'v1:transposeChord:C:D:1', 'v1:spellChord:C:6m', 'v1:nameChord:C:2m:see', 'v1:spellChord:G:1', 'v1:transposeChord:C:G:4', 'v1:followChange:C:1:6m:4', 'v1:hearBass:C:6m', 'v1:tuneChord:G:hot-cross-buns:1']) {
       const question = questionById(id);
       expect(question).not.toBeNull();
       expect(section.ideasOf(question as Question)).toBeNull();
@@ -97,39 +113,55 @@ describe('no lesson asks about an idea before the lesson that teaches it', () =>
 
   it('keeps a named change out until every chord in it is known', () => {
     const first = (steps: string) => opensAt(section, questionById(`v1:followChange:C:${steps}`) as Question);
-    expect(first('1:4:5')).toBe(4);
-    expect(first('1:6m:4')).toBe(5);
-    expect(first('1:3m:4')).toBe(6);
+    expect(first('1:5')).toBe(2);
+    expect(first('1:4:5')).toBe(3);
+    expect(first('1:4:5:1')).toBe(3);
     for (const { lesson, at } of numbered) {
-      for (const question of lessonPool(lesson)) if (question.kind === 'followChange') expect(at).toBeGreaterThanOrEqual(4);
+      for (const question of lessonPool(lesson)) if (question.kind === 'followChange') expect(at).toBeGreaterThanOrEqual(3);
     }
   });
 
-  it('never asks about the tune in a lesson, since the tune is hidden until the section ends', () => {
+  it('never asks about its own tune in a lesson, since the tune is hidden until the section ends', () => {
     expect(section.testOnly.map((spec) => spec.kind)).toEqual(Array<string>(7).fill('tuneChord'));
-    for (const question of sectionPool(section)) expect(question.kind).not.toBe('tuneChord');
+    for (const question of sectionPool(section)) if (question.kind === 'tuneChord') expect(question.tune).not.toBe(section.tune.id);
     for (const spec of section.testOnly) expect(opensAt(section, createQuestion(spec))).toBe(Infinity);
+  });
+
+  it("asks about the first visit's tune, which the learner has had from the start, from the lesson that teaches a chord under a tune", () => {
+    const under = sectionPool(section).filter((question) => question.kind === 'tuneChord');
+    expect(under.map((question) => question.kind === 'tuneChord' && question.tune)).toEqual(Array<string>(6).fill('hot-cross-buns'));
+    expect(THEORY.warmup?.tune.id).toBe('hot-cross-buns');
+    for (const question of under) expect(opensAt(section, question)).toBe(7);
   });
 });
 
 describe('no blind listening question appears before its delay has passed', () => {
   it('opens each listening question a set number of lessons after its idea is taught', () => {
     const opens = (id: string) => opensAt(section, questionById(id) as Question);
-    // Notes wait one lesson. Chords wait two.
+    // Notes and chords each wait one lesson.
     expect(opens('v1:hearNote:C:3')).toBe(taughtIn(section, 'scale') + 1);
-    expect(opens('v1:nameChord:C:1:hear')).toBe(4);
-    expect(opens('v1:nameChord:C:5:hear')).toBe(5);
-    expect(opens('v1:nameChord:C:4:hear')).toBe(6);
-    expect(opens('v1:nameChord:C:2m:hear')).toBe(7);
-    expect(opens('v1:nameChord:C:6m:hear')).toBe(7);
-    expect(opens('v1:nameChord:C:3m:hear')).toBe(8);
-    // Seeing a chord has no wait.
-    expect(opens('v1:nameChord:C:3m:see')).toBe(6);
+    expect(opens('v1:nameChord:C:1:hear')).toBe(2);
+    expect(opens('v1:nameChord:C:5:hear')).toBe(3);
+    expect(opens('v1:nameChord:C:4:hear')).toBe(4);
+    // Seeing a chord has no wait, and neither has hearing it beside answers that can each be played.
+    expect(opens('v1:nameChord:C:4:see')).toBe(3);
+    expect(opens('v1:nameChord:C:4:compare')).toBe(3);
+    expect(opens('v1:nameChord:C:5:compare')).toBe(2);
+    // A low note, a change, and a word of a tune are heard from the lesson that teaches each, on chords heard alone by then.
+    expect(opens('v1:hearBass:C:4')).toBe(4);
+    expect(opens('v1:fillChange:C:1-4-5-1:2')).toBe(6);
+  });
+
+  it('first asks a chord by ear beside its answers, in the lesson that teaches it', () => {
+    for (const [chord, at] of [['5', 2], ['4', 3]] as const) {
+      const guided = lessonPool(section.lessons[at - 1] as LessonSpec).filter(isGuided);
+      expect(guided.map((question) => question.kind === 'nameChord' && question.chord)).toContain(chord);
+    }
   });
 
   it.each(numbered)('lesson $at: no place can draw a listening question that is still inside its delay', ({ lesson, at }) => {
     for (const question of lessonPool(lesson)) {
-      if (!isListening(question)) continue;
+      if (!isListening(question) || isGuided(question)) continue;
       for (const idea of section.ideasOf(question) ?? []) {
         const delay = section.ideas.find((item) => item.id === idea)?.listeningDelay ?? 0;
         expect(taughtIn(section, idea) + delay, `${question.id} in lesson ${at}`).toBeLessThanOrEqual(at);
@@ -137,16 +169,19 @@ describe('no blind listening question appears before its delay has passed', () =
     }
   });
 
-  it('gives every idea a delay of at least one lesson if a listening question asks about it', () => {
-    for (const question of sectionPool(section).filter(isListening)) {
-      for (const idea of section.ideasOf(question) ?? []) expect(section.ideas.find((item) => item.id === idea)?.listeningDelay).toBeGreaterThanOrEqual(1);
+  it('gives every chord, and the scale, a delay of at least one lesson before a listening question asks about it alone', () => {
+    // A way of listening, such as for the low note, is taught by the lesson that first asks it, and waits for nothing itself.
+    const ways = ['low-note', 'heard-change', 'under-a-tune'];
+    for (const question of sectionPool(section).filter((item) => isListening(item) && !isGuided(item))) {
+      for (const idea of (section.ideasOf(question) ?? []).filter((item) => !ways.includes(item))) expect(section.ideas.find((item) => item.id === idea)?.listeningDelay, `${question.id}: ${idea}`).toBeGreaterThanOrEqual(1);
     }
+    for (const way of ways) expect(section.ideas.find((item) => item.id === way)?.listeningDelay).toBe(0);
   });
 
   it('tests by ear, at the checkpoint, only what has passed its delay', () => {
-    const at = lessonNumber(section, 'checkpoint');
+    const at = lessonNumber(section, 's1-checkpoint');
     for (const seed of SEEDS) {
-      for (const item of buildLesson(section, 'checkpoint', allMissed, NEXT, seed).items) if (isListening(item.question)) expect(opensAt(section, item.question)).toBeLessThanOrEqual(at);
+      for (const item of buildLesson(section, 's1-checkpoint', allMissed, NEXT, seed).items) if (isListening(item.question)) expect(opensAt(section, item.question)).toBeLessThanOrEqual(at);
     }
   });
 });
@@ -157,11 +192,28 @@ describe('each lesson has ten questions', () => {
     expect(small).toEqual(SMALL_POOL_LESSONS);
   });
 
-  it.each(numbered)('lesson $at: ten questions, and a repeat only if the lesson is named above', ({ lesson }) => {
+  it.each(numbered)('lesson $at: ten questions, and a repeat only of what a place asks again, or if the lesson is named above', ({ lesson }) => {
+    const again = askedAgain(lesson);
     for (const history of histories) for (const seed of SEEDS) {
       const built = buildLesson(section, lesson.id, history, NEXT, seed);
       expect(built.items).toHaveLength(LESSON_LENGTH);
-      if (!SMALL_POOL_LESSONS.includes(lesson.id)) expect(new Set(ids(built)).size, `${lesson.id} ${seed}`).toBe(LESSON_LENGTH);
+      if (SMALL_POOL_LESSONS.includes(lesson.id)) continue;
+      const asked = ids(built);
+      const twice = asked.filter((id, index) => asked.indexOf(id) !== index);
+      for (const id of twice) expect(again.has(id), `${lesson.id} ${seed} repeats ${id}`).toBe(true);
+      expect(twice.length, `${lesson.id} ${seed}`).toBeLessThanOrEqual(lesson.slots.filter((slot) => slot.again).length);
+    }
+  });
+
+  it('asks about a new chord again in the lesson that teaches it, and never twice in a row', () => {
+    expect(numbered.filter(({ lesson }) => lesson.slots.some((slot) => slot.again)).map(({ at }) => at)).toEqual([1, 2]);
+    for (const seed of SEEDS) {
+      const one = ids(buildLesson(section, 'one-chord', [], NEXT, seed));
+      expect(one.filter((id) => id === 'v1:spellChord:C:1')).toHaveLength(2);
+      expect(one.filter((id) => id === 'v1:nameChord:C:1:see')).toHaveLength(2);
+      const five = ids(buildLesson(section, 'five-chord', [], NEXT, seed));
+      expect(five.filter((id) => /^v1:nameChord:C:[15]:compare$/.test(id))).toHaveLength(3);
+      for (const asked of [one, five]) asked.forEach((id, index) => expect(id, `${seed} at ${index}`).not.toBe(asked[index - 1]));
     }
   });
 
@@ -169,7 +221,7 @@ describe('each lesson has ten questions', () => {
     for (const lesson of section.lessons) {
       expect(buildLesson(section, lesson.id, allMissed, NEXT, 'same')).toEqual(buildLesson(section, lesson.id, allMissed, NEXT, 'same'));
     }
-    const orders = new Set(SEEDS.map((seed) => ids(buildLesson(section, 'scale-numbers', [], NEXT, seed)).join(' ')));
+    const orders = new Set(SEEDS.map((seed) => ids(buildLesson(section, 'one-chord', [], NEXT, seed)).join(' ')));
     expect(orders.size).toBeGreaterThan(10);
   });
 
@@ -215,19 +267,19 @@ describe('reviews never exceed three and never include an idea still inside its 
   });
 
   it('leaves a due listening question out of a lesson that comes before its delay has passed', () => {
-    // Hearing the 3 minor opens at lesson 8. A miss on it must not come back in lesson 7.
-    const early = [answer('v1:nameChord:C:3m:hear', false, DAY)];
-    expect(reviewsOf(section.lessons[6] as LessonSpec, early, 'a')).toHaveLength(0);
+    // Hearing the 5 alone opens at lesson 3. A miss on it must not come back in lesson 2, which teaches the 5.
+    const early = [answer('v1:nameChord:C:5:hear', false, DAY)];
+    expect(reviewsOf(section.lessons[1] as LessonSpec, early, 'a')).toHaveLength(0);
     // It comes back as the same chord in the same key, spaced another way.
-    expect(reviewsOf(section.lessons[7] as LessonSpec, early, 'a').map((item) => item.question.id)).toEqual([expect.stringMatching(/^v2:nameChord:C:3m:hear:(low|mid|wide)$/)]);
+    expect(reviewsOf(section.lessons[2] as LessonSpec, early, 'a').map((item) => item.question.id)).toEqual([expect.stringMatching(/^v2:nameChord:C:5:hear:(low|mid|wide)$/)]);
     // Hearing a note opens at lesson 2, so lesson 1 never reviews one.
     expect(reviewsOf(section.lessons[0] as LessonSpec, [answer('v1:hearNote:C:5', false, DAY)], 'a')).toHaveLength(0);
   });
 
   it('leaves out what is not due yet, what the section does not teach, and what this build cannot rebuild', () => {
-    const lesson = section.lessons[7] as LessonSpec;
+    const lesson = section.lessons[5] as LessonSpec;
     const history = [
-      answer('v1:spellChord:C:1', true, DAY), answer('v1:spellChord:D:1', false, DAY), answer('v9:spellChord:C:1', false, DAY),
+      answer('v1:spellChord:C:1', true, DAY), answer('v1:spellChord:D:1', false, DAY), answer('v1:spellChord:C:6m', false, DAY), answer('v9:spellChord:C:1', false, DAY),
       answer('not an id', false, DAY), answer('v1:tuneChord:C:amazing-grace:4', false, DAY),
     ];
     expect(reviewsOf(lesson, history, 'a')).toHaveLength(0);
@@ -243,7 +295,7 @@ describe('reviews never exceed three and never include an idea still inside its 
   });
 
   it('takes no reviews at the checkpoint, whose mix is fixed', () => {
-    for (const seed of SEEDS) expect(reviewsOf(section.lessons[8] as LessonSpec, allMissed, seed)).toHaveLength(0);
+    for (const seed of SEEDS) expect(reviewsOf(section.lessons.at(-1) as LessonSpec, allMissed, seed)).toHaveLength(0);
   });
 });
 
@@ -251,8 +303,8 @@ describe('the review lesson', () => {
   const lesson = section.lessons.find((item) => item.review) as LessonSpec;
   const reviewsOf = (history: readonly ReviewAnswer[], seed = 'a') => buildLesson(section, lesson.id, history, NEXT, seed).items.filter((item) => item.review).map((item) => item.question.id);
 
-  it('is the seventh, and the only one', () => {
-    expect(section.lessons.filter((item) => item.review)).toEqual([section.lessons[6]]);
+  it('is the fifth, and the only one', () => {
+    expect(section.lessons.filter((item) => item.review)).toEqual([section.lessons[4]]);
   });
 
   it('is half by ear, and half questions from before', () => {
@@ -260,7 +312,7 @@ describe('the review lesson', () => {
       const { items } = buildLesson(section, lesson.id, allMissed, NEXT, seed);
       expect(items.map((item) => item.review)).toEqual([false, true, false, true, false, true, false, true, false, true]);
       for (const item of items) expect(isListening(item.question)).toBe(!item.review);
-      for (const item of items) expect(mayAsk(section, 7, item.question)).toBe(true);
+      for (const item of items) expect(mayAsk(section, 5, item.question)).toBe(true);
     }
   });
 
@@ -286,37 +338,41 @@ describe('the review lesson', () => {
   });
 
   it('by ear, asks what is due first', () => {
-    const missed = ['v1:hearNote:C:2', 'v1:hearNote:C:6'];
+    const missed = ['v1:hearBass:C:1', 'v1:hearBass:C:5'];
     for (const seed of SEEDS) expect(ids(buildLesson(section, lesson.id, missed.map((id) => answer(id, false, DAY)), NEXT, seed))).toEqual(expect.arrayContaining(missed));
   });
 
   it('leaves out what it may not ask yet', () => {
-    expect(reviewsOf([answer('v1:nameChord:C:3m:hear', false, DAY), answer('v1:spellChord:G:1', false, DAY)])).toEqual([]);
+    // A change heard is taught the lesson after, and the key of G in the section after.
+    expect(reviewsOf([answer('v1:fillChange:C:1-4-5-1:2', false, DAY), answer('v1:readChart:C:1-4-5-1:1', false, DAY), answer('v1:spellChord:G:1', false, DAY)])).toEqual([]);
   });
 });
 
 describe('a lesson\'s own questions', () => {
   it('are ones the learner has never had, while its pools have any', () => {
-    // Lesson 2 asks four notes by ear, and three of the seven have been heard.
+    // Lesson 2 asks two notes by ear, and three of the seven have been heard.
     const heard = ['v1:hearNote:C:1', 'v1:hearNote:C:2', 'v1:hearNote:C:3'];
     for (const seed of SEEDS) {
-      const asked = ids(buildLesson(section, 'chord-1', heard.map((id) => answer(id, true, DAY)), DAY, seed));
+      const asked = ids(buildLesson(section, 'five-chord', heard.map((id) => answer(id, true, DAY)), DAY, seed));
       expect(asked.filter((id) => heard.includes(id))).toEqual([]);
     }
   });
 });
 
 describe('the checkpoint', () => {
-  it('is five by ear, three spelling, and two naming or transfer questions, every time', () => {
-    const spelling = (question: Question) => (question.kind === 'spellChord' || question.kind === 'followChange') && question.key === section.key;
+  it('is five by ear, three to build, a chart to read, and a chord to name by sight, every time', () => {
+    const building = (question: Question) => question.kind === 'spellChord' || question.kind === 'followChange';
     for (const seed of SEEDS) {
-      const asked = buildLesson(section, 'checkpoint', allMissed, NEXT, seed).items.map((item) => item.question);
+      const asked = buildLesson(section, 's1-checkpoint', allMissed, NEXT, seed).items.map((item) => item.question);
       expect(asked).toHaveLength(10);
       expect(new Set(asked.map(({ id }) => id)).size).toBe(10);
-      expect(asked.filter(spelling)).toHaveLength(3);
+      expect(asked.filter(building).map(({ kind }) => kind).sort()).toEqual(['followChange', 'spellChord', 'spellChord']);
       expect(asked.filter(isListening)).toHaveLength(5);
-      // Three chords and two notes.
-      expect(asked.filter((question) => question.kind === 'hearNote')).toHaveLength(2);
+      // By ear: each of the three chords, a change with a chord left out, and a low note.
+      expect(asked.flatMap((question) => (question.kind === 'nameChord' && question.presentation === 'hear' ? [question.chord] : [])).sort()).toEqual(['1', '4', '5']);
+      expect(asked.filter(isListening).map(({ kind }) => kind).sort()).toEqual(['fillChange', 'hearBass', 'nameChord', 'nameChord', 'nameChord']);
+      expect(asked.filter((question) => !isListening(question) && !building(question)).map((question) => (question.kind === 'nameChord' ? question.presentation : question.kind)).sort()).toEqual(['readChart', 'see']);
+      for (const question of asked) expect(isGuided(question)).toBe(false);
     }
   });
 
@@ -326,6 +382,7 @@ describe('the checkpoint', () => {
     const last = section.lessons.at(-1);
     if (!last) throw new Error('no checkpoint');
     const [first, ...rest] = last.slots;
+    if (!first) throw new Error('the checkpoint has no places');
     const fewer = { ...section, lessons: [...section.lessons.slice(0, -1), { ...last, slots: [{ ...first, pool: section.lessons[0]?.slots[0]?.pool ?? [] }, ...rest] }] };
     expect(sectionProblems(fewer).join('\n')).toMatch(/is a checkpoint with 4 of its 10 places by ear, and half have to be/);
   });
@@ -341,8 +398,8 @@ describe('answer tiles', () => {
           expect(item.choices).toBeUndefined();
           continue;
         }
-        // A note question has four of the seven numbers. A chord question has the chords taught so far, up to four.
-        const chord = item.question.kind === 'nameChord' || item.question.kind === 'tuneChord';
+        // A note question has four of the seven numbers. A question answered with a chord, or with the note a chord stands on, has the chords taught so far, up to four.
+        const chord = ['nameChord', 'tuneChord', 'fillChange', 'readChart', 'hearBass'].includes(item.question.kind);
         const tiles = chord ? Math.min(CHOICES, Math.max(FEWEST_CHOICES, taughtBy(at).length)) : CHOICES;
         expect(item.choices).toHaveLength(tiles);
         expect(new Set(item.choices).size).toBe(tiles);
@@ -364,15 +421,16 @@ describe('answer tiles', () => {
 
   it('are the one chord taught and the next to come, in the lesson that teaches the first chord', () => {
     const first = numbered.find((entry) => taughtBy(entry.at).length === 1);
-    expect(first?.lesson.id).toBe('chord-1');
-    const tiles = SEEDS.slice(0, 20).flatMap((seed) => buildLesson(section, 'chord-1', [], NEXT, seed).items.filter((item) => item.question.kind === 'nameChord').map((item) => item.choices?.join()));
+    expect(first?.lesson.id).toBe('one-chord');
+    const tiles = SEEDS.slice(0, 20).flatMap((seed) => buildLesson(section, 'one-chord', [], NEXT, seed).items.filter((item) => item.question.kind === 'nameChord').map((item) => item.choices?.join()));
     expect(new Set(tiles)).toEqual(new Set(['1,5']));
   });
 
-  it('are three in the lesson with three chords taught, and four from the lesson with five', () => {
+  it('are two in the lesson with two chords taught, and three from the lesson with three', () => {
     const counts = (id: string) => new Set(SEEDS.slice(0, 20).flatMap((seed) => buildLesson(section, id, [], NEXT, seed).items.filter((item) => item.question.kind === 'nameChord').map((item) => item.choices?.length)));
-    expect(counts('chord-4')).toEqual(new Set([3]));
-    expect(counts('minor-2-6')).toEqual(new Set([4]));
+    expect(counts('five-chord')).toEqual(new Set([2]));
+    expect(counts('four-chord')).toEqual(new Set([3]));
+    expect(counts('charts-and-tunes')).toEqual(new Set([3]));
   });
 });
 
@@ -497,13 +555,13 @@ describe('a run that is reloaded partway builds the same questions', () => {
     clock += 1000;
     return { id: `e${clock}`, day, at: clock, type: 'answer', run, questionId: questionId as `v${number}:${string}`, correct };
   };
-  const earlier: Run = { kind: 'lesson', id: 'earlier', section: 'c', lesson: 'chord-4' };
+  const earlier: Run = { kind: 'lesson', id: 'earlier', section: section.id, lesson: 'low-note' };
   /** Yesterday: every question in the section missed, so plenty is due today. */
   const log = (): ProgressEvent[] => sectionPool(section).map((question) => event(earlier, question.id, false, DAY));
 
   it.each(numbered)('lesson $at, after each answer, the answers right or wrong', ({ lesson }) => {
     for (const correct of [true, false]) {
-      const run: Run = { kind: 'lesson', id: `run-${lesson.id}-${correct}`, section: 'c', lesson: lesson.id };
+      const run: Run = { kind: 'lesson', id: `run-${lesson.id}-${correct}`, section: section.id, lesson: lesson.id };
       const events = log();
       const start = inputsForRun(events, run.id, NEXT);
       const first = buildLesson(section, lesson.id, start.answers, start.today, run.id);
@@ -529,11 +587,11 @@ describe('a run that is reloaded partway builds the same questions', () => {
   });
 
   it('even when it is reloaded after midnight, or after another lesson was done in between', () => {
-    const run: Run = { kind: 'lesson', id: 'late', section: 'c', lesson: 'chord-4' };
-    const other: Run = { kind: 'lesson', id: 'other', section: 'c', lesson: 'chord-5' };
+    const run: Run = { kind: 'lesson', id: 'late', section: section.id, lesson: 'low-note' };
+    const other: Run = { kind: 'lesson', id: 'other', section: section.id, lesson: 'five-chord' };
     const events = log();
     const start = inputsForRun(events, run.id, NEXT);
-    const first = buildLesson(section, 'chord-4', start.answers, start.today, run.id);
+    const first = buildLesson(section, 'low-note', start.answers, start.today, run.id);
     events.push(event(run, ids(first)[0] as string, true, NEXT));
     expect(first.items.filter((item) => item.review)).toHaveLength(3);
     // Other runs answer everything that was due, and the day turns over.
@@ -541,9 +599,9 @@ describe('a run that is reloaded partway builds the same questions', () => {
     const tomorrow = addDays(NEXT, 1);
     const again = inputsForRun(events, run.id, tomorrow);
     expect(again.today).toBe(NEXT);
-    expect(buildLesson(section, 'chord-4', again.answers, again.today, run.id)).toEqual(first);
+    expect(buildLesson(section, 'low-note', again.answers, again.today, run.id)).toEqual(first);
     // Built on the log as it is now, the same run would ask something else. That is the trap.
-    expect(buildLesson(section, 'chord-4', events.filter((item) => item.type === 'answer'), tomorrow, run.id)).not.toEqual(first);
+    expect(buildLesson(section, 'low-note', events.filter((item) => item.type === 'answer'), tomorrow, run.id)).not.toEqual(first);
   });
 
   it('a run with no answers yet builds on the whole log and on today', () => {

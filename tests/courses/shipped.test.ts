@@ -30,13 +30,19 @@ describe('shipped IDs', () => {
     expect(now.filter((id) => !shipped.has(id))).toEqual([]);
   });
 
-  it('catches a lesson renamed with no map, and passes once the new section lists it', () => {
+  it('catches a lesson renamed with no map, a lesson the map leaves out, and a section with no map at all', () => {
     const [first] = THEORY.sections;
-    if (!first) throw new Error('the course has no section');
-    const renamed = { ...first, lessons: first.lessons.map((lesson) => (lesson.id === 'chord-1' ? { ...lesson, id: 'one-chord' } : lesson)) };
-    expect(orphans({ ...THEORY, sections: [renamed] })).toEqual(['c/chord-1']);
+    const [old] = first?.replaces ?? [];
+    if (!first || !old) throw new Error('section 1 no longer replaces section c');
+    const renamed = { ...first, lessons: first.lessons.map((lesson) => (lesson.id === 'low-note' ? { ...lesson, id: 'the-low-note' } : lesson)) };
+    expect(orphans({ ...THEORY, sections: [renamed] })).toEqual(['three-chords/low-note']);
 
-    const moved = { ...renamed, id: 'three-chords', replaces: [{ section: 'c', lessons: Object.fromEntries(first.lessons.map((lesson) => [lesson.id, null])) }] };
-    expect(orphans({ ...THEORY, sections: [moved] })).toEqual([]);
+    // Section c's lessons are gone from the course, so each is in the map of the section that took its place, with something it counts as or with nothing.
+    const { 'chord-1': dropped, ...rest } = old.lessons;
+    expect(dropped).toBe('one-chord');
+    expect(orphans({ ...THEORY, sections: [{ ...first, replaces: [{ ...old, lessons: rest }] }] })).toEqual(['c/chord-1']);
+    const { replaces: gone, ...alone } = first;
+    expect(gone).toHaveLength(1);
+    expect(orphans({ ...THEORY, sections: [alone] })).toHaveLength(9);
   });
 });

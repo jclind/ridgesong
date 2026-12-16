@@ -51,7 +51,7 @@ describe('the range', () => {
 
   it('inks and fills what is done, and gives what is to come an outline alone, with no stops and no notes to hear', () => {
     expect(drawings).toHaveLength(12);
-    expect(drawings[0]?.match(/data-m=/g)).toHaveLength(9);
+    expect(drawings[0]?.match(/data-m=/g)).toHaveLength(8);
     expect(drawings[0]).toContain('var(--butter)');
     for (const drawing of drawings.slice(2)) {
       expect(drawing).toContain('stroke-dasharray="3 6"');

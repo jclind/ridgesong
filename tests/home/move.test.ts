@@ -7,7 +7,7 @@ import { LEFT, RIDGE, RIGHT, curves, fillTo, stopNotes, stopPoints, stops, stran
 import type { RidgeState } from '../../src/home/ridge';
 
 const [a, b] = [stopPoints(stopNotes(SECTION_1)), stopPoints(stopNotes(STAND_IN))];
-const from: RidgeState = { notes: stopNotes(SECTION_1), lit: new Set(a.keys()), flag: null, fill: fillTo(a, 8) };
+const from: RidgeState = { notes: stopNotes(SECTION_1), lit: new Set(a.keys()), flag: null, fill: fillTo(a, a.length - 1) };
 const next: RidgeState = { notes: stopNotes(STAND_IN), lit: new Set(), flag: null, fill: fillTo(b, 0) };
 const drawing = moveDrawing(from, next);
 const numbers = (text: string) => (text.match(/-?[\d.]+/g) ?? []).map(Number);
@@ -91,7 +91,7 @@ describe('the move between two sections', () => {
   });
 
   it('runs its butter from the last stop of the one to the first of the other in one go, in sight, with no stall and nothing past the end', () => {
-    expect(at(0).butter).toBe(a[8]?.[0]);
+    expect(at(0).butter).toBe(a.at(-1)?.[0]);
     expect(at(MOVE.pour).butter).toBe(APART + (b[0]?.[0] ?? 0));
     expect(at(MOVE.pour + 5000)).toEqual(at(MOVE.pour));
     times.forEach((ms, i) => {

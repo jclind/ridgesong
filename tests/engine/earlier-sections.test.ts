@@ -22,11 +22,10 @@ describe('what a finished section taught, in the section after it', () => {
   });
 
   it('comes back when it is due, with its own section\'s answer tiles', () => {
-    const [back] = reviews([miss('v1:nameChord:C:3m:see')]);
-    expect(back?.question.id).toBe('v1:nameChord:C:3m:see');
-    expect(back?.choices).toContain('3m');
-    expect(back?.choices).toHaveLength(4);
-    expect(reviews([miss('v1:nameChord:C:3m:see')], STAND_IN, 2, [])).toHaveLength(0);
+    const [back] = reviews([miss('v1:nameChord:C:4:see')]);
+    expect(back?.question.id).toBe('v1:nameChord:C:4:see');
+    expect(back?.choices).toEqual(['1', '4', '5']);
+    expect(reviews([miss('v1:nameChord:C:4:see')], STAND_IN, 2, [])).toHaveLength(0);
   });
 
   it("gives way to what the lesson's own section has due the same day, and takes no more than three places between them", () => {
@@ -46,9 +45,9 @@ describe('what a finished section taught, in the section after it', () => {
   });
 
   it('is in the daily review too', () => {
-    const history = [miss('v1:nameChord:C:3m:see'), miss('v1:findNote:G:2')];
+    const history = [miss('v1:nameChord:C:4:see'), miss('v1:findNote:G:2')];
     const ids = (earlier: readonly SectionSpec[]) => buildDailyReview(STAND_IN, history, NEXT, 'run', earlier).items.filter((item) => item.review).map(({ question }) => question.id).sort();
-    expect(ids([SECTION_1])).toEqual(['v1:findNote:G:2', 'v1:nameChord:C:3m:see']);
+    expect(ids([SECTION_1])).toEqual(['v1:findNote:G:2', 'v1:nameChord:C:4:see']);
     expect(ids([])).toEqual(['v1:findNote:G:2']);
   });
 });
@@ -85,8 +84,8 @@ describe('the data check, across sections', () => {
   const second = (change: Partial<SectionSpec>): CourseSpec => ({ ...THEORY, sections: [SECTION_1, { ...STAND_IN, ...change }] });
 
   it('names a lesson or a tune two sections share', () => {
-    const lessons = STAND_IN.lessons.map((lesson, i) => (i === 0 ? { ...lesson, id: 'chord-1' } : lesson));
-    expect(courseProblems(second({ lessons })).join('\n')).toMatch(/lessons called chord-1 in two sections/);
+    const lessons = STAND_IN.lessons.map((lesson, i) => (i === 0 ? { ...lesson, id: 'one-chord' } : lesson));
+    expect(courseProblems(second({ lessons })).join('\n')).toMatch(/lessons called one-chord in two sections/);
     expect(courseProblems(second({ tune: { ...STAND_IN.tune, id: SECTION_1.tune.id } })).join('\n')).toMatch(/two sections on the tune amazing-grace/);
   });
 

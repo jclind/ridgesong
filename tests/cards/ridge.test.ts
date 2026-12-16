@@ -42,9 +42,12 @@ describe('the ridge on a card whose tune has a note that is no stop', () => {
     const { sectionFace } = await import('../../src/cards/section');
     const { SECTION_1 } = await import('../../src/courses/theory');
     const count = (markup: string) => markup.match(/class="st"/g)?.length;
-    expect(count(cardFace(sectionFace(SECTION_1, false)))).toBe(9);
-    const picked = { ...SECTION_1, lessons: SECTION_1.lessons.slice(1), ridge: [0, 1, 2, 4, 5, 6, 7, 8] };
-    expect(count(cardFace(sectionFace(picked, false)))).toBe(picked.lessons.length);
-    expect(count(cardFace(sectionFace(picked, true)))).toBe(picked.lessons.length);
+    expect(SECTION_1.tune.stops).toHaveLength(9);
+    expect(count(cardFace(sectionFace(SECTION_1, false)))).toBe(SECTION_1.lessons.length);
+    expect(count(cardFace(sectionFace(SECTION_1, true)))).toBe(SECTION_1.lessons.length);
+    // A section that picks no notes has a stop on each.
+    const { ridge: picked, ...every } = SECTION_1;
+    expect(picked).toHaveLength(8);
+    expect(count(cardFace(sectionFace(every, false)))).toBe(9);
   });
 });

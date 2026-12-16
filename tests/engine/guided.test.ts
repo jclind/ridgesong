@@ -43,11 +43,12 @@ describe('a chord compared with its answers', () => {
     expect(sheetWords(createQuestion({ kind: 'nameChord', key: 'C', chord: '5', presentation: 'compare' }))).toEqual(sheetWords(createQuestion({ kind: 'nameChord', key: 'C', chord: '5', presentation: 'hear' })));
   });
 
-  it('builds nothing for a chord of four notes, and section 1 does not ask it', () => {
+  it('builds nothing for a chord of four notes, and section 1 asks it of its three chords alone', () => {
     expect(() => createQuestion({ kind: 'nameChord', key: 'C', chord: '5-7', presentation: 'compare' })).toThrow(/not a triad/);
     expect(questionById('v1:nameChord:C:5-7:compare')).toBeNull();
     expect(questionById('v1:nameChord:C:5:sing')).toBeNull();
-    expect(SECTION_1.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)).some((spec) => spec.kind === 'hearBass' || (spec.kind === 'nameChord' && spec.presentation === 'compare'))).toBe(false);
+    const compared = SECTION_1.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)).flatMap((spec) => (spec.kind === 'nameChord' && spec.presentation === 'compare' ? [spec.chord] : []));
+    expect([...new Set(compared)].sort()).toEqual(['1', '4', '5']);
   });
 });
 
