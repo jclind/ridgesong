@@ -724,7 +724,7 @@ try {
     const home = await load('production/index.html#/first?page=card');
     const next = await a.evaluate('return { small: document.querySelector(".card small")?.textContent, streak: document.querySelector("#streak")?.textContent.trim() }');
     note(
-      reloaded.hash === '#/first?page=questions' && reloaded.h1 === 'E is which number?' && during.h1 === 'Here is the rest' && turning.hash === '#/first?page=card' && home.hash === '#/' && home.stamp === 'home' && next.small === 'Lesson 1 of 9' && next.streak === '0',
+      reloaded.hash === '#/first?page=questions' && reloaded.h1 === 'E is which number?' && during.h1 === 'Here is the rest' && turning.hash === '#/first?page=card' && home.hash === '#/' && home.stamp === 'home' && next.small === 'Lesson 1 of 8' && next.streak === '0',
       'production build: the first visit plays through to the named tune, a reload halfway opens the next question, and a reload as the card turns opens home',
       [JSON.stringify(reloaded), JSON.stringify(during), JSON.stringify(turning), JSON.stringify(home), JSON.stringify(next)],
     );
@@ -944,9 +944,15 @@ try {
     // A wrong chord's sheet stays clear of the keys it marks, on a tall phone and on two short ones.
     for (const [width, height] of [[390, 844], [375, 553], [320, 568]]) {
       await a.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true });
-      await open('move-to-g', '#/', '#start');
-      // Home takes a moment to settle after a seed, and a tap before then goes nowhere.
-      await until(() => a.evaluate(`if (!location.hash.startsWith('#/lesson')) document.querySelector('#start')?.click(); return Boolean(document.querySelector('#kb g[data-m]'));`), 'the keys of a lesson');
+      // A lesson of section 2 at its start, whose first question is a chord to build.
+      await open('two-keys', '#/', '#start');
+      // Home takes a moment to settle after a seed, and a tap before then goes nowhere. The lesson's teaching screen comes before its question.
+      await until(() => a.evaluate(`
+        const go = document.querySelector('#go');
+        if (!location.hash.startsWith('#/lesson')) document.querySelector('#start')?.click();
+        else if (go?.textContent.trim() === 'Got it') go.click();
+        return Boolean(location.hash.startsWith('#/lesson') && go && go.textContent.trim() !== 'Got it' && document.querySelector('#two76') && document.querySelector('#kb g[data-m]'));`), 'the keys of a lesson');
+      await sleep(600);
       const sheet = await a.evaluate(`
         const tap = (selector) => document.querySelector(selector).dispatchEvent(new MouseEvent('click', { bubbles: true }));
         for (const m of [60, 62, 64]) tap('#kb g[data-m="' + m + '"]');
