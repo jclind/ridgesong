@@ -882,7 +882,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const good = st.ok === true && !(many && st.missed.length) && !st.slipped;
     const spare = test ? test.misses - 1 - misses() : 0;
     const left = st.out ? `${ORDINALS[misses() - 1] ?? 'last'} miss` : spare === 1 ? '1 miss left' : `${spare || 'no'} misses left`;
-    const head = good && st.five ? 'Five in a row' : good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? 'Not quite, third miss' : 'Not quite';
+    const head = good && st.five ? 'Five in a row' : good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? (misses() >= 3 ? 'Not quite, third miss' : `Not quite, ${ORDINALS[misses() - 1] ?? 'last'} miss by ear`) : 'Not quite';
     const waiting = st.fixing === true && !st.fixed;
     // While a wrong chord waits to be played, the sheet's line is the instruction.
     const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);

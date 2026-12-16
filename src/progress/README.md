@@ -16,7 +16,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | `failedCheckpoint.countsAsDayLesson` | `true` | Whether a failed checkpoint keeps the streak |
 | `failedCheckpoint.missesGoToReview` | `true` | Whether a failed checkpoint's misses come due in review |
 | `freezes` | 2 at the start, 2 at most, 7 lesson days to earn one | The freeze reserve |
-| `checkpoint` | 10 questions, 8 right | A checkpoint's pass rule, when its section brings none |
+| `checkpoint` | 10 questions, 8 right, 1 miss by ear | A checkpoint's pass rule, when its section brings none |
 | `test` | 12 questions, 6 by ear, out at miss 3, 1 try a day, open 4 days after the checkpoint | The mastery test |
 
 ## The rules and their tests
@@ -29,7 +29,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | Missed days are taken in date order. | `streakOn` | `tests/progress/streak.test.ts` |
 | The run that gave its day a lesson, which no run before it had, is the day's first. | `keepsTheDay` | `tests/progress/streak.test.ts` |
 | Every day a freeze has covered, streaks that ended included, is kept for the calendar. | `streakOn`, as `coveredDays` | `tests/progress/streak.test.ts` |
-| A checkpoint passes at 8 of 10, however the misses fall. The third miss ends it. | `checkpointScore`, `checkpointVerdict` | `tests/progress/checkpoint.test.ts` |
+| A checkpoint passes at 8 of 10 with no more than one miss by ear. The third miss ends it, and so does the second miss by ear. The screen says which questions are by ear, since these rules don't know a question's kind. | `checkpointScore`, `checkpointVerdict`, `lostByEar` | `tests/progress/checkpoint.test.ts` |
 | What a failed checkpoint does. | `lessonsDone`, `mayTakeCheckpoint`, `countsAsDayLesson`, `eventsForReview` | `tests/progress/checkpoint.test.ts` |
 | One test try per card per local day, used at the first answer. | `testStatus` | `tests/progress/mastery.test.ts` |
 | A test resumes at the same question that day, and fails if its day ends first. | `testTries`, `testTry` | `tests/progress/mastery.test.ts` |

@@ -34,6 +34,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `findNote` | `v1:findNote:C:6` | taps the key for a scale number | one tap, any octave |
 | `nameNote` | `v1:nameNote:C:3` | sees a named note and picks its number | a label |
 | `hearNote` | `v1:hearNote:C:3` | hears a note after the cadence and picks its number | a label |
+| `hearNote` | `v1:hearNote:C:3:compare` | hears a note and can play each answer beside it before picking | a label |
 | `spellChord` | `v1:spellChord:C:5` | builds a chord | three taps, any octave and order |
 | `nameChord` | `v1:nameChord:C:5:see` | sees a chord and picks its number | a label |
 | `nameChord` | `v1:nameChord:C:5:hear` | hears a chord after the cadence and picks its number | a label |
@@ -43,6 +44,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `followChange` | `v1:followChange:C:1:4:5` | builds two to four chords in order | three taps per chord |
 | `fillChange` | `v1:fillChange:C:1-4-5-1:2` | hears three or four chords, sees every number but one, and picks the chord left out | a label |
 | `pickChange` | `v1:pickChange:C:1-5-6m-4` | hears four chords after the cadence and names each one in order | a label per chord |
+| `pickChange` | `v1:pickChange:C:1-5-6m-4:0.3` | hears four chords with the numbers at the given places showing, here the first and the last, and names the rest | a label per chord |
 | `readChart` | `v1:readChart:C:1-4-5-1:2` | sees a chart of four bars in chord names and picks the number of the chord in one bar | a label |
 | `moveChart` | `v1:moveChart:C:G:1-4-5-1` | sees a chart in one key and writes it again in another, a chord's name for each bar | a label per bar |
 | `transposeChord` | `v1:transposeChord:C:G:5` | builds a chord in one key, then in another | three taps each |
@@ -73,12 +75,15 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 
 - A lesson may ask a question only when every idea in it has been taught, in that lesson or an earlier one.
 - A listening question waits longer. Each idea sets how many lessons pass after it is taught before the ear is tested on it alone.
-- A chord compared with its answers is the exception, and `isGuided` names it. It is how a chord is first heard, so it may be asked in the lesson that teaches the chord. It is reviewed as itself, apart from the chord heard alone.
+- A place may name its own answer tiles, in `tiles`, where the lesson means to narrow them: section 1's heard notes have the tiles 1, 4, and 5. They follow the place's questions wherever the lesson draws one, and a review keeps the builder's tiles.
+- A chord or a note compared with its answers is the exception, and `isGuided` names it. It is how a chord is first heard, so it may be asked in the lesson that teaches the chord. It is reviewed as itself, apart from the chord heard alone.
 - A low note's tiles are the notes the taught chords stand on. A chord's low note is one family to review in any key, `hearBass:4`.
 - A heard change joins its chords' numbers with a dash in one part of its ID, and `fillChange` ends with the place left out, counting from 0. Its chords sound from their roots, close, from the C below middle C. Four chords to name have one set of tiles for every place: the change's own chords, and other taught chords up to four. The answer is right only when every chord is. Each is reviewed as itself.
 - A chart has four bars, one chord of three notes in each, and its ID joins their numbers with a dash, as a heard change's does. `readChart` ends with the bar asked about, counting from 0. `moveChart` names the key the chart is written in, then the key it goes to, and the two are different keys that both have every chord. Its tiles are the chart's own chords and other taught chords up to four, each by its name in the new key. The answer is right only when every bar is. A chart is read by sight, so it waits for no listening delay, and each is reviewed as itself.
 - A phrase that finds home has three chords of three notes in a major key, joined with a dash in its ID as a heard change's are, and its ID ends with the chord it is at home on, the `1` or the `6m`. So the ID holds the answer, and a phrase can't come to mean another one. Its chords sound as a heard change's do. Each ending has its root at the bottom and the key's home note on top, so the ear goes by the chord and not by the top note. Its tiles are its two endings and no others. It is guided, since the learner hears each answer first, so it waits for no listening delay. `isTested` is false for it: where a phrase comes home is a call the ear makes, so `check.ts` refuses it in a checkpoint and in `testOnly`, and the mastery test and the practice lesson leave it out. It is reviewed as itself.
 - A tune's `stops` hold its words, a part of a word starting with a hyphen when it carries on the one before, as `-ny` after `pen`. `spoken` gives the part alone, which is what the prompt says. `lines` lists the stops that start a line of the words. A tune holds one chord number for each change, and no chord twice in a row.
+- A second due review about a note's number, and any after it, waits behind every other due review, so the white keys of an early lesson don't fill a later lesson's review places.
+- A question that only teaches never comes back as a review: a phrase tried with each ending is one, and either ending stands.
 - Up to three due reviews take the places a lesson marks as yielding. A review has to be about ideas the lesson may review, and past its listening delay. A due family comes back as one of its questions that passes both. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions. A sitting's saved answers, its stats, and picking it back up all go by question, so a section's lessons each need ten different ones.
 - A checkpoint's mix is fixed and it takes no reviews. At least half its places are answered by ear, whatever each draws, and `check.ts` holds every checkpoint to that.
@@ -102,7 +107,7 @@ A lesson may ask about a tune in a key other than its own: the lesson screen mov
 
 ## The mastery test and the practice lesson
 
-`mastery.ts` builds both from one section and a seed, the run's ID. `buildTest` shares its questions out among the section's skills and ends on the tune. Given a count to ask by ear, it shares that many among hearing chords, hearing notes, and the tune, and the rest among building, finding, and naming, where the section has them. `buildPractice` takes the questions missed in the last try and asks six about their skills and two about others, with the missed questions second and fourth, and a third one seventh. Neither reads a lesson's pools in order or takes reviews.
+`mastery.ts` builds both from one section and a seed, the run's ID. Neither asks a question that lets each answer be played first, and a question about a tune is about the section's own tune while it has one left to ask. `buildTest` shares its questions out among the section's skills and ends on the tune. Given a count to ask by ear, it shares that many among hearing chords, hearing notes, and the tune, and the rest among building, finding, and naming, where the section has them. `buildPractice` takes the questions missed in the last try and asks six about their skills and two about others, with the missed questions second and fourth, and a third one seventh. Neither reads a lesson's pools in order or takes reviews.
 
 ## Adding a section or a lesson
 

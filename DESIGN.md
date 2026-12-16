@@ -46,9 +46,13 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - An answer tile never names a chord the learner hasn't been taught. A chord question has a tile for each chord taught so far, up to four. Three tiles sit in one row. The lesson that teaches the first chord borrows the next one, so there are two to choose between.
 - A day is the learner's local day, stored at the moment of the answer.
 - One lesson keeps the streak. Two streak freezes come free. A missed day uses one, and one returns after seven days with a lesson.
-- The checkpoint passes at 8 right of 10, and nothing else counts. The third miss ends the try at once, and no miss comes back in it. It can be taken again right away, as often as the learner likes. A try that failed still counts as the day's lesson, and its misses come due in review as any miss does. No screen mentions that.
+- The checkpoint passes at 8 right of 10 with no more than one of its five questions by ear missed. The third miss ends the try at once, and so does the second miss by ear, and no miss comes back in it. The by-ear limit came on 2026-12-16, from a review that found a learner who reads well and never listens passing on sight alone. No screen explains the rule: the sheet that ends a try says which miss it was, and the page after says Two missed by ear. It can be taken again right away, as often as the learner likes. A try that failed still counts as the day's lesson, and its misses come due in review as any miss does. No screen mentions that.
 - The mastery test is 12 questions, 6 of them by ear. The third miss ends it. It opens four days after the checkpoint is passed, so the card is mastered on what stayed and not on what was just played. Each card allows one try a day, and a try is used when its first question is answered. A test that was finished keeps the streak, passed or failed, and so does a practice lesson. Changed 2026-12-15 from 20 questions, out at the second miss, open at once, and no streak.
-- A checkpoint is half by ear, so it can't be passed by building alone.
+- A checkpoint is half by ear, so it can't be passed by building alone. No place in it holds the same chord every try: its chords by ear are drawn from mixed pools, in any of a heard chord's spacings.
+- A question never gives its answer away. A change with a chord left out shows chords that fit every answer, so "1 ? 5 1" can be missing the 1, the 4, or the 5. A chart asks for each number about as often as the others, and a loop can repeat a chord or leave one out. `tests/courses/guessing.test.ts` holds each of these.
+- A hard question has a step before it. A note is first heard beside its answers, and section 1 asks only for the notes 1, 4, and 5 by ear, which are the low notes of its chords. Two chords of a change are named before all four. A practice lesson is eight places by ear and two for what is due.
+- Which ending is home has no wrong answer. A phrase is tried with each ending once, and either pick stands. After that a phrase plays whole and the learner names the ending it had, the 1 or the 6m, which has a right answer. Each opening comes with both endings.
+- Amazing Grace's card plays its 4 chord with F as its low note since 2026-12-16, so the low-note lesson's rule holds on the tune.
 - No hearts, no leaderboards, and no usage counting.
 
 ## The first visit
@@ -136,7 +140,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## The checkpoint
 
-- It opens on question 1. The bar has a flag at its end, on the eighth right answer, and fills on right answers alone. It says nothing about misses. The third miss's sheet says Not quite, third miss, and has nothing to fix first.
+- It opens on question 1. The bar has a flag at its end, on the eighth right answer, and fills on right answers alone. It says nothing about misses. The third miss's sheet says Not quite, third miss, and has nothing to fix first. A try that ends on its second miss by ear says Not quite, second miss by ear.
 - The result is saved as the answer that decides it is checked. A tab closed on that answer, or anywhere after it, loses nothing. A try closed sooner resumes as a lesson does.
 - The page after it plays only when the last question sent the learner there. Reloaded, it stands as it ended, silent.
 
