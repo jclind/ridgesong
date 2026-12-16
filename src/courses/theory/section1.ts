@@ -123,8 +123,9 @@ const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: t
 const LESSONS: readonly LessonSpec[] = [
   {
     id: 'one-chord', title: 'The 1 chord', kind: 'lesson', teaches: ['scale', chordIdea('1')],
+    // The words are few enough for the shortest phone, under a title on one line.
     teach: {
-      title: 'Numbers and the 1 chord', text: 'Count the white keys up from home. C is 1 and B is 7. Stack every other note from 1 and you have the 1 chord.',
+      title: 'The 1 chord', text: 'Count the white keys up from home. C is 1 and B is 7. Stack every other note from 1. That chord sounds like home.',
       parts: [{ label: '1 to 7', notes: [60, 62, 64, 65, 67, 69, 71] }, part('1')],
     },
     // A lesson asks no question twice, so the new chord is seen once and built once. One that is missed comes back at the end.
@@ -165,7 +166,7 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'charts-and-tunes', title: 'Charts and tunes', kind: 'lesson', teaches: ['chart', 'under-a-tune'],
-    teach: { title: 'Charts and tunes', text: 'A chart writes a change by its chords\' names, a bar each. In C, the 1 is C, the 4 is F, and the 5 is G. A tune has these chords under its words.', parts: [named('C', '1'), named('F', '4'), named('G', '5')] },
+    teach: { title: 'Charts and tunes', text: 'A chart writes chords by name, a bar each. In C, the 1 is C, the 4 is F, and the 5 is G. A tune has chords under its words.', parts: [named('C', '1'), named('F', '4'), named('G', '5')] },
     slots: [ask(CHARTS), ask(UNDER), ask(CHARTS), ask(UNDER), ask(MISSING), orReview(build(...THREE)), ask(CHARTS), ask(UNDER), ask(MISSING), orReview(hear(...THREE))],
     reviews: [...THREE.map(chordIdea), 'scale', 'home'],
   },

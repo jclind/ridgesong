@@ -44,9 +44,17 @@ describe('section 1 as data', () => {
     expect(section.lessons.map((lesson) => lesson.title)).toEqual([
       'The 1 chord', 'The 5 chord', 'The 4 chord', 'The low note', 'Practice by ear', 'Hear a change', 'Charts and tunes', 'Checkpoint',
     ]);
-    // Home's card has one line for a title on a phone 320 px wide, and a longer one pushes home past the screen. The teaching screen has room for more.
+    // Home's card has one line for a title on a phone 320 px wide, and a longer one pushes home past the screen.
     for (const lesson of section.lessons) expect(lesson.title.length, lesson.title).toBeLessThanOrEqual(17);
-    expect(section.lessons[0]?.teach?.title).toBe('Numbers and the 1 chord');
+  });
+
+  it('keeps each teaching screen short enough for the shortest phone: a title on one line and about four lines of words', () => {
+    // Measured on phones 320 by 568 and 375 by 548: a title that wraps, or words past this length, make the screen scroll.
+    for (const lesson of section.lessons) {
+      if (!lesson.teach) continue;
+      expect(lesson.teach.title.length, lesson.teach.title).toBeLessThanOrEqual(17);
+      expect(lesson.teach.text.length, lesson.teach.title).toBeLessThanOrEqual(125);
+    }
     expect(section.lessons.map((lesson) => lesson.id)).toEqual(['one-chord', 'five-chord', 'four-chord', 'low-note', 's1-practice', 'hear-a-change', 'charts-and-tunes', 's1-checkpoint']);
     expect(section.lessons.map((lesson) => lesson.kind)).toEqual([...Array<string>(7).fill('lesson'), 'checkpoint']);
     expect(section.lessons.map((lesson) => Boolean(lesson.teach))).toEqual([true, true, true, true, false, true, true, false]);
