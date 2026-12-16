@@ -11,11 +11,14 @@ import { SHEEN, handle, level } from '../cards/handle';
 import { cardRidge } from '../cards/ridge';
 import { onceHeard, playTune, ridgeNotes } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
+import { addDays } from '../core/day';
+import type { LocalDate } from '../core/day';
 import type { CourseSpec } from '../engine/course';
 import { nextUp } from '../lesson/next';
-import { CLOCK, TOMORROW } from '../mastery/miss';
+import { TOMORROW } from '../mastery/miss';
 import { esc, stillness } from '../shell/parts';
 import type { AppRoute, SongbookRoute } from '../shell/routes';
+import { weekday } from '../streak/weeks';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import { slotsOf } from './slots';
 import type { EarnedSlot, Mastery, Slot, TurningSlot } from './slots';
@@ -40,16 +43,25 @@ const FOLD = '<svg class="fold65" viewBox="0 0 24 24" aria-hidden="true"><path c
 
 const done = ({ done: count, total }: TurningSlot) => `${count} of ${total} lessons done`;
 
-/** When a test that isn't open yet opens, as the card's corner says it. */
-export const opensIn = (days: number): string => (days === 1 ? 'Test opens tomorrow' : `Test opens in ${days} days`);
+/** The test button's star, hollow while there's no try to take. */
+const HOLLOW = '<svg class="star88" width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.2l2.7 5.5 6 .9-4.35 4.25 1 6L11 16l-5.35 2.85 1-6L2.3 8.6l6-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+/** The day a test opens, `days` after `today`, by its name. The wait is shorter than a week, so the name says which day. */
+export function opensOn(today: LocalDate, days: number): string {
+  if (days === 1) return 'tomorrow';
+  return WEEKDAYS[weekday(addDays(today, days))] ?? 'soon';
+}
+/** When the next try is, for a card with none to take today: the day the test opens, or tomorrow once today's is used. Empty for any other card. */
+function nextTry(mastery: Mastery, today: LocalDate): string {
+  if (mastery.state === 'waiting') return `Opens ${opensOn(today, mastery.days)}`;
+  return mastery.state === 'missed' ? TOMORROW : '';
+}
 
-/** What an earned card's corner says about its mastery test. */
+/** What an earned card's corner says about its mastery test. The corner is turned up while a try is free, and a card with none to take today says so beside its button. */
 function corner(mastery: Mastery | undefined): string {
   if (mastery?.state === 'mastered') return BADGE;
   if (mastery?.state === 'open') return `<span>Question ${mastery.answered + 1} of ${mastery.questions}</span>`;
-  if (mastery?.state === 'missed') return `<span class="next62">${CLOCK}${TOMORROW}</span>`;
-  if (mastery?.state === 'waiting') return `<span class="next62">${CLOCK}${opensIn(mastery.days)}</span>`;
-  return mastery ? FOLD : '';
+  return mastery?.state === 'ready' ? FOLD : '';
 }
 
 /** A slot's big card, on its face. */
@@ -65,16 +77,16 @@ function face(slot: Slot): string {
 function thumb(slot: Slot, at: number): string {
   const button = (looks: string, label: string, inside: string, style = '') => `<button type="button" class="thumb57c${looks}" id="slot-${at}" data-k="${at}" aria-pressed="false" aria-label="${esc(label)}"${style}>${inside}</button>`;
   const foil = slot.kind === 'earned' && slot.test?.mastery.state === 'mastered';
-  if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(ridgeNotes(slot), { width: 60, height: 36, radius: 0, pad: 4 }) + (foil ? '<i class="gleam65"></i>' : slot.test ? FOLD : ''), ` style="--at:${at}"`);
+  if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(ridgeNotes(slot), { width: 60, height: 36, radius: 0, pad: 4 }) + (foil ? '<i class="gleam65"></i>' : slot.test && slot.test.mastery.state !== 'waiting' ? FOLD : ''), ` style="--at:${at}"`);
   if (slot.kind === 'turning') return button(' down57c fill57c', `Section ${slot.section}, face down, ${done(slot)}`, '<b aria-hidden="true">?</b>', ` style="--p:${(slot.done / slot.total).toFixed(3)}"`);
   return button(' empty57c', `Section ${slot.section}, key of ${slot.key}, not earned`, '');
 }
 
 /** What the live region says when a slot opens. */
-function said(slot: Slot): string {
+function said(slot: Slot, today: LocalDate): string {
   if (slot.kind === 'earned') {
     const { mastery } = slot.test ?? {};
-    const how = mastery?.state === 'mastered' ? ', mastered' : mastery?.state === 'missed' ? `. ${TOMORROW}` : mastery?.state === 'open' ? `. Question ${mastery.answered + 1} of ${mastery.questions}` : mastery?.state === 'waiting' ? `. ${opensIn(mastery.days)}` : '';
+    const how = mastery?.state === 'mastered' ? ', mastered' : mastery?.state === 'missed' ? `. ${TOMORROW}` : mastery?.state === 'open' ? `. Question ${mastery.answered + 1} of ${mastery.questions}` : mastery?.state === 'waiting' ? `. Mastery test opens ${opensOn(today, mastery.days)}` : '';
     return `${slot.title}, key of ${slot.key}${how}`;
   }
   return slot.kind === 'turning' ? `Section ${slot.section}, face down` : `Section ${slot.section}, key of ${slot.key}, not earned`;
@@ -217,7 +229,13 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       keepFocus(el, () => (under.innerHTML = markup));
     }
     function underneath(slot: Slot | undefined): string {
-      if (slot?.kind === 'earned') return slot.test ? wayOn(slot.test.section, slot.test.mastery) : '<p class="got57c">Your first tune</p>';
+      if (slot?.kind === 'earned') {
+        if (!slot.test) return '<p class="got57c">Your first tune</p>';
+        const { section, mastery } = slot.test;
+        const next = nextTry(mastery, ctx.store.today());
+        // The words go first in the row, and the button keeps to its end.
+        return wayOn(section, mastery) + (next ? `<p class="when88">${HOLLOW}<span>Mastery test <span>${next}</span></span></p>` : '');
+      }
       // A card face down goes to the lesson that gets it nearer to turning over.
       if (slot?.kind === 'turning') return `<a class="pill wide" id="way" href="${esc(ctx.nav.href(nextUp(ctx.store.events(course.id), course).route))}">Finish section ${slot.section} to turn it over</a>`;
       return `<p class="got57c">You earn this one in section ${slot?.section ?? ''}</p>`;
@@ -246,7 +264,7 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       bring(from, at);
       // The button that had focus may be gone.
       if (held) strip.querySelector<HTMLElement>(`[data-k="${at}"]`)?.focus({ preventScroll: true });
-      live.say(said(slot));
+      live.say(said(slot, ctx.store.today()));
     }
 
     /** Draws what has changed: a lesson finished in another tab, or a new day. */

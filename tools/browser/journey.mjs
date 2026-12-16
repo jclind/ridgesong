@@ -144,12 +144,12 @@ export async function proveJourney({ tab, production, note }) {
     await at('#/songbook');
     await shown('#way');
     await sleep(800);
-    const card = async () => [await text('.fly57c .facetop'), await text('#way'), await me.has('.fly57c .foil40')];
+    const card = async () => [await text('.fly57c .facetop'), await text('.when88'), await text('#way'), await me.has('.fly57c .foil40')];
     const earned = await card();
     await tab.evaluate('location.hash = "#/test?section=" + args', section);
     await sleep(900);
     const early = await hash();
-    expect(rest.card.endsWith(': Review') && earned.join() === 'Key of CTest opens in 4 days,Practice,false' && early.startsWith('#/songbook'), 'home after the section, and its card: the mastery test opens in four days, a practice lesson is offered, and the test has no way in yet', { home: rest, waiting, earned, early });
+    expect(rest.card.endsWith(': Review') && earned.join() === `Key of C,Mastery test Opens ${new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(Date.now() + 4 * 86_400_000)},Practice,false` && early.startsWith('#/songbook'), 'home after the section, and its card: the mastery test opens in four days, a practice lesson is offered, and the test has no way in yet', { home: rest, waiting, earned, early });
 
     // ---- every answer says what was given, and a question on the lesson screen how long it took ----
     const answers = (await me.events()).filter((event) => event.type === 'answer' && !event.questionId.includes(':startTune:'));

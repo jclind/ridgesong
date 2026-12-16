@@ -59,7 +59,10 @@ export async function proveMastery({ chrome, tab, base, note }) {
     for (const right of marks) await me.goOn(await me.answer(right)).then(() => sleep(400));
   };
   const bar = () => tab.evaluate('return Math.round(Number.parseFloat(document.querySelector(".foil60").style.width))');
-  const card = async () => [await text('.fly57c .facetop'), await text('#way'), await me.has('.fly57c .foil40')].join(' | ');
+  // The card's top line, then what its row says about the next try when it says anything, its button, and whether it's foil.
+  const card = async () => [[await text('.fly57c .facetop'), await text('.when88')].filter(Boolean).join(' / '), await text('#way'), await me.has('.fly57c .foil40')].join(' | ');
+  /** What a card's row says when its test opens `days` days on: the day's name. */
+  const opens = (days) => `Mastery test Opens ${new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(Date.now() + days * 86_400_000)}`;
   const check = async (name, run) => {
     try {
       const wrong = (await run()).filter(([ok]) => !ok).map(([, what, got]) => `${what}: ${JSON.stringify(got)}`);
@@ -127,7 +130,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
     }
     const none = (await saved('answer', 'test')).length + (await saved('start', 'test')).length;
     return [
-      [before === 'Key of CTest opens in 3 days | Practice | false', 'the card', before],
+      [before === `Key of C / ${opens(3)} | Practice | false`, 'the card', before],
       [tries.every((address) => address.startsWith('#/songbook')), 'where the test\'s addresses go', tries],
       [none === 0, 'nothing saved', none],
     ];
@@ -236,7 +239,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
       [said === '2 right,Next try tomorrow,Practice', 'the miss screen', said],
       [tries.every(Boolean), 'another try', tries],
       [still[0] === ended && still[1] === '2 right', 'reloaded', still],
-      [book === 'Key of CNext try tomorrow | Practice | false', 'the card', book],
+      [book === 'Key of C / Mastery test Next try tomorrow | Practice | false', 'the card', book],
       [list === 1 && partway[0].startsWith('#/practice?') && partway[1] > 10, 'reloaded partway', [list, partway]],
       [/Practice done/.test(stats) && /7\/8/.test(stats), 'the stats', stats],
       [home && practice === 1, 'home', [home, practice]],
@@ -377,10 +380,10 @@ export async function proveMastery({ chrome, tab, base, note }) {
       await tab.evaluate('sessionStorage.removeItem("ridgesong.dev.clockOffset")');
     }
     return [
-      [early === 'Key of GTest opens in 4 days | Practice | false', 'its card on the day of the checkpoint', early],
+      [early === `Key of G / ${opens(4)} | Practice | false`, 'its card on the day of the checkpoint', early],
       [before === 'Key of G | Take the mastery test | false' && Boolean(first), 'its card', [before, first]],
       [heading === '1 right', 'the miss screen', heading],
-      [after === 'Key of GNext try tomorrow | Practice | false', 'its card after', after],
+      [after === 'Key of G / Mastery test Next try tomorrow | Practice | false', 'its card after', after],
       [other === 'Key of C | Take the mastery test | false', "section 1's card", other],
     ];
   });

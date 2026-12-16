@@ -25,7 +25,7 @@ import type { TestEnded } from '../../../src/mastery';
 import { POLICY, mastered, streakOn, testStatus } from '../../../src/progress';
 import { startShell } from '../../../src/shell';
 import type { AppRoute } from '../../../src/shell/routes';
-import { songbookMount } from '../../../src/songbook';
+import { opensOn, songbookMount } from '../../../src/songbook';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { createStore } from '../../../src/store/store';
 
@@ -188,10 +188,15 @@ window.proveMastery = async () => {
   await check("the songbook's card says where the test stands, with one button for what comes next, and every card keeps the strip where it is", async () => {
     const wrong: (string | false)[] = [];
     const tops = new Set<number>();
-    for (const [state, corner, label, name] of [['test-waiting', 'Test opens in 3 days', 'Practice', 'practice'], ['test-ready', '', 'Take the mastery test', 'test'], ['test-open', 'Question 6 of 12', 'Finish the mastery test', 'test'], ['test-failed', 'Next try tomorrow', 'Practice', 'practice'], ['mastered', 'Mastered', 'Practice', 'practice']] as const) {
-      const { shell, clock } = await open(state, { hash: `#/songbook?section=${section.id}` });
+    for (const [state, corner, label, name] of [['test-waiting', '', 'Practice', 'practice'], ['test-ready', '', 'Take the mastery test', 'test'], ['test-open', 'Question 6 of 12', 'Finish the mastery test', 'test'], ['test-failed', '', 'Practice', 'practice'], ['mastered', 'Mastered', 'Practice', 'practice']] as const) {
+      const { shell, clock, store } = await open(state, { hash: `#/songbook?section=${section.id}` });
       clock.advance(600);
       const way = find<HTMLAnchorElement>('#way');
+      // A card with no try to take today says when the next is, beside its button and in the button's row. The corner is turned up only while a try is free.
+      const next = state === 'test-waiting' ? `Mastery test Opens ${opensOn(store.today(), 3)}` : state === 'test-failed' ? 'Mastery test Next try tomorrow' : undefined;
+      wrong.push(is(find('.when88')?.textContent === next, `${state}, the next try`, find('.when88')?.textContent));
+      wrong.push(is((find('.fly57c .fold65') !== null) === (state === 'test-ready') && (find('#slot-1 .fold65') !== null) === (state !== 'test-waiting' && state !== 'mastered'), `${state}, the turned corner`, [find('.fly57c .fold65') !== null, find('#slot-1 .fold65') !== null]));
+      if (next) wrong.push(...misfit(`${state}, the row`, ['.when88', '.star88'], [['.when88', '#way']]));
       wrong.push(is(find('.fly57c .facetop')?.textContent === `Key of C${corner}`, `${state}, the top line`, find('.fly57c .facetop')?.textContent));
       wrong.push(is(way?.textContent === label && way.hash === `#/${name}?section=${section.id}` && way.classList.contains('pill'), `${state}, the button`, way?.outerHTML));
       wrong.push(is((find('.fly57c .foil40') !== null) === (state === 'mastered') && (find('.thumb57c.foil62') !== null) === (state === 'mastered'), `${state}, foil`, find('.fly57c')?.innerHTML.slice(0, 80)));
@@ -217,7 +222,7 @@ window.proveMastery = async () => {
       const { shell, clock, store, events } = await open(state, { at: LATE, hash: `#/songbook?section=${section.id}` });
       const before = events().length;
       clock.advance(11 * MINUTE);
-      wrong.push(is(find('#way')?.textContent === 'Take the mastery test' && find('.fly57c .facetop')?.textContent === 'Key of C', state, find('.screen .ctl57c')?.textContent));
+      wrong.push(is(find('#way')?.textContent === 'Take the mastery test' && find('.fly57c .facetop')?.textContent === 'Key of C' && find('.when88') === null, state, find('.screen .ctl57c')?.textContent));
       wrong.push(is(testStatus(events(), section.id, store.today()).state === 'ready' && events().length === before, `${state}, the log`, testStatus(events(), section.id, store.today())));
       shell.stop();
     }
