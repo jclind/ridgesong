@@ -56,7 +56,11 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await sleep(500);
   };
   const play = async (marks) => {
-    for (const right of marks) await me.goOn(await me.answer(right)).then(() => sleep(400));
+    // A try can end before the marks run out: the second miss by ear ends it, as the third miss of any kind does.
+    for (const right of marks) {
+      if ((await hash()).startsWith('#/test-end')) break;
+      await me.goOn(await me.answer(right)).then(() => sleep(400));
+    }
   };
   const bar = () => tab.evaluate('return Math.round(Number.parseFloat(document.querySelector(".foil60").style.width))');
   // The card's top line, then what its row says about the next try when it says anything, its button, and whether it's foil.

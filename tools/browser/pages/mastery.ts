@@ -253,7 +253,7 @@ window.proveMastery = async () => {
     answer(it, true);
     const after = status();
     shell.stop();
-    return [...fit, is(onDouble, 'the second half of a double tap starts it', at()), is(facts === '12questions2misses allowed1try a day', 'the rules', facts), is(none === 0, 'events before Start', none), is(started.join() === 'true,true,ready', 'started', started), is(length === 12, 'questions', length), is(after === 'resume', 'after one answer', after)];
+    return [...fit, is(onDouble, 'the second half of a double tap starts it', at()), is(facts === '12questions2misses, 1 by ear1try a day', 'the rules', facts), is(none === 0, 'events before Start', none), is(started.join() === 'true,true,ready', 'started', started), is(length === 12, 'questions', length), is(after === 'resume', 'after one answer', after)];
   });
 
   // ---- the test ----
@@ -813,7 +813,8 @@ window.proveMastery = async () => {
     it.clock.advance(600);
     const start = it.events().filter((event) => event.type === 'start').at(-1);
     const keys = start?.type === 'start' ? start.questions.map(({ id }) => id.split(':')[2]) : [];
-    for (let miss = 0; miss < POLICY.test.missesToFail; miss += 1) {
+    // Misses until it ends: at the third, or at the second by ear.
+    for (let miss = 0; miss < POLICY.test.missesToFail && !at().startsWith('test-end '); miss += 1) {
       answer(it, false);
       goOn(it);
     }
