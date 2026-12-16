@@ -208,7 +208,7 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'which-is-home', title: 'Which is home?', kind: 'lesson', teaches: ['home-chord'],
-    teach: { title: 'Which is home?', text: 'A loop can rest on the 1 or on the 6m. Try a phrase with each ending. Then hear phrases whole and say which ending each had.', parts: [part('1'), part(SIX)] },
+    teach: { title: 'Which is home?', text: 'A loop can rest on the 1 or on the 6m. Try a phrase with each ending, then say which ending you hear.', parts: [part('1'), part(SIX)] },
     // The first is a phrase to try with each ending, and either pick stands. After it, a phrase plays whole and the ending it had is named.
     slots: [ask(HOMES), askEnding(), askEnding(), ask(LOOPS), askEnding(), ask(EVERY_HEAR), ask(EVERY_LOW), orReview(EVERY_BUILD), orReview(read(FIRST, ...SIX_CHARTS)), orReview(EVERY_SEE)],
     reviews: ['loops', chordIdea(SIX), 'six-in-g', ...KNOWN],
