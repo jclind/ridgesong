@@ -1,12 +1,13 @@
 /**
  * Where a checkpoint ends. A try that failed is the climb. One that passed is the
  * celebration and the section's card, or the stats page when the card was won before.
+ * The course's first card goes on to the page about its mastery test, and then the stats.
  *
  * The log says which, and the lesson has already saved it. The page plays only with the
  * note the lesson left, so a reload, Back, or another tab finds it at rest and silent.
  */
 import type { Dispose, Mount } from '../core/controller';
-import { opensOn } from '../cards/opens';
+import { opensOn, tellsOfTest } from '../cards/opens';
 import { daysBetween } from '../core/day';
 import type { RunEndEvent } from '../core/events';
 import type { Handoff } from '../core/handoff';
@@ -76,9 +77,10 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
       return () => el.classList.remove('climb58b', 'climb58c');
     }
 
-    const stats = () => {
+    /** On to the stats, by way of the page about the mastery test when the card won is the one that has it. */
+    const stats = (told = false) => {
       leave(run);
-      go({ name: 'lesson-end', params: streak === undefined ? { run } : { run, day: 'first' } });
+      go({ name: 'lesson-end', params: { run, ...(streak === undefined ? {} : { day: 'first' }), ...(told ? { page: 'test' } : {}) } });
     };
     // The card is won once. Passed again, the checkpoint ends as a lesson does.
     const first = checkpointEnds(log(), section.id, spot.lesson).find((event) => event.result === 'passed');
@@ -87,15 +89,17 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
       return passOn;
     }
     const nameIt = questionId('nameTune', section.tune.id);
-    // The card's test opens some days on. The card says which day, so the wait is known from the start.
+    // The card's test opens some days on. The course's first card is followed by a page that says so and what
+    // the test is for. Every card after says the day under its strip, so the wait is known from the start.
     const waits = testWaits(log(), section, ctx.store.today());
+    const told = waits > 0 && tellsOfTest(course, section);
     const guessed = (right: boolean) => log().some((event) => event.type === 'answer' && event.run.id === run && event.questionId === nameIt && event.correct === right);
     sectionCard(el, ctx, {
       section, number: course.sections.indexOf(section) + 1,
       before: (course.warmup ? 1 : 0) + course.sections.indexOf(section),
-      plays: note !== null, named: guessed(true), missed: guessed(false), ...(waits > 0 ? { opens: opensOn(ctx.store.today(), waits) } : {}),
+      plays: note !== null, named: guessed(true), missed: guessed(false), ...(waits > 0 && !told ? { opens: opensOn(ctx.store.today(), waits) } : {}),
       onGuess: (right, name) => ctx.store.record(course.id, { type: 'answer', run: spot, questionId: nameIt, correct: right, given: { label: name } }),
-      onNext: stats,
+      onNext: () => stats(told),
       onLeave: () => {
         leave(run);
         go(HOME);

@@ -1,5 +1,7 @@
 /**
- * The pages after a lesson. First the stats: three tiles that land on C, G, and the C
+ * The pages after a lesson. For the checkpoint that won the course's first card, they open
+ * with the page about its mastery test: the card, plain, with a window onto its gold face
+ * crossing it. Then the stats: three tiles that land on C, G, and the C
  * above. Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
  * press, it jumps on the chord, the count rolls in, the week arrives, and today's key fills.
  * A failed checkpoint comes here for the streak alone, on its way home.
@@ -8,11 +10,15 @@
  * to, it is drawn the way it ends, with no motion and no sound, and Continue goes on from
  * there. So nothing is lost and nothing plays twice.
  */
+import { FOIL, cardFace } from '../cards/face';
+import { opensOn, tellsOfTest } from '../cards/opens';
+import { sectionFace } from '../cards/section';
 import type { Ctx, Dispose, Mount } from '../core/controller';
 import { daysBetween } from '../core/day';
 import type { Handoff } from '../core/handoff';
-import type { CourseSpec } from '../engine/course';
+import type { CourseSpec, SectionSpec } from '../engine/course';
 import type { Finished } from '../lesson/next';
+import { testWaits } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
 import { firstDay, streakOn } from '../progress/streak';
 import { esc, pill, stillness } from '../shell/parts';
@@ -34,6 +40,12 @@ const TILES = [0.3, 0.63, 0.96] as const;
 /** A tile starts to rise this long before it lands. */
 const RISE = 0.07;
 const STATS_GO = 1.55;
+/** The page about the mastery test: when its card and its sentence arrive, when the window first crosses the card, and when Continue comes. */
+const CARD = 0.15;
+const SAYS = 0.5;
+const CROSSES = 1.1;
+const TEST_GO = 2.3;
+const TEST_SAYS = 'Pass the test and this card turns gold.';
 /** When the streak's build starts, and how long it lasts. The chord lands where it ends. */
 const BUILD = 0.55;
 const LASTS = 1;
@@ -78,8 +90,18 @@ export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<Le
       finished.leave({ run, firstToday });
       ctx.nav.go(to, { replace: true });
     };
+    const toStats: AppRoute = { name: 'lesson-end', params: firstToday ? { run, day: 'first' } : { run } };
+    const section = params.page === 'test' ? course.sections.find((item) => item.id === stats.section) : undefined;
+    const waits = section && tellsOfTest(course, section) ? testWaits(events, section, ctx.store.today()) : 0;
+    // Asked for by an address, for a card that has no such page or a test that has opened since: the stats, which play if this page would have.
+    if (params.page === 'test' && waits === 0) {
+      if (note) finished.leave(note);
+      ctx.nav.go(toStats, { replace: true });
+      return () => {};
+    }
     const page = pageIn(el, ctx, note?.run === run);
-    if (streak) streakPage(page, ctx, course, stats, go(HOME));
+    if (section) testPage(page, ctx, section, opensOn(ctx.store.today(), waits), go(toStats));
+    else if (streak) streakPage(page, ctx, course, stats, go(HOME));
     else statsPage(page, ctx, course, stats, go(firstToday ? { name: 'lesson-end', params: { run, day: 'first', page: 'streak' } } : HOME));
     return () => {};
   };
@@ -139,6 +161,19 @@ function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
       return page;
     },
   };
+}
+
+/** What a mastery test is, said once: the day it opens, the card it is for, and a look at what passing does to it. */
+function testPage(page: Page, ctx: Context, section: SectionSpec, opens: string, next: () => void): void {
+  const face = cardFace(sectionFace(section, false));
+  const card = (foil: string) => `<div class="songcard14 v27 v34 turned40 card47${foil}"><div class="act34"><div class="tilt34"><div class="flip">${face}</div></div></div></div>`;
+  const heading = `Mastery test opens ${opens}`;
+  // The gold face lies over the plain one and shows only through a window that crosses it, so the card is never seen whole in gold.
+  const inside = `<h1 class="prompt first flow" style="--d:0s">${esc(heading)}</h1>
+    <div class="hint92 flow" style="--d:${CARD}s;--g:${CROSSES + page.late}s">${card('')}<div class="over92" aria-hidden="true">${card(` ${FOIL.join(' ')}`)}</div></div>
+    <p class="say92 flow" style="--d:${SAYS}s">${TEST_SAYS}</p>`;
+  page.show(inside, 'told92', TEST_GO, next);
+  if (page.plays) ctx.live.say(`${heading}. ${TEST_SAYS}`);
 }
 
 function statsPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {

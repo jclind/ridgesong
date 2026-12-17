@@ -535,7 +535,12 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await shown('#go');
     await sleep(600);
     await me.press('#go');
-    await until(() => me.has('#ldgo'), 'the stats');
+    // The course's first card: the page about its mastery test, then the stats, then the streak.
+    await until(async () => (await hash()).includes('page=test') && (await me.has('#ldgo')), 'the page about the mastery test');
+    const told = await text('h1');
+    await sleep(2900);
+    await me.press('#ldgo');
+    await until(() => me.has('.stats'), 'the stats');
     await sleep(2500);
     await me.press('#ldgo');
     await until(async () => (await hash()).includes('page=streak'), 'the streak page');
@@ -549,7 +554,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await until(async () => (await hash()).startsWith('#/lesson?'), 'the lesson');
     await sleep(600);
     const lesson = [await hash(), await text('.screen')];
-    return [[at === SECOND, 'home', at], [/lesson=hear-g/.test(lesson[0]) && /G by ear/.test(lesson[1]), 'the lesson', lesson]];
+    return [[/^Mastery test opens \w+day$/.test(told), 'the page about the mastery test', told], [at === SECOND, 'home', at], [/lesson=hear-g/.test(lesson[0]) && /G by ear/.test(lesson[1]), 'the lesson', lesson]];
   });
 
   await check("section 2's checkpoint: lanterns on its own ridge, its own card and tune, and then home moves on to section 3", async () => {

@@ -151,6 +151,15 @@ export function testWaits(events: readonly ProgressEvent[], section: SectionOutl
   return testStatus(events, section.id, today, rule).state === 'resume' ? 0 : daysBetween(today, opens);
 }
 
+/**
+ * True when a try at a section's test is there to take today: the test has opened, the card
+ * isn't mastered, and the day's try isn't used. The caller says the section's card is won.
+ */
+export function testFree(events: readonly ProgressEvent[], section: SectionOutline, today: LocalDate, rule: TestRule = POLICY.test): boolean {
+  if (masteredSection(events, section, today, rule) || testWaits(events, section, today, rule) > 0) return false;
+  return testStatus(events, section.id, today, rule).state !== 'used';
+}
+
 /** True once any try at the section's test has passed. The card stays mastered. */
 export function mastered(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): boolean {
   return testTries(events, section, today, rule).some((item) => item.verdict === 'passed');

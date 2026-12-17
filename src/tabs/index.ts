@@ -5,7 +5,8 @@
  */
 import type { Ctx, Dispose, Route } from '../core/controller';
 import type { CourseSpec } from '../engine/course';
-import { firstVisitOver } from '../progress/path';
+import { testFree } from '../progress/mastery';
+import { firstVisitOver, lessonsDone } from '../progress/path';
 import { firstDay, streakOn } from '../progress/streak';
 import { ICONS, tabbar } from '../shell/parts';
 import type { TabKey } from '../shell/parts';
@@ -49,9 +50,20 @@ export function drawStreak(el: HTMLElement, { count, todayDone, headStart }: Str
   chip.innerHTML = `${ICONS.streak}<span class="n">${ahead ? count - 1 : count}</span>`;
 }
 
-/** Puts the tab bar at the end of the screen. */
-export function addTabs(el: HTMLElement, ctx: TabCtx, here: TabKey): void {
-  el.append(tabbar(el.ownerDocument, here, (tab) => ctx.nav.href({ name: tab })));
+/** The test button's star, small, for the Songbook tab. */
+const STAR = '<svg class="star92" width="14" height="14" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.2l2.7 5.5 6 .9-4.35 4.25 1 6L11 16l-5.35 2.85 1-6L2.3 8.6l6-.9z"/></svg>';
+
+/** True while a card in the songbook has a try at its mastery test to take today. */
+export function testWaiting(ctx: TabCtx, course: CourseSpec): boolean {
+  const [events, today] = [ctx.store.events(course.id), ctx.store.today()];
+  return course.sections.some((section) => lessonsDone(events, section).size === section.lessons.length && testFree(events, section, today));
+}
+
+/** Puts the tab bar at the end of the screen. The Songbook tab wears the test button's star while a mastery test is there to take, which nothing else outside the songbook says. */
+export function addTabs(el: HTMLElement, ctx: TabCtx, here: TabKey, course: CourseSpec): void {
+  const bar = tabbar(el.ownerDocument, here, (tab) => ctx.nav.href({ name: tab }));
+  if (testWaiting(ctx, course)) bar.querySelector('#tab-songbook')?.insertAdjacentHTML('beforeend', `${STAR}<span class="sr">, a mastery test is open</span>`);
+  el.append(bar);
 }
 
 /** Redraws the screen with `paint`, and keeps the keyboard's place on the control it was on. */

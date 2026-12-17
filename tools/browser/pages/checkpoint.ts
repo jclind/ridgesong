@@ -64,8 +64,8 @@ window.proveCheckpoint = async () => {
   const CHECKPOINT = section.lessons.at(-1)?.id ?? '';
   const STOPS = section.lessons.length;
 
-  const open = async (state: string, { at = NOON, hash = '#/credits', latency = 0 } = {}) => {
-    const { text } = await seed(state, { course: THEORY, now: at, timeZone: 'UTC' });
+  const open = async (state: string, { at = NOON, hash = '#/credits', latency = 0, course = THEORY } = {}) => {
+    const { text } = await seed(state, { course, now: at, timeZone: 'UTC' });
     const clock = createFakeClock(at);
     const store = await createStore({ backend: memoryBackend(text === null ? {} : { [STORAGE_KEY]: text }), now: () => clock.now(), timeZone: 'UTC', locks: null });
     const heard: string[] = [];
@@ -85,21 +85,22 @@ window.proveCheckpoint = async () => {
     const [finished, tried] = [createHandoff<Finished>(), createHandoff<TryEnded>()];
     history.replaceState(null, '', hash);
     const toy = (el: HTMLElement) => { el.innerHTML = '<p>toy</p>'; return () => {}; };
-    const screens = { credits: toy, lesson: lessonMount({ course: THEORY, finished, tried }), home: homeMount({ course: THEORY, finished }), 'checkpoint-end': checkpointEndMount({ course: THEORY, tried, finished }), 'lesson-end': lessonEndMount({ course: THEORY, finished }) };
+    const screens = { credits: toy, lesson: lessonMount({ course, finished, tried }), home: homeMount({ course, finished }), 'checkpoint-end': checkpointEndMount({ course, tried, finished }), 'lesson-end': lessonEndMount({ course, finished }) };
     const shell = startShell({ win: window, app, sound, store, clock, screens, haptics });
 
     /** A checkpoint answered with these marks, saved, and where it ended. `missing` picks the questions missed, by their place. */
-    const answered = (marks: readonly boolean[], id: string) => {
-      const run = { kind: 'checkpoint', id, section: section.id, lesson: CHECKPOINT } as const;
-      const { toSave } = openRun(store.events(THEORY.id), section, CHECKPOINT, id, store.today());
+    const answered = (marks: readonly boolean[], id: string, of = section) => {
+      const lesson = of.lessons.at(-1)?.id ?? '';
+      const run = { kind: 'checkpoint', id, section: of.id, lesson } as const;
+      const { toSave } = openRun(store.events(course.id), of, lesson, id, store.today());
       if (!toSave) throw new Error('that run is saved already');
-      store.record(THEORY.id, { type: 'start', run, questions: toSave });
+      store.record(course.id, { type: 'start', run, questions: toSave });
       marks.forEach((correct, i) => {
         const question = toSave[i];
-        if (question) store.record(THEORY.id, { type: 'answer', run, questionId: question.id, correct });
+        if (question) store.record(course.id, { type: 'answer', run, questionId: question.id, correct });
       });
       const passed = marks.length === 10 && marks.filter(Boolean).length >= 8;
-      store.record(THEORY.id, { type: 'end', run, result: passed ? 'passed' : 'failed' });
+      store.record(course.id, { type: 'end', run, result: passed ? 'passed' : 'failed' });
       return id;
     };
     /** Goes to the end of a run, as the lesson does: with a note, so it plays. */
@@ -113,7 +114,7 @@ window.proveCheckpoint = async () => {
       shell.nav.go({ name: 'checkpoint-end', params: { run, ...(streak === undefined ? {} : { streak }) } } as AppRoute);
     };
     const at_ = (route: AppRoute) => shell.nav.go(route);
-    return { clock, store, shell, heard, notes, answered, arrive, go: at_, hushes: () => hushes, events: () => store.events(THEORY.id) };
+    return { clock, store, shell, heard, notes, answered, arrive, go: at_, hushes: () => hushes, events: () => store.events(course.id) };
   };
   const at = () => `${screen().dataset['screen']} ${location.hash}`;
   const press = (selector: string, type = 'click', detail = 1) => find(selector)?.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail }));
@@ -435,7 +436,7 @@ window.proveCheckpoint = async () => {
   }));
 
   // ---- the card ----
-  await check("the section's card: the whole tune, a wrong name that loses nothing, the right one saved at once, the turn, and on to the stats, the streak, and home", async () => {
+  await check("the section's card: the whole tune, a wrong name that loses nothing, the right one saved at once, the turn, and on to the page about its mastery test, the stats, the streak, and home", async () => {
     const { shell, clock, heard, notes, answered, arrive, events } = await open('checkpoint-next');
     arrive(answered(PASS, 'a pass'), { streak: 'a pass' });
     clock.advance(TO_CARD);
@@ -457,10 +458,18 @@ window.proveCheckpoint = async () => {
     wrong.push(is(Boolean(find('#go')?.closest('[inert]')), 'the button before it arrives', 'can be pressed'));
     clock.advance(6000);
     wrong.push(is(find('h1')?.textContent === "That's the one" && find('.songcard14.turned') !== null && find('#go')?.textContent === 'Keep your streak going' && all('.slots .in').length === 2 && heard.includes('card') && heard.includes('slot'), 'turned', [find('h1')?.textContent, all('.slots .in').length, heard]));
-    // The card says which day its mastery test opens, under the strip, and nothing else on the page moves for it.
-    wrong.push(is(/^Mastery test opens (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/.test(find('.when90')?.textContent ?? '') && find('.when90 svg') !== null && !find('.when90')?.closest('[inert]'), 'when the test opens', find('.when90')?.textContent));
-    wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip', '.when90'], [['.songcard14', '.strip'], ['.strip', '.when90'], ['.when90', '#go'], ['#go', '#again']]));
+    // The course's first card says nothing of its mastery test under the strip: the next page is about it.
+    wrong.push(is(find('.when90') === null, 'the line under the strip', find('.when90')?.textContent));
+    wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip'], [['.songcard14', '.strip'], ['.strip', '#go'], ['#go', '#again']]));
     press('#go');
+    // The page says the day and what passing does. The gold face is over the plain one, hidden from a screen reader, and Continue can't be pressed until it has come.
+    const told = [at(), find('.ld.settled') === null, /^Mastery test opens (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/.test(find('h1')?.textContent ?? ''), find('.say92')?.textContent, find('.over92')?.getAttribute('aria-hidden'), find('.over92 .foil40') !== null, all('.hint92 .badge40').length, Boolean(find('#ldgo')?.closest('[inert]'))];
+    wrong.push(is(told.join() === 'lesson-end #/lesson-end?day=first&page=test&run=a%20pass,true,true,Pass the test and this card turns gold.,true,true,0,true', 'the page about the test', told));
+    clock.advance(3000);
+    wrong.push(is(!find('#ldgo')?.closest('[inert]') && getComputedStyle(find('.over92 .face') as Element).animationName === 'peek92', 'the page, arrived', getComputedStyle(find('.over92 .face') as Element).animationName));
+    wrong.push(...misfit('the page about the test', ['h1', '.hint92', '.say92', '#ldgo'], [['h1', '.hint92'], ['.hint92', '.say92'], ['.say92', '#ldgo']]));
+    press('#ldgo');
+    clock.advance(1000);
     wrong.push(is(at() === 'lesson-end #/lesson-end?day=first&run=a%20pass' && find('.ld.settled') === null && find('.stat b')?.textContent === '9/10', 'the stats', [at(), find('.stat b')?.textContent]));
     clock.advance(3000);
     press('#ldgo');
@@ -488,7 +497,39 @@ window.proveCheckpoint = async () => {
     wrong.push(is(find('.stage58c') === null && find('.songcard14.turned') !== null && find('#go')?.textContent === 'Keep your streak going' && heard.length === 0, 'after it', [at(), heard]));
     clock.advance(1000);
     press('#go');
-    wrong.push(is(at() === 'lesson-end #/lesson-end?run=a%20pass', 'then', at()));
+    wrong.push(is(at() === 'lesson-end #/lesson-end?page=test&run=a%20pass' && find('.ld.settled') === null, 'then', at()));
+    // Come back to, the page about the test is at rest: nothing moves, the gold shows along one edge, and Continue goes on to the stats.
+    shell.nav.go({ name: 'credits' });
+    shell.nav.go({ name: 'lesson-end', params: { run: 'a pass', page: 'test' } });
+    const rest = getComputedStyle(find('.over92 .face') as Element);
+    wrong.push(is(find('.ld.settled') !== null && rest.animationName === 'none' && !find('#ldgo')?.closest('[inert]') && heard.length === 0, 'the page about the test, come back to', [at(), rest.animationName, heard]));
+    wrong.push(...misfit('the page at rest', ['h1', '.hint92', '.say92', '#ldgo'], [['h1', '.hint92'], ['.hint92', '.say92'], ['.say92', '#ldgo']]));
+    press('#ldgo');
+    clock.advance(1000);
+    wrong.push(is(at() === 'lesson-end #/lesson-end?run=a%20pass' && find('.stat b') !== null, 'and on to the stats', at()));
+    shell.stop();
+    return wrong;
+  });
+
+  await check("a later section's card says which day its mastery test opens under the strip, and goes straight to the stats", async () => {
+    const second = WHOLE.sections[1];
+    if (!second) throw new Error('no section 2');
+    const { shell, clock, answered, arrive } = await open('section-2-checkpoint-next', { course: WHOLE });
+    arrive(answered(PASS, 'two', second));
+    clock.advance(TO_CARD);
+    press('#play');
+    clock.advance(1000);
+    press(`.opt[data-name="${second.card.names.indexOf(second.tune.title)}"]`);
+    clock.advance(7000);
+    // The same hollow star as the songbook's row, and one line. Nothing else on the page moves for it.
+    const wrong: (string | false)[] = [is(/^Mastery test opens (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/.test(find('.when90')?.textContent ?? '') && find('.when90 svg') !== null && !find('.when90')?.closest('[inert]'), 'when the test opens', find('.when90')?.textContent)];
+    wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip', '.when90'], [['.songcard14', '.strip'], ['.strip', '.when90'], ['.when90', '#go'], ['#go', '#again']]));
+    press('#go');
+    wrong.push(is(at() === 'lesson-end #/lesson-end?run=two' && find('.stat b') !== null, 'the stats', at()));
+    // Asked for by its address, the page about the test is the stats: only the course's first card has it.
+    shell.nav.go({ name: 'credits' });
+    shell.nav.go({ name: 'lesson-end', params: { run: 'two', page: 'test' } });
+    wrong.push(is(at() === 'lesson-end #/lesson-end?run=two' && find('.stat b') !== null && find('.told92') === null, 'its address', at()));
     shell.stop();
     return wrong;
   });
@@ -527,6 +568,10 @@ window.proveCheckpoint = async () => {
     press('.opt[data-name="1"]');
     clock.advance(6000);
     press('#go');
+    // The page about the mastery test comes first and keeps the streak page owed.
+    clock.advance(3000);
+    press('#ldgo');
+    clock.advance(1000);
     const stats = at();
     clock.advance(3000);
     press('#ldgo');
@@ -537,7 +582,7 @@ window.proveCheckpoint = async () => {
     clock.advance(7000);
     const home = at();
     shell.stop();
-    return [is(stats.includes('day=first') && streak.includes('page=streak') && home === 'home #/' && heard.filter((name) => name === 'streak').length === 1, 'the pages', [stats, streak, home])];
+    return [is(stats.includes('day=first') && !stats.includes('page=') && streak.includes('page=streak') && home === 'home #/' && heard.filter((name) => name === 'streak').length === 1, 'the pages', [stats, streak, home])];
   });
   await wait(0);
   return lines;

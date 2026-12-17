@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProgressEvent, Run } from '../../src/core/events';
 import type { QuestionId } from '../../src/core/question-id';
 import { STORAGE_KEY } from '../../src/core/storage';
-import { POLICY, lastMissed, mastered, mayAnswer, streakOn, testOpens, testStatus, testTries, testTry, testWaits, tryAnswers } from '../../src/progress';
+import { POLICY, lastMissed, mastered, mayAnswer, streakOn, testFree, testOpens, testStatus, testTries, testTry, testWaits, tryAnswers } from '../../src/progress';
 import { createStore } from '../../src/store/store';
 import { answer, day, end, range, runs } from '../support/log';
 import { fakeLocks, origin } from '../support/origin';
@@ -327,5 +327,16 @@ describe('when a section\'s test opens', () => {
   it('the wait is a setting', () => {
     expect(testWaits([passedOn(0)], section, day(0), { ...POLICY.test, opensAfterDays: 0 })).toBe(0);
     expect(testWaits([passedOn(0)], section, day(0), { ...POLICY.test, opensAfterDays: 7 })).toBe(7);
+  });
+
+  it('has a try to take from the day it opens, until the day\'s try is used or the card is mastered', () => {
+    const log = [passedOn(0)];
+    expect([0, 3, 4, 5, 40].map((on) => testFree(log, section, day(on)))).toEqual([false, false, true, true, true]);
+    // A try under way is still there to take. One that failed has used its day, and the next day has another.
+    expect(testFree([...log, ...tried(3, day(4)).events], section, day(4))).toBe(true);
+    const failed = [...log, ...tried(3, day(4), [1, 2, 3]).events];
+    expect([4, 5].map((on) => testFree(failed, section, day(on)))).toEqual([false, true]);
+    const passed = [...log, ...tried(POLICY.test.questions, day(4)).events];
+    expect([4, 5, 40].map((on) => testFree(passed, section, day(on)))).toEqual([false, false, false]);
   });
 });
