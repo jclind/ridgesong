@@ -7,7 +7,7 @@
 import { sleep, until } from './lib.mjs';
 import { learner } from './learner.mjs';
 
-const NAME = 'section 1 from the first visit to its card, in the production build: every lesson, the checkpoint, the card waiting for its test, and home with a review left';
+const NAME = 'section 1 from the first visit to its card, in the production build: every lesson, the checkpoint, the card waiting for its test, and home with section 2 to start';
 
 /** `production` is the address of a build with no dev hook, so nothing here can seed it. */
 export async function proveJourney({ tab, production, note }) {
@@ -149,7 +149,7 @@ export async function proveJourney({ tab, production, note }) {
     await tab.evaluate('location.hash = "#/test?section=" + args', section);
     await sleep(900);
     const early = await hash();
-    expect(rest.card.endsWith(': Review') && earned.join() === `Key of C,Mastery test Opens ${new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(Date.now() + 4 * 86_400_000)},Practice,false` && early.startsWith('#/songbook'), 'home after the section, and its card: the mastery test opens in four days, a practice lesson is offered, and the test has no way in yet', { home: rest, waiting, earned, early });
+    expect(rest.card === `Lesson 1 of 8: ${me.secondSection.first}` && earned.join() === `Key of C,Mastery test Opens ${new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(Date.now() + 4 * 86_400_000)},Practice,false` && early.startsWith('#/songbook'), 'home after the section, and its card: the mastery test opens in four days, a practice lesson is offered, and the test has no way in yet', { home: rest, waiting, earned, early });
 
     // ---- every answer says what was given, and a question on the lesson screen how long it took ----
     const answers = (await me.events()).filter((event) => event.type === 'answer' && !event.questionId.includes(':startTune:'));
@@ -174,10 +174,10 @@ export async function proveJourney({ tab, production, note }) {
     const end = await home();
     const endCard = await text('.card');
     await me.press('#start');
-    await at('#/review');
-    await until(() => me.has('.go12 #go:disabled'), 'a review question');
-    const review = await text('.prompt');
-    expect(kept.join() === earned.join() && end.button === rest.button && endCard === waiting && Boolean(review), 'after a reload: the card as it was, and home offering a review lesson', { kept, end, endCard, review });
+    await at('#/lesson?');
+    await until(async () => (await text('#go'))?.trim() === 'Got it', "the next section's first teaching screen");
+    const begun = [await hash(), await text('h1')];
+    expect(kept.join() === earned.join() && end.button === rest.button && endCard === waiting && begun[0].includes(`section=${me.secondSection.id}`) && begun[1] === me.secondSection.first, "after a reload: the card as it was, and home starting section 2's first lesson", { kept, end, endCard, begun });
 
     const wrong = facts.filter(([ok]) => !ok).map(([, what, got]) => `${what}: ${JSON.stringify(got)}`);
     note(wrong.length === 0, NAME, wrong.length ? wrong : `${warmup + played.reduce((sum, one) => sum + one.asked, 0)} questions. Saved: ${saved.join(', ')}. Home then says: ${end.card}`);

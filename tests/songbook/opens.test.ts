@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { opensOn } from '../../src/songbook';
+import { opensOn } from '../../src/cards/opens';
 
 describe('the day a mastery test opens, as its card says it', () => {
   it('is tomorrow with a day to go', () => {

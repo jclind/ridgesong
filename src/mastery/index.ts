@@ -13,7 +13,7 @@ import type { ProgressEvent, Run, RunId } from '../core/events';
 import type { Handoff } from '../core/handoff';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import { buildPractice, buildTest } from '../engine/mastery';
-import { questionById } from '../engine/questions';
+import { isHeardId, questionById } from '../engine/questions';
 import { PICKED_LOOK, TEST_LOOK, askFor } from '../lesson/asks';
 import type { Ask } from '../lesson/asks';
 import type { Finished } from '../lesson/next';
@@ -63,7 +63,7 @@ function finishedSection(events: readonly ProgressEvent[], course: CourseSpec, i
 
 /** Saves the result of a try today that its answers decided and that was closed before that was saved. */
 function settle({ store }: Pick<Ctx, 'store'>, course: CourseSpec, section: SectionSpec): void {
-  for (const one of testTries(store.events(course.id), section.id, store.today())) {
+  for (const one of testTries(store.events(course.id), section.id, store.today(), POLICY.test, isHeardId)) {
     if (one.day !== store.today() || one.recorded || one.verdict === 'open') continue;
     store.record(course.id, { type: 'end', run: { kind: 'test', id: one.runId, section: section.id }, result: one.verdict });
   }
@@ -131,7 +131,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
     const opened = openList(log(), run.id, () => buildTest(section, run.id, POLICY.test.questions, POLICY.test.byEar));
     let answered = opened.answers.size;
     const over = () => {
-      const now = testTry(log(), section.id, run.id, today());
+      const now = testTry(log(), section.id, run.id, today(), POLICY.test, isHeardId);
       return !now || now.verdict === 'open' ? null : now.verdict;
     };
     /** Whether this screen may save its next answer. When it may not, it goes where the learner now belongs. */

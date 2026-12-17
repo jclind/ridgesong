@@ -18,6 +18,8 @@ export interface ClimbOptions {
   readonly got: number;
   /** Right answers a pass takes, which is how many steps the hill has. */
   readonly goal: number;
+  /** True when the try was lost by ear: too many missed by ear, with enough right still in reach. */
+  readonly byEar?: boolean;
   /** The sign's words, or `null` for no sign. */
   readonly topic: string | null;
   /** What the lesson left behind, when the learner came straight from it. Then the page plays. */
@@ -34,8 +36,9 @@ const CAP = 11;
 /** How high each step is, as a share of the hill. It gets steeper. */
 const HEIGHTS = [0, 0.05, 0.12, 0.2, 0.3, 0.42, 0.57, 0.75, 1];
 
-/** Near the top, what's left. Lower down, how far up they are. */
-export function climbHeading(got: number, goal: number): string {
+/** Near the top, what's left. Lower down, how far up they are. A try lost by ear says so, since the count alone would not. */
+export function climbHeading(got: number, goal: number, byEar = false): string {
+  if (byEar) return 'Two missed by ear';
   if (got === 0) return "Let's go again";
   return goal - got <= 3 ? `${goal - got} more to the top` : `You climbed ${got} step${got === 1 ? '' : 's'}`;
 }
@@ -69,11 +72,11 @@ export function climbTimes(got: number) {
 /** How long the dot takes over a step, in seconds. The rest of a slow step it waits. */
 const HOP = 0.2;
 
-export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, topic, note, onAgain, onLeave }: ClimbOptions): void {
+export function climbPage(el: HTMLElement, ctx: Ctx, { got, goal, byEar = false, topic, note, onAgain, onLeave }: ClimbOptions): void {
   const { clock, sound, haptics, live, signal } = ctx;
   const doc = el.ownerDocument;
   const view = doc.defaultView;
-  const heading = climbHeading(got, goal);
+  const heading = climbHeading(got, goal, byEar);
   const times = climbTimes(got);
   const where = `${got ? `You are ${got} of ${goal} steps up` : 'You are at the foot'}, with the flag at the top.`;
   const plays = note !== null && !stillness(doc)();

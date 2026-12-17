@@ -1,16 +1,14 @@
 /**
- * A stand-in for section 2, the key of G, until the real one is written. It is here so the
- * way from one section to the next can be seen and tried. Deploy previews and check builds
- * have it. A production build must not: the entry asks for it, and `tests/pipeline.test.ts`
- * looks for it in what is built.
+ * A sample section for the engine's tests: the key of G with five chords, and a lesson for
+ * each kind of question. It stood in for section 2 in previews until the real one was
+ * written. It is test data and no build holds it.
  *
- * Every ID here says `stand-in`, so nothing a preview saved can be taken for the real
- * section's later. Its tune stays out of `TUNES`, which ships.
+ * Every ID here says `stand-in`, so nothing in it can be taken for a real section's.
  */
-import type { ChordNumber, Degree } from '../../engine/chords';
-import type { CourseSpec, IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
-import type { Question, QuestionSpec } from '../../engine/questions';
-import type { TuneStop } from '../../engine/tunes';
+import type { ChordNumber, Degree } from '../../src/engine/chords';
+import type { CourseSpec, IdeaId, IdeaSpec, LessonSpec, PlannedSection, SectionSpec, SlotSpec, TeachPart } from '../../src/engine/course';
+import type { Question, QuestionSpec } from '../../src/engine/questions';
+import type { TuneStop } from '../../src/engine/tunes';
 
 const KEY = 'G';
 const BACK = 'C';
@@ -195,5 +193,34 @@ export const STAND_IN: SectionSpec = {
   ideasOf,
 };
 
-/** A course with the stand-in on its end, in place of the first section nobody has written. */
-export const withStandIn = (course: CourseSpec): CourseSpec => ({ ...course, sections: [...course.sections, STAND_IN], planned: course.planned.slice(1) });
+/** The sections nobody had written when the course ended at section 1: sections 2 to 12, each with a line of a public domain tune as its ridge. */
+const PLANNED_AFTER_ONE: readonly PlannedSection[] = [
+  // "Come, Thou Fount of Every Blessing", the tune Nettleton.
+  { id: '2', key: 'G', teaches: 'F#, numbers in a new key', shape: [71, 69, 67, 67, 71, 74, 69, 69] },
+  // Dvorak, Symphony No. 9, the Largo.
+  { id: '3', key: 'D', teaches: 'C#, reading chord charts', shape: [66, 69, 69, 66, 64, 62, 64, 66, 69, 66, 64] },
+  // "Silent Night".
+  { id: '4', key: 'F', teaches: 'Bb, inversions', shape: [72, 74, 72, 69, 72, 74, 72, 69] },
+  // "All Through the Night".
+  { id: '5', key: 'Bb', teaches: 'The 5 seven chord', shape: [70, 69, 67, 70, 72, 70, 69, 65, 67, 69, 69, 70] },
+  // "Auld Lang Syne".
+  { id: '6', key: 'A', teaches: 'Minor sevenths', shape: [64, 69, 69, 69, 73, 71, 69, 71] },
+  // "Swing Low, Sweet Chariot".
+  { id: '7', key: 'Eb', teaches: '2, 5, 1 with sevenths', shape: [79, 75, 79, 75, 75, 72, 70] },
+  // "Be Thou My Vision", the tune Slane.
+  { id: '8', key: 'E', teaches: 'Chords that lead to 5', shape: [76, 76, 78, 76, 73, 71, 71, 73, 76, 76, 78, 80] },
+  // "O God, Our Help in Ages Past", the tune St. Anne.
+  { id: '9', key: 'Ab', teaches: 'The diminished seventh', shape: [63, 60, 65, 63, 68, 68, 67, 68] },
+  // Beethoven, "Für Elise".
+  { id: '10', key: 'A minor', teaches: 'Minor home, the raised 7', shape: [76, 75, 76, 75, 76, 71, 74, 72, 69] },
+  // "Go Down, Moses".
+  { id: '11', key: 'E minor', teaches: 'Minor in a new key', shape: [71, 79, 79, 78, 78, 79, 79, 76] },
+  // "God Rest You Merry, Gentlemen".
+  { id: '12', key: 'D minor', teaches: 'Mixed practice, every key', shape: [62, 62, 69, 69, 67, 65, 64, 62] },
+];
+
+/** The course cut back to its first section, as it was before section 2 was written, for what a learner meets where the course ends. */
+export const oneSection = (course: CourseSpec): CourseSpec => ({ ...course, sections: course.sections.slice(0, 1), tunes: [], planned: PLANNED_AFTER_ONE });
+
+/** A course of two sections: the course's first, and the sample after it. The sections nobody has written follow. */
+export const withStandIn = (course: CourseSpec): CourseSpec => ({ ...course, sections: [...course.sections.slice(0, 1), STAND_IN], tunes: [], planned: PLANNED_AFTER_ONE.slice(1) });

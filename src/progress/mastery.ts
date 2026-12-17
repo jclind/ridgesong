@@ -26,6 +26,8 @@ export interface TestTry {
   /** Questions answered. The next question to ask is this number, counting from 0. */
   readonly answered: number;
   readonly misses: number;
+  /** Misses that were by ear. 0 when nobody said which questions are by ear. */
+  readonly earMisses: number;
   /** `open` only on the try's own day, and only while it can still go either way. */
   readonly verdict: TryVerdict;
   /** True when the run's `end` event is in the log. When false and the verdict is decided, the screen writes it, on the try's own day only. */
@@ -45,12 +47,16 @@ function counted(answers: readonly AnswerEvent[]): readonly AnswerEvent[] {
  * miss that ends the test, passed once every question is answered, failed when its day is
  * over, and open otherwise. Only answers given on the try's own day count toward it.
  *
+ * `byEar` says which questions are answered by ear, for the limit on misses by ear. These
+ * rules don't know a question's kind, so the test's screen hands it in, and writes the
+ * `end` the moment an answer decides the try. Every other reader finds that `end`.
+ *
  * A try has as many questions as the list it saved when it started, so one begun under an
  * older rule ends where its own list does. The rule's count stands in for a try with no list,
  * and for one with an answer its list doesn't hold: a build that can't read a saved list asks
  * its own, which is as long as the rule says.
  */
-export function testTries(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test): readonly TestTry[] {
+export function testTries(events: readonly ProgressEvent[], section: SectionId, today: LocalDate, rule: TestRule = POLICY.test, byEar: (id: QuestionId) => boolean = () => false): readonly TestTry[] {
   const byRun = new Map<RunId, AnswerEvent[]>();
   for (const answer of answersIn(events)) {
     const run = runOfKind(answer, 'test');
@@ -75,14 +81,15 @@ export function testTries(events: readonly ProgressEvent[], section: SectionId, 
     const first = all.reduce((early, answer) => (answer.day < early.day || (answer.day === early.day && byTime(answer, early) < 0) ? answer : early));
     const own = counted(all.filter((answer) => answer.day === first.day));
     const misses = own.filter((answer) => !answer.correct).length;
+    const earMisses = own.filter((answer) => !answer.correct && byEar(answer.questionId)).length;
     const result = results.get(runId);
     const list = lists.get(runId);
     const length = list?.size && own.every(({ questionId }) => list.has(questionId)) ? list.size : rule.questions;
-    const verdict: TryVerdict = result ?? (misses >= rule.missesToFail ? 'failed' : own.length >= length ? 'passed' : first.day < today ? 'failed' : 'open');
-    tries.push({ runId, section, day: first.day, answered: own.length, misses, verdict, recorded: result !== undefined, startedAt: first.at });
+    const verdict: TryVerdict = result ?? (misses >= rule.missesToFail || earMisses > rule.earMisses ? 'failed' : own.length >= length ? 'passed' : first.day < today ? 'failed' : 'open');
+    tries.push({ runId, section, day: first.day, answered: own.length, misses, earMisses, verdict, recorded: result !== undefined, startedAt: first.at });
   }
   tries.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.startedAt - b.startedAt || (a.runId < b.runId ? -1 : 1)));
-  return tries.map((item): TestTry => ({ runId: item.runId, section: item.section, day: item.day, answered: item.answered, misses: item.misses, verdict: item.verdict, recorded: item.recorded }));
+  return tries.map((item): TestTry => ({ runId: item.runId, section: item.section, day: item.day, answered: item.answered, misses: item.misses, earMisses: item.earMisses, verdict: item.verdict, recorded: item.recorded }));
 }
 
 export type TestStatus =
@@ -115,8 +122,8 @@ export function testStatus(events: readonly ProgressEvent[], section: SectionId,
  * midnight comes back `failed` with yesterday's `day`, and the screen shows that day's
  * miss screen without recording anything, so today's try stays unused.
  */
-export function testTry(events: readonly ProgressEvent[], section: SectionId, runId: RunId, today: LocalDate, rule: TestRule = POLICY.test): TestTry | null {
-  return testTries(events, section, today, rule).find((item) => item.runId === runId) ?? null;
+export function testTry(events: readonly ProgressEvent[], section: SectionId, runId: RunId, today: LocalDate, rule: TestRule = POLICY.test, byEar?: (id: QuestionId) => boolean): TestTry | null {
+  return testTries(events, section, today, rule, byEar).find((item) => item.runId === runId) ?? null;
 }
 
 /**

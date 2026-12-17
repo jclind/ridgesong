@@ -3,7 +3,7 @@ import { addDays } from '../../src/core/day';
 import type { LocalDate } from '../../src/core/day';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
+import { STAND_IN, withStandIn } from '../support/sample-section';
 import { buildDailyReview, buildLesson, courseProblems, questionById, sectionsBefore } from '../../src/engine';
 import type { CourseSpec, ReviewAnswer, SectionSpec } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';
@@ -41,6 +41,7 @@ describe('what a finished section taught, in the section after it', () => {
   it('never reaches forward, into a checkpoint, or for a question no lesson asks', () => {
     expect(reviews([miss('v1:findNote:G:2')], SECTION_1, 5)).toHaveLength(0);
     expect(reviews([miss('v1:findNote:C:2')], STAND_IN, 7)).toHaveLength(0);
+    // Section 1's own tune is asked about in its mastery test and in no lesson of it.
     expect(reviews([miss('v1:tuneChord:C:amazing-grace:4')])).toHaveLength(0);
   });
 

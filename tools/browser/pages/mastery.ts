@@ -8,8 +8,8 @@ import '../../../src/app.css';
 import type { Haptics, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { STORAGE_KEY } from '../../../src/core/storage';
-import { THEORY } from '../../../src/courses';
-import { STAND_IN, withStandIn } from '../../../src/courses/theory/stand-in';
+import { THEORY as WHOLE } from '../../../src/courses';
+import { STAND_IN, oneSection, withStandIn } from '../../../tests/support/sample-section';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { seed } from '../../../src/dev/seed';
@@ -25,9 +25,13 @@ import type { TestEnded } from '../../../src/mastery';
 import { POLICY, mastered, streakOn, testStatus } from '../../../src/progress';
 import { startShell } from '../../../src/shell';
 import type { AppRoute } from '../../../src/shell/routes';
-import { opensOn, songbookMount } from '../../../src/songbook';
+import { opensOn } from '../../../src/cards/opens';
+import { songbookMount } from '../../../src/songbook';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { createStore } from '../../../src/store/store';
+
+/** These checks are about a screen at a place in a course, and most of them at the place where the course ends. They play a course of one section, so the end is a checkpoint away. */
+const THEORY = oneSection(WHOLE);
 
 interface Line {
   readonly ok: boolean;
@@ -250,7 +254,7 @@ window.proveMastery = async () => {
     answer(it, true);
     const after = status();
     shell.stop();
-    return [...fit, is(onDouble, 'the second half of a double tap starts it', at()), is(facts === '12questions2misses allowed1try a day', 'the rules', facts), is(none === 0, 'events before Start', none), is(started.join() === 'true,true,ready', 'started', started), is(length === 12, 'questions', length), is(after === 'resume', 'after one answer', after)];
+    return [...fit, is(onDouble, 'the second half of a double tap starts it', at()), is(facts === '12questions2misses, 1 by ear1try a day', 'the rules', facts), is(none === 0, 'events before Start', none), is(started.join() === 'true,true,ready', 'started', started), is(length === 12, 'questions', length), is(after === 'resume', 'after one answer', after)];
   });
 
   // ---- the test ----
@@ -740,7 +744,7 @@ window.proveMastery = async () => {
     return wrong;
   });
 
-  await check("a section's review lesson says so on home, and half of it comes from before", async () => {
+  await check("a section's review lesson says so on home, and two of its ten places come from before", async () => {
     const it = await open('review-lesson-next', { hash: '#/' });
     it.clock.advance(600);
     const card = [find('.card small')?.textContent, find('.card h2')?.textContent];
@@ -749,7 +753,7 @@ window.proveMastery = async () => {
     const start = it.events().filter((event) => event.type === 'start').at(-1);
     const list = start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [];
     it.shell.stop();
-    return [is(card.join() === 'Lesson 5 of 8, review,Practice by ear', 'the card', card), is(list.join() === [0, 1, 0, 1, 0, 1, 0, 1, 0, 1].map(Boolean).join(), 'its questions', list)];
+    return [is(card.join() === 'Lesson 5 of 8, review,Practice by ear', 'the card', card), is(list.join() === [0, 0, 0, 1, 0, 0, 0, 0, 1, 0].map(Boolean).join(), 'its questions', list)];
   });
 
   await check("with no lesson left, home starts a review: ten questions that end on the tune, picked back up where it was left, and the day's lesson", async () => {
@@ -810,7 +814,8 @@ window.proveMastery = async () => {
     it.clock.advance(600);
     const start = it.events().filter((event) => event.type === 'start').at(-1);
     const keys = start?.type === 'start' ? start.questions.map(({ id }) => id.split(':')[2]) : [];
-    for (let miss = 0; miss < POLICY.test.missesToFail; miss += 1) {
+    // Misses until it ends: at the third, or at the second by ear.
+    for (let miss = 0; miss < POLICY.test.missesToFail && !at().startsWith('test-end '); miss += 1) {
       answer(it, false);
       goOn(it);
     }

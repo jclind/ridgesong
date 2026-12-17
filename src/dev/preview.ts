@@ -31,17 +31,36 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Lesson 4, the low note', state: 'lesson-4-next' },
   { label: 'Lesson 6, a change heard', state: 'lesson-6-next' },
   { label: 'Lesson 7, charts and tunes', state: 'lesson-7-next' },
-  { label: 'Nothing left, the review', state: 'course-done' },
+  { label: 'Nothing left, the review', state: 'review-due' },
   { label: 'Before the checkpoint', state: 'checkpoint-next' },
   { label: 'Last question, 8 right', state: 'checkpoint-last' },
   { label: 'Last question, 2 misses', state: 'checkpoint-edge' },
   { label: 'Moving to section 2', state: 'section-done', arrives: true },
   { label: 'Section 2, partway', state: 'section-2-partway' },
-  { label: 'Guided chord, low note', state: 'section-2-partway', word: 'guided' },
-  { label: 'Missing chord, four chords by ear', state: 'heard-change', opens: 'lesson' },
-  { label: 'Read a chart, move a chart', state: 'read-chart', opens: 'lesson' },
-  { label: 'Chord under a tune, which is home', state: 'tune-and-home', opens: 'lesson' },
+  { label: 'Section 2, lesson 1, G by ear', state: 'section-2-lesson-1' },
+  { label: 'Section 2, lesson 2, spell it in G', state: 'section-2-lesson-2' },
+  { label: 'Section 2, lesson 3, move a chart', state: 'section-2-lesson-3' },
+  { label: 'Section 2, lesson 4, name all four', state: 'section-2-lesson-4' },
+  { label: 'Section 2, lesson 5, practice', state: 'section-2-lesson-5' },
+  { label: 'Section 2, lesson 6, four chords in G', state: 'section-2-lesson-6' },
+  { label: 'Section 2, lesson 7, a tune you earned', state: 'section-2-lesson-7' },
+  { label: 'Section 2, before the checkpoint', state: 'section-2-checkpoint-next' },
   { label: 'Section 2, last question', state: 'section-2-last' },
+  { label: 'Moving to section 3', state: 'section-2-done', arrives: true },
+  { label: 'Section 3, lesson 1, the 6m chord', state: 'section-3-lesson-1' },
+  { label: 'Section 3, lesson 2, 6m in G', state: 'section-3-lesson-2' },
+  { label: 'Section 3, lesson 3, the common loops', state: 'section-3-lesson-3' },
+  { label: 'Section 3, lesson 4, which is home', state: 'section-3-lesson-4' },
+  { label: 'Section 3, lesson 5, practice', state: 'section-3-lesson-5' },
+  { label: 'Section 3, lesson 6, loops in G', state: 'section-3-lesson-6' },
+  { label: 'Section 3, lesson 7, 6m under a tune', state: 'section-3-lesson-7' },
+  { label: 'Section 3, before the checkpoint', state: 'section-3-checkpoint-next' },
+  { label: 'Section 3, last question', state: 'section-3-last' },
+  { label: 'Read a chart, move a chart', state: 'read-chart', opens: 'lesson' },
+  { label: 'Four chords by ear', state: 'four-chords', opens: 'lesson' },
+  { label: 'A missing chord, then four to name', state: 'heard-change', opens: 'lesson' },
+  { label: 'Chord under a tune, which is home', state: 'tune-and-home', opens: 'lesson' },
+  { label: 'Which ending is home', state: 'which-is-home', opens: 'lesson' },
   { label: 'Mastery test in 3 days', state: 'test-waiting', opens: 'songbook' },
   { label: 'Mastery test ready', state: 'test-ready', opens: 'songbook' },
   { label: 'Test, question 12', state: 'test-last' },
@@ -77,8 +96,8 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     const tools = createDevTools({ localStorage: win.localStorage, sessionStorage: win.sessionStorage, deviceNow: () => Date.now() }, course);
     const events = await tools.seed(wanted.state);
     const ended = events.filter((event) => event.type === 'end').at(-1);
-    // The section a place is opened for: the last run that ended in one. A review lesson names none, and one can come after the checkpoint.
-    const about = events.filter((event) => event.type === 'end' && 'section' in event.run).at(-1);
+    // The section a place is opened for: the one whose checkpoint was passed last, or whose card was last tried or practiced. Lessons of the next section can come after either.
+    const about = events.filter((event) => event.type === 'end' && (event.run.kind === 'test' || event.run.kind === 'practice' || (event.run.kind === 'checkpoint' && event.result === 'passed'))).at(-1);
     if (wanted.arrives && ended) note = { run: ended.run.id, firstToday: true };
     const to = (name: string, place: Readonly<Record<string, string>>) => `#/${name}?${new URLSearchParams(place).toString()}`;
     // A checkpoint or a test left open is where the app opens.

@@ -13,7 +13,7 @@ import { aboutMount } from '../../../src/about';
 import type { Ctx, Mount, Route, Sound } from '../../../src/core/controller';
 import { STORAGE_KEY } from '../../../src/core/storage';
 import type { Store } from '../../../src/core/storage';
-import { THEORY } from '../../../src/courses';
+import { THEORY as WHOLE } from '../../../src/courses';
 import { creditsPage } from '../../../src/credits';
 import { PART_NAMES, mount as partsMount } from '../../../src/dev/parts';
 import { memoryBackend } from '../../../src/dev/memory-backend';
@@ -36,6 +36,10 @@ import { soundPage } from '../../../src/sound/page';
 import { startSound } from '../../../src/sound/web';
 import { createStore } from '../../../src/store/store';
 import { streakMount } from '../../../src/streak';
+import { oneSection } from '../../../tests/support/sample-section';
+
+/** These checks are about a screen at a place in a course, and most of them at the place where the course ends. They play a course of one section, so the end is a checkpoint away. */
+const THEORY = oneSection(WHOLE);
 
 interface Line {
   readonly ok: boolean;

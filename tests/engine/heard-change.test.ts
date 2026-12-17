@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STAND_IN } from '../../src/courses/theory/stand-in';
+import { STAND_IN } from '../support/sample-section';
 import { answerMode, checkAnswer, choicesFor, createQuestion, isListening, questionById, reviewKey, seededRandom, sheetWords, skillOfQuestion, taughtIn } from '../../src/engine';
 import type { ChordNumber, QuestionSpec } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';
@@ -88,7 +88,20 @@ describe('four chords to name by ear', () => {
     fails({ kind: 'pickChange', key: 'C', steps: ['1', '4', '5'] });
     fails({ kind: 'pickChange', key: 'C', steps: ['1', '4', '5', '1', '4'] });
     fails({ kind: 'pickChange', key: 'C', steps: ['1', '4', '9' as ChordNumber, '1'] });
-    for (const id of ['v1:pickChange:C:1-4-5', 'v1:pickChange:C:1-4-5-1:2', 'v1:pickChange:X:1-4-5-1', 'v2:pickChange:C:1-4-5-1']) expect(questionById(id), id).toBeNull();
+    for (const id of ['v1:pickChange:C:1-4-5', 'v1:pickChange:C:1-4-5-1:9', 'v1:pickChange:X:1-4-5-1', 'v2:pickChange:C:1-4-5-1']) expect(questionById(id), id).toBeNull();
+  });
+
+  it('can show some of its numbers and ask for the rest, as the step before naming all four', () => {
+    const two = createQuestion({ kind: 'pickChange', key: 'C', steps: ['1', '4', '5', '1'], given: [0, 3] });
+    expect(two).toMatchObject({ id: 'v1:pickChange:C:1-4-5-1:0.3', prompt: 'Name the missing chords', given: [0, 3], answer: ['1', '4', '5', '1'] });
+    expect(questionById(two.id)).toEqual(two);
+    expect(isListening(two)).toBe(true);
+    // It is its own thing to review, apart from the change named whole.
+    expect(reviewKey(two.id)).toBe(two.id);
+    expect(createQuestion({ kind: 'pickChange', key: 'C', steps: ['1', '4', '5', '1'] }).id).toBe('v1:pickChange:C:1-4-5-1');
+    // Places go up, each is one of the four, and at least two are left to name.
+    for (const given of [[], [3, 0], [0, 0], [4], [0, 1, 2], [0.5]]) fails({ kind: 'pickChange', key: 'C', steps: ['1', '4', '5', '1'], given });
+    for (const id of ['v1:pickChange:C:1-4-5-1:3.0', 'v1:pickChange:C:1-4-5-1:0.1.2', 'v1:pickChange:C:1-4-5-1:x']) expect(questionById(id), id).toBeNull();
   });
 
   it('has one set of tiles for all four places: its own chords, and other taught chords up to four', () => {

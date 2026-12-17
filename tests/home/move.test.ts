@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SECTION_1 } from '../../src/courses/theory';
 import { PLANNED } from '../../src/courses/theory/planned';
-import { STAND_IN } from '../../src/courses/theory/stand-in';
+import { STAND_IN } from '../support/sample-section';
 import { APART, MOVE, moveAt, moveDrawing } from '../../src/home/move';
 import { LEFT, RIDGE, RIGHT, curves, fillTo, stopNotes, stopPoints, stops, strands } from '../../src/home/ridge';
 import type { RidgeState } from '../../src/home/ridge';

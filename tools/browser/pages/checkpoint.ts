@@ -10,7 +10,7 @@ import { climbTimes } from '../../../src/checkpoint/climb';
 import type { Haptics, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { STORAGE_KEY } from '../../../src/core/storage';
-import { THEORY } from '../../../src/courses';
+import { THEORY as WHOLE } from '../../../src/courses';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { seed } from '../../../src/dev/seed';
@@ -24,6 +24,10 @@ import type { AppRoute } from '../../../src/shell/routes';
 import { lanternTimes } from '../../../src/core/lanterns';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { createStore } from '../../../src/store/store';
+import { oneSection } from '../../../tests/support/sample-section';
+
+/** These checks are about a screen at a place in a course, and most of them at the place where the course ends. They play a course of one section, so the end is a checkpoint away. */
+const THEORY = oneSection(WHOLE);
 
 interface Line {
   readonly ok: boolean;
@@ -453,7 +457,9 @@ window.proveCheckpoint = async () => {
     wrong.push(is(Boolean(find('#go')?.closest('[inert]')), 'the button before it arrives', 'can be pressed'));
     clock.advance(6000);
     wrong.push(is(find('h1')?.textContent === "That's the one" && find('.songcard14.turned') !== null && find('#go')?.textContent === 'Keep your streak going' && all('.slots .in').length === 2 && heard.includes('card') && heard.includes('slot'), 'turned', [find('h1')?.textContent, all('.slots .in').length, heard]));
-    wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip'], [['.songcard14', '.strip'], ['.strip', '#go'], ['#go', '#again']]));
+    // The card says which day its mastery test opens, under the strip, and nothing else on the page moves for it.
+    wrong.push(is(/^Mastery test opens (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/.test(find('.when90')?.textContent ?? '') && find('.when90 svg') !== null && !find('.when90')?.closest('[inert]'), 'when the test opens', find('.when90')?.textContent));
+    wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip', '.when90'], [['.songcard14', '.strip'], ['.strip', '.when90'], ['.when90', '#go'], ['#go', '#again']]));
     press('#go');
     wrong.push(is(at() === 'lesson-end #/lesson-end?day=first&run=a%20pass' && find('.ld.settled') === null && find('.stat b')?.textContent === '9/10', 'the stats', [at(), find('.stat b')?.textContent]));
     clock.advance(3000);

@@ -83,7 +83,7 @@ describe('section 1 from the first visit to the daily review', () => {
     expect(checkpointVerdict(checkpointScore(store.events(COURSE), second.id))).toEqual({ complete: true, passed: true });
     store.record(COURSE, { type: 'end', run: second, result: 'passed' });
     expect(nextLesson(store.events(COURSE), SECTION_1)).toBeNull();
-    expect(reviewOffered(store.events(COURSE), THEORY.sections)).toBe(true);
+    expect(reviewOffered(store.events(COURSE), [SECTION_1])).toBe(true);
     expect(streak().current).toBe(8);
     await store.settled();
 

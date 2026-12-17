@@ -169,19 +169,32 @@ describe('a due family in a lesson', () => {
 describe('a due family in the lesson a section keeps for review', () => {
   const heard = (history: readonly ReviewAnswer[], seed: string) => buildLesson(SECTION_1, 's1-practice', history, NEXT, seed).items.map((item) => item.question).filter((question) => question.kind === 'nameChord' && question.presentation === 'hear');
 
-  it('comes back in its by-ear places as another of its questions, and each chord is still asked once', () => {
+  it('does not fill its by-ear places with the chord that is due: a place by ear draws any chord, in a spacing it has not asked', () => {
     const history = [answer('v1:nameChord:C:1:hear', false)];
-    for (const seed of SEEDS.slice(0, 20)) {
+    const ones: number[] = [];
+    for (const seed of SEEDS.slice(0, 40)) {
       const asked = heard(history, seed);
-      expect(asked.map(({ id }) => reviewKey(id)).sort()).toEqual(['hear:1', 'hear:4', 'hear:5']);
-      expect(asked.find(({ id }) => reviewKey(id) === 'hear:1')?.id).toMatch(/^v2:nameChord:C:1:hear:(low|mid|wide)$/);
-      // A chord that isn't due is asked as the lesson has it.
-      expect(asked.filter(({ id }) => reviewKey(id) !== 'hear:1').map(({ id }) => id).sort()).toEqual(['v1:nameChord:C:4:hear', 'v1:nameChord:C:5:hear']);
+      expect(asked).toHaveLength(4);
+      expect(new Set(asked.map(({ id }) => id)).size).toBe(4);
+      for (const { id } of asked) expect(id).toMatch(/^v2:nameChord:C:[145]:hear:(low|mid|wide)$/);
+      ones.push(asked.filter(({ id }) => reviewKey(id) === 'hear:1').length);
     }
+    // The due chord is one of three, as often as the others, and never all four places.
+    expect(Math.max(...ones)).toBeLessThan(4);
+    expect(new Set(ones).size).toBeGreaterThan(1);
   });
 
-  it('asks every chord as the lesson has it when none is due', () => {
-    expect(heard([], 'a').map(({ id }) => id).sort()).toEqual(['v1:nameChord:C:1:hear', 'v1:nameChord:C:4:hear', 'v1:nameChord:C:5:hear']);
+  it('asks four chords by ear when none is due, any of the three in any spacing, so the last is not known from the ones before', () => {
+    const lasts = new Set<string>();
+    for (const seed of SEEDS) {
+      const asked = heard([], seed);
+      expect(asked).toHaveLength(4);
+      expect(new Set(asked.map(({ id }) => id)).size).toBe(4);
+      for (const { id } of asked) expect(id).toMatch(/^v2:nameChord:C:[145]:hear:(low|mid|wide)$/);
+      // A chord can come twice, in another spacing.
+      lasts.add(`${new Set(asked.slice(0, 3).map(({ id }) => reviewKey(id))).size}:${reviewKey(asked[3]?.id ?? '')}`);
+    }
+    expect(lasts.size).toBeGreaterThan(3);
   });
 });
 

@@ -88,8 +88,10 @@ describe('the built site', () => {
 /** Words only the dev folder holds: the hook's name, the sound door's name, its storage key, a seed state, and a line from the remount check. */
 const DEV_WORDS = ['ridgesongDev', 'ridgesongSound', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named', 'Shared parts'];
 
-/** Words only the stand-in for section 2 holds: an ID, its tune two ways, a lesson, and a line of its teaching. */
-const STAND_IN_WORDS = ['stand-in-home', 'g-stand-in', 'come-thou-fount', 'Come, Thou Fount', 'Move it back to C', 'One step below home is 7'];
+/** Words only the tests' sample section holds: an ID, its tune two ways, a lesson, and a line of its teaching. */
+const SAMPLE_WORDS = ['stand-in-home', 'g-stand-in', 'come-thou-fount', 'Come, Thou Fount', 'Move it back to C', 'One step below home is 7'];
+/** Words of sections 2 and 3: each one's ID, a lesson, and its tune. */
+const SECTION_WORDS = ['key-of-g', 'tune-you-earned', 'Ode to Joy', 'six-minor-in-g', 'which-is-home', 'Auld Lang Syne'];
 
 describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');
@@ -129,13 +131,12 @@ describe('the dev hook, which replaces saved progress', () => {
     }
   });
 
-  it("has section 2's stand-in beside it in a preview and a check build, and a production build ends at section 1", () => {
-    for (const word of STAND_IN_WORDS) {
-      expect(production.includes(word), word).toBe(false);
-      expect(preview.includes(word), word).toBe(true);
-      expect(checking.includes(word), word).toBe(true);
+  it("holds sections 2 and 3 in every build, and the tests' sample section in none", () => {
+    for (const built of [production, preview, checking]) {
+      for (const word of SAMPLE_WORDS) expect(built.includes(word), word).toBe(false);
+      for (const word of SECTION_WORDS) expect(built.includes(word), word).toBe(true);
     }
-    // What home says there once section 1 is passed.
+    // What home says once the last written section is passed.
     expect(production).toContain('Until section ');
   });
 

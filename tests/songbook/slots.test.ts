@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
+import { STAND_IN, withStandIn } from '../support/sample-section';
 import type { ProgressEvent } from '../../src/core/events';
 import type { CourseSpec } from '../../src/engine';
 import { slotsOf as slotsOn } from '../../src/songbook/slots';
@@ -39,7 +39,8 @@ describe("the songbook's slots", () => {
   it("turn a section's tune face up once its checkpoint is passed, with the chords and the speed of its card", () => {
     const all = [...range(0, 6).map((i) => lesson(i, i)), end(checkpoint, day(9), 'passed')];
     const slots = slotsOf(all, THEORY);
-    expect(turning(slots)).toBeUndefined();
+    // The next section's tune is the one turning now, face down.
+    expect(turning(slots)).toMatchObject({ section: 2, done: 0, total: 8 });
     expect(slots[1]).toEqual({
       kind: 'earned', key: 'C', title: 'Amazing Grace', words: 'A-ma-zing grace, how sweet the sound', beat: 0.6, chords: SECTION_1.card.chords,
       notes: [[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]], stops: [0, 1, 2, 4, 5, 6, 7, 8], test: { section: SECTION_1.id, mastery: { state: 'ready' } },

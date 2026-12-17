@@ -65,7 +65,9 @@ describe('the daily review lesson', () => {
       log.push(end(run, day(log.length), lesson.kind === 'checkpoint' ? 'passed' : 'completed'));
     }
     expect(lessonsDone(log, SECTION_1).size).toBe(8);
-    expect(reviewOffered(log, THEORY.sections)).toBe(true);
+    // With section 1 alone. The course goes on to section 2.
+    expect(reviewOffered(log, [SECTION_1])).toBe(true);
+    expect(reviewOffered(log, THEORY.sections)).toBe(false);
   });
 });
 

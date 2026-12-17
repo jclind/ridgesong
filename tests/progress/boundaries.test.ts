@@ -43,8 +43,8 @@ describe('the settings', () => {
     expect(POLICY.dayLesson).toEqual({ lesson: true, checkpoint: true, review: true, practice: true, warmup: false, test: true });
     expect(POLICY.failedCheckpoint).toEqual({ inksStop: false, retry: 'at-once', countsAsDayLesson: true, missesGoToReview: true });
     expect(POLICY.freezes).toEqual({ atStart: 2, most: 2, lessonDaysToEarn: 7 });
-    expect(POLICY.checkpoint).toEqual({ questions: 10, right: 8 });
-    expect(POLICY.test).toEqual({ questions: 12, byEar: 6, missesToFail: 3, triesPerDay: 1, opensAfterDays: 4 });
+    expect(POLICY.checkpoint).toEqual({ questions: 10, right: 8, earMisses: 1 });
+    expect(POLICY.test).toEqual({ questions: 12, byEar: 6, missesToFail: 3, earMisses: 1, triesPerDay: 1, opensAfterDays: 4 });
   });
 
   it('a run kind is known only if this build writes it', () => {

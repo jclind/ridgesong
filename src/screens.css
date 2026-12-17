@@ -1856,3 +1856,8 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .when88 { order: -1; display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; line-height: 20px; font-weight: 500; color: var(--ink); white-space: nowrap; }
 .when88 > span > span { display: block; font-size: 14px; line-height: 18px; font-weight: 400; color: var(--muted); }
 .star88 { flex: none; }
+
+/* ---- round 90 ---- */
+/* A card just won says when its mastery test opens, under the strip its slot filled in: the same hollow star as the songbook's row, and one line. */
+.under33 .when90 { position: absolute; left: 0; right: 0; top: 56px; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; color: var(--muted); white-space: nowrap; }
+.when90 .star88 { width: 18px; height: 18px; color: var(--ink); }

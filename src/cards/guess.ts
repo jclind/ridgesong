@@ -7,6 +7,7 @@
 import type { Cancel, Ctx } from '../core/controller';
 import { esc, stillness } from '../shell/parts';
 import { SHEEN, SPARKS, handle, level } from './handle';
+import { HOLLOW } from './opens';
 import { cardRidge } from './ridge';
 import type { CardRidge } from './ridge';
 import { onceHeard, playTune, ridgeNotes } from './tune';
@@ -52,6 +53,8 @@ export interface GuessCardOptions {
   readonly next: string;
   /** Whether the tune plays by itself once the card has turned. */
   readonly encore?: boolean;
+  /** The day the card's mastery test opens, by its name, for a card whose test is still to open. It is said under the strip once the card has turned. */
+  readonly opens?: string;
   /** A name was picked: whether it was the tune's own, and the name. */
   onGuess(right: boolean, name: string): void;
   onNext(): void;
@@ -161,7 +164,8 @@ export function guessCard(el: HTMLElement, ctx: Pick<Ctx, 'clock' | 'sound' | 'l
   /** The songbook's strip, its newest slot still empty, and the buttons. `late` is the class that keeps each hidden until its moment. */
   function after(late: string) {
     const slots = Array.from({ length: SLOTS }, (_, i) => `<i${i < before ? ' class="in warm"' : i === before ? ' class="new"' : ''}></i>`).join('');
-    must('.under33').innerHTML = `<div class="strip${late} warm" role="img" aria-label="In your songbook: ${before + 1} tune${before ? 's' : ''}"><div class="slots">${slots}</div><small>In your songbook</small></div>`;
+    const when = options.opens === undefined ? '' : `<p class="when90${late}">${HOLLOW}<span>Mastery test opens ${esc(options.opens)}</span></p>`;
+    must('.under33').innerHTML = `<div class="strip${late} warm" role="img" aria-label="In your songbook: ${before + 1} tune${before ? 's' : ''}"><div class="slots">${slots}</div><small>In your songbook</small></div>${when}`;
     show(`<button type="button" class="pill wide${late}" id="go">${esc(options.next)}</button>${again(late)}`);
   }
   function faceUp() {
@@ -217,10 +221,10 @@ export function guessCard(el: HTMLElement, ctx: Pick<Ctx, 'clock' | 'sound' | 'l
       card.classList.add('landed');
       card.classList.remove('flipping');
       faceUp();
-      live.say(`${verdict()}. ${tune.title} is in your songbook.`);
+      live.say(`${verdict()}. ${tune.title} is in your songbook.${options.opens === undefined ? '' : ` Its mastery test opens ${options.opens}.`}`);
     });
     // What hasn't arrived yet takes no tap and no Enter.
-    for (const part of [strip, next, must('#again')]) {
+    for (const part of [strip, next, must('#again'), ...el.querySelectorAll<HTMLElement>('.when90')]) {
       part.inert = true;
       at(part === strip ? STRIP : BUTTONS, () => {
         part.inert = false;

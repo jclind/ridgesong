@@ -9,7 +9,7 @@ import { chordByNumber } from './chords';
 import type { ChordNumber } from './chords';
 import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, familyMembers, heardNotes, isListening, questionById, reviewKey } from './questions';
+import { answerMode, createQuestion, familyMembers, heardNotes, isGuided, isListening, isTested, questionById, reviewKey } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -61,7 +61,10 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
   if (answerMode(question) !== 'label') return undefined;
   const answer = question.answer as string;
   let others: string[];
-  if (question.kind === 'nameNote' || question.kind === 'hearNote') {
+  if (question.kind === 'hearNote' && section.noteTiles?.includes(answer)) {
+    // The section asks for few enough notes by ear that they are the tiles, wherever the question is asked.
+    return [...section.noteTiles];
+  } else if (question.kind === 'nameNote' || question.kind === 'hearNote') {
     others = shuffled(DEGREE_LABELS.filter((label) => label !== answer), random);
   } else if (question.kind === 'hearBass') {
     // A low note is one of the notes the taught chords stand on, and the next chord's when only one is taught.
@@ -79,9 +82,40 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
   return [answer, ...others.slice(0, CHOICES - 1)].sort(byNumber);
 }
 
-function item(section: SectionSpec, at: number, question: Question, review: boolean, random: Random): LessonItem {
-  const choices = choicesFor(section, at, question, random);
+function item(section: SectionSpec, at: number, question: Question, review: boolean, random: Random, tiles?: readonly string[]): LessonItem {
+  // A place can name its own tiles, for a question with one answer that is among them.
+  const own = tiles && typeof question.answer === 'string' && tiles.includes(question.answer) && answerMode(question) === 'label' ? tiles : undefined;
+  const choices = own ?? choicesFor(section, at, question, random);
   return choices ? { question, choices, review } : { question, review };
+}
+
+/** Whether a question may come back as a review. One that lets each answer be played first, or has no wrong answer, teaches and is done. */
+const asksAgain = (question: Question) => isTested(question) && !isGuided(question);
+
+/** A question about a note's number by sight: home, a note to tap, or a note to name. */
+const isNoteNumber = (question: Question) => question.kind === 'findHome' || question.kind === 'findNote' || question.kind === 'nameNote';
+/** What a review is one of, where a lesson should take one of them before a second: a note's number, or a word of one tune. `null` for anything else. */
+const bunch = (question: Question) => (isNoteNumber(question) ? 'note' : question.kind === 'tuneChord' ? `tune:${question.tune}` : null);
+
+/**
+ * The reviews a lesson may take, in the order to take them. A second review about a note's
+ * number, or about a word of the same tune, waits behind everything else. So the white keys
+ * of an early lesson, or three words of one tune, don't fill a later lesson's review places
+ * while a chord or a change is due.
+ */
+function fewNotes<Item extends { readonly question: Question }>(list: readonly Item[]): Item[] {
+  const seen = new Set<string>();
+  const late: Item[] = [];
+  const first = list.filter((entry) => {
+    const kind = bunch(entry.question);
+    if (kind === null || !seen.has(kind)) {
+      if (kind !== null) seen.add(kind);
+      return true;
+    }
+    late.push(entry);
+    return false;
+  });
+  return [...first, ...late];
 }
 
 /** A question, and the section to take its answer tiles from. `at` is the lesson it counts as asked in. */
@@ -125,7 +159,8 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
   const due: (Due & { readonly family: string; readonly dueDay: LocalDate; readonly rank: number })[] = [];
   for (const entry of reviewSchedule(answers, today)) {
     if (entry.dueDay > today) continue;
-    const members = membersOf(entry);
+    // A question that only teaches never comes back: a phrase tried with each ending, or a chord or note compared with its answers.
+    const members = membersOf(entry).filter(asksAgain);
     const own = members.flatMap((question) => {
       const ideas = section.ideasOf(question) ?? [];
       return ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question) ? [{ question, ideas }] : [];
@@ -153,7 +188,7 @@ function metFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
   return met.flatMap(({ questionId }) => {
     const question = questionById(questionId);
     const ideas = (question && section.ideasOf(question)) ?? [];
-    return question && ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question) ? [{ question, section, at }] : [];
+    return question && asksAgain(question) && ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question) ? [{ question, section, at }] : [];
   });
 }
 
@@ -181,7 +216,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const places = lesson.slots.filter((slot) => slot.yields).length;
   const family = seededRandom(`${seed}:${section.id}:${lessonId}:family`);
   const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier, family);
-  const reviews = lesson.review ? [...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)).slice(0, places) : due.slice(0, Math.min(LESSON_REVIEWS, places));
+  const reviews = lesson.review ? fewNotes([...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question))).slice(0, places) : fewNotes(due).slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
   // Due, met, and used all go by family, so a chord heard in one key or spacing counts as the same chord heard in another.
   const dueNow = new Map<string, ReviewItem>(reviewSchedule(answers, today).flatMap((entry) => (entry.dueDay <= today ? [[entry.family, entry] as const] : [])));
@@ -189,12 +224,23 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const familyOf = (question: Question) => reviewKey(question.id);
   /** The questions of a pool to draw from first. */
   const first = (pool: readonly Question[]) => {
-    const ahead = lesson.review ? pool.filter((question) => dueNow.has(familyOf(question))) : [];
+    // A place by ear draws any question of its pool. What is due, or never had, would make its answer the thing just missed or the new chord, and the ear would have nothing to tell apart.
+    if (pool.every(isListening)) return pool;
+    // By sight, what is due comes first in a review lesson, once, and then a question never had.
+    const ahead = lesson.review ? pool.filter((question) => dueNow.has(familyOf(question)) && !asked.has(familyOf(question))) : [];
     const unmet = pool.filter((question) => !met.has(familyOf(question)));
     return ahead.length ? ahead : unmet.length ? unmet : pool;
   };
-  const uses = new Map<string, number>(reviews.map(({ question }) => [familyOf(question), 1]));
-  const used = (question: Question) => uses.get(familyOf(question)) ?? 0;
+  /**
+   * What a lesson asks once. A chord heard in a named spacing is itself, so the same chord can
+   * come again in another key or spacing, and the last of three chords isn't known before it
+   * sounds. Everything else goes by family.
+   */
+  const useKey = (question: Question) => (question.kind === 'nameChord' && question.presentation === 'hear' && question.voicing ? question.id : familyOf(question));
+  const uses = new Map<string, number>(reviews.map(({ question }) => [useKey(question), 1]));
+  /** The families the lesson has asked from. */
+  const asked = new Set<string>(reviews.map(({ question }) => familyOf(question)));
+  const used = (question: Question) => uses.get(useKey(question)) ?? 0;
   const fresh = (pool: readonly Question[]) => pool.filter((question) => !used(question));
   /** In a review lesson, a due family drawn from a pool comes back as another of its questions, as it would in a review's place. */
   const turned = (question: Question): Question => {
@@ -204,7 +250,9 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
       const ideas = section.ideasOf(member) ?? [];
       return ideas.length > 0 && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, member);
     });
-    return freshOf(allowed.map((member) => ({ question: member })), entry, family)?.question ?? question;
+    // Not one the lesson has asked already, now that a chord heard can come twice in different spacings.
+    const unused = allowed.filter((member) => member.id === question.id || !used(member));
+    return freshOf(unused.map((member) => ({ question: member })), entry, family)?.question ?? question;
   };
 
   const draw = (pool: readonly Question[], previous: Question | undefined): Question => {
@@ -218,17 +266,26 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
       candidates = apart.length ? apart : rested;
     }
     const chosen = turned(pick(lesson.kind === 'checkpoint' ? candidates : first(candidates), random));
-    uses.set(familyOf(chosen), used(chosen) + 1);
+    uses.set(useKey(chosen), used(chosen) + 1);
+    asked.add(familyOf(chosen));
     return chosen;
   };
+
+  // A place that names its tiles names them for its questions, wherever in the lesson one of them is drawn.
+  const tilesOf = new Map<string, readonly string[]>();
+  for (const slot of lesson.slots) if (slot.tiles) for (const spec of slot.pool) tilesOf.set(createQuestion(spec).id, slot.tiles);
 
   const items: LessonItem[] = [];
   let taken = 0;
   for (const slot of lesson.slots) {
     const review = slot.yields ? reviews[taken] : undefined;
     if (review) taken += 1;
-    if (review) items.push(item(review.section, review.at, review.question, true, random));
-    else items.push(item(section, at, draw(slot.pool.map(createQuestion), items[items.length - 1]?.question), false, random));
+    if (review) {
+      items.push(item(review.section, review.at, review.question, true, random));
+      continue;
+    }
+    const drawn = draw(slot.pool.map(createQuestion), items[items.length - 1]?.question);
+    items.push(item(section, at, drawn, false, random, tilesOf.get(drawn.id)));
   }
   return { section: section.id, lesson: lessonId, items };
 }

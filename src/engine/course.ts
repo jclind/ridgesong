@@ -27,6 +27,8 @@ export interface SlotSpec {
   readonly pool: readonly QuestionSpec[];
   /** True when a due review takes this place if one is waiting. */
   readonly yields?: boolean;
+  /** The answer tiles this place shows, where the lesson means to narrow them. They are used when the drawn question's answer is one of them, and a review that takes the place keeps its own. */
+  readonly tiles?: readonly string[];
 }
 
 export const LESSON_LENGTH = 10;
@@ -115,6 +117,8 @@ export interface SectionSpec {
   readonly ideas: readonly IdeaSpec[];
   /** The chords the section teaches, each with the idea that teaches it, in teaching order. Answer tiles are drawn from these. */
   readonly chords: readonly { readonly chord: ChordNumber; readonly idea: IdeaId }[];
+  /** The notes the section asks for by ear, as the tiles of a heard note, when they are fewer than four. Left out, a heard note has four of the seven numbers. */
+  readonly noteTiles?: readonly string[];
   /** Ideas taught before lesson 1, in the first visit. */
   readonly before: readonly IdeaId[];
   /** Ideas that open only when the section is finished, such as the tune itself. */
@@ -167,6 +171,21 @@ export interface WarmupSpec {
   readonly tune: WarmupTune;
 }
 
+/**
+ * A tune a lesson asks about that is on no card and isn't the first visit's. Its notes are
+ * the ones `TUNES` holds under the same `id`.
+ */
+export interface LessonTune {
+  readonly id: string;
+  readonly title: string;
+  /** The key it plays in when a question asks about it in that key. */
+  readonly key: MajorKey;
+  /** Seconds a beat lasts. */
+  readonly beat: number;
+  /** The chords under it, each from its beat, as MIDI notes low to high. */
+  readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+}
+
 /** A section nobody has written yet. The course lists it, and the songbook keeps its slot. */
 export interface PlannedSection {
   readonly id: SectionId;
@@ -185,6 +204,8 @@ export interface CourseSpec {
   /** What a learner who has played nothing meets first. A course with none opens on home. */
   readonly warmup?: WarmupSpec;
   readonly sections: readonly SectionSpec[];
+  /** Tunes a lesson asks about that no section's card holds. */
+  readonly tunes?: readonly LessonTune[];
   /** The sections that come after those, in order. */
   readonly planned: readonly PlannedSection[];
 }
@@ -234,8 +255,14 @@ export function sectionsBefore(course: CourseSpec, section: SectionSpec): readon
   return course.sections.slice(0, Math.max(0, course.sections.findIndex((item) => item.id === section.id)));
 }
 
+/** A lesson's and a section's questions, worked out once each. Course data doesn't change while the app runs, and a section's lessons hold a few hundred specs between them. */
+const LESSON_POOLS = new WeakMap<LessonSpec, readonly Question[]>();
+const SECTION_POOLS = new WeakMap<SectionSpec, readonly Question[]>();
+
 /** Every different question a lesson's slots can draw. */
 export function lessonPool(lesson: LessonSpec): readonly Question[] {
+  const known = LESSON_POOLS.get(lesson);
+  if (known) return known;
   const seen = new Map<string, Question>();
   for (const slot of lesson.slots) {
     for (const spec of slot.pool) {
@@ -243,12 +270,18 @@ export function lessonPool(lesson: LessonSpec): readonly Question[] {
       seen.set(question.id, question);
     }
   }
-  return [...seen.values()];
+  const pool = [...seen.values()];
+  LESSON_POOLS.set(lesson, pool);
+  return pool;
 }
 
 /** Every different question the section's lessons can draw. The mastery test's own questions are not in it. */
 export function sectionPool(section: SectionSpec): readonly Question[] {
+  const known = SECTION_POOLS.get(section);
+  if (known) return known;
   const seen = new Map<string, Question>();
   for (const lesson of section.lessons) for (const question of lessonPool(lesson)) seen.set(question.id, question);
-  return [...seen.values()];
+  const pool = [...seen.values()];
+  SECTION_POOLS.set(section, pool);
+  return pool;
 }

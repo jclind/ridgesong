@@ -4,8 +4,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
-import { SECTION_1 } from '../../src/courses/theory';
-import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
+import { SECTION_1, SECTION_2, SECTION_3 } from '../../src/courses/theory';
+import { STAND_IN, withStandIn } from '../support/sample-section';
 import { buildLesson, createQuestion, lessonPool } from '../../src/engine';
 import type { Question } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';
@@ -99,6 +99,59 @@ describe('askFor on every question a lesson can ask', () => {
       expect(ask.target.every((key) => key >= 60 && key <= 76)).toBe(true);
       expect(() => askFor(item)).toThrow(/No tune/);
     }
+  });
+
+  it("plays an earlier section's tune in the key the question asks in, its notes and its chords moved the same way", () => {
+    const stop = 5;
+    const ask = (key: 'C' | 'G') => askFor({ question: createQuestion({ kind: 'tuneChord', key, tune: 'amazing-grace', stop }), choices: ['1', '4', '5'], review: false }, { section: SECTION_2, course: THEORY });
+    const [inC, inG] = [ask('C'), ask('G')];
+    if (inC.form !== 'tune' || inG.form !== 'tune') throw new Error('not a tune question');
+    expect(inC.tune.notes).toEqual([[67, 1], [72, 2], [76, 0.5], [72, 0.5], [76, 2], [74, 1], [72, 2], [69, 1], [67, 2]]);
+    // G is a fourth below C, which is the shorter way there.
+    expect(inG.tune.notes).toEqual(inC.tune.notes.map(([midi, beats]) => [midi - 5, beats]));
+    expect(inG.tune.chords).toEqual(SECTION_1.card.chords.map(({ beat, notes }) => ({ beat, notes: notes.map((midi) => midi - 5) })));
+    expect([inC.key, inG.key, inC.title, inG.title]).toEqual(['C', 'G', 'Amazing Grace', 'Amazing Grace']);
+    expect(inG.answer).toBe(inC.answer);
+  });
+
+  it('plays a tune that is on no card from the course, and refuses one the course has no way to play', () => {
+    const [extra] = THEORY.tunes ?? [];
+    if (!extra) throw new Error('the course has no lesson tune');
+    const question = createQuestion({ kind: 'tuneChord', key: 'G', tune: 'loch-lomond', stop: 4 });
+    const item = { question, choices: ['1', '4', '5', '6m'], review: false };
+    const ask = askFor(item, { section: SECTION_3, course: THEORY });
+    expect(ask).toMatchObject({ form: 'tune', title: 'Loch Lomond', answer: '6m', key: 'G' });
+    if (ask.form !== 'tune') return;
+    expect(ask.tune.chords).toEqual(extra.chords);
+    expect(ask.tune.notes).toHaveLength(21);
+    expect(ask.tune.notes[0]).toEqual([62, 1]);
+    expect(ask.words).toHaveLength(21);
+    expect(() => askFor(item, { section: SECTION_3, course: { ...THEORY, tunes: [] } })).toThrow(/No tune/);
+  });
+
+  it('every tune question of sections 2 and 3 has its tune to play', () => {
+    for (const section of [SECTION_2, SECTION_3]) {
+      const specs = [...section.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)), ...section.testOnly].filter((spec) => spec.kind === 'tuneChord');
+      expect(specs.length).toBeGreaterThan(0);
+      for (const spec of specs) {
+        const ask = askFor({ question: createQuestion(spec), choices: ['1', '4', '5'], review: false }, { section, course: THEORY });
+        expect(ask.form).toBe('tune');
+        if (ask.form === 'tune') expect(ask.tune.notes.every(([midi]) => midi >= 55 && midi <= 84)).toBe(true);
+      }
+    }
+  });
+
+  it('shows a chord to name from its root, as its lesson teaches it, where its three keys fit the keyboard', () => {
+    const shown = (key: 'C' | 'G', chord: '1' | '4' | '5' | '6m') => {
+      const ask = askFor({ question: createQuestion({ kind: 'nameChord', key, chord, presentation: 'see' }), choices: ['1', '4', '5', '6m'], review: false });
+      return ask.form === 'shown' ? ask.shown : [];
+    };
+    // E minor is E, G, B, low to high, and not G, B, E.
+    expect(shown('G', '6m')).toEqual([64, 67, 71]);
+    expect(shown('C', '6m')).toEqual([69, 72, 76]);
+    expect(shown('C', '1')).toEqual([60, 64, 67]);
+    expect(shown('G', '5')).toEqual([62, 66, 69]);
+    for (const key of ['C', 'G'] as const) for (const chord of ['1', '4', '5', '6m'] as const) expect(shown(key, chord).every((midi) => midi >= 60 && midi <= 76), `${key} ${chord}`).toBe(true);
   });
 
   it('draws every note of the tune under a tune question, whichever of them the section has stops on', () => {

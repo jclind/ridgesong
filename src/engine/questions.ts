@@ -23,10 +23,10 @@ export type QuestionSpec =
   | { readonly kind: 'transposeChord'; readonly sourceKey: Key; readonly targetKey: Key; readonly degree: Degree }
   | { readonly kind: 'findNote'; readonly key: Key; readonly degree: Degree }
   | { readonly kind: 'nameNote'; readonly key: Key; readonly degree: Degree }
-  | { readonly kind: 'hearNote'; readonly key: Key; readonly degree: Degree }
+  | { readonly kind: 'hearNote'; readonly key: Key; readonly degree: Degree; readonly presentation?: 'compare' }
   | { readonly kind: 'followChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'fillChange'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly missing: number }
-  | { readonly kind: 'pickChange'; readonly key: Key; readonly steps: readonly ChordNumber[] }
+  | { readonly kind: 'pickChange'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly given?: readonly number[] }
   | { readonly kind: 'readChart'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly bar: number }
   | { readonly kind: 'moveChart'; readonly sourceKey: Key; readonly targetKey: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number }
@@ -95,11 +95,12 @@ export interface NameNoteQuestion extends QuestionBase {
   readonly midi: number;
   readonly answer: `${Degree}`;
 }
-/** Hear a note after the cadence and pick its scale number. */
+/** Hear a note after the cadence and pick its scale number. Compared, each answer can be played beside it first, which is how a note is first heard. */
 export interface HearNoteQuestion extends QuestionBase {
   readonly kind: 'hearNote';
   readonly key: Key;
   readonly degree: Degree;
+  readonly presentation?: 'compare';
   readonly midi: number;
   readonly cadence: readonly VoicedChord[];
   readonly answer: `${Degree}`;
@@ -135,11 +136,13 @@ export interface FillChangeQuestion extends QuestionBase {
   readonly chords: readonly (readonly number[])[];
   readonly answer: ChordNumber;
 }
-/** Four chords are heard after the cadence, and the learner names each one in order. */
+/** Four chords are heard after the cadence, and the learner names each one in order. With some places given, those numbers show and the learner names the rest, which is the step between one chord left out and all four. */
 export interface PickChangeQuestion extends QuestionBase {
   readonly kind: 'pickChange';
   readonly key: Key;
   readonly steps: readonly ChordNumber[];
+  /** The places whose numbers show, counting from 0 and going up. Left out, none does. */
+  readonly given?: readonly number[];
   /** Each chord as it sounds, its root the lowest note. */
   readonly chords: readonly (readonly number[])[];
   readonly cadence: readonly VoicedChord[];
@@ -332,8 +335,11 @@ export function createQuestion(spec: QuestionSpec): Question {
     }
     case 'hearNote': {
       const degree = degreeOf(spec.degree);
+      if (spec.presentation !== undefined && spec.presentation !== 'compare') throw new Error('A heard note is compared or it is heard alone');
+      const compared = spec.presentation === 'compare';
       return {
-        kind: spec.kind, key: spec.key, degree, id: questionId(spec.kind, spec.key, degree), prompt: 'Which number is this note?',
+        kind: spec.kind, key: spec.key, degree, ...(compared ? { presentation: 'compare' as const } : {}),
+        id: compared ? questionId(spec.kind, spec.key, degree, 'compare') : questionId(spec.kind, spec.key, degree), prompt: 'Which number is this note?',
         midi: scalePitch(spec.key, degree - 1, NOTE_OCTAVE).midi, cadence: cadence(spec.key), answer: `${degree}`,
       };
     }
@@ -364,7 +370,14 @@ export function createQuestion(spec: QuestionSpec): Question {
     case 'pickChange': {
       const chords = heardChange(spec.key, spec.steps, PICK_STEPS, PICK_STEPS);
       const steps = [...spec.steps];
-      return { kind: spec.kind, key: spec.key, steps, id: questionId(spec.kind, spec.key, steps.join('-')), prompt: 'Name each chord', chords, cadence: cadence(spec.key), answer: steps };
+      const given = spec.given === undefined ? undefined : [...spec.given];
+      // Given places go up, each a place of the change, and at least two are left to name. One left out is the question with a chord missing.
+      if (given && (!given.length || given.some((place, index) => !Number.isInteger(place) || place < 0 || place >= steps.length || place <= (given[index - 1] ?? -1)) || steps.length - given.length < 2)) throw new Error('A change with places given shows some of its chords and leaves two or more to name');
+      return {
+        kind: spec.kind, key: spec.key, steps, ...(given ? { given } : {}),
+        id: given ? questionId(spec.kind, spec.key, steps.join('-'), given.join('.')) : questionId(spec.kind, spec.key, steps.join('-')),
+        prompt: given ? 'Name the missing chords' : 'Name each chord', chords, cadence: cadence(spec.key), answer: steps,
+      };
     }
     case 'readChart': {
       const chords = chartChords(spec.key, spec.steps);
@@ -428,10 +441,10 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
     case 'transposeChord': return only(3) && second && isKey(second) ? { kind, sourceKey: key, targetKey: second, degree: Number(third) as Degree } : null;
     case 'findNote':
     case 'nameNote':
-    case 'hearNote': return only(2) ? { kind, key, degree: Number(second) as Degree } : null;
+    case 'hearNote': return only(2) ? { kind, key, degree: Number(second) as Degree } : kind === 'hearNote' && only(3) && third === 'compare' ? { kind, key, degree: Number(second) as Degree, presentation: 'compare' } : null;
     case 'followChange': return { kind, key, steps: parts.slice(1) as ChordNumber[] };
     case 'fillChange': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], missing: Number(third) } : null;
-    case 'pickChange': return only(2) && second ? { kind, key, steps: second.split('-') as ChordNumber[] } : null;
+    case 'pickChange': return only(2) && second ? { kind, key, steps: second.split('-') as ChordNumber[] } : only(3) && second && third ? { kind, key, steps: second.split('-') as ChordNumber[], given: third.split('.').map(Number) } : null;
     case 'readChart': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], bar: Number(third) } : null;
     case 'moveChart': return only(3) && second && isKey(second) && third ? { kind, sourceKey: key, targetKey: second, steps: third.split('-') as ChordNumber[] } : null;
     case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
@@ -479,7 +492,7 @@ export function reviewKey(id: string): string {
   if (!question) return id;
   const family = question.kind === 'nameChord' && question.presentation === 'hear'
     ? `${HEARD_CHORD}:${question.chord}`
-    : question.kind === 'hearNote' ? `${HEARD_NOTE}:${question.degree}`
+    : question.kind === 'hearNote' && question.presentation !== 'compare' ? `${HEARD_NOTE}:${question.degree}`
       : question.kind === 'hearBass' ? `${HEARD_BASS}:${question.chord}` : id;
   FAMILY_OF.set(id, family);
   return family;
@@ -575,12 +588,18 @@ export function isListening(question: Question): boolean {
     || (question.kind === 'nameChord' && question.presentation !== 'see');
 }
 
+/** Whether the question an ID names is answered by ear. An ID this build can't rebuild is not. */
+export function isHeardId(id: QuestionId): boolean {
+  const question = questionById(id);
+  return question !== null && isListening(question);
+}
+
 /**
- * True for a listening question that lets the learner play each answer first. It is how a chord is first heard, so it waits for no listening delay.
+ * True for a listening question that lets the learner play each answer first. It is how a chord or a note is first heard, so it waits for no listening delay.
  * A phrase tried with each ending is one too.
  */
 export function isGuided(question: Question): boolean {
-  return (question.kind === 'nameChord' && question.presentation === 'compare') || question.kind === 'findHomeChord';
+  return ((question.kind === 'nameChord' || question.kind === 'hearNote') && question.presentation === 'compare') || question.kind === 'findHomeChord';
 }
 
 /**

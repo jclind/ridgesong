@@ -6,14 +6,14 @@ import { importsIn } from '../support/imports';
 /** Each screen's folder, the files this test knows, and the other screens' modules it may read. */
 const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonly string[] }>> = {
   about: { files: ['index.ts'], from: ['../cards/ridge', '../home/ridge', '../lesson/next', '../songbook/slots'] },
-  cards: { files: ['face.ts', 'guess.ts', 'handle.ts', 'ridge.ts', 'section.ts', 'tune.ts'], from: ['../home/ridge'] },
-  checkpoint: { files: ['card.ts', 'climb.ts', 'draw.ts', 'index.ts', 'lanterns.ts', 'sparks.ts', 'topic.ts'], from: ['../cards/guess', '../cards/section', '../home/ridge', '../lesson/next'] },
+  cards: { files: ['face.ts', 'guess.ts', 'handle.ts', 'opens.ts', 'ridge.ts', 'section.ts', 'tune.ts'], from: ['../home/ridge', '../streak/weeks'] },
+  checkpoint: { files: ['card.ts', 'climb.ts', 'draw.ts', 'index.ts', 'lanterns.ts', 'sparks.ts', 'topic.ts'], from: ['../cards/guess', '../cards/opens', '../cards/section', '../home/ridge', '../lesson/next'] },
   'course-page': { files: ['index.ts'], from: ['../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },
   first: { files: ['card.ts', 'hello.ts', 'index.ts', 'keys.ts', 'opening.ts', 'place.ts', 'tune.ts'], from: ['../cards/guess', '../lesson/asks', '../lesson/keys', '../lesson/next', '../lesson/screen', '../lesson/sitting'] },
   home: { files: ['index.ts', 'move.ts', 'range.ts', 'ridge.ts', 'slide.ts'], from: ['../lesson/next', '../tabs'] },
   'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../lesson/next', '../streak/octave', '../streak/weeks'] },
   mastery: { files: ['blur.ts', 'index.ts', 'intro.ts', 'miss.ts', 'pass.ts', 'skills.ts'], from: ['../cards/face', '../cards/handle', '../cards/section', '../cards/tune', '../lesson/asks', '../lesson/next', '../lesson/run', '../lesson/screen'] },
-  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../streak/weeks', '../tabs'] },
+  songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/opens', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'rest.ts', 'weeks.ts'], from: ['../lesson/next'] },
   tabs: { files: ['index.ts'], from: [] },
 };

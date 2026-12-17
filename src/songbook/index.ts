@@ -8,17 +8,16 @@
  */
 import { BADGE, FOIL, cardFace } from '../cards/face';
 import { SHEEN, handle, level } from '../cards/handle';
+import { HOLLOW, opensOn } from '../cards/opens';
 import { cardRidge } from '../cards/ridge';
 import { onceHeard, playTune, ridgeNotes } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
-import { addDays } from '../core/day';
 import type { LocalDate } from '../core/day';
 import type { CourseSpec } from '../engine/course';
 import { nextUp } from '../lesson/next';
 import { TOMORROW } from '../mastery/miss';
 import { esc, stillness } from '../shell/parts';
 import type { AppRoute, SongbookRoute } from '../shell/routes';
-import { weekday } from '../streak/weeks';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import { slotsOf } from './slots';
 import type { EarnedSlot, Mastery, Slot, TurningSlot } from './slots';
@@ -43,14 +42,6 @@ const FOLD = '<svg class="fold65" viewBox="0 0 24 24" aria-hidden="true"><path c
 
 const done = ({ done: count, total }: TurningSlot) => `${count} of ${total} lessons done`;
 
-/** The test button's star, hollow while there's no try to take. */
-const HOLLOW = '<svg class="star88" width="20" height="20" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.2l2.7 5.5 6 .9-4.35 4.25 1 6L11 16l-5.35 2.85 1-6L2.3 8.6l6-.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
-/** The day a test opens, `days` after `today`, by its name. The wait is shorter than a week, so the name says which day. */
-export function opensOn(today: LocalDate, days: number): string {
-  if (days === 1) return 'tomorrow';
-  return WEEKDAYS[weekday(addDays(today, days))] ?? 'soon';
-}
 /** When the next try is, for a card with none to take today: the day the test opens, or tomorrow once today's is used. Empty for any other card. */
 function nextTry(mastery: Mastery, today: LocalDate): string {
   if (mastery.state === 'waiting') return `Opens ${opensOn(today, mastery.days)}`;

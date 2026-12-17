@@ -7,7 +7,7 @@ import { sectionPool } from './course';
 import type { SectionSpec } from './course';
 import { choicesFor } from './lesson';
 import type { LessonItem } from './lesson';
-import { createQuestion, isTested } from './questions';
+import { createQuestion, isGuided, isTested } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -17,7 +17,7 @@ import type { Skill } from './skills';
 /** The skills that share out a test, the ones to get a spare question first. The tune is not among them: it comes at the end. */
 const SHARING: readonly Skill[] = ['build', 'hearChord', 'find', 'name', 'hearNote'];
 /** How many questions about the tune end a test, and how many are in a practice lesson on everything. */
-const TUNE = { test: 3, practice: 1 } as const;
+const TUNE = { test: 1, practice: 1 } as const;
 /** A practice lesson's questions in order: `M` from the skills that were missed, `O` from the others. */
 const PRACTICE = ['M', 'M', 'O', 'M', 'M', 'O', 'M', 'M'] as const;
 export const PRACTICE_LENGTH = PRACTICE.length;
@@ -26,12 +26,15 @@ const MISSED_AT: readonly number[] = [1, 2, 4];
 
 /** Every question a section's card may ask: what its lessons teach, and the test's own. A question that only teaches is left out. */
 export function cardPool(section: SectionSpec): readonly Question[] {
-  return [...sectionPool(section), ...section.testOnly.map(createQuestion)].filter(isTested);
+  // A question that lets each answer be played teaches and doesn't test.
+  return [...sectionPool(section), ...section.testOnly.map(createQuestion)].filter((question) => isTested(question) && !isGuided(question));
 }
 
 /** Draws a section's questions with none repeated, and gives them out by skill. */
 function dealer(section: SectionSpec, random: Random) {
   const used = new Set<string>();
+  let whole = false;
+  const isWhole = (question: Question) => question.kind === 'pickChange' && !question.given;
   const decks = new Map<Skill, Question[]>();
   for (const question of shuffled(cardPool(section), random)) decks.set(skillOfQuestion(question), [...(decks.get(skillOfQuestion(question)) ?? []), question]);
   // Two questions answered on the keys can read the same, such as finding home and finding 1. One of them is enough.
@@ -41,8 +44,12 @@ function dealer(section: SectionSpec, random: Random) {
     use: (question: Question) => void used.add(question.id).add(reads(question)),
     /** A fresh question of a skill, one that `first` likes if there is one, or `undefined` when the skill has none left. */
     draw(skill: Skill, first: (question: Question) => boolean = () => false): Question | undefined {
-      const left = (decks.get(skill) ?? []).filter((question) => !used.has(question.id) && !used.has(reads(question)));
+      const fresh = (decks.get(skill) ?? []).filter((question) => !used.has(question.id) && !used.has(reads(question)));
+      // One change named whole is enough for a test or a practice lesson: four chords right at once, where one miss by ear is all a pass allows.
+      const light = whole ? fresh.filter((question) => !isWhole(question)) : fresh;
+      const left = light.length ? light : fresh;
       const drawn = left.find(first) ?? left[0];
+      if (drawn && isWhole(drawn)) whole = true;
       if (drawn) used.add(drawn.id).add(reads(drawn));
       return drawn;
     },
@@ -59,9 +66,11 @@ const BY_SIGHT: readonly Skill[] = ['build', 'find', 'name'];
  */
 function spread(section: SectionSpec, count: number, tune: number, random: Random, byEar?: number): readonly Question[] {
   const deal = dealer(section, random);
+  // A question about a tune is about the section's own tune first, which no lesson asks about.
+  const own = (question: Question) => question.kind === 'tuneChord' && question.tune === section.tune.id;
   const draw = (skill: Skill, most: number) => {
     const drawn: Question[] = [];
-    for (let question; drawn.length < most && (question = deal.draw(skill)); ) drawn.push(question);
+    for (let question; drawn.length < most && (question = deal.draw(skill, own)); ) drawn.push(question);
     return drawn;
   };
   const last = draw('tune', Math.min(tune, count));

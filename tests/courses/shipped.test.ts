@@ -35,14 +35,15 @@ describe('shipped IDs', () => {
     const [old] = first?.replaces ?? [];
     if (!first || !old) throw new Error('section 1 no longer replaces section c');
     const renamed = { ...first, lessons: first.lessons.map((lesson) => (lesson.id === 'low-note' ? { ...lesson, id: 'the-low-note' } : lesson)) };
-    expect(orphans({ ...THEORY, sections: [renamed] })).toEqual(['three-chords/low-note']);
+    expect(orphans({ ...THEORY, sections: [renamed, ...THEORY.sections.slice(1)] })).toEqual(['three-chords/low-note']);
 
     // Section c's lessons are gone from the course, so each is in the map of the section that took its place, with something it counts as or with nothing.
     const { 'chord-1': dropped, ...rest } = old.lessons;
     expect(dropped).toBe('one-chord');
-    expect(orphans({ ...THEORY, sections: [{ ...first, replaces: [{ ...old, lessons: rest }] }] })).toEqual(['c/chord-1']);
+    const others = THEORY.sections.slice(1);
+    expect(orphans({ ...THEORY, sections: [{ ...first, replaces: [{ ...old, lessons: rest }] }, ...others] })).toEqual(['c/chord-1']);
     const { replaces: gone, ...alone } = first;
     expect(gone).toHaveLength(1);
-    expect(orphans({ ...THEORY, sections: [alone] })).toHaveLength(9);
+    expect(orphans({ ...THEORY, sections: [alone, ...others] })).toHaveLength(9);
   });
 });

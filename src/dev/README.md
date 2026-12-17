@@ -24,28 +24,32 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `checkpoint-last` | On the checkpoint's tenth question, eight right. |
 | `checkpoint-edge` | On the checkpoint's tenth question, seven right and two missed. |
 | `checkpoint-failed` | Checkpoint failed today. Still the next stop, today kept. |
-| `section-done` | Checkpoint passed today. Review lesson on offer, or section 2 where there is one. |
-| `section-2-partway` | Three lessons of section 2 done, the third today. Needs a course with a section 2. |
-| `heard-change` | Five lessons of section 2 done. Its sixth is open today on its first question, a change heard with one chord left out. The next names four chords by ear. |
-| `two-keys` | Six lessons of section 2 done. Its seventh is open today on its first question, a chord to build in G and then in C. Needs a course with a section 2. |
-| `read-chart` | Six lessons of section 2 done. Its seventh is open today on its second question, a chord chart with one bar to name. The next moves a chart to C. |
-| `tune-and-home` | Six lessons of section 2 done. Its seventh is open today on its fourth question, the chord under a word of the first visit's tune. The next asks which ending sounds like home. |
-| `section-2-checkpoint-next` | Every lesson of section 2 done, the last one yesterday. Its checkpoint is next. Needs a course with a section 2. |
-| `section-2-last` | On the tenth question of section 2's checkpoint, eight right. |
-| `section-2-done` | Section 2's checkpoint passed today. |
-| `review-due` | Section finished yesterday. Today open. |
-| `review-done` | Section finished yesterday, today's review lesson done. |
+| `section-done` | Section 1's checkpoint passed today. Section 2 is next. |
+| `section-2-partway` | Three lessons of section 2 done, the third today. |
+| `section-2-lesson-1` to `section-2-lesson-7`, `section-3-lesson-1` to `section-3-lesson-7` | That lesson is next, everything before it done, one a day. Today open. |
+| `two-keys` | Section 2's third lesson is open today on its first question, a chord to build in C and then in G. |
+| `read-chart` | The same lesson, open on its second question, a chord chart in G with one bar to name. The next moves a chart from C to G. |
+| `four-chords` | Section 2's fourth lesson is open today on its first question, four chords to name by ear. |
+| `heard-change` | Section 2's seventh lesson is open today on its third question, a change heard with one chord left out. The next names four chords by ear. |
+| `earned-tune` | The same lesson, open on its first question, the chord under a word of section 1's tune. |
+| `tune-and-home` | Section 3's seventh lesson is open today on its first question, the chord under a word of a tune that is on no card. The next asks which ending sounds like home. |
+| `which-is-home` | Section 3's fourth lesson is open today on its first question, which asks which ending sounds like home. |
+| `section-2-checkpoint-next`, `section-3-checkpoint-next` | Every lesson of that section done, the last one yesterday. Its checkpoint is next. |
+| `section-2-last`, `section-3-last` | On the tenth question of that section's checkpoint, eight right. |
+| `section-2-done`, `section-3-done` | That section's checkpoint passed today. |
+| `review-due` | Every section finished, the last one yesterday. Today open, and the review is what there is to play. |
+| `review-done` | Every section finished, and today's review lesson done. |
 | `freeze-used` | One missed day, covered by a freeze. One freeze left. |
 | `freezes-gone` | Two missed days, each covered. Streak 5, no freezes, the next in 3 days of lessons. |
 | `streak-lost` | Three lessons, then three missed days. Streak 0, no freezes. |
-| `test-waiting` | Section finished yesterday. Its mastery test opens in three days, and its card offers a practice lesson. |
-| `test-ready` | Section finished four days ago, a review lesson each day since. Its mastery test opens today, not tried. |
+| `test-waiting` | Section 1 finished yesterday. Its mastery test opens in three days, and its card offers a practice lesson. |
+| `test-ready` | Section 1 finished four days ago, a lesson of section 2 each day since. Its mastery test opens today, not tried. |
 | `test-last` | On the mastery test's twelfth question, no misses. It passes on either answer. |
 | `test-edge` | On the mastery test's eleventh question, two misses. Another ends it. |
 | `test-open` | Today's mastery test try is five questions in. |
 | `test-failed` | Today's try failed. Next try tomorrow. |
 | `mastered` | Mastery test passed today. |
-| `year` | The section, then a review lesson a day for a year. For speed checks. |
+| `year` | Every section, then a review lesson a day for a year. For speed checks. |
 
 A new state is a few lines in `SEED_STATES` and a test in `tests/dev/seed.test.ts` that says what the progress rules make of it. The test that lists the names fails until both are there.
 

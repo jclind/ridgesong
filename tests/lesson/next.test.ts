@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { ProgressEvent } from '../../src/core/events';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { STAND_IN, withStandIn } from '../../src/courses/theory/stand-in';
+import { STAND_IN, withStandIn } from '../support/sample-section';
 import { movedOnFrom, nextUp, playLabel, startWords } from '../../src/lesson/next';
 import { answer, day, end, runs } from '../support/log';
 
 const lessons = SECTION_1.lessons.filter((lesson) => lesson.kind === 'lesson').map((lesson) => lesson.id);
 const first = (count: number): ProgressEvent[] => lessons.slice(0, count).map((id) => end(runs.lesson(id, SECTION_1.id), day(0)));
 const checkpoint = SECTION_1.lessons.find((lesson) => lesson.kind === 'checkpoint')?.id ?? '';
+/** A course that ends at section 1, for what a learner meets when no section is left. */
+const ONE = { ...THEORY, sections: [SECTION_1] };
 
 describe('what the learner plays next', () => {
   it('is lesson 1, with the flag on the first stop, for someone who has played nothing', () => {
@@ -29,7 +31,7 @@ describe('what the learner plays next', () => {
   });
 
   it('with every stop done, has no flag and offers the review', () => {
-    const up = nextUp([...first(7), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'passed')], THEORY);
+    const up = nextUp([...first(7), end(runs.checkpoint(checkpoint, SECTION_1.id), day(1), 'passed')], ONE);
     expect(up).toMatchObject({ stop: null, lesson: null, number: 8, waitingFor: 'section', partway: false, route: { name: 'review' } });
     expect(up.done.size).toBe(8);
     expect(playLabel(up)).toBe('Start the review');
@@ -67,14 +69,14 @@ describe("a lesson left partway, and what home's and the course's button says", 
   });
 
   it('with nothing left it starts the review, and picks one left partway back up', () => {
-    expect(says(passed, THEORY)).toEqual(['Start', 'Keep going']);
+    expect(says(passed, ONE)).toEqual(['Start', 'Keep going']);
     const [done, left] = [runs.review(), runs.review()];
     const log = [...passed, answer(done, day(10)), end(done, day(10))];
-    expect(says(log, THEORY)).toEqual(['Start', 'Keep going']);
+    expect(says(log, ONE)).toEqual(['Start', 'Keep going']);
     const open = [...log, answer(left, day(11))];
-    expect(says(open, THEORY)).toEqual(['Resume', 'Resume']);
-    expect(nextUp(open, THEORY)).toMatchObject({ partway: true, route: { name: 'review', params: { run: left.id } } });
-    expect(playLabel(nextUp(open, THEORY))).toBe('Resume the review');
+    expect(says(open, ONE)).toEqual(['Resume', 'Resume']);
+    expect(nextUp(open, ONE)).toMatchObject({ partway: true, route: { name: 'review', params: { run: left.id } } });
+    expect(playLabel(nextUp(open, ONE))).toBe('Resume the review');
     // With another section to play, a lesson is next, and the review left open waits.
     expect(nextUp(open, two)).toMatchObject({ partway: false, route: { name: 'lesson' } });
   });
@@ -127,7 +129,7 @@ describe('the lesson that moves the learner on to the next section', () => {
 
   it('moves nobody once the next section is begun, and nobody where there is no next section', () => {
     expect(movedOnFrom([...passed, end(runs.lesson(STAND_IN.lessons[0]?.id, STAND_IN.id), day(10))], two, pass.run.id)).toBeNull();
-    expect(movedOnFrom(passed, THEORY, pass.run.id)).toBeNull();
+    expect(movedOnFrom(passed, ONE, pass.run.id)).toBeNull();
     const all = [...passed, ...STAND_IN.lessons.map((lesson) => end(lesson.kind === 'checkpoint' ? runs.checkpoint(lesson.id, STAND_IN.id) : runs.lesson(lesson.id, STAND_IN.id), day(11), lesson.kind === 'checkpoint' ? 'passed' : 'completed'))];
     expect(movedOnFrom(all, two, all.at(-1)?.run.id ?? '')).toBeNull();
     expect(nextUp(all, two)).toMatchObject({ section: { id: STAND_IN.id }, stop: null, waitingFor: 'section' });

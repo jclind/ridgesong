@@ -1,0 +1,245 @@
+/**
+ * What a learner can't work out from the screen alone. Each rule here closes a shortcut a
+ * review of the lessons found: an answer the visible chords give away, a place in a
+ * checkpoint that always holds the same chord, an answer tile that is never right.
+ */
+import { describe, expect, it } from 'vitest';
+import { THEORY } from '../../src/courses';
+import { buildLesson, buildTest, cardPool, createQuestion, isGuided, isListening, sectionsBefore } from '../../src/engine';
+import type { LessonItem, QuestionSpec, SectionSpec } from '../../src/engine';
+import { POLICY } from '../../src/progress';
+
+const SEEDS = Array.from({ length: 60 }, (_, index) => `run-${index}`);
+const built = (section: SectionSpec, lesson: string, seed: string): readonly LessonItem[] => buildLesson(section, lesson, [], '2026-12-16', seed, sectionsBefore(THEORY, section)).items;
+const specsOf = (section: SectionSpec): readonly QuestionSpec[] => section.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool));
+const share = (counts: Map<string, number>, of: string) => (counts.get(of) ?? 0) / [...counts.values()].reduce((sum, n) => sum + n, 0);
+
+describe('a change heard with a chord left out', () => {
+  it('shows chords that never say which one is missing: each thing the screen can show has every taught chord as its answer', () => {
+    for (const section of THEORY.sections) {
+      const tiles = section.chords.length;
+      const seen = new Map<string, Set<string>>();
+      for (const spec of specsOf(section)) {
+        // A phrase with its ending to name has two tiles of its own, and is held to its own rule with section 3.
+        if (spec.kind !== 'fillChange' || (spec.missing === 3 && section.id === 'six-minor' && ['1', '6m'].includes(spec.steps[3] ?? '') && spec.steps.length === 4 && ['1 4 5', '6m 4 5', '6m 5 4'].includes(spec.steps.slice(0, 3).join(' ')))) continue;
+        const shown = `${spec.key} ${spec.steps.map((step, place) => (place === spec.missing ? '?' : step)).join(' ')}`;
+        seen.set(shown, (seen.get(shown) ?? new Set()).add(spec.steps[spec.missing] ?? ''));
+      }
+      expect(seen.size, section.id).toBeGreaterThanOrEqual(3);
+      for (const [shown, answers] of seen) expect(answers.size, `${section.id}: ${shown}`).toBe(tiles);
+    }
+  });
+
+  it('has changes that show only the 1, so the 4 and the 5 have no number on the screen to be matched to by sound', () => {
+    for (const section of THEORY.sections.slice(0, 2)) {
+      const bare = [...new Map(specsOf(section).flatMap((spec) => (spec.kind === 'fillChange' && spec.steps.every((step, place) => place === spec.missing || step === '1') ? [[createQuestion(spec).id, spec] as const] : []))).values()];
+      expect(new Set(bare.map((spec) => spec.steps[spec.missing])), section.id).toEqual(new Set(['1', '4', '5']));
+    }
+  });
+
+  it('is right for the chord that is not on the screen no more often than a guess would be', () => {
+    for (const section of THEORY.sections) {
+      const all = [...new Map(specsOf(section).flatMap((spec) => (spec.kind === 'fillChange' && spec.missing !== 3 ? [[createQuestion(spec).id, spec] as const] : []))).values()];
+      // A learner who never listens picks a tile whose chord is not on the screen. With two such tiles that is a coin flip.
+      const tiles = section.chords.map(({ chord }) => chord as string);
+      const chance = all.map((spec) => {
+        const absent = tiles.filter((tile) => !spec.steps.some((step, place) => place !== spec.missing && step === tile));
+        return absent.includes(spec.steps[spec.missing] ?? '') ? 1 / absent.length : 0;
+      });
+      expect(chance.reduce((sum, one) => sum + one, 0) / all.length, section.id).toBeLessThanOrEqual(1 / tiles.length + 0.01);
+    }
+  });
+});
+
+describe('a checkpoint', () => {
+  it('has no place by ear that holds the same answer every time', () => {
+    for (const section of THEORY.sections) {
+      const checkpoint = section.lessons.at(-1)?.id ?? '';
+      const answers = Array.from({ length: 10 }, () => new Set<string>());
+      for (const seed of SEEDS) built(section, checkpoint, seed).forEach(({ question }, place) => answers[place]?.add(isListening(question) ? JSON.stringify(question.answer) : '-'));
+      answers.forEach((seen, place) => {
+        if (!seen.has('-')) expect(seen.size, `${section.id} place ${place + 1}`).toBeGreaterThanOrEqual(3);
+      });
+    }
+  });
+
+  it('is five by ear and five by sight in every section, and a pass allows one miss by ear', () => {
+    expect(POLICY.checkpoint).toMatchObject({ questions: 10, right: 8, earMisses: 1 });
+    for (const section of THEORY.sections) {
+      for (const seed of SEEDS.slice(0, 20)) {
+        const items = built(section, section.lessons.at(-1)?.id ?? '', seed);
+        expect(items.filter(({ question }) => isListening(question)), section.id).toHaveLength(5);
+        expect(items.some(({ question }) => isGuided(question)), section.id).toBe(false);
+        // The second place is by sight, so a try's first two answers are never both by ear.
+        expect(items[1] !== undefined && isListening(items[1].question), section.id).toBe(false);
+      }
+    }
+  });
+});
+
+describe('answers that are never right', () => {
+  it('are not on a chart: each number a section has taught is the answer about as often as the others', () => {
+    for (const section of THEORY.sections) {
+      const counts = new Map<string, number>();
+      for (const spec of new Map(specsOf(section).flatMap((one) => (one.kind === 'readChart' ? [[createQuestion(one).id, one] as const] : []))).values()) counts.set(spec.steps[spec.bar] ?? '', (counts.get(spec.steps[spec.bar] ?? '') ?? 0) + 1);
+      for (const { chord } of section.chords) expect(share(counts, chord), `${section.id} ${chord}`).toBeGreaterThanOrEqual(0.2);
+    }
+  });
+
+  it('are not under a tune in section 2: each of the three chords is the answer in the lesson about tunes', () => {
+    const [, second] = THEORY.sections;
+    if (!second) throw new Error('no section 2');
+    const seen = new Set(SEEDS.flatMap((seed) => built(second, 'tune-you-earned', seed).flatMap(({ question }) => (question.kind === 'tuneChord' ? [question.answer] : []))));
+    expect([...seen].sort()).toEqual(['1', '4', '5']);
+  });
+
+  it('are not among the loops: a loop can repeat a chord or leave one out, and they do not all start the same way', () => {
+    const [, , third] = THEORY.sections;
+    if (!third) throw new Error('no section 3');
+    const loops = [...new Map(specsOf(third).flatMap((spec) => (spec.kind === 'pickChange' && !spec.given && spec.key === 'C' ? [[spec.steps.join(' '), spec.steps] as const] : []))).values()];
+    expect(loops.length).toBeGreaterThanOrEqual(8);
+    expect(loops.some((steps) => new Set(steps).size < 4)).toBe(true);
+    expect(loops.some((steps) => !steps.includes('6m'))).toBe(true);
+    // The first chord alone never gives the rest: every first chord starts at least two loops.
+    const byFirst = new Map<string, number>();
+    for (const steps of loops) byFirst.set(steps[0] ?? '', (byFirst.get(steps[0] ?? '') ?? 0) + 1);
+    for (const [first, count] of byFirst) if (first === '1' || first === '6m') expect(count, first).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('the steps up to the hard questions', () => {
+  it('a note is first heard beside its answers, and section 1 asks only for the notes its chords stand on', () => {
+    const [first] = THEORY.sections;
+    if (!first) throw new Error('no section 1');
+    for (const seed of SEEDS) {
+      const notes = built(first, 'five-chord', seed).filter(({ question }) => question.kind === 'hearNote');
+      expect(notes).toHaveLength(3);
+      expect(notes[0] !== undefined && isGuided(notes[0].question)).toBe(true);
+      expect(notes.slice(1).some(({ question }) => isGuided(question))).toBe(false);
+      for (const { question, choices } of notes) {
+        expect(choices).toEqual(['1', '4', '5']);
+        expect(['1', '4', '5']).toContain(question.answer);
+      }
+    }
+  });
+
+  it('two chords are named before four: the lessons that bring four chords by ear open on two changes with two numbers given', () => {
+    const [, second, third] = THEORY.sections;
+    if (!second || !third) throw new Error('no sections 2 and 3');
+    for (const [section, lesson] of [[second, 'four-chords'], [third, 'loops']] as const) {
+      const shown = new Map<string, Set<string>>();
+      for (const seed of SEEDS) {
+        const items = built(section, lesson, seed);
+        for (const { question } of items.slice(0, 2)) {
+          expect(question, `${lesson} ${seed}`).toMatchObject({ kind: 'pickChange', prompt: 'Name the missing chords' });
+          if (question.kind !== 'pickChange' || !question.given) throw new Error('not a change with places given');
+          expect(question.given).toHaveLength(2);
+          const screen = question.steps.map((step, place) => (question.given?.includes(place) ? step : '?')).join(' ');
+          shown.set(screen, (shown.get(screen) ?? new Set()).add(question.steps.join(' ')));
+        }
+        expect(items.slice(2).some(({ question }) => question.kind === 'pickChange' && !question.given), `${lesson} ${seed}`).toBe(true);
+      }
+      // What the screen shows never has one answer only.
+      for (const [screen, answers] of shown) expect(answers.size, `${lesson}: ${screen}`).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('a practice lesson is eight places by ear and two for what is due', () => {
+    for (const section of THEORY.sections) {
+      const practice = section.lessons.find((lesson) => lesson.review);
+      if (!practice) throw new Error(`${section.id} has no practice lesson`);
+      expect(practice.slots.filter((slot) => slot.yields)).toHaveLength(2);
+      for (const seed of SEEDS.slice(0, 20)) expect(built(section, practice.id, seed).filter(({ question }) => isListening(question)), `${section.id} ${seed}`).toHaveLength(8);
+    }
+  });
+});
+
+describe('a mastery test', () => {
+  it('asks nothing that lets each answer be played first, ends on one word of the section\'s own tune, and allows one miss by ear', () => {
+    expect(POLICY.test).toMatchObject({ questions: 12, byEar: 6, missesToFail: 3, earMisses: 1 });
+    for (const section of THEORY.sections) {
+      expect(cardPool(section).some(isGuided), section.id).toBe(false);
+      for (const seed of SEEDS.slice(0, 30)) {
+        const test = buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar);
+        expect(test.some(({ question }) => isGuided(question)), section.id).toBe(false);
+        expect(test.at(-1)?.question, `${section.id} ${seed}`).toMatchObject({ kind: 'tuneChord', tune: section.tune.id });
+        // The rest of its by-ear half is chords, changes, and low notes, with no tune of two chords to lean on.
+        expect(test.filter(({ question }) => question.kind === 'tuneChord'), `${section.id} ${seed}`).toHaveLength(1);
+        expect(test.filter(({ question }) => isListening(question)), `${section.id} ${seed}`).toHaveLength(POLICY.test.byEar);
+      }
+    }
+  });
+});
+
+describe('what the first answer gives away about the next', () => {
+  it('is nothing for a chord by ear: where a lesson hears three or more chords alone, the same chord can come twice', () => {
+    const [first, second, third] = THEORY.sections;
+    if (!first || !second || !third) throw new Error('the course has fewer than three sections');
+    for (const [section, lesson] of [[first, 's1-practice'], [second, 'hear-g'], [third, 's3-practice']] as const) {
+      const twice = SEEDS.filter((seed) => {
+        const heard = built(section, lesson, seed).flatMap(({ question }) => (question.kind === 'nameChord' && question.presentation === 'hear' ? [question.chord] : []));
+        return new Set(heard).size < heard.length;
+      });
+      expect(twice.length, `${section.id} ${lesson}`).toBeGreaterThan(SEEDS.length / 10);
+    }
+  });
+
+  it('is nothing in section 3 for the chord that is new: no place by ear holds the 6m every time', () => {
+    const [, , third] = THEORY.sections;
+    if (!third) throw new Error('no section 3');
+    for (const lesson of third.lessons) {
+      const places = Array.from({ length: 10 }, () => new Set<string>());
+      for (const seed of SEEDS) built(third, lesson.id, seed).forEach(({ question }, place) => { if ((question.kind === 'nameChord' && question.presentation === 'hear') || question.kind === 'hearBass') places[place]?.add(String(question.answer)); });
+      places.forEach((seen, place) => { if (seen.size > 0) expect(seen.size, `${lesson.id} place ${place + 1}`).toBeGreaterThanOrEqual(2); });
+    }
+  });
+
+  it('a heard note has the tiles 1, 4, and 5 wherever section 1 asks it: in a lesson, as a review in a later section, and in its mastery test', () => {
+    const [first, second] = THEORY.sections;
+    if (!first || !second) throw new Error('no sections 1 and 2');
+    const missed = [1, 4, 5].map((degree) => ({ questionId: `v1:hearNote:C:${degree}` as const, correct: false, day: '2026-12-15' as const }));
+    const tiles = new Set<string>();
+    for (const seed of SEEDS.slice(0, 20)) {
+      for (const { question, choices, review } of buildLesson(second, 'spell-g', missed, '2026-12-16', seed, [first]).items) if (question.kind === 'hearNote' && review) tiles.add((choices ?? []).join());
+      for (const { question, choices } of buildTest(first, seed, POLICY.test.questions, POLICY.test.byEar)) if (question.kind === 'hearNote') tiles.add((choices ?? []).join());
+    }
+    expect([...tiles]).toEqual(['1,4,5']);
+  });
+
+  it('a question that lets each answer be played first never comes back as a review', () => {
+    const [first, second] = THEORY.sections;
+    if (!first || !second) throw new Error('no sections 1 and 2');
+    const missed = ['v1:nameChord:C:1:compare', 'v1:nameChord:C:5:compare', 'v1:nameChord:C:4:compare', 'v1:hearNote:C:4:compare'].map((questionId) => ({ questionId, correct: false, day: '2026-12-15' as const }));
+    for (const seed of SEEDS.slice(0, 20)) {
+      for (const lesson of ['low-note', 's1-practice', 'hear-a-change']) expect(buildLesson(first, lesson, missed, '2026-12-16', seed).items.some(({ question }) => isGuided(question)), lesson).toBe(false);
+      expect(buildLesson(second, 'spell-g', missed, '2026-12-16', seed, [first]).items.some(({ question, review }) => review && isGuided(question))).toBe(false);
+    }
+  });
+});
+
+describe('what round three of the review asked for', () => {
+  it('a mastery test holds no more than one change named whole', () => {
+    for (const section of THEORY.sections) {
+      for (const seed of SEEDS) expect(buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar).filter(({ question }) => question.kind === 'pickChange' && !question.given).length, `${section.id} ${seed}`).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('a lesson takes one review of a tune before a second, so three words of one tune do not fill its review places', () => {
+    const [first, , third] = THEORY.sections;
+    if (!first || !third) throw new Error('no sections 1 and 3');
+    const missed = ['v1:tuneChord:C:hot-cross-buns:1', 'v1:tuneChord:C:hot-cross-buns:2', 'v1:tuneChord:C:hot-cross-buns:6', 'v1:spellChord:C:4', 'v1:nameChord:C:5:see'].map((questionId) => ({ questionId, correct: false, day: '2026-12-15' as const }));
+    for (const seed of SEEDS.slice(0, 20)) {
+      const reviews = buildLesson(third, 'loops', missed, '2026-12-16', seed, sectionsBefore(THEORY, third)).items.filter(({ review }) => review).map(({ question }) => question.kind);
+      expect(reviews).toHaveLength(3);
+      expect(reviews.filter((kind) => kind === 'tuneChord')).toHaveLength(1);
+    }
+  });
+
+  it('a note heard in G is not section 2\'s or section 3\'s to ask, so a due one comes back in C on section 1\'s tiles', () => {
+    const [, second, third] = THEORY.sections;
+    if (!second || !third) throw new Error('no sections 2 and 3');
+    const inG = createQuestion({ kind: 'hearNote', key: 'G', degree: 4 });
+    expect(second.ideasOf(inG)).toBeNull();
+    expect(third.ideasOf(inG)).toBeNull();
+  });
+});

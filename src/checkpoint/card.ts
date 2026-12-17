@@ -26,6 +26,8 @@ export interface SectionCardOptions {
   readonly named: boolean;
   /** Whether an earlier guess was wrong. */
   readonly missed: boolean;
+  /** The day the section's mastery test opens, by its name. */
+  readonly opens?: string;
   /** A name was picked: whether it was the tune's own, and the name. */
   onGuess(right: boolean, name: string): void;
   onNext(): void;
@@ -51,7 +53,7 @@ export function sectionCard(el: HTMLElement, ctx: Ctx, options: SectionCardOptio
     tune: sectionTune(section), top: `Key of ${section.key}`,
     above: `<div class="ltop"><button type="button" class="round" id="close" aria-label="Close">${ICONS.close}</button></div><p class="newidea">Section ${number}</p>`,
     heading: 'What tune did you climb?', ridge: RIDGE, names: section.card.names, missed: options.missed, before: options.before,
-    next: 'Keep your streak going', encore: true, style: { over: 0.35, least: 0.9, tail: 0.4 },
+    next: 'Keep your streak going', encore: true, ...(options.opens === undefined ? {} : { opens: options.opens }), style: { over: 0.35, least: 0.9, tail: 0.4 },
     onGuess: options.onGuess, onNext: options.onNext,
   });
   if (options.named) page.turned();
