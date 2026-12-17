@@ -145,7 +145,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         card.insertAdjacentHTML('beforeend', `<div class="closed"><small>Section ${numberOf(closing)} done</small><b>${esc(closing.title)}</b></div>`);
         hideNext(card, true);
       }
-      addTabs(el, ctx, 'home');
+      addTabs(el, ctx, 'home', course);
       drawRange(closing ? finishedView(view, closing) : view);
       drawStreak(el, view.streak);
       drawn = keyOf(view);

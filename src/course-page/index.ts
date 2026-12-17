@@ -146,7 +146,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
           <nav class="foot60" aria-label="More">${small.map((link) => `<a class="footlink" ${'to' in link ? `id="to-${link.to.name}" href="${esc(ctx.nav.href(link.to))}"` : `href="${esc(link.href)}"`}>${esc(link.label)}</a>`).join('')}</nav>`;
         if (!waiting) el.querySelector('.row16.open')?.append(pillLink(doc, { label: startWords(up, streak), wide: true, id: 'start', href: ctx.nav.href(up.route) }));
         drawStreak(el, streak);
-        addTabs(el, ctx, 'course');
+        addTabs(el, ctx, 'course', course);
       });
     }
 

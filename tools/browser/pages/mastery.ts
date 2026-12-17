@@ -830,5 +830,24 @@ window.proveMastery = async () => {
     return [is(card.join() === `Come, Thou Fount,#/test?section=${STAND_IN.id}`, 'the card', card), is(title === 'Come, Thou Fount', 'the page', title), is(keys.length === 12 && keys.filter((name) => name === 'G').length > 7, 'the questions', keys), is(ended.join() === 'true,0 right', 'the end', ended), is(status.join() === 'used,ready' && !gold, 'each section', status), is(back === 'Key of G / Mastery test Next try tomorrow', 'its card after', back)];
   });
 
+  // Kept last. Ahead of the others, its ten openings left two later checks reading an address that had not changed yet.
+  await check("the Songbook tab wears the test's star while a try is there to take, on home and in the songbook, and at no other time", async () => {
+    const wrong: (string | false)[] = [];
+    for (const [state, starred] of [['test-waiting', false], ['test-ready', true], ['test-open', true], ['test-failed', false], ['mastered', false]] as const) {
+      const got: boolean[] = [];
+      for (const hash of ['#/', '#/songbook']) {
+        const { shell, clock } = await open(state, { hash });
+        clock.advance(600);
+        const tab = find('#tab-songbook');
+        got.push(tab?.querySelector('.star92') !== null);
+        // The star adds to the tab's name for a screen reader, and takes no room from its drawing or its word.
+        if (starred) wrong.push(is(tab?.textContent === 'Songbook, a mastery test is open', `${state} ${hash}: the tab's name`, tab?.textContent), ...misfit(`${state} ${hash}`, ['#tab-home', '#tab-songbook', '#tab-songbook .star92'], [['#tab-home', '#tab-songbook']]));
+        shell.stop();
+      }
+      wrong.push(is(got.every((has) => has === starred), `${state}: the star`, got));
+    }
+    return wrong;
+  });
+
   return lines;
 };

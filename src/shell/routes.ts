@@ -36,7 +36,8 @@ export type CheckpointEndRoute = { readonly name: 'checkpoint-end'; readonly par
  * The pages after a lesson: the stats, then, for the lesson that gave its day a lesson, the
  * streak. `run` is the sitting they are about. `day` is `first` when that sitting was the
  * day's first, and `page` is `streak` on the second page, so a reload comes back to the
- * same one.
+ * same one. Before the stats of the checkpoint that won the course's first card, `page` is
+ * `test`: the page that says what a mastery test is and when the card's opens.
  */
 export type LessonEndRoute = { readonly name: 'lesson-end'; readonly params?: { readonly run?: string; readonly day?: string; readonly page?: string } };
 /** A section's mastery test. With no `run` it is the page before it. `run` is the try, so a reload picks it back up. */

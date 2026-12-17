@@ -1861,3 +1861,23 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 /* A card just won says when its mastery test opens, under the strip its slot filled in: the same hollow star as the songbook's row, and one line. */
 .under33 .when90 { position: absolute; left: 0; right: 0; top: 56px; display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; line-height: 20px; color: var(--muted); white-space: nowrap; }
 .when90 .star88 { width: 18px; height: 18px; color: var(--ink); }
+
+/* ---- round 92 ---- */
+/* The page that says what a mastery test is, after the course's first card is won. It arrives and leaves as the stats and the streak do. The card is plain. Its gold face lies over it and shows through a slanted window that crosses the card, waits, and crosses again, so the card is never whole in gold. Drawn at rest, or for a learner who asked for less motion, the gold shows along one edge and nothing moves. */
+.told92 .hint92 { position: relative; margin-top: 26px; }
+.told92 .hint92.flow { animation: rise41 .4s cubic-bezier(.3, 1.5, .5, 1) both; animation-delay: var(--d, 0s); }
+.told92 .card47 { height: clamp(170px, var(--screen-room) - 330px, 236px); margin: 0; }
+.over92 { position: absolute; inset: 0; pointer-events: none; }
+.told92 .over92 .card47 { height: 100%; }
+.over92 .face { -webkit-mask: linear-gradient(105deg, transparent 44.5%, #000 48%, #000 52%, transparent 55.5%) 100% 0 / 320% 100% no-repeat; mask: linear-gradient(105deg, transparent 44.5%, #000 48%, #000 52%, transparent 55.5%) 100% 0 / 320% 100% no-repeat; animation: peek92 5.2s var(--g, 1s) cubic-bezier(.45, 0, .35, 1) infinite; }
+@keyframes peek92 { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } 31%, to { -webkit-mask-position: 0% 0; mask-position: 0% 0; } }
+.say92 { margin: 20px 4px 0; font-size: 17px; line-height: 25px; text-align: center; text-wrap: balance; }
+.told92.settled .over92 .face { -webkit-mask: linear-gradient(105deg, transparent 70%, #000 84%); mask: linear-gradient(105deg, transparent 70%, #000 84%); }
+@media (prefers-reduced-motion: reduce) {
+  .told92 .hint92.flow, .over92 .face { animation: none !important; }
+  .over92 .face { -webkit-mask: linear-gradient(105deg, transparent 70%, #000 84%); mask: linear-gradient(105deg, transparent 70%, #000 84%); }
+}
+/* The Songbook tab while a mastery test is there to take: the test button's star at the corner of its drawing. */
+.tab57 { position: relative; }
+.tab57 .star92 { position: absolute; top: 2px; left: calc(50% + 6px); width: 14px; height: 14px; }
+.star92 path { fill: var(--butter); stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }

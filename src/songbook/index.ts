@@ -104,7 +104,7 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
       <div class="stage57c mid57b"></div>
       <div class="ctl57c"></div>
       <div class="film57c f-m" role="group" aria-label="All ${slots.length} slots"></div>`;
-    addTabs(el, ctx, 'songbook');
+    addTabs(el, ctx, 'songbook', course);
     const must = (selector: string): HTMLElement => {
       const found = el.querySelector<HTMLElement>(selector);
       if (!found) throw new Error(`The songbook has no ${selector}`);

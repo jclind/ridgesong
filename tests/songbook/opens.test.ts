@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { opensOn } from '../../src/cards/opens';
+import { opensOn, tellsOfTest } from '../../src/cards/opens';
 
 describe('the day a mastery test opens, as its card says it', () => {
   it('is tomorrow with a day to go', () => {
@@ -12,5 +12,13 @@ describe('the day a mastery test opens, as its card says it', () => {
     expect(opensOn('2026-12-18', 3)).toBe('Monday');
     expect(opensOn('2026-12-30', 4)).toBe('Sunday');
     expect(opensOn('2028-02-27', 3)).toBe('Wednesday');
+  });
+});
+
+describe('the card whose win is followed by the page about the mastery test', () => {
+  it("is the course's first, and no other", () => {
+    const course = { sections: [{ id: 'a' }, { id: 'b' }] };
+    expect(course.sections.map((section) => tellsOfTest(course, section))).toEqual([true, false]);
+    expect(tellsOfTest({ sections: [] }, { id: 'a' })).toBe(false);
   });
 });
