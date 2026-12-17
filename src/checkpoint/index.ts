@@ -6,6 +6,7 @@
  * note the lesson left, so a reload, Back, or another tab finds it at rest and silent.
  */
 import type { Dispose, Mount } from '../core/controller';
+import { opensOn } from '../cards/opens';
 import { daysBetween } from '../core/day';
 import type { RunEndEvent } from '../core/events';
 import type { Handoff } from '../core/handoff';
@@ -14,6 +15,7 @@ import type { CourseSpec } from '../engine/course';
 import type { Finished, TryEnded } from '../lesson/next';
 import { isHeardId } from '../engine/questions';
 import { checkpointEnds, checkpointScore, lostByEar } from '../progress/checkpoint';
+import { testWaits } from '../progress/mastery';
 import { POLICY } from '../progress/policy';
 import { HOME } from '../shell/routes';
 import type { AppRoute, CheckpointEndRoute } from '../shell/routes';
@@ -85,11 +87,13 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
       return passOn;
     }
     const nameIt = questionId('nameTune', section.tune.id);
+    // The card's test opens some days on. The card says which day, so the wait is known from the start.
+    const waits = testWaits(log(), section, ctx.store.today());
     const guessed = (right: boolean) => log().some((event) => event.type === 'answer' && event.run.id === run && event.questionId === nameIt && event.correct === right);
     sectionCard(el, ctx, {
       section, number: course.sections.indexOf(section) + 1,
       before: (course.warmup ? 1 : 0) + course.sections.indexOf(section),
-      plays: note !== null, named: guessed(true), missed: guessed(false),
+      plays: note !== null, named: guessed(true), missed: guessed(false), ...(waits > 0 ? { opens: opensOn(ctx.store.today(), waits) } : {}),
       onGuess: (right, name) => ctx.store.record(course.id, { type: 'answer', run: spot, questionId: nameIt, correct: right, given: { label: name } }),
       onNext: stats,
       onLeave: () => {

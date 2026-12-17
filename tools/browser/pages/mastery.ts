@@ -25,7 +25,8 @@ import type { TestEnded } from '../../../src/mastery';
 import { POLICY, mastered, streakOn, testStatus } from '../../../src/progress';
 import { startShell } from '../../../src/shell';
 import type { AppRoute } from '../../../src/shell/routes';
-import { opensOn, songbookMount } from '../../../src/songbook';
+import { opensOn } from '../../../src/cards/opens';
+import { songbookMount } from '../../../src/songbook';
 import { CUE_TIMES } from '../../../src/sound/cues';
 import { createStore } from '../../../src/store/store';
 

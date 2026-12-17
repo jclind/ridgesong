@@ -457,7 +457,9 @@ window.proveCheckpoint = async () => {
     wrong.push(is(Boolean(find('#go')?.closest('[inert]')), 'the button before it arrives', 'can be pressed'));
     clock.advance(6000);
     wrong.push(is(find('h1')?.textContent === "That's the one" && find('.songcard14.turned') !== null && find('#go')?.textContent === 'Keep your streak going' && all('.slots .in').length === 2 && heard.includes('card') && heard.includes('slot'), 'turned', [find('h1')?.textContent, all('.slots .in').length, heard]));
-    wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip'], [['.songcard14', '.strip'], ['.strip', '#go'], ['#go', '#again']]));
+    // The card says which day its mastery test opens, under the strip, and nothing else on the page moves for it.
+    wrong.push(is(/^Mastery test opens (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/.test(find('.when90')?.textContent ?? '') && find('.when90 svg') !== null && !find('.when90')?.closest('[inert]'), 'when the test opens', find('.when90')?.textContent));
+    wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip', '.when90'], [['.songcard14', '.strip'], ['.strip', '.when90'], ['.when90', '#go'], ['#go', '#again']]));
     press('#go');
     wrong.push(is(at() === 'lesson-end #/lesson-end?day=first&run=a%20pass' && find('.ld.settled') === null && find('.stat b')?.textContent === '9/10', 'the stats', [at(), find('.stat b')?.textContent]));
     clock.advance(3000);

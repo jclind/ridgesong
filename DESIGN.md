@@ -160,7 +160,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ### Passed: the lanterns and the card
 
 - Night falls behind the section's ridge, its stops light one at a time, each sending up a firework, and three big ones open over it. The mountain doesn't move until the page shrinks around it, at one scale, into the section's card.
-- The card is face down on a question mark. Play it plays the whole tune for the first time, then it asks Know this tune? with three names. A wrong name goes gray and the guess goes on. The right one turns the card and puts it in the songbook's strip, and the tune plays again with its chords.
+- The card is face down on a question mark. Play it plays the whole tune for the first time, then it asks Know this tune? with three names. A wrong name goes gray and the guess goes on. The right one turns the card and puts it in the songbook's strip, and the tune plays again with its chords. Under the strip the card says which day its mastery test opens, with the songbook's hollow star and one line, Mastery test opens Monday. It is the first place a learner hears of the test, so the wait is known from the day the card is won. The first visit's card has no test and no such line. Added on 2026-12-17.
 - Then come the stats, the streak page if the day owes one, and home, where the last stop inks and home moves on to the next section. The card's X goes home at once.
 - The songbook has the card as soon as the checkpoint is passed. A reload before the tune is named finds the card face down, and after it the card turned. The lanterns never play twice.
 - A checkpoint passed again goes to the stats, with no second card.
