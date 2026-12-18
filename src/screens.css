@@ -1556,7 +1556,9 @@ a.sec60 { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .star67, .gleam65::after { animation: none; } }
 
 /* Home's range: every section's ridge side by side, under a sky of its own color, and its card under it. They slide together, and the dots stay. Room to spare is shared over the ridge, over the card, and under it. */
-.range69 { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -20px; overflow-x: clip; touch-action: pan-y pinch-zoom; --wide: min(100%, (var(--screen-room) - 356px) * 390 / 356); }
+.range69 { flex: 1 0 auto; display: flex; flex-direction: column; margin: 0 -20px; overflow-x: clip; touch-action: pan-y pinch-zoom; --wide: min(100%, (var(--screen-room) - 356px - var(--lines69)) * 390 / 356); --lines69: 0px; }
+/* Every card is as tall as the tallest, and up to 406 px wide the longest of them says two lines, 27 px more than one. The ridge gives that up, so home still fits. */
+@media (max-width: 406px) { .range69 { --lines69: 27px; } }
 .sky69 { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-end; position: relative; padding-top: 6px; background: var(--sky); }
 /* The sky ends at the ground. */
 .sky69::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; padding-top: calc(var(--wide) * 8 / 390); background: var(--paper); }
@@ -1581,7 +1583,7 @@ a.sec60 { text-decoration: none; }
 @media (max-width: 350px) { .away69 h2 { font-size: 18px; line-height: 27px; } }
 /* A short phone gives up the empty sky over the highest stop. */
 @media (max-height: 720px) {
-  .range69 { --wide: min(100%, max(60%, (var(--screen-room) - 326px) * 390 / 356)); }
+  .range69 { --wide: min(100%, max(58%, (var(--screen-room) - 326px - var(--lines69)) * 390 / 356)); }
   .land69 { margin-top: -24px; }
   .dots69 { height: 28px; }
 }
