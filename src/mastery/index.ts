@@ -8,6 +8,7 @@
  */
 import type { Ctx, Dispose, Mount } from '../core/controller';
 import { daysBetween } from '../core/day';
+import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { ProgressEvent, Run, RunId } from '../core/events';
 import type { Handoff } from '../core/handoff';
@@ -56,6 +57,13 @@ const endOf = (run: RunId, streak?: RunId): AppRoute => ({ name: 'test-end', par
 const practiceOf = (section: SectionSpec, streak?: RunId): AppRoute => ({ name: 'practice', params: { section: section.id, ...(streak === undefined ? {} : { streak }) } });
 /** The streak page a run still owes. */
 const streakOf = (run: RunId): AppRoute => ({ name: 'lesson-end', params: { run, day: 'first', page: 'streak' } });
+
+/** True when the test `streak` names still owes its streak page on `day`: its end is that day's only lesson so far. An address from another day, or one whose page a practice lesson already paid, owes nothing. */
+function owedBy(events: readonly ProgressEvent[], streak: RunId | undefined, day: LocalDate): boolean {
+  if (streak === undefined) return false;
+  const ended = events.find((event) => event.type === 'end' && event.run.id === streak);
+  return ended !== undefined && ended.day === day && keptTheDay(events, streak);
+}
 
 /** True when the run's `end` is the one that gave its day a lesson. */
 function keptTheDay(events: readonly ProgressEvent[], run: RunId): boolean {
@@ -115,7 +123,8 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
     function whereNow(of: SectionSpec, open: RunId | undefined): AppRoute | null {
       const mine = open === undefined ? null : testTry(log(), of.id, open, today());
       // A try that's over has its own page, whatever day it was on.
-      if (mine && mine.verdict !== 'open') return endOf(mine.runId, owes(mine.runId));
+      // A miss page still owes the streak page, through its X and its practice lesson. A pass plays once, so an address back to it is the card.
+      if (mine && mine.verdict !== 'open') return endOf(mine.runId, mine.verdict === 'failed' ? owes(mine.runId) : undefined);
       if (masteredSection(log(), of, today())) return card(of);
       // The test opens some days after the checkpoint. Until then the card is where to wait, and to practice.
       if (testWaits(log(), of, today()) > 0) return card(of);
@@ -189,7 +198,9 @@ export function testEndMount({ course, tested, finished }: MasteryOptions): Moun
     const log = () => ctx.store.events(course.id);
     const today = () => ctx.store.today();
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
-    const { run = '', streak } = ctx.route.params ?? {};
+    const { run = '', streak: owing } = ctx.route.params ?? {};
+    // Owed only while the test's end is still the day's one lesson. Once a practice lesson has ended that day, it was paid.
+    const streak = owing !== undefined && keptTheDay(log(), owing) ? owing : undefined;
     const plays = tested.take()?.run === run;
     /** On to the streak page this test owes, which plays once it is reached from here. */
     const toStreak = (owed: RunId) => {
@@ -206,6 +217,11 @@ export function testEndMount({ course, tested, finished }: MasteryOptions): Moun
     }
     // The celebration plays once. After it, and after a miss from long ago, the card says how things stand.
     const stale = daysBetween(one.day, today()) > 1;
+    // Reloaded before the way on was taken, a pass still owes its streak page, drawn at rest.
+    if (one.verdict === 'passed' && !plays && streak !== undefined && !stale) {
+      go(streakOf(streak));
+      return passOn;
+    }
     if (one.verdict === 'open' || stale || (one.verdict === 'passed' && !plays)) {
       go(one.verdict === 'open' && one.day === today() ? testOf(section, run) : card(section));
       return passOn;
@@ -274,7 +290,7 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
         const before = log();
         const ended = ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
         // A test that failed earlier today and gave the day its lesson still owes the streak page, and it comes here, after the stats.
-        const firstToday = keepsTheDay(before, ended) || streak !== undefined;
+        const firstToday = keepsTheDay(before, ended) || owedBy(before, streak, ended.day);
         finished.leave({ run: run.id, firstToday });
         go({ name: 'lesson-end', params: firstToday ? { run: run.id, day: 'first' } : { run: run.id } });
       },

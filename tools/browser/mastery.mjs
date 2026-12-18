@@ -201,11 +201,14 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await until(() => me.has('.blur51'), 'the reveal');
     await sleep(1500);
     await reload();
-    wrong.push([(await hash()).startsWith('#/songbook') && !(await me.has('.blur51')) && (await card()) === 'Key of CMastered | Practice | true' && (await ends()) === 'passed', 'closed in the reveal', [await hash(), await card()]]);
+    // Reloaded in the reveal, the pass still owes the day's streak page, drawn at rest. The card is foil in the songbook.
+    const owedAgain = await hash();
+    await go(`#/songbook?section=${await section()}`);
+    wrong.push([/page=streak/.test(owedAgain) && !(await me.has('.blur51')) && (await card()) === 'Key of CMastered | Practice | true' && (await ends()) === 'passed', 'closed in the reveal', [owedAgain, await card()]]);
     return wrong;
   });
 
-  await check('failed at the third miss, no address gives another try today, the X goes by the streak page the test owes, and the practice lesson after it carries that page to the end of its stats', async () => {
+  await check('failed at the third miss, no address gives another try today, the practice lesson after it carries the streak page the test owes to the end of its stats, and then nothing owes it', async () => {
     await open('test-ready');
     const at = await section();
     await go(`#/songbook?section=${at}`);
@@ -223,12 +226,6 @@ export async function proveMastery({ chrome, tab, base, note }) {
     const still = [await hash(), await text('h1')];
     await sleep(500);
     const label = await tab.evaluate('return document.querySelector("#close")?.getAttribute("aria-label")');
-    await me.press('#close');
-    const closed = await streakThenHome();
-    await go(`#/songbook?section=${at}`);
-    await sleep(700);
-    const book = await card();
-    await go(ended);
     await me.press('#go');
     await until(() => me.has('.foil60'), 'the practice lesson');
     await sleep(500);
@@ -255,15 +252,23 @@ export async function proveMastery({ chrome, tab, base, note }) {
     const carried = await streakThenHome();
     const home = await me.has('#streak');
     const practice = (await saved('end', 'practice')).length;
+    // The practice lesson paid the page the test owed, so the miss page opened again owes nothing: its X goes to the card.
+    await go(ended);
+    const paid = await tab.evaluate('return document.querySelector("#close")?.getAttribute("aria-label")');
+    await me.press('#close');
+    await sleep(700);
+    const closedTo = await hash();
+    const book = await card();
     return [
       [said === '2 right,Next try tomorrow,Practice', 'the miss screen', said],
       [tries.every(Boolean), 'another try', tries],
       [still[0] === ended && still[1] === '2 right', 'reloaded', still],
-      [ended.includes('streak=') && label === 'Close' && /^\d+ day streak$/.test(closed ?? ''), 'the X', [ended, label, closed]],
-      [book === 'Key of C / Mastery test Next try tomorrow | Practice | false', 'the card', book],
+      [ended.includes('streak=') && label === 'Close', 'the X while the streak page is owed', [ended, label]],
       [list === 1 && partway[0].startsWith('#/practice?') && partway[1] > 10, 'reloaded partway', [list, partway]],
       [/Practice done/.test(stats) && /7\/8/.test(stats), 'the stats', stats],
       [home && practice === 1 && /^\d+ day streak$/.test(carried ?? ''), 'the streak page, then home', [home, practice, carried]],
+      [paid === 'Back to the songbook' && closedTo.startsWith('#/songbook'), 'the X once it is paid', [paid, closedTo]],
+      [book === 'Key of C / Mastery test Next try tomorrow | Practice | false', 'the card', book],
     ];
   });
 
