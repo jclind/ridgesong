@@ -8,7 +8,6 @@ Things that are not decided. A line here is a maybe. When one is decided it move
 - Fixing a wrong chord on the spot: the right keys are marked and you play them before going on. The question would still count as missed.
 - Hearing a chord change with no keyboard picture. Waits for section 3.
 - An icon or a color of its own for the "New idea" label on a teaching card, so a new idea looks like an event.
-- Going into a lesson, the button's outline grows until it fills the screen, and the lesson shows through it.
 - The shine of a mastered card's foil, on the button that starts a lesson.
 - Saving a chord played in another key, so the review schedule can learn that reading the key is the weak spot. Today it leaves no trace.
 

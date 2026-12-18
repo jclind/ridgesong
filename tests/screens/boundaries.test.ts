@@ -11,7 +11,7 @@ const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonl
   'course-page': { files: ['index.ts'], from: ['../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },
   first: { files: ['card.ts', 'hello.ts', 'index.ts', 'keys.ts', 'opening.ts', 'place.ts', 'tune.ts'], from: ['../cards/guess', '../lesson/asks', '../lesson/keys', '../lesson/next', '../lesson/screen', '../lesson/sitting'] },
   home: { files: ['index.ts', 'move.ts', 'range.ts', 'ridge.ts', 'slide.ts'], from: ['../lesson/next', '../tabs'] },
-  'lesson-end': { files: ['index.ts', 'stats.ts'], from: ['../cards/face', '../cards/opens', '../cards/section', '../lesson/next', '../streak/octave', '../streak/weeks'] },
+  'lesson-end': { files: ['index.ts', 'notes.ts', 'stats.ts'], from: ['../cards/face', '../cards/opens', '../cards/section', '../lesson/next', '../streak/octave', '../streak/weeks'] },
   mastery: { files: ['blur.ts', 'index.ts', 'intro.ts', 'miss.ts', 'pass.ts', 'skills.ts'], from: ['../cards/face', '../cards/handle', '../cards/section', '../cards/tune', '../lesson/asks', '../lesson/next', '../lesson/run', '../lesson/screen'] },
   songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/opens', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'rest.ts', 'weeks.ts'], from: ['../lesson/next'] },
@@ -33,8 +33,8 @@ for (const [name, { files, from }] of Object.entries(FOLDERS)) {
       expect(readdirSync(folder).sort()).toEqual(files);
     });
 
-    it('imports core, the engine, the progress rules, the parts, routes, slide, and carry of the shell, and only the named modules of another screen', () => {
-      const allowed = (path: string) => ['./', '../core/', '../engine', '../progress/'].some((start) => path.startsWith(start)) || ['../shell/parts', '../shell/routes', '../shell/slide', '../shell/carry', ...from].includes(path);
+    it('imports core, the engine, the progress rules, the parts, routes, slide, carry, and moves of the shell, and only the named modules of another screen', () => {
+      const allowed = (path: string) => ['./', '../core/', '../engine', '../progress/'].some((start) => path.startsWith(start)) || ['../shell/parts', '../shell/routes', '../shell/slide', '../shell/carry', '../shell/move', ...from].includes(path);
       for (const file of files) for (const path of importsIn(readFileSync(join(folder, file), 'utf8'))) expect(allowed(path), `${file} imports ${path}`).toBe(true);
     });
 

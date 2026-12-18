@@ -648,20 +648,12 @@ button, a, .kb g { touch-action: manipulation; }
 .ring25 { position: absolute; left: 50%; top: 50%; width: 150px; height: 144px; margin: -72px 0 0 -75px; border-radius: 22px; border: 2px solid var(--ink); opacity: 0; pointer-events: none; }
 .spring25 .bigwrap.launch .ring25 { animation: ring25 .75s ease-out; }
 @keyframes ring25 { from { transform: scale(.95); opacity: .7; } to { transform: scale(1.75); opacity: 0; } }
-.sparks25 { position: absolute; left: 50%; top: 0; width: 0; height: 0; }
-.sparks25 i { position: absolute; left: var(--sx); top: 0; width: 9px; height: 9px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); opacity: 0; }
-@keyframes spark25 { 0% { transform: none; opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)) scale(.45); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .spring25 .bigkeys, .spring25 .bigwrap.launch .bigkeys, .spring25 .bigwrap.launch .ring25 { animation: none !important; transition: none !important; }
   .spring25 .bigwrap[data-step] .bigkeys { transform: none; }
 }
 
 /* ---- round 26 ---- */
-.r26 .sparks25 { top: -24px; }
-.r26 .bigwrap.pop .sparks25 i { animation: spark25 .65s cubic-bezier(.2, .7, .3, 1) .14s both; }
-@media (prefers-reduced-motion: reduce) {
-  .r26 .bigwrap.pop .sparks25 i { animation: none !important; }
-}
 /* Once everything on the streak's page has come in, the icon floats, and nothing else does. With less motion asked for, the rule above keeps it still. */
 .spring25 .bigwrap.floats .bigkeys { animation: float 3.2s cubic-bezier(.37, 0, .63, 1) infinite; }
 .spring25 .bigwrap.floats.held .bigkeys { animation-play-state: paused; }
@@ -1881,3 +1873,50 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .tab57 { position: relative; }
 .tab57 .star92 { position: absolute; top: 2px; left: calc(50% + 6px); width: 14px; height: 14px; }
 .star92 path { fill: var(--butter); stroke: var(--ink); stroke-width: 1.8; stroke-linejoin: round; }
+
+/* ---- round 93 ---- */
+/* Notes come out from behind the streak's icon as it jumps, and stay: each drifts a little on its own time, and a shine crosses them now and then. */
+.notes93 { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.notes93 .n { --x: var(--x1); --y: var(--y1); position: absolute; left: var(--x); top: var(--y); width: var(--w); translate: -50% -50%; opacity: 0; }
+/* A short screen has less room over the icon, so the notes above it sit lower and wider. */
+@media (max-height: 600px) { .notes93 .n { --x: var(--xs); --y: var(--ys); } }
+.n93 { display: block; width: 100%; height: auto; overflow: visible; }
+.notes93 .n93 { rotate: var(--r); }
+.n93 path, .n93 ellipse { fill: none; stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.n93 .hd { fill: var(--butter); }
+.n93 .hd.o { fill: var(--paper); }
+.n93 .bm { fill: var(--ink); }
+.n93 .bk path, .n93 .bk ellipse, .n93 .bk .hd, .n93 .bk .bm { fill: var(--paper); stroke: var(--paper); stroke-width: 5.6; }
+.r26 .bigkeys { position: relative; z-index: 1; }
+.r26 .bigwrap.pop .notes93 .n { animation: out93 .7s cubic-bezier(.2, .75, .25, 1) calc(.14s + var(--i) * 35ms) both, shine93 4.8s ease-in-out calc(2.4s + var(--k) * .11s) infinite; }
+@keyframes out93 { from { transform: translate(calc(var(--x) * -1), calc(var(--y) * -1)) scale(.2); opacity: 0; } 18% { opacity: 1; } 68% { transform: translate(calc(var(--x) * .06), calc(var(--y) * .06)) scale(1.08); } to { transform: none; opacity: 1; } }
+/* The shine goes from left to right every few seconds: each note swells a little in its turn, and its head pales. */
+@keyframes shine93 { 0%, 11%, 100% { scale: 1; } 5.5% { scale: 1.24; } }
+.r26 .bigwrap.pop .notes93 .n93 > .hd { animation: glint93 4.8s ease-in-out calc(2.4s + var(--k) * .11s) infinite; }
+@keyframes glint93 { 5.5% { fill: #fffbe8; } }
+.r26 .bigwrap.pop .notes93 .n93 { animation: drift93 var(--t) cubic-bezier(.37, 0, .63, 1) calc(.9s + var(--i) * 35ms) infinite; }
+@keyframes drift93 { 0%, 100% { translate: 0 0; rotate: var(--r); } 50% { translate: var(--dx) var(--dy); rotate: calc(var(--r) + var(--dr)); } }
+/* Hidden, the page holds its notes where they are, as it holds the icon. */
+.r26 .bigwrap.pop.held .notes93 :is(.n, .n93, .n93 > .hd) { animation-play-state: paused; }
+/* Drawn the way it ends, the page has its notes round the icon, and they stand still. */
+.keys22.settled .notes93 .n { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .notes93 .n, .notes93 .n93, .notes93 .hd { animation: none !important; }
+  .notes93 .n { opacity: 1; }
+}
+/* The moves between home and a lesson, which `src/shell/move.ts` plays in a box over the screen. */
+.moves93 { position: fixed; overflow: hidden; z-index: 70; pointer-events: none; margin: 0; }
+.moves93 > * { position: absolute; }
+/* Into a lesson: a twin of the button, whose ink parts to an outline, and the outline that grows from it. */
+.twin93 { display: flex; align-items: center; justify-content: center; background: var(--ink); }
+.twin93 i { position: absolute; inset: 2px; border-radius: inherit; background: var(--paper); }
+.twin93 span { position: relative; }
+.grown93 { box-sizing: border-box; border: 0 solid var(--ink); background: var(--paper); z-index: 2; opacity: 0; }
+/* Back home: the streak's keys, each note, the hole home opens in with the line on its edge, and the ring a landing note leaves. */
+.keys93 { z-index: 2; transform-origin: 50% 100%; }
+.keys93 > * { display: block; width: 100%; height: 100%; }
+.flies93 { left: 0; top: 0; z-index: 3; will-change: transform; }
+.flies93 > * { display: block; width: 100%; height: auto; overflow: visible; }
+.hole93 { translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 200vmax var(--paper); }
+.edge93 { translate: -50% -50%; box-sizing: border-box; border: 2px solid var(--ink); border-radius: 50%; z-index: 1; }
+.lands93 { width: 12px; height: 12px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 1.5px solid var(--ink); border-radius: 50%; z-index: 1; }

@@ -233,6 +233,8 @@ window.provePlaces = async () => {
     const again = top();
     window.scrollTo(0, 150);
     await follow('#start');
+    // The button presses in, and the lesson opens when its outline has filled the screen.
+    clock.advance(900);
     shell.nav.go({ name: 'course' }, { replace: true });
     const led = top();
     shell.stop();

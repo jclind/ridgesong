@@ -136,17 +136,99 @@ window.proveHome = async () => {
 
   await check('a double tap does not land on Start, and a tap a moment later does', async () => {
     const { shell, clock } = await open('lesson-3-next');
-    let went = 0;
-    const count = (event: Event) => { if (!event.defaultPrevented) went += 1; event.preventDefault(); };
-    document.addEventListener('click', count);
+    // A tap that gets through starts the press.
+    const pressed = () => find('.moves93') !== null;
     clock.advance(300);
     tap('#start');
-    const early = went;
+    const early = pressed();
     clock.advance(300);
     tap('#start');
-    document.removeEventListener('click', count);
+    const later = pressed();
     shell.stop();
-    return [is(early === 0 && went === 1, 'taps that got through', [early, went])];
+    return [is(!early && later, 'taps that got through', [early, later])];
+  });
+
+  const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  /** Runs `run` as for someone who asked their device for less motion. */
+  const still = async (run: () => Promise<readonly (string | false)[]>) => {
+    const real = window.matchMedia;
+    window.matchMedia = (query) => (query.includes('reduced-motion') ? ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} } as unknown as MediaQueryList) : real.call(window, query));
+    try {
+      return await run();
+    } finally {
+      window.matchMedia = real;
+    }
+  };
+  /** The box the moves between home and a lesson play in. */
+  const box = () => screen().querySelector<HTMLElement>(':scope > .moves93');
+  const held = () => [...screen().children].filter((part) => part !== box()).every((part) => (part as HTMLElement).inert);
+
+  await check('Start presses in before the lesson opens: sound is woken inside the tap, home takes no tap meanwhile, the lesson is drawn 0.85 s later under the paper, which clears, and with less motion asked for it opens at once', async () => {
+    const wrong: (string | false)[] = [];
+    const { shell, clock, woken } = await open('lesson-3-next');
+    clock.advance(600);
+    tap('#start');
+    wrong.push(is(screen().dataset['screen'] === 'home' && box()?.querySelector('.twin93')?.textContent === 'Continue' && box()?.querySelector('.grown93') !== null && held() && woken.length === 1 && find('#start')?.style.visibility === 'hidden', 'pressed', [screen().dataset['screen'], box()?.innerHTML.slice(0, 200), held(), woken]));
+    tap('#start');
+    wrong.push(is(screen().querySelectorAll('.moves93').length === 1, 'a second tap', screen().querySelectorAll('.moves93').length));
+    clock.advance(840);
+    wrong.push(is(screen().dataset['screen'] === 'home', 'before the outline has grown', screen().dataset['screen']));
+    clock.advance(20);
+    wrong.push(is(screen().dataset['screen'] === 'lesson' && location.hash.startsWith('#/lesson') && box() !== null && screen().lastElementChild === box(), 'the lesson, under the paper', [screen().dataset['screen'], location.hash, box() !== null]));
+    // The paper clears by its own time.
+    for (let i = 0; i < 100 && box(); i += 1) await wait(20);
+    wrong.push(is(box() === null, 'the paper was left', box()?.outerHTML.slice(0, 120)));
+    shell.stop();
+    wrong.push(...(await still(async () => {
+      const calm = await open('lesson-3-next');
+      calm.clock.advance(600);
+      tap('#start');
+      const none = box() === null;
+      for (let i = 0; i < 50 && screen().dataset['screen'] !== 'lesson'; i += 1) await wait(20);
+      const led = screen().dataset['screen'];
+      calm.shell.stop();
+      return [is(none && led === 'lesson', 'with less motion', [none, led])];
+    })));
+    return wrong;
+  });
+
+  await check("Continue on the streak page takes its notes home: they build for 1.1 s over a page that takes no tap, home is drawn as the keys let go with its stop marked for them, the stop inks as the last note lands, and with less motion asked for home opens at once", async () => {
+    const wrong: (string | false)[] = [];
+    const address = '#/lesson-end?run=RUN&day=first&page=streak';
+    const { shell, clock, heard } = await open('lesson-3-done', { hash: address, note: true });
+    clock.advance(4000);
+    const count = () => box()?.querySelectorAll('.flies93').length;
+    const mark = () => screen().querySelector('[data-lands]');
+    wrong.push(is(all('.notes93 .n').length === 7 && all('.sparks25').length === 0, 'the notes round the icon', all('.notes93 .n').length));
+    tap('#ldgo');
+    wrong.push(is(screen().dataset['screen'] === 'lesson-end' && count() === 7 && box()?.querySelector('.keys93 .bigkeys') !== null && held(), 'the build', [screen().dataset['screen'], count(), held()]));
+    clock.advance(1090);
+    wrong.push(is(screen().dataset['screen'] === 'lesson-end', 'before the keys let go', screen().dataset['screen']));
+    clock.advance(20);
+    wrong.push(is(screen().dataset['screen'] === 'home' && location.hash === '#/' && mark()?.matches('.ridge .stop[data-i="2"] .dot') === true && mark()?.getAttribute('fill') === 'var(--paper)' && screen().lastElementChild === box() && count() === 7 && !held(), 'home, as the keys let go', [screen().dataset['screen'], mark()?.outerHTML, count(), held()]));
+    // The last of seven notes lands 1650 ms after home is drawn, and the stop's sound starts 60 ms before that.
+    clock.advance(1560);
+    const before = [heard.includes('fill'), mark()?.getAttribute('fill')];
+    clock.advance(40);
+    const after = [heard.includes('fill'), screen().querySelector('.ridge .stop[data-i="2"] .dot')?.getAttribute('fill')];
+    wrong.push(is(before.join() === 'false,var(--paper)' && after.join() === 'true,var(--ink)', 'the ink, with the last note', [before, after]));
+    clock.advance(6000);
+    wrong.push(is(chip().on === true && heard.filter((one) => !one.startsWith('felt')).join() === 'streak,fill,chip' && find('#start.idle57c') !== null, 'home at rest', [chip(), heard]));
+    // The box goes by its own time, once the last ring has left the stop, if home has not drawn itself again first.
+    for (let i = 0; i < 250 && box(); i += 1) await wait(20);
+    wrong.push(is(box() === null, 'the box was left', box()?.outerHTML.slice(0, 120)));
+    shell.stop();
+    wrong.push(...(await still(async () => {
+      const calm = await open('lesson-3-done', { hash: address, note: true });
+      calm.clock.advance(4000);
+      tap('#ldgo');
+      const at = [screen().dataset['screen'], box() === null, mark() === null].join();
+      calm.clock.advance(400);
+      const inked = screen().querySelector('.ridge .stop[data-i="2"] .dot')?.getAttribute('fill');
+      calm.shell.stop();
+      return [is(at === 'home,true,true' && inked === 'var(--ink)', 'with less motion', [at, inked])];
+    })));
+    return wrong;
   });
 
   await check('a lit stop sounds its note and one that is not lit does nothing', async () => {
@@ -245,12 +327,16 @@ window.proveHome = async () => {
     tap('#start');
     see(FIRST, 'the button back');
     wrong.push(is(went === 0, 'a double tap pressed Start', went));
-    tap('#start');
     document.removeEventListener('click', count);
-    wrong.push(is(went === 1, 'Start after it', went));
-    for (let i = 0; i < 14; i += 1) { key('ArrowRight'); clock.advance(1600); }
-    wrong.push(is(shown() === 'Key of D minor | 1 | Section 12 | 11 | 20' && find('#after')?.ariaDisabled === 'true', 'the last', shown()), ...(await misfit()));
+    tap('#start');
+    wrong.push(is(find('.moves93') !== null, 'Start after it', find('.moves93')));
     shell.stop();
+    // Start is on its way into the lesson, so the far end of the range is seen from home opened again.
+    const far = await open('lesson-3-next');
+    find('#start')?.focus();
+    for (let i = 0; i < 15; i += 1) { key('ArrowRight'); far.clock.advance(1600); }
+    wrong.push(is(shown() === 'Key of D minor | 1 | Section 12 | 11 | 20' && find('#after')?.ariaDisabled === 'true', 'the last', shown()), ...(await misfit()));
+    far.shell.stop();
     return wrong;
   });
 
@@ -397,7 +483,7 @@ window.proveHome = async () => {
     return wrong;
   });
 
-  await check("the streak's icon floats once its page has come in: up 6 px and back from where it rests, the icon alone, and it holds while the page is hidden", async () => {
+  await check("the streak's icon floats once its page has come in: up 6 px and back from where it rests, with nothing but its notes moving beside it, and both hold while the page is hidden", async () => {
     const wrong: (string | false)[] = [];
     const address = '#/lesson-end?run=RUN&day=first&page=streak';
     const { shell, clock } = await open('lesson-3-done', { hash: address, note: true });
@@ -406,15 +492,19 @@ window.proveHome = async () => {
     wrong.push(is(floats().length === 0 && find('.go12')?.inert === false, 'before it has all come in', floats().length));
     // Whatever was still on its way in is in.
     document.getAnimations().forEach((animation) => { if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish(); });
-    const boxes = () => all('.bigwrap, .ring25, .sparks25 i, .count, .ldweek, #ldgo').map((el) => { const box = el.getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map((n) => n.toFixed(2)).join(); }).join(' ');
+    const boxes = () => all('.bigwrap, .ring25, .count, .ldweek, #ldgo').map((el) => { const box = el.getBoundingClientRect(); return [box.x, box.y, box.width, box.height].map((n) => n.toFixed(2)).join(); }).join(' ');
     const y = () => find('.bigkeys')?.getBoundingClientRect().y ?? 0;
     const rest = y();
     clock.advance(100);
     const [float] = floats();
     const timing = float?.effect?.getComputedTiming();
     wrong.push(is(floats().length === 1 && (float?.effect as KeyframeEffect).target === find('.bigkeys') && timing?.iterations === Infinity && Number(timing.duration) >= 2800 && Number(timing.duration) <= 3500, 'the float', [floats().length, timing]));
-    const others = document.getAnimations().filter((animation) => animation !== float && animation.playState === 'running');
-    wrong.push(is(others.length === 0, 'others moving', others.map((animation) => (animation as CSSAnimation).animationName)));
+    // The notes round the icon drift, and a shine crosses them. Nothing else moves.
+    const named = (animation: Animation) => (animation instanceof CSSAnimation ? animation.animationName : 'a script');
+    const ofNotes = () => document.getAnimations().filter((animation) => ['drift93', 'shine93', 'glint93'].includes(named(animation)));
+    const others = document.getAnimations().filter((animation) => animation !== float && animation.playState === 'running' && !ofNotes().includes(animation));
+    wrong.push(is(others.length === 0, 'others moving', others.map(named)));
+    wrong.push(is(all('.notes93 .n').length === 7 && ofNotes().filter((animation) => named(animation) === 'drift93').length === 7 && ofNotes().every((animation) => animation.playState === 'running'), 'the notes', ofNotes().map(named)));
     // Sixteen steps through one cycle: from rest, up, and back, with no step bigger than the easing makes it, slow at both ends.
     const still = boxes();
     const path: number[] = [];
@@ -432,11 +522,12 @@ window.proveHome = async () => {
       Reflect.deleteProperty(document, 'hidden');
     };
     hide(true);
-    const held = float?.playState;
+    const held = [float?.playState, ...new Set(ofNotes().map((animation) => animation.playState))].join();
     hide(false);
-    wrong.push(is(held === 'paused' && float?.playState === 'running', 'hidden, then back', [held, float?.playState]));
+    wrong.push(is(held === 'paused,paused' && float?.playState === 'running' && ofNotes().every((animation) => animation.playState === 'running'), 'hidden, then back', [held, float?.playState]));
     tap('#ldgo');
-    clock.advance(400);
+    // The notes build for 1.1 s before home opens.
+    clock.advance(1200);
     wrong.push(is(screen().dataset['screen'] === 'home' && floats().length === 0, 'after Continue', floats().length));
     shell.stop();
     const again = await open('lesson-3-done', { hash: address });

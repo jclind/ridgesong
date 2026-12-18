@@ -13,6 +13,8 @@ export interface Finished {
   readonly run: RunId;
   /** True when it gave its day a lesson, which no other run had. */
   readonly firstToday: boolean;
+  /** Set when the streak page's notes fly home with the learner: how long after home is drawn the last one lands, in ms. */
+  readonly lands?: number;
 }
 
 /** A checkpoint that just ended on the screen, left by the lesson for the page after it. Without one, that page doesn't play. */

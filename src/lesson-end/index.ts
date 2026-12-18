@@ -3,7 +3,8 @@
  * with the page about its mastery test: the card, plain, with a window onto its gold face
  * crossing it. Then the stats: three tiles that land on C, G, and the C
  * above. Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
- * press, it jumps on the chord, the count rolls in, the week arrives, and today's key fills.
+ * press, it jumps on the chord and notes come out from behind it, the count rolls in, the
+ * week arrives, and today's key fills. Continue takes those notes home.
  * A failed checkpoint comes here for the streak alone, on its way home.
  *
  * A page plays only when the page before it sent the learner here. Reloaded, or come back
@@ -21,11 +22,13 @@ import type { Finished } from '../lesson/next';
 import { testWaits } from '../progress/mastery';
 import { lessonsDone } from '../progress/path';
 import { firstDay, streakOn } from '../progress/streak';
+import { landsAfter, notesHome } from '../shell/move';
 import { esc, pill, stillness } from '../shell/parts';
 import { HOME } from '../shell/routes';
 import type { AppRoute, LessonEndRoute } from '../shell/routes';
 import { octave } from '../streak/octave';
 import { weekSaid, weekday, weeksTo } from '../streak/weeks';
+import { NOTES, NOTE_COUNT } from './notes';
 import { clockTime, statsOf } from './stats';
 import type { LessonStats } from './stats';
 
@@ -64,8 +67,6 @@ const FADE = 0.2;
 const LEAVE = 0.17;
 
 const ICON = '<svg class="bigkeys" viewBox="0 0 25 24" width="150" height="144" aria-hidden="true"><rect class="w" x="1" y="1" width="7.6" height="22" rx="1.6"/><rect class="w" x="8.6" y="1" width="7.6" height="22" rx="1.6"/><rect class="w" x="16.2" y="1" width="7.6" height="22" rx="1.6"/><rect class="b" x="5.8" y="1" width="5.6" height="13" rx="1.1"/><rect class="b" x="13.4" y="1" width="5.6" height="13" rx="1.1"/></svg>';
-/** A few dots that leave the top of the icon as it jumps: where each starts across, and how far it goes up and across. */
-const SPARKS = [[-62, -30, -26], [-40, -52, -12], [-16, -64, -4], [10, -66, 4], [34, -56, 12], [58, -36, 24]].map(([start, up, across]) => `<i style="--sx:${start}px;--x:${across}px;--y:${up}px"></i>`).join('');
 
 export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<LessonEndRoute, AppRoute> {
   return (el, ctx): Dispose => {
@@ -86,8 +87,9 @@ export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<Le
       ctx.nav.go(HOME, { replace: true });
       return () => {};
     }
-    const go = (to: AppRoute) => () => {
-      finished.leave({ run, firstToday });
+    /** Goes on to `to`. With `flown`, the streak's notes are on their way there too. */
+    const go = (to: AppRoute, flown = false) => () => {
+      finished.leave({ run, firstToday, ...(flown ? { lands: landsAfter(NOTE_COUNT) } : {}) });
       ctx.nav.go(to, { replace: true });
     };
     const toStats: AppRoute = { name: 'lesson-end', params: firstToday ? { run, day: 'first' } : { run } };
@@ -101,7 +103,7 @@ export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<Le
     }
     const page = pageIn(el, ctx, note?.run === run);
     if (section) testPage(page, ctx, section, opensOn(ctx.store.today(), waits), go(toStats));
-    else if (streak) streakPage(page, ctx, course, stats, go(HOME));
+    else if (streak) streakPage(page, ctx, course, stats, go(HOME), (keys, notes) => notesHome(el, ctx.clock, keys, notes, go(HOME, true)));
     else statsPage(page, ctx, course, stats, go(firstToday ? { name: 'lesson-end', params: { run, day: 'first', page: 'streak' } } : HOME));
     return () => {};
   };
@@ -114,8 +116,11 @@ interface Page {
   readonly plays: boolean;
   /** Seconds a picture waits for its sound to reach the ear. */
   readonly late: number;
-  /** Draws the page and returns it. `goAt` is when Continue arrives, in seconds, and `next` is where it goes. */
-  show(inside: string, className: string, goAt: number, next: () => void): HTMLElement;
+  /**
+   * Draws the page and returns it. `goAt` is when Continue arrives, in seconds, and `next` is where it goes.
+   * A page with its own way out gives `leaves`, which plays it and returns true, or returns false for the usual one.
+   */
+  show(inside: string, className: string, goAt: number, next: () => void, leaves?: (page: HTMLElement) => boolean): HTMLElement;
   /** Runs `run` at `seconds` from the page's arrival. */
   at(seconds: number, run: () => void): void;
 }
@@ -129,7 +134,7 @@ function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
     plays,
     late: plays ? ctx.sound.latency() : 0,
     at,
-    show(inside, className, goAt, next) {
+    show(inside, className, goAt, next, leaves) {
       const page = doc.createElement('div');
       page.className = `ld ld22 ${className}${plays ? '' : ' settled'}`;
       page.innerHTML = inside;
@@ -154,6 +159,7 @@ function pageIn(el: HTMLElement, ctx: Context, plays: boolean): Page {
         ctx.sound.hush();
         ctx.haptics.stop();
         if (still()) return next();
+        if (leaves?.(page)) return;
         page.classList.add('out');
         bar.classList.add('out');
         at(LEAVE, next);
@@ -199,7 +205,7 @@ function statsPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonSt
   ctx.haptics.play('statCards', { at: TILES });
 }
 
-function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {
+function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void, fly: (keys: Element, notes: readonly HTMLElement[]) => boolean): void {
   const events = ctx.store.events(course.id);
   // The day the lesson was finished on, which may be yesterday by now.
   const { day } = stats;
@@ -211,12 +217,16 @@ function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonS
   // The week arrives with today still to fill.
   const arrives = week.map((mark, i) => (i === dot && page.plays ? 'today' : mark));
   const el = page.show(
-    `<div class="bigwrap flow" style="--d:0s"><i class="ring25"></i><span class="sparks25" aria-hidden="true">${SPARKS}</span>${ICON}</div>
+    `<div class="bigwrap flow" style="--d:0s"><i class="ring25"></i>${NOTES}${ICON}</div>
     <h1 class="count col wait22"><span class="sr">${count} day streak</span><span class="roll" aria-hidden="true"><b>&nbsp;</b><b>${count}</b></span><span aria-hidden="true">day streak</span></h1>
     <div class="wait22"><svg class="ldweek" viewBox="0 0 352 84" role="img" aria-label="${weekSaid(week, 0, dot + 1)}">${octave(arrives, { letters: true, today: dot })}</svg></div>`,
     'keys22 staged22 spring25 r26',
     STREAK_GO,
     next,
+    (shown) => {
+      const icon = shown.querySelector('.bigkeys');
+      return icon !== null && fly(icon, [...shown.querySelectorAll<HTMLElement>('.notes93 .n')]);
+    },
   );
   const keys = [...el.querySelectorAll('.bigkeys .w')];
   const add = (selector: string, ...names: string[]) => el.querySelector(selector)?.classList.add(...names);

@@ -251,7 +251,11 @@ window.proveLesson = async () => {
     // Home ignores a tap in its first moment, which would be the second half of a double tap.
     clock.advance(500);
     tap('#start');
+    // The button presses in, and the lesson opens when its outline has filled the screen.
+    clock.advance(900);
     for (let tries = 0; tries < 100 && !(screen().dataset['screen'] === 'lesson' && runId()); tries++) await new Promise((done) => setTimeout(done, 10));
+    // The lesson's parts come in a part at a time, by the page's own time. What is measured is the lesson once they are in.
+    document.getAnimations().forEach((animation) => { if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish(); });
     clock.advance(50);
     const id = runId();
     if (!id) throw new Error(`home's link did not open a lesson: ${location.hash}`);
@@ -277,10 +281,11 @@ window.proveLesson = async () => {
     const tiles = [...screen().querySelectorAll('.stat b')].map((b) => b.textContent);
     say(tiles[0] === `${right}/10` && /^\d+:\d\d$/.test(tiles[1] ?? '') && tiles[2] === `${found} of 8`, `the tiles say ${tiles.join(', ')}`);
     say(said().includes(`${right} of 10`), `the stats were announced as "${said()}"`);
-    const press = () => {
+    /** Continue, pressed twice. The streak page takes longer to leave: its notes build before home opens. */
+    const press = (leaves = 200) => {
       tap('#ldgo');
       tap('#ldgo');
-      clock.advance(200);
+      clock.advance(leaves);
     };
     let from = heard.length;
     press();
@@ -300,14 +305,14 @@ window.proveLesson = async () => {
       say(find('.count .sr')?.textContent === `${streak} day streak` && find('.roll.on') !== null && find('.bigkeys.lit') !== null, `the streak page says "${find('.count .sr')?.textContent}"`);
       say(reload || said().includes(`${streak} day streak`), `the streak was announced as "${said()}"`);
       from = heard.length;
-      press();
+      press(1200);
     }
     say(at() === 'home' && location.hash === '#/', `Continue led to ${location.hash}`);
     const chip = () => find('#streak') as HTMLElement | null;
     // Home starts with the lesson's stop still open, and plays it.
     const lit = () => screen().querySelectorAll('.ridge [data-m]').length;
     say(lit() === found - 1 && chip()?.classList.contains('on') === !first && find('.idle57c') === null, 'home did not start as it was before the lesson');
-    clock.advance(6000);
+    clock.advance(7500);
     say(heard.slice(from).join() === (first ? 'fill,chip' : 'fill'), `home played ${heard.slice(from).join()}`);
     say(lit() === found && find('.ridge')?.getAttribute('aria-label') === `Section 1: ${found} of 8 lessons done`, `home shows ${lit()} stops lit`);
     say(chip()?.classList.contains('on') === true && chip()?.textContent?.trim().endsWith(String(streak)) === true && find('#start.idle57c') !== null, `home came to rest with the chip at "${chip()?.textContent}"`);

@@ -326,9 +326,10 @@ window.proveCheckpoint = async () => {
     wrong.push(is(at() === 'lesson-end #/lesson-end?day=first&page=streak&run=first' && find('.ld.settled') === null && leaves.heard.includes('streak'), 'the way home', [at(), leaves.heard]));
     leaves.clock.advance(5000);
     press('#ldgo');
-    leaves.clock.advance(1000);
+    // The streak's notes build for 1.1 s before home opens.
+    leaves.clock.advance(1200);
     wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === STOPS - 1 && find('.ridge .here') !== null, 'then home', [at(), all('.ridge [data-m]').length]));
-    leaves.clock.advance(6000);
+    leaves.clock.advance(7000);
     wrong.push(is(!leaves.heard.includes('fill') && find('#streak')?.classList.contains('on') === true, 'home inked a stop, or left the day unlit', leaves.heard));
     leaves.shell.stop();
 
@@ -477,7 +478,7 @@ window.proveCheckpoint = async () => {
     wrong.push(is(at().includes('page=streak'), 'the streak', at()));
     clock.advance(6000);
     press('#ldgo');
-    clock.advance(300);
+    clock.advance(1200);
     wrong.push(is(at() === 'home #/' && all('.ridge [data-m]').length === STOPS - 1, 'home, before the stop inks', all('.ridge [data-m]').length));
     clock.advance(6000);
     wrong.push(is(all('.ridge [data-m]').length === STOPS && heard.includes('fill') && find('.card small')?.textContent === 'Until section 2 is ready', 'home, with its last stop', all('.ridge [data-m]').length));

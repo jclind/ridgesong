@@ -14,6 +14,7 @@ import { stopNotes } from '../home/ridge';
 import { nextUp, startWords } from '../lesson/next';
 import type { NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
+import { pressInto } from '../shell/move';
 import { esc, pillLink } from '../shell/parts';
 import type { AppRoute, CourseRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
@@ -109,8 +110,21 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
       const panel = row.querySelector<HTMLElement>('.panel36');
       if (panel) panel.inert = !open;
     }
+    /** True once Start is on its way into the lesson. A second tap does nothing. */
+    let going = false;
     el.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
+      const start = target?.closest<HTMLElement>('#start');
+      if (start && going) return event.preventDefault();
+      if (start && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
+        // Started here, inside the tap, so the lesson's sound plays. Safari starts sound nowhere else.
+        ctx.sound.wake();
+        const to = nextUp(ctx.store.events(course.id), course).route;
+        // The button's outline grows into the lesson, and the rest of its row goes as it leaves them.
+        going = pressInto(el, ctx.clock, start, () => ctx.nav.go(to), el.querySelectorAll('.row16.open > :not(#start)'));
+        if (going) event.preventDefault();
+        return;
+      }
       const row = target?.closest<HTMLElement>('[data-section]');
       const section = course.sections.find((item) => item.id === row?.dataset['section']);
       if (!row || !section) return;
