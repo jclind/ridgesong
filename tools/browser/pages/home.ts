@@ -176,21 +176,25 @@ window.proveHome = async () => {
   const box = () => screen().querySelector<HTMLElement>(':scope > .moves93');
   const held = () => [...screen().children].filter((part) => part !== box()).every((part) => (part as HTMLElement).inert);
 
-  await check('Start presses in before the lesson opens: sound is woken inside the tap, home takes no tap meanwhile, the lesson is drawn 0.85 s later under the paper, which clears, and with less motion asked for it opens at once', async () => {
+  await check('Start presses in before the lesson opens: sound is woken inside the tap, home takes no tap meanwhile, the lesson is drawn 0.08 s later under home, which is kept over it in the box until the window has grown, and with less motion asked for it opens at once', async () => {
     const wrong: (string | false)[] = [];
     const { shell, clock, woken } = await open('lesson-3-next');
     clock.advance(600);
     tap('#start');
-    wrong.push(is(screen().dataset['screen'] === 'home' && box()?.querySelector('.twin93')?.textContent === 'Continue' && box()?.querySelector('.grown93') !== null && held() && woken.length === 1 && find('#start')?.style.visibility === 'hidden', 'pressed', [screen().dataset['screen'], box()?.innerHTML.slice(0, 200), held(), woken]));
+    wrong.push(is(screen().dataset['screen'] === 'home' && box()?.querySelector('.twin93')?.textContent === 'Continue' && box()?.querySelector('.ink93') !== null && held() && woken.length === 1 && find('#start')?.style.visibility === 'hidden', 'pressed', [screen().dataset['screen'], box()?.innerHTML.slice(0, 200), held(), woken]));
     tap('#start');
     wrong.push(is(screen().querySelectorAll('.moves93').length === 1, 'a second tap', screen().querySelectorAll('.moves93').length));
-    clock.advance(840);
-    wrong.push(is(screen().dataset['screen'] === 'home', 'before the outline has grown', screen().dataset['screen']));
+    clock.advance(70);
+    wrong.push(is(screen().dataset['screen'] === 'home', 'before the button is down', screen().dataset['screen']));
     clock.advance(20);
-    wrong.push(is(screen().dataset['screen'] === 'lesson' && location.hash.startsWith('#/lesson') && box() !== null && screen().lastElementChild === box(), 'the lesson, under the paper', [screen().dataset['screen'], location.hash, box() !== null]));
-    // The paper clears by its own time.
+    wrong.push(is(screen().dataset['screen'] === 'lesson' && location.hash.startsWith('#/lesson') && box() !== null && screen().lastElementChild === box(), 'the lesson, under the box', [screen().dataset['screen'], location.hash, box() !== null]));
+    // Home's parts are in a copy of the screen in the box, which takes no tap, and the lesson's own parts are held by nothing.
+    const kept = box()?.querySelector<HTMLElement>(':scope > .left93');
+    wrong.push(is(kept?.dataset['screen'] === 'home' && kept.id === '' && kept.querySelector('#start') !== null && box()?.inert === true && app.querySelectorAll(':scope > .screen').length === 1, 'home, kept over the lesson', [kept?.outerHTML.slice(0, 120), app.querySelectorAll(':scope > .screen').length]));
+    wrong.push(is(![...screen().children].some((part) => part !== box() && (part as HTMLElement).inert) && screen().querySelector(':scope > :not(.moves93) #start') === null, 'the lesson under it', [...screen().children].map((part) => `${part.className}:${String((part as HTMLElement).inert)}`)));
+    // The window grows and the box goes by its own time.
     for (let i = 0; i < 100 && box(); i += 1) await wait(20);
-    wrong.push(is(box() === null, 'the paper was left', box()?.outerHTML.slice(0, 120)));
+    wrong.push(is(box() === null && find('.left93') === null && find('#start') === null, 'the box was left', box()?.outerHTML.slice(0, 120)));
     shell.stop();
     wrong.push(...(await still(async () => {
       const calm = await open('lesson-3-next');

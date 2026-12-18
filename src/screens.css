@@ -1909,11 +1909,11 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 /* The moves between home and a lesson, which `src/shell/move.ts` plays in a box over the screen. */
 .moves93 { position: fixed; overflow: hidden; z-index: 70; pointer-events: none; margin: 0; }
 .moves93 > * { position: absolute; }
-/* Into a lesson: a twin of the button, whose ink parts to an outline, and the outline that grows from it. */
-.twin93 { display: flex; align-items: center; justify-content: center; background: var(--ink); }
-.twin93 i { position: absolute; inset: 2px; border-radius: inherit; background: var(--paper); }
-.twin93 span { position: relative; }
-.grown93 { box-sizing: border-box; border: 0 solid var(--ink); background: var(--paper); z-index: 2; opacity: 0; }
+/* Into a lesson: home's parts in a copy of the screen, the button's ink as a sheet that is cut to a ring, and the button's word. */
+.left93 { z-index: 1; }
+.ink93 { inset: 0; background: var(--ink); z-index: 2; }
+.twin93 { display: flex; align-items: center; justify-content: center; z-index: 3; }
+.twin93 span { white-space: nowrap; }
 /* Back home: the streak's keys, each note, the hole home opens in with the line on its edge, and the ring a landing note leaves. */
 .keys93 { z-index: 2; transform-origin: 50% 100%; }
 .keys93 > * { display: block; width: 100%; height: 100%; }
