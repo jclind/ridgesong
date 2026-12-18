@@ -49,5 +49,12 @@ export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonS
   return { passed: ended.type === 'end' && ended.result !== 'failed', section: 'section' in ended.run ? ended.run.section : null, lesson: 'lesson' in ended.run ? ended.run.lesson : null, day: ended.day, right, total: asked.length, seconds: Math.round(spent / 1000) };
 }
 
+/** A mastery test that ended, as the streak page needs it: the day it ended on, and no numbers. `null` for any other run. */
+export function testEnd(events: readonly ProgressEvent[], runId: RunId): LessonStats | null {
+  const ended = events.find((event) => event.type === 'end' && event.run.id === runId && event.run.kind === 'test');
+  if (!ended || ended.type !== 'end' || ended.run.kind !== 'test') return null;
+  return { passed: ended.result !== 'failed', section: ended.run.section, lesson: null, day: ended.day, right: 0, total: 0, seconds: 0 };
+}
+
 /** Seconds as a clock shows them: `2:05`. */
 export const clockTime = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
