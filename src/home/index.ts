@@ -23,6 +23,7 @@ import { movedOnFrom, nextUp, startWords } from '../lesson/next';
 import type { Finished, NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
 import { DROP } from '../shell/carry';
+import { pressInto } from '../shell/move';
 import { esc, pill, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
@@ -45,6 +46,8 @@ const DOUBLE_TAP = 450;
 // What a finished lesson plays, in ms. The stop inks at `ink` and its note sounds then. The
 // dot settles, the butter runs for `sweep`, and the flag lands with the cue's last tap.
 const INK = 350;
+/** With the streak page's notes on their way, the stop's sound starts this long before the last one lands, so the ink, which waits for the sound, shows as it does. */
+const LEAD = 60;
 const SETTLE = 900;
 const POUR = 250;
 const SWEEP = 700;
@@ -103,6 +106,12 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     const note = finished?.take() ?? null;
     let drawn = '';
     let playing = false;
+    /** True once Start is on its way into the lesson. A second tap does nothing. */
+    let going = false;
+    // The streak page's notes are flying here, and the stop inks as the last of them lands on it.
+    const lands = still() ? undefined : note?.lands;
+    const flown = lands !== undefined;
+    const inkAt = lands === undefined ? INK : Math.max(INK, lands - LEAD);
 
     const read = (): View => {
       return { today: ctx.store.today(), up: nextUp(ctx.store.events(course.id), course), streak: streakNow(ctx, course) };
@@ -268,7 +277,8 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     }
     /** Draws home again if anything on it has changed: the date, or what is saved, here or in another tab. */
     function refresh() {
-      if (playing) return;
+      // Home stays as it is while Start is on its way into the lesson.
+      if (playing || going) return;
       const view = read();
       if (keyOf(view) === drawn) return;
       keepFocus(el, () => paint(view));
@@ -299,7 +309,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       const from = fillTo(points, was);
       const to = fillTo(points, view.up.stop);
       drawRidge(view, before, null, from);
-      after(INK, () => {
+      after(inkAt, () => {
         const late = sound.latency() * 1000;
         // The butter runs from 1.15 to 1.85 s after the ink, and the flag lands where it ends. In a move it lands with the move's end.
         const usual = sound.cues.times.fill.flag;
@@ -488,7 +498,18 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
 
     el.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('#start') && (along.moving || clock.elapsed() - shownAt < DOUBLE_TAP)) return event.preventDefault();
+      const start = target?.closest<HTMLElement>('#start');
+      if (start && (along.moving || clock.elapsed() - shownAt < DOUBLE_TAP)) return event.preventDefault();
+      if (start && going) return event.preventDefault();
+      if (start && !(event.metaKey || event.ctrlKey || event.shiftKey)) {
+        // Started here, inside the tap, so the lesson's sound plays. Safari starts sound nowhere else.
+        sound.wake();
+        const to = read().up.route;
+        // The button's outline grows into the lesson, and the card's words go as it leaves them.
+        going = pressInto(el, clock, start, () => ctx.nav.go(to), el.querySelectorAll('.track69 > .card:not(.away69) > :is(small, h2)'));
+        if (going) event.preventDefault();
+        return;
+      }
       if (target?.closest('.away69 button')) return along.go(here);
       const step = target?.closest<HTMLButtonElement>('.step69');
       if (step && !playing) return along.go(along.at + (step.id === 'before' ? -1 : 1));
@@ -524,14 +545,16 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     const lights = note?.firstToday === true && ended?.day === view.today && view.streak.todayDone;
     if (stop >= 0 || lights) {
       playing = true;
-      const chipAt = stop >= 0 ? CHIP : INK;
+      const chipAt = stop >= 0 ? inkAt - INK + CHIP : inkAt;
       if (lights) drawStreak(el, view.streak, true);
       if (stop >= 0) playStop(view, stop, closing && (() => moveOn(next, closing, lights)));
+      // Where the notes land: the stop about to ink, or the streak when no stop does.
+      if (flown) (stop >= 0 ? find(`.ridge .stop[data-i="${stop}"] .dot`) : find('#streak'))?.setAttribute('data-lands', '');
       // A move lights the chip itself, once it's over.
       if (closing) skips();
       else {
         if (lights) after(chipAt, () => lightChip(view));
-        after(lights ? chipAt + CHIP_DONE : INK + SETTLE + POUR + SWEEP + 400, () => rest(view));
+        after(lights ? chipAt + CHIP_DONE : inkAt + SETTLE + POUR + SWEEP + 400, () => rest(view));
       }
     } else if (ended?.run.kind === 'warmup' && next.up.stop === 0 && !still()) {
       playing = true;

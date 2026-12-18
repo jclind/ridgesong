@@ -16,7 +16,7 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 
 describe('the shell folder', () => {
   it('holds the files this test knows', () => {
-    expect(files.sort()).toEqual(['carry.ts', 'clock.ts', 'edge-page.ts', 'edge.ts', 'host.ts', 'index.ts', 'live.ts', 'pages.ts', 'parts.ts', 'press.ts', 'router.ts', 'routes.ts', 'slide.ts']);
+    expect(files.sort()).toEqual(['carry.ts', 'clock.ts', 'edge-page.ts', 'edge.ts', 'host.ts', 'index.ts', 'live.ts', 'move.ts', 'pages.ts', 'parts.ts', 'press.ts', 'router.ts', 'routes.ts', 'slide.ts']);
   });
 
   it('imports the core, the credits, and itself: no store, no sound engine, no course, no dev tool', () => {
@@ -48,10 +48,10 @@ describe('the shell folder', () => {
     }
   });
 
-  it("is started by the app's entry alone: a screen takes from it only the shared parts, the routes, the slide, and the carry", () => {
+  it("is started by the app's entry alone: a screen takes from it only the shared parts, the routes, the slide, the carry, and the moves", () => {
     const others = walk('src').filter((path) => !path.startsWith(folder) && path !== join('src', 'main.ts'));
     for (const path of others) {
-      for (const from of importsIn(read(path)).filter((item) => /(^|\/)shell(\/|$)/.test(item))) expect(/\/shell\/(parts|routes|slide|carry)$/.test(from), `${path} imports ${from}`).toBe(true);
+      for (const from of importsIn(read(path)).filter((item) => /(^|\/)shell(\/|$)/.test(item))) expect(/\/shell\/(parts|routes|slide|carry|move)$/.test(from), `${path} imports ${from}`).toBe(true);
     }
   });
 
