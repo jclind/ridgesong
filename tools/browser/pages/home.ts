@@ -52,11 +52,11 @@ window.proveHome = async () => {
   const tap = (selector: string) => find(selector)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
 
   /** The app over a seeded state, `at` epoch milliseconds. */
-  const open = async (state: string, { at = NOON, hash = '#/', note = false, first = true } = {}) => {
-    const { text } = await seed(state, { course: THEORY, now: at, timeZone: 'UTC' });
+  const open = async (state: string, { at = NOON, hash = '#/', note = false, first = true, course = THEORY } = {}) => {
+    const { text } = await seed(state, { course, now: at, timeZone: 'UTC' });
     const clock = createFakeClock(at);
     const store = await createStore({ backend: memoryBackend(text === null ? {} : { [STORAGE_KEY]: text }), now: () => clock.now(), timeZone: 'UTC', locks: null });
-    const ends = store.events(THEORY.id).filter((event) => event.type === 'end' && event.run.kind === 'lesson');
+    const ends = store.events(course.id).filter((event) => event.type === 'end' && event.run.kind === 'lesson');
     const run = ends.at(-1)?.run.id ?? '';
     const heard: string[] = [];
     const woken: number[] = [];
@@ -70,7 +70,7 @@ window.proveHome = async () => {
     if (note) finished.leave({ run, firstToday: first });
     history.replaceState(null, '', hash.replace('RUN', run));
     const lesson = () => () => {};
-    const screens = { lesson, home: homeMount({ course: THEORY, finished }), 'lesson-end': lessonEndMount({ course: THEORY, finished }), streak: streakMount({ course: THEORY }) };
+    const screens = { lesson, home: homeMount({ course, finished }), 'lesson-end': lessonEndMount({ course, finished }), streak: streakMount({ course }) };
     const shell = startShell({ win: window, app, sound, store, clock, screens, haptics });
     return { clock, store, shell, heard, woken, run, finished };
   };
@@ -132,6 +132,19 @@ window.proveHome = async () => {
     page.push(is(shell.current().name === 'home', 'Back went to', shell.current()), is(heard.length === 0, 'it played', heard));
     shell.stop();
     return [...home, ...page];
+  });
+
+  // The other checks here run on a course of one section, whose cards each say one line. The course a learner
+  // has says two lines on some, and every card is as tall as the tallest.
+  await check('home with every section of the course fits the screen, with nothing to scroll: a card that says two lines makes every card as tall', async () => {
+    const { shell } = await open('lesson-3-next', { course: WHOLE });
+    const wrong: (string | false)[] = [...(await misfit())];
+    // Up to 406 px wide the longest card says two lines, and the stylesheet's rule for that width has the same number.
+    const tall = Math.max(...all('.track69 > .card h2').map((line) => line.getBoundingClientRect().height));
+    wrong.push(is(tall > 40 === window.innerWidth <= 406, 'the cards that say two lines', [tall, window.innerWidth]));
+    wrong.push(is(document.documentElement.scrollHeight <= window.innerHeight, 'home is taller than the screen', [document.documentElement.scrollHeight, window.innerHeight]));
+    shell.stop();
+    return wrong;
   });
 
   await check('a double tap does not land on Start, and a tap a moment later does', async () => {
