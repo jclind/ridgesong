@@ -14,6 +14,8 @@ export interface Peak {
   readonly kind: 'done' | 'here' | 'ahead';
   /** Its section's key, in words. */
   readonly key: string;
+  /** What the header calls it: a written section's name, or a planned one's key. */
+  readonly name: string;
   readonly notes: readonly number[];
   /** What its card says. A tune that isn't earned yet goes unnamed. */
   readonly title: string;
@@ -26,10 +28,11 @@ export function peaksOf(course: CourseSpec, up: NextUp): readonly Peak[] {
     ...course.sections.map((section, i): Peak => ({
       kind: i < here ? 'done' : i === here ? 'here' : 'ahead',
       key: section.key,
+      name: section.title,
       notes: stopNotes(section),
       title: i < here ? section.tune.title : section.teaches,
     })),
-    ...course.planned.map(({ key, teaches, shape }): Peak => ({ kind: 'ahead', key, notes: shape, title: teaches })),
+    ...course.planned.map(({ key, teaches, shape }): Peak => ({ kind: 'ahead', key, name: `Key of ${key}`, notes: shape, title: teaches })),
   ];
 }
 

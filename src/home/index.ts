@@ -134,14 +134,14 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       drawRidge(view, lit, flag, fill);
     }
     const numberOf = (section: SectionSpec) => course.sections.indexOf(section) + 1;
-    const chipName = (section: SectionSpec) => `Section ${numberOf(section)}, key of ${section.key}. Open the course`;
+    const chipName = (section: SectionSpec) => `Section ${numberOf(section)}, ${section.title}. Open the course`;
     const ridgeSvg = ({ up }: View) => `<svg class="ridge" style="left:${100 * STRIDE * course.sections.indexOf(up.section)}%" viewBox="0 0 ${RIDGE.width} ${RIDGE.height}" role="img" aria-label="Section ${numberOf(up.section)}: ${up.done.size} of ${up.section.lessons.length} lessons done"></svg>`;
     /** Draws home. With `closing`, the section on it is finished, and the card keeps that section's name over what it will say next. */
     function paint(view: View, closing: SectionSpec | null = null) {
       const { up } = view;
       const start = pillLink(doc, { label: startWords(up, view.streak), wide: true, id: 'start', href: ctx.nav.href(up.route), ghost: up.waitingFor !== null && view.streak.todayDone });
       const top = closing ?? up.section;
-      el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="${esc(chipName(top))}">${CURVE}<span>Key of ${esc(top.key)}</span></a></h1>`)}
+      el.innerHTML = `${topRow(`<h1><a class="sec60" id="course" href="${esc(ctx.nav.href({ name: 'course' }))}" aria-label="${esc(chipName(top))}">${CURVE}<span>${esc(top.title)}</span></a></h1>`)}
         <div class="range69">
           <div class="sky69"><div class="land69"></div></div>
           <div class="dots69" role="group" aria-label="Sections"></div>
@@ -168,7 +168,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     let stood = -1;
     /** Whether the keyboard was on a card that has gone by. */
     let lost = false;
-    const nameOf = (i: number) => `Section ${i + 1}, key of ${peaks[i]?.key ?? ''}`;
+    const nameOf = (i: number) => `Section ${i + 1}, ${peaks[i]?.name ?? ''}`;
 
     /** Puts the range around the section a view is in, at rest. */
     function drawRange(view: View) {
@@ -239,7 +239,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       if (!chip || !words) return;
       const now = doc.createElement('span');
       now.className = 'now69';
-      now.textContent = `Key of ${peaks[i]?.key ?? ''}`;
+      now.textContent = peaks[i]?.name ?? '';
       words.replaceWith(now);
       chip.setAttribute('aria-label', `${nameOf(i)}. Open the course`);
     }
@@ -462,7 +462,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         const chip = find('#course');
         const words = chip?.querySelector('span');
         if (!chip || !words) return;
-        words.textContent = `Key of ${view.up.section.key}`;
+        words.textContent = view.up.section.title;
         chip.setAttribute('aria-label', chipName(view.up.section));
         chip.classList.remove('turning');
       });
@@ -480,7 +480,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         ended();
       });
     }
-    const saySection = ({ up }: View) => ctx.live.say(`Section ${numberOf(up.section)}, key of ${up.section.key}`);
+    const saySection = ({ up }: View) => ctx.live.say(`Section ${numberOf(up.section)}, ${up.section.title}`);
     /** Puts home at rest, wherever it has got to. */
     function settle() {
       coming.forEach((cancel) => cancel());

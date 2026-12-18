@@ -211,7 +211,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## Home
 
-- The header is one row that stays at the top as the page scrolls: the section's key at the left beside the app icon's line, the streak at the right, and a thin line under them. The section's name opens the course. Home, the course, and the songbook have the same row: 12 px over its chips, counted from the bottom of the phone's status bar, and 12 px under them, to the line. It is the same in a browser tab and from the Home Screen.
+- The header is one row that stays at the top as the page scrolls: the section's name at the left beside the app icon's line, the streak at the right, and a thin line under them. It says the name, such as The 6m chord, and not the key, because sections 2 and 3 are both in G. A section not written yet shows its key while the range is dragged past it. The name opens the course. Home, the course, and the songbook have the same row: 12 px over its chips, counted from the bottom of the phone's status bar, and 12 px under them, to the line. It is the same in a browser tab and from the Home Screen.
 - The ridge has a stop for each lesson, with the flag on the next one. Butter fills it from the left edge to the flag, before a section's first lesson too. A lit stop takes a tap 18 px from its middle, and sounds its note.
 - The card has the next lesson and its button. The words are in `startWords` in `src/lesson/next.ts`, and the course's button says the same ones. The first that fits is used:
 

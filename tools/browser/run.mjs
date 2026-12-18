@@ -589,7 +589,7 @@ try {
   const seeded = await a.evaluate(`return { text: localStorage.getItem('${KEY}'), offset: Number(sessionStorage.getItem('ridgesong.dev.clockOffset')), search: location.search, shown: document.querySelector('h1')?.textContent, states: window.ridgesongDev?.states.length, ahead: window.ridgesongDev ? window.ridgesongDev.now() - Date.now() : null }`);
   const twoDays = 2 * 86_400_000;
   note(
-    Boolean(seeded.text?.startsWith('rs1.')) && seeded.offset === twoDays && seeded.search === '?keep=1' && seeded.shown === 'Key of C' && seeded.states > 10 && Math.abs(seeded.ahead - twoDays) < 50,
+    Boolean(seeded.text?.startsWith('rs1.')) && seeded.offset === twoDays && seeded.search === '?keep=1' && seeded.shown === 'Three chords in C' && seeded.states > 10 && Math.abs(seeded.ahead - twoDays) < 50,
     'check build: ?seed= and ?days= seed saved progress and move the date before the app starts, and leave the address without them',
     `stored text: ${seeded.text?.length ?? 0} characters. Address afterward: "${seeded.search}". ${seeded.states} states listed`,
   );
@@ -602,7 +602,7 @@ try {
   await a.goto(`${site.url}/production/index.html?seed=fresh&days=2`);
   await started();
   const shipped = await a.evaluate(`return { text: localStorage.getItem('${KEY}'), offset: sessionStorage.getItem('ridgesong.dev.clockOffset'), search: location.search, hook: typeof window.ridgesongDev, shown: document.querySelector('h1')?.textContent }`);
-  note(shipped.text === seeded.text && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Key of C', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress ${shipped.text === seeded.text ? 'as it was' : 'changed'}, ${shipped.text?.length ?? 0} characters`);
+  note(shipped.text === seeded.text && shipped.offset === null && shipped.hook === 'undefined' && shipped.shown === 'Three chords in C', 'production build: ?seed=fresh changes nothing, and there is no hook on the page', `saved progress ${shipped.text === seeded.text ? 'as it was' : 'changed'}, ${shipped.text?.length ?? 0} characters`);
   await a.evaluate('localStorage.clear()');
 
   // A phone that's slow to start sound. The context starts suspended, only a resume asked
@@ -741,7 +741,7 @@ try {
       return at();
     };
     const first = await open('check/index.html');
-    note(first.hash === '#/' && first.stamp === 'home' && first.h1 === 'Key of C' && !first.focus && first.lines === 2, 'check build: the bare address opens home, writes #/ into the address, and the page holds the live region', JSON.stringify(first));
+    note(first.hash === '#/' && first.stamp === 'home' && first.h1 === 'Three chords in C' && !first.focus && first.lines === 2, 'check build: the bare address opens home, writes #/ into the address, and the page holds the live region', JSON.stringify(first));
     await a.evaluate('document.querySelector("#tab-course").click()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
     await a.evaluate('document.querySelector(".footlink").click()');
