@@ -29,7 +29,7 @@ export interface CourseOptions {
 }
 
 /** What a section's row holds beside its number. */
-const rowText = (key: string, line: string) => `<span class="rowtext"><b>Key of ${esc(key)}</b><small>${esc(line)}</small></span>`;
+const rowText = (name: string, line: string) => `<span class="rowtext"><b>${esc(name)}</b><small>${esc(line)}</small></span>`;
 
 const NEXT = '<span class="tag57b">Next</span>';
 const CHEVRON = '<svg class="chev36" width="14" height="8" viewBox="0 0 14 8" aria-hidden="true"><path d="M1 1l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -43,7 +43,7 @@ function openRow(up: NextUp, number: number): string {
   const { section, done } = up;
   const total = section.lessons.length;
   const ridge = cardRidge(stopNotes(section), { width: 330, height: 70, radius: 3.5, state: done.size, label: `Section ${number}: ${done.size} of ${total} lessons done` });
-  return `<li class="row16 open"><div class="rowtop"><span class="num16">${number}</span>${rowText(section.key, `Lesson ${up.number} of ${total}`)}${NEXT}</div>${ridge}</li>`;
+  return `<li class="row16 open"><div class="rowtop"><span class="num16">${number}</span>${rowText(section.title, `Lesson ${up.number} of ${total}`)}${NEXT}</div>${ridge}</li>`;
 }
 
 /** A section that's finished, folded to one row. `open` unfolds it. Its checkpoint is won, so only its lessons are played again. */
@@ -58,10 +58,13 @@ function finishedRow(section: SectionSpec, number: number, open: boolean, href: 
 
 /** The next section, when nobody has written it yet. There is nothing in it to start. */
 const waitingRow = (number: number, key: string, teaches: string, shape: readonly number[]) =>
-  `<li class="row16 open next57b"><div class="rowtop"><span class="num16">${number}</span>${rowText(key, teaches)}${NEXT}</div>${cardRidge(shape, { width: 330, height: 70, state: 'locked', label: `Section ${number}, not open yet` })}</li>`;
+  `<li class="row16 open next57b"><div class="rowtop"><span class="num16">${number}</span>${rowText(`Key of ${key}`, teaches)}${NEXT}</div>${cardRidge(shape, { width: 330, height: 70, state: 'locked', label: `Section ${number}, not open yet` })}</li>`;
+
+/** A section that is written and not reached yet: its name, with its key under it as a finished one has. */
+const writtenRow = (number: number, section: SectionSpec) => `<li class="row16 locked soon57"><span class="num16">${number}</span>${rowText(section.title, `Key of ${section.key}`)}</li>`;
 
 /** A section still to come. */
-const plannedRow = (number: number, key: string, teaches: string) => `<li class="row16 locked soon57"><span class="num16">${number}</span>${rowText(key, teaches)}</li>`;
+const plannedRow = (number: number, key: string, teaches: string) => `<li class="row16 locked soon57"><span class="num16">${number}</span>${rowText(`Key of ${key}`, teaches)}</li>`;
 
 export function courseMount({ course, links = [] }: CourseOptions): Mount<CourseRoute, AppRoute> {
   return (el, ctx) => {
@@ -152,7 +155,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
         const finished = course.sections.filter((section) => lessonsDone(events, section).size === section.lessons.length);
         const rows = finished.map((section) => finishedRow(section, numberOf(section), unfolded.has(section.id), (lesson) => ctx.nav.href({ name: 'lesson', params: { section: section.id, lesson: lesson.id } })));
         if (!waiting) rows.push(openRow(up, numberOf(up.section)));
-        for (const section of course.sections) if (section !== up.section && !finished.includes(section)) rows.push(plannedRow(numberOf(section), section.key, section.teaches));
+        for (const section of course.sections) if (section !== up.section && !finished.includes(section)) rows.push(writtenRow(numberOf(section), section));
         const planned = course.planned.map(({ key: name, teaches, shape }, i) => (waiting && i === 0 ? waitingRow(course.sections.length + 1, name, teaches, shape) : plannedRow(course.sections.length + i + 1, name, teaches)));
         const small: readonly PageLink[] = [{ label: 'About', to: { name: 'about' } }, ...links];
         el.innerHTML = `${topRow('<h1 class="title60">The course</h1>')}
