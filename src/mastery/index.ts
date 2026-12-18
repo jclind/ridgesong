@@ -100,6 +100,8 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
     const log = () => ctx.store.events(course.id);
     const today = () => ctx.store.today();
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
+    /** The run itself, when its end gave the day a lesson, so the end page still leads to the streak page. */
+    const owes = (id: RunId) => (keptTheDay(log(), id) ? id : undefined);
     const { section: id, run: runId } = ctx.route.params ?? {};
     const section = finishedSection(log(), course, id);
     if (section) settle(ctx, course, section);
@@ -109,8 +111,6 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       return passOn;
     }
 
-    /** The run itself, when its end gave the day a lesson, so the end page still leads to the streak page. */
-    const owes = (id: RunId) => (keptTheDay(log(), id) ? id : undefined);
     /** The page a learner with this address belongs on, or `null` for this one. */
     function whereNow(of: SectionSpec, open: RunId | undefined): AppRoute | null {
       const mine = open === undefined ? null : testTry(log(), of.id, open, today());
