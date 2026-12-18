@@ -285,7 +285,7 @@ window.proveHome = async () => {
     const left = seen[0]?.getBoundingClientRect().left ?? NaN;
     return [find('#course > span')?.textContent, seen.length, seen[0]?.querySelector('small')?.textContent, dots.findIndex((dot) => dot.classList.contains('on')), Math.round(left - (find('.range69')?.getBoundingClientRect().left ?? 0))].join(' | ');
   };
-  const FIRST = 'Key of C | 1 | Lesson 3 of 8 | 0 | 20';
+  const FIRST = 'Three chords in C | 1 | Lesson 3 of 8 | 0 | 20';
   const SECOND = 'Key of G | 1 | Section 2 | 1 | 20';
   const THIRD = 'Key of D | 1 | Section 3 | 2 | 20';
 
@@ -366,7 +366,7 @@ window.proveHome = async () => {
     drag(clock, '.sky69', -200);
     const after = shown();
     shell.stop();
-    return [is(during.startsWith('Key of C | 1 | Lesson 4'), 'while it played', during), is(after === SECOND, 'after', after)];
+    return [is(during.startsWith('Three chords in C | 1 | Lesson 4'), 'while it played', during), is(after === SECOND, 'after', after)];
   });
 
   await check('home left open past midnight turns over, and so does the streak page: the keys go gray, the count stays, and after the freezes run out it is 0', async () => {

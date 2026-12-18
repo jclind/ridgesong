@@ -614,7 +614,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       [off < 6, 'the lanterns land this far from the card, in px', off],
       [turned.join() === 'Ode to Joy,3', 'turned', turned],
       [then === THIRD, 'home', then],
-      [course.join() === '2,Key of GLesson 1 of 8,true', 'the course', course],
+      [course.join() === '2,The 6m chordLesson 1 of 8,true', 'the course', course],
       [songbook.join() === '3 of 13 tunes,Ode to Joy', 'the songbook after', songbook],
     ];
   });
@@ -627,7 +627,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await tab.evaluate('location.hash = "#/course"');
     await sleep(500);
     const course = [await tab.evaluate('return document.querySelectorAll(".soon57").length'), await me.has('#start')];
-    return [[at.join() === 'Key of G,Lesson 1 of 8,G by ear' && course.join() === '10,true', 'it says', [at, course]]];
+    return [[at.join() === 'The key of G,Lesson 1 of 8,G by ear' && course.join() === '10,true', 'it says', [at, course]]];
   });
 
   note(tab.errors.length === 0, 'two sections: no page error', tab.errors.join('\n'));

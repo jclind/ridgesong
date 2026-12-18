@@ -168,7 +168,8 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     let stood = -1;
     /** Whether the keyboard was on a card that has gone by. */
     let lost = false;
-    const nameOf = (i: number) => `Section ${i + 1}, ${peaks[i]?.name ?? ''}`;
+    // A planned section goes by its key, which reads mid-sentence as "key of G".
+    const nameOf = (i: number) => `Section ${i + 1}, ${(peaks[i]?.name ?? '').replace(/^Key of /, 'key of ')}`;
 
     /** Puts the range around the section a view is in, at rest. */
     function drawRange(view: View) {
