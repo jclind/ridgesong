@@ -43,9 +43,10 @@ export type LessonEndRoute = { readonly name: 'lesson-end'; readonly params?: { 
 /** A section's mastery test. With no `run` it is the page before it. `run` is the try, so a reload picks it back up. */
 export type TestRoute = { readonly name: 'test'; readonly params?: { readonly section?: string; readonly run?: string } };
 /** What a mastery test ends in: the card turning foil, or the skills and where the misses were. `run` is the try. */
-export type TestEndRoute = { readonly name: 'test-end'; readonly params?: { readonly run?: string } };
+/** `streak` is a run whose streak page is still to come: the test's own, when it gave its day a lesson. */
+export type TestEndRoute = { readonly name: 'test-end'; readonly params?: { readonly run?: string; readonly streak?: string } };
 /** The practice lesson of a section's card. `run` names the sitting. */
-export type PracticeRoute = { readonly name: 'practice'; readonly params?: { readonly section?: string; readonly run?: string } };
+export type PracticeRoute = { readonly name: 'practice'; readonly params?: { readonly section?: string; readonly run?: string; readonly streak?: string } };
 /** The review, which home offers once the course has no lesson left. `run` names the sitting. */
 export type ReviewRoute = { readonly name: 'review'; readonly params?: { readonly run?: string } };
 /** The streak page, behind home's streak chip. */

@@ -52,8 +52,16 @@ const DOUBLE_TAP = 450;
 const passOn: Dispose = () => {};
 const card = (section: SectionSpec): AppRoute => ({ name: 'songbook', params: { section: section.id } });
 const testOf = (section: SectionSpec, run?: RunId): AppRoute => ({ name: 'test', params: { section: section.id, ...(run === undefined ? {} : { run }) } });
-const endOf = (run: RunId): AppRoute => ({ name: 'test-end', params: { run } });
-const practiceOf = (section: SectionSpec): AppRoute => ({ name: 'practice', params: { section: section.id } });
+const endOf = (run: RunId, streak?: RunId): AppRoute => ({ name: 'test-end', params: { run, ...(streak === undefined ? {} : { streak }) } });
+const practiceOf = (section: SectionSpec, streak?: RunId): AppRoute => ({ name: 'practice', params: { section: section.id, ...(streak === undefined ? {} : { streak }) } });
+/** The streak page a run still owes. */
+const streakOf = (run: RunId): AppRoute => ({ name: 'lesson-end', params: { run, day: 'first', page: 'streak' } });
+
+/** True when the run's `end` is the one that gave its day a lesson. */
+function keptTheDay(events: readonly ProgressEvent[], run: RunId): boolean {
+  const ended = events.find((event) => event.type === 'end' && event.run.id === run);
+  return ended !== undefined && keepsTheDay(events.filter((event) => event.id !== ended.id), ended);
+}
 
 /** A section of the course with every lesson done, which is when its card can be mastered. */
 function finishedSection(events: readonly ProgressEvent[], course: CourseSpec, id: string | undefined): SectionSpec | null {
@@ -150,7 +158,8 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
 
     const leave = () => {
       tested.leave({ run: run.id });
-      go(endOf(run.id));
+      // A test that was finished keeps the streak, so the day's first ends on the streak page, as a lesson does.
+      go(endOf(run.id, keptTheDay(log(), run.id) ? run.id : undefined));
     };
     lessonScreen(el, ctx, {
       asks: asksOf(opened, section, course), look: TEST_LOOK, again: false, resume: opened.answers, started: opened.started,
@@ -173,13 +182,18 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
   };
 }
 
-export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndRoute, AppRoute> {
+export function testEndMount({ course, tested, finished }: MasteryOptions): Mount<TestEndRoute, AppRoute> {
   return (el, ctx) => {
     const log = () => ctx.store.events(course.id);
     const today = () => ctx.store.today();
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
-    const { run = '' } = ctx.route.params ?? {};
+    const { run = '', streak } = ctx.route.params ?? {};
     const plays = tested.take()?.run === run;
+    /** On to the streak page this test owes, which plays once it is reached from here. */
+    const toStreak = (owed: RunId) => {
+      finished.leave({ run: owed, firstToday: true });
+      go(streakOf(owed));
+    };
     const spot = log().find((event) => event.run.id === run && event.run.kind === 'test')?.run;
     const section = finishedSection(log(), course, spot?.kind === 'test' ? spot.section : undefined);
     if (section) settle(ctx, course, section);
@@ -197,7 +211,9 @@ export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndR
     guardArrival(el, ctx);
     const answers = tryAnswers(log(), one);
     if (one.verdict === 'passed') {
-      passPage(el, ctx, { section, right: one.answered - one.misses, total: one.answered, onLeave: () => {
+      passPage(el, ctx, { section, right: one.answered - one.misses, total: one.answered, ...(streak === undefined ? {} : { goes: 'Continue' }), onLeave: () => {
+        // The card waits in the songbook, gold, while the streak page takes its notes home.
+        if (streak !== undefined) return toStreak(streak);
         const open = () => go(card(section));
         const held = el.querySelector<HTMLElement>('.songcard14');
         if (held) moveToSongbook(el, held, open);
@@ -209,10 +225,20 @@ export function testEndMount({ course, tested }: MasteryOptions): Mount<TestEndR
     const asked = start?.type === 'start' ? start.questions.map(({ id }) => id) : answers.map(({ questionId }) => questionId);
     missPage(el, ctx, {
       questions: asked.flatMap((id) => questionById(id) ?? []), answers, plays,
-      songbook: ctx.nav.href(card(section)), practice: ctx.nav.href(practiceOf(section)), test: ctx.nav.href(testOf(section)),
+      // A streak still owed comes on the way out, as after a checkpoint that failed. The practice lesson carries it to its own end.
+      songbook: ctx.nav.href(streak === undefined ? card(section) : streakOf(streak)), practice: ctx.nav.href(practiceOf(section, streak)), test: ctx.nav.href(testOf(section)),
       // A try from before the test had a day to open on can sit inside the wait. Then the practice lesson is the way on.
       ready: () => !masteredSection(log(), section, today()) && testStatus(log(), section.id, today()).state !== 'used' && testWaits(log(), section, today()) === 0,
     });
+    const close = el.querySelector('#close');
+    if (streak !== undefined && close) {
+      // The way out is the streak page, and home after it.
+      close.setAttribute('aria-label', 'Close');
+      close.addEventListener('click', (event) => {
+        event.preventDefault();
+        toStreak(streak);
+      }, { signal: ctx.signal });
+    }
     return passOn;
   };
 }
@@ -221,7 +247,7 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
   return (el, ctx) => {
     const log = () => ctx.store.events(course.id);
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
-    const { section: id, run: runId } = ctx.route.params ?? {};
+    const { section: id, run: runId, streak } = ctx.route.params ?? {};
     const section = finishedSection(log(), course, id);
     if (!section || log().some((event) => event.type === 'end' && event.run.id === runId)) {
       go(section ? card(section) : HOME);
@@ -229,7 +255,7 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
     }
     // The run's ID goes in the address, so a reload picks this sitting back up.
     if (runId === undefined) {
-      go({ name: 'practice', params: { section: section.id, run: newId() } });
+      go({ name: 'practice', params: { section: section.id, run: newId(), ...(streak === undefined ? {} : { streak }) } });
       return passOn;
     }
     const run: Run = { kind: 'practice', id: runId, section: section.id };
@@ -245,11 +271,16 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
       onDone: () => {
         const before = log();
         const ended = ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
-        const firstToday = keepsTheDay(before, ended);
+        // A test that failed earlier today and gave the day its lesson still owes the streak page, and it comes here, after the stats.
+        const firstToday = keepsTheDay(before, ended) || streak !== undefined;
         finished.leave({ run: run.id, firstToday });
         go({ name: 'lesson-end', params: firstToday ? { run: run.id, day: 'first' } : { run: run.id } });
       },
-      onClose: () => go(card(section)),
+      onClose: () => {
+        if (streak === undefined) return go(card(section));
+        finished.leave({ run: streak, firstToday: true });
+        go(streakOf(streak));
+      },
       ...(report ? { report } : {}),
     });
     return () => el.classList.remove('lift');

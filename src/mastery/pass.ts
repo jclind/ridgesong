@@ -28,16 +28,18 @@ export interface PassPageOptions {
   readonly section: SectionSpec;
   readonly right: number;
   readonly total: number;
+  /** What the way on says: Open your songbook, or Continue when the streak page comes next. */
+  readonly goes?: string;
   onLeave(): void;
 }
 
-export function passPage(el: HTMLElement, ctx: Ctx, { section, right, total, onLeave }: PassPageOptions): void {
+export function passPage(el: HTMLElement, ctx: Ctx, { section, right, total, goes = 'Open your songbook', onLeave }: PassPageOptions): void {
   const { clock, sound, haptics, live, signal } = ctx;
   const still = stillness(el.ownerDocument);
   const tune = sectionFace(section, true);
   const card = `<div class="songcard14 v27 v34 shake34 turned40 card48"><i class="ring27" aria-hidden="true"></i><div class="act34"><div class="tilt34"><div class="flip">${cardFace(tune)}</div></div></div></div>`;
   el.innerHTML = `<i class="dim48" aria-hidden="true"></i><p class="newidea">Mastery test</p><h1 class="prompt first">${right} of ${total}</h1>${blurStage(card)}
-    <div class="go tail end48"><button type="button" class="textbtn late48" id="again">${REPLAY}<span>Play it again</span></button><button type="button" class="pill wide late48" id="go">Open your songbook</button></div>`;
+    <div class="go tail end48"><button type="button" class="textbtn late48" id="again">${REPLAY}<span>Play it again</span></button><button type="button" class="pill wide late48" id="go">${goes}</button></div>`;
   const stage = el.querySelector<HTMLElement>('.stage48');
   const held = el.querySelector<HTMLElement>('.songcard14');
   const below = el.querySelector<HTMLElement>('.end48');

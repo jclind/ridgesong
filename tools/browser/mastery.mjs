@@ -67,6 +67,16 @@ export async function proveMastery({ chrome, tab, base, note }) {
   const card = async () => [[await text('.fly57c .facetop'), await text('.when88')].filter(Boolean).join(' / '), await text('#way'), await me.has('.fly57c .foil40')].join(' | ');
   /** What a card's row says when its test opens `days` days on: the day's name. */
   const opens = (days) => `Mastery test Opens ${new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(Date.now() + days * 86_400_000)}`;
+  /** The streak page a test that gave its day a lesson ends on, then home: what the page said and where it went. */
+  const streakThenHome = async () => {
+    await until(async () => /page=streak/.test(await hash()), 'the streak page');
+    await shown('#ldgo');
+    const said = await text('.count .sr');
+    await me.press('#ldgo');
+    await until(async () => (await hash()) === '#/', 'home');
+    await sleep(3200);
+    return said;
+  };
   const check = async (name, run) => {
     try {
       const wrong = (await run()).filter(([ok]) => !ok).map(([, what, got]) => `${what}: ${JSON.stringify(got)}`);
@@ -77,7 +87,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
   };
   await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
 
-  await check('from the card, twelve questions with one missed, the reveal, and back to a card that stays foil', async () => {
+  await check('from the card, twelve questions with one missed, the reveal, the streak page the day owes, and a card that stays foil', async () => {
     await open('test-ready');
     const at = await section();
     await go(`#/songbook?section=${at}`);
@@ -100,9 +110,12 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await until(() => me.has('.blur51'), 'the reveal');
     const dark = await me.has('.dimmed48');
     await shown('.end48 #go');
-    const pass = [await text('h1'), await me.has('.songcard14 .foil40, .songcard14.foil40'), dark].join();
+    const pass = [await text('h1'), await me.has('.songcard14 .foil40, .songcard14.foil40'), dark, await text('.end48 #go')].join();
     await sleep(600);
     await me.press('.end48 #go');
+    // The test gave its day a lesson, so the streak page comes before home.
+    const streak = await streakThenHome();
+    await go(`#/songbook?section=${at}`);
     await until(() => me.has('.fly57c'), 'the songbook');
     await sleep(600);
     const after = await card();
@@ -115,7 +128,8 @@ export async function proveMastery({ chrome, tab, base, note }) {
       [before === 'Key of C | Take the mastery test | false', 'the card before', before],
       [widths.length === 12 && widths.every((width, i) => i === 0 || width >= widths[i - 1]) && widths.at(-1) === 100, 'the bar', widths],
       [won === 'passed' && start.questions.length === 12 && new Set(start.questions.map(({ id }) => id)).size === 12, 'the try', [won, start.questions]],
-      [pass === '11 of 12,true,true', 'the reveal', pass],
+      [pass === '11 of 12,true,true,Continue', 'the reveal', pass],
+      [/^\d+ day streak$/.test(streak ?? ''), 'the streak page', streak],
       [after === 'Key of CMastered | Practice | true' && again === after, 'the card after, and reloaded', [after, again]],
       [!/test/.test(back), 'Back went to a page of the test', back],
     ];
@@ -191,7 +205,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
     return wrong;
   });
 
-  await check('failed at the third miss, no address gives another try today, and the practice lesson after it goes from its stats to home, the day already kept by the test', async () => {
+  await check('failed at the third miss, no address gives another try today, the X goes by the streak page the test owes, and the practice lesson after it carries that page to the end of its stats', async () => {
     await open('test-ready');
     const at = await section();
     await go(`#/songbook?section=${at}`);
@@ -208,7 +222,10 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await reload();
     const still = [await hash(), await text('h1')];
     await sleep(500);
+    const label = await tab.evaluate('return document.querySelector("#close")?.getAttribute("aria-label")');
     await me.press('#close');
+    const closed = await streakThenHome();
+    await go(`#/songbook?section=${at}`);
     await sleep(700);
     const book = await card();
     await go(ended);
@@ -233,20 +250,20 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await until(async () => (await hash()).startsWith('#/lesson-end'), 'the stats');
     await sleep(2500);
     const stats = await text('.screen');
-    // The failed test was the day's lesson, so the practice lesson has no streak page to show.
+    // The failed test gave the day its lesson, and the practice lesson carried its streak page here.
     await me.press('#ldgo');
-    await until(async () => (await hash()) === '#/', 'home');
-    await sleep(1500);
+    const carried = await streakThenHome();
     const home = await me.has('#streak');
     const practice = (await saved('end', 'practice')).length;
     return [
       [said === '2 right,Next try tomorrow,Practice', 'the miss screen', said],
       [tries.every(Boolean), 'another try', tries],
       [still[0] === ended && still[1] === '2 right', 'reloaded', still],
+      [ended.includes('streak=') && label === 'Close' && /^\d+ day streak$/.test(closed ?? ''), 'the X', [ended, label, closed]],
       [book === 'Key of C / Mastery test Next try tomorrow | Practice | false', 'the card', book],
       [list === 1 && partway[0].startsWith('#/practice?') && partway[1] > 10, 'reloaded partway', [list, partway]],
       [/Practice done/.test(stats) && /7\/8/.test(stats), 'the stats', stats],
-      [home && practice === 1, 'home', [home, practice]],
+      [home && practice === 1 && /^\d+ day streak$/.test(carried ?? ''), 'the streak page, then home', [home, practice, carried]],
     ];
   });
 
@@ -374,6 +391,8 @@ export async function proveMastery({ chrome, tab, base, note }) {
       heading = await text('h1');
       await sleep(600);
       await me.press('#close');
+      await streakThenHome();
+      await go(`#/songbook?section=${at}`);
       await sleep(700);
       after = await card();
       await me.press('#slot-1');

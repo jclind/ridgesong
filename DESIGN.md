@@ -134,7 +134,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - A finished lesson opens the stats: three tiles for how many were right the first time, how long it took, and how many of the section's notes are found. They land on C, G, and the C above.
 - Time is the time between saved answers. One gap counts for two minutes at most, so a lesson left open or picked up the next day isn't timed by the gap.
-- After the day's first lesson, and no other, the streak page follows. The icon's three keys press as the sound climbs, it jumps on the chord and notes come out from behind it, the count rolls in, the week arrives, and today's key fills. Whether a lesson was the day's first is settled as it ends and kept in the address.
+- After the day's first lesson, and no other, the streak page follows. A mastery test counts, passed or failed, since it keeps the streak: after the reveal its button says Continue in place of Open your songbook and goes to the streak page, and after a miss the X and the practice lesson's stats each lead there. The card waits in the songbook. Settled 2026-12-18. The icon's three keys press as the sound climbs, it jumps on the chord and notes come out from behind it, the count rolls in, the week arrives, and today's key fills. Whether a lesson was the day's first is settled as it ends and kept in the address.
 - The streak counts to the day the lesson was finished on, so a lesson finished just before midnight shows its own day. The page's address, opened two days later or more, goes home.
 - A page plays only when the page before it sent the learner there. Reloaded, or come back to, it stands as it ended, with no sound and no motion, and Continue goes on from there. So nothing plays twice, and a reload loses nothing.
 - Once the streak page has all come in, its icon floats: 6 px up and back, 3.2 seconds a cycle, easing both ways from where it landed, until the page goes. It holds while the page is hidden, and with reduced motion it stands still.
@@ -197,7 +197,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ### Passed
 
-- The screen goes dark and the card turns, faster and faster, until it is a blur in a beam of light. At 2.8 seconds it stops on its foil face with the hit, the light goes, and confetti flies. Then come Play it again and Open your songbook, and 2.6 seconds after the hit the tune.
+- The screen goes dark and the card turns, faster and faster, until it is a blur in a beam of light. At 2.8 seconds it stops on its foil face with the hit, the light goes, and confetti flies. Then come Play it again and Open your songbook, or Continue when the streak page is next, and 2.6 seconds after the hit the tune.
 - The card is foil from then on: butter stripes, an ink ridge, two ink lines around the edge, and the Mastered tag. It is foil in the songbook and on its slot.
 - The pass is saved before any of this starts. It plays once: a reload partway, Back, and a second tab all show the foil card in the songbook.
 - Open your songbook carries the card there: it moves from where it was to its place on the songbook's page as the rest fades in, and its slot in the strip answers. A card won at a checkpoint doesn't travel, because the stats come next and have no tab bar.
