@@ -251,7 +251,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## The course
 
-- One page, with a top row like home's that says The course. The learner's section is an open card: its number, its key, which lesson is next, its ridge small, and the button home has, in the same words.
+- One page, with a top row like home's that says The course. The learner's section is an open card: its number, its name, which lesson is next, its ridge small, and the button home has, in the same words.
 - The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
 - A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag and, until it's written, no button.
 - A section that's written and not reached yet is a quiet row above Being written.
