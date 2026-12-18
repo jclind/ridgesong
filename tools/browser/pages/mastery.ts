@@ -821,13 +821,17 @@ window.proveMastery = async () => {
     }
     const ended = [at().startsWith('test-end '), find('h1')?.textContent];
     const status = [STAND_IN.id, section.id].map((id) => testStatus(it.events(), id, it.store.today()).state);
+    // The test gave the day its lesson, so the X goes by the streak page.
     press('#close');
     await wait(50);
+    it.clock.advance(500);
+    const owed = location.hash.includes('page=streak');
+    it.go({ name: 'songbook', params: { section: STAND_IN.id } });
     it.clock.advance(500);
     const back = [find('.fly57c .facetop')?.textContent, find('.when88')?.textContent].join(' / ');
     const gold = mastered(it.events(), section.id, it.store.today());
     it.shell.stop();
-    return [is(card.join() === `Come, Thou Fount,#/test?section=${STAND_IN.id}`, 'the card', card), is(title === 'Come, Thou Fount', 'the page', title), is(keys.length === 12 && keys.filter((name) => name === 'G').length > 7, 'the questions', keys), is(ended.join() === 'true,0 right', 'the end', ended), is(status.join() === 'used,ready' && !gold, 'each section', status), is(back === 'Key of G / Mastery test Next try tomorrow', 'its card after', back)];
+    return [is(card.join() === `Come, Thou Fount,#/test?section=${STAND_IN.id}`, 'the card', card), is(title === 'Come, Thou Fount', 'the page', title), is(keys.length === 12 && keys.filter((name) => name === 'G').length > 7, 'the questions', keys), is(ended.join() === 'true,0 right', 'the end', ended), is(status.join() === 'used,ready' && !gold, 'each section', status), is(owed, 'the X goes by the streak page', location.hash), is(back === 'Key of G / Mastery test Next try tomorrow', 'its card after', back)];
   });
 
   // Kept last. Ahead of the others, its ten openings left two later checks reading an address that had not changed yet.

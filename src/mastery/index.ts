@@ -109,16 +109,18 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
       return passOn;
     }
 
+    /** The run itself, when its end gave the day a lesson, so the end page still leads to the streak page. */
+    const owes = (id: RunId) => (keptTheDay(log(), id) ? id : undefined);
     /** The page a learner with this address belongs on, or `null` for this one. */
     function whereNow(of: SectionSpec, open: RunId | undefined): AppRoute | null {
       const mine = open === undefined ? null : testTry(log(), of.id, open, today());
       // A try that's over has its own page, whatever day it was on.
-      if (mine && mine.verdict !== 'open') return endOf(mine.runId);
+      if (mine && mine.verdict !== 'open') return endOf(mine.runId, owes(mine.runId));
       if (masteredSection(log(), of, today())) return card(of);
       // The test opens some days after the checkpoint. Until then the card is where to wait, and to practice.
       if (testWaits(log(), of, today()) > 0) return card(of);
       const status = testStatus(log(), of.id, today());
-      if (status.state === 'used') return endOf(status.try.runId);
+      if (status.state === 'used') return endOf(status.try.runId, owes(status.try.runId));
       if (status.state === 'resume' && status.try.runId !== open) return testOf(of, status.try.runId);
       return null;
     }
@@ -159,7 +161,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
     const leave = () => {
       tested.leave({ run: run.id });
       // A test that was finished keeps the streak, so the day's first ends on the streak page, as a lesson does.
-      go(endOf(run.id, keptTheDay(log(), run.id) ? run.id : undefined));
+      go(endOf(run.id, owes(run.id)));
     };
     lessonScreen(el, ctx, {
       asks: asksOf(opened, section, course), look: TEST_LOOK, again: false, resume: opened.answers, started: opened.started,
