@@ -302,7 +302,8 @@ window.proveMastery = async () => {
     goOn(it);
     wrong.push(is(at().startsWith('test-end ') && find('h1')?.textContent === '8 right', 'where it went', [at(), find('h1')?.textContent]));
     it.go({ name: 'test', params: { section: section.id, run: 'another' } });
-    wrong.push(is(at() === `test-end #/test-end?run=${encodeURIComponent(run)}`, 'a second try today', at()));
+    // The try gave the day its lesson, so its end page still owes the streak page.
+    wrong.push(is(at() === `test-end #/test-end?run=${encodeURIComponent(run)}&streak=${encodeURIComponent(run)}`, 'a second try today', at()));
     it.go({ name: 'test', params: { section: section.id } });
     wrong.push(is(at().startsWith('test-end '), 'the page before a test, today', at()));
     it.shell.stop();
