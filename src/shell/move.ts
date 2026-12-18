@@ -80,11 +80,10 @@ const THIN = 1.5;
 const PAST = 40;
 /** How round the window's corners are when it ends, in px: enough to keep each one off the screen. */
 const ROUND = 120;
-/** The lesson's parts outside the button firm up from FIRMS on: each takes COMES, starts EACH after the part above it, and rises RISE px from FAINT. */
+/** The lesson's parts outside the button firm up from FIRMS on: each takes COMES to come from FAINT, and starts EACH after the part above it. None of them moves: a part that slid into place after the window had passed it read as the page's layout jumping. */
 const FIRMS = 150;
 const COMES = 260;
 const EACH = 30;
-const RISE = 12;
 const FAINT = 0.2;
 
 interface Rect {
@@ -246,7 +245,7 @@ export function pressInto(el: HTMLElement, clock: Pick<Clock, 'after'>, button: 
     // What shows through the button holds still. The rest firms up from the top down.
     partsOf(el)
       .filter((part) => part.getClientRects().length > 0 && !meets(local(part.getBoundingClientRect()), down))
-      .forEach((part, i) => part.animate([{ opacity: FAINT, translate: `0 ${RISE}px` }, {}], { duration: COMES, delay: FIRMS - SINKS + i * EACH, easing: 'cubic-bezier(.2, .7, .2, 1)', fill: 'backwards' }));
+      .forEach((part, i) => part.animate([{ opacity: FAINT }, {}], { duration: COMES, delay: FIRMS - SINKS + i * EACH, easing: 'cubic-bezier(.2, .7, .2, 1)', fill: 'backwards' }));
   });
   return true;
 }
