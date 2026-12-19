@@ -26,8 +26,8 @@ describe('who imports what', () => {
     }
   });
 
-  it('only the web backend touches the browser\'s storage and clock', () => {
-    for (const path of sources('src/store').filter((name) => !name.endsWith('web-backend.ts'))) {
+  it('only the web and native backends touch the browser\'s storage and clock', () => {
+    for (const path of sources('src/store').filter((name) => !name.endsWith('web-backend.ts') && !name.endsWith('native-backend.ts'))) {
       const code = readFileSync(path, 'utf8');
       for (const banned of ['Date.now', 'new Date(', 'localStorage', 'window.', 'navigator']) expect(code.includes(banned), `${path} uses ${banned}`).toBe(false);
     }

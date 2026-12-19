@@ -28,11 +28,11 @@ export function reportBody(fields: ReportFields): string {
 }
 
 /**
- * A sender that posts each report to the page's own folder and forgets it. A report that
+ * A sender that posts each report to the page's own folder, or to `to`, and forgets it. A report that
  * fails to send is lost: the learner was thanked either way, and nothing waits on it.
  */
-export function netlifyReports(post: (url: string, init: RequestInit) => Promise<unknown>, build: string): (question: string | null, text: string) => void {
+export function netlifyReports(post: (url: string, init: RequestInit) => Promise<unknown>, build: string, to = './'): (question: string | null, text: string) => void {
   return (question, text) => {
-    void post('./', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: reportBody({ question: question ?? '', text, build }) }).catch(() => {});
+    void post(to, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: reportBody({ question: question ?? '', text, build }) }).catch(() => {});
   };
 }

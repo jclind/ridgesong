@@ -31,16 +31,21 @@ import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, plainPage } from './shell/pages';
 import { soundPage } from './sound/page';
 import { songbookMount } from './songbook';
-import { loadPiano, startSound } from './sound/web';
-import { openWebStore } from './store';
+import { inShell, loadPiano, startSound } from './sound/web';
+import { openNativeStore, openWebStore } from './store';
 import { streakMount } from './streak';
 
 const { engine } = startSound(window);
 // The piano loads with the page and decodes without a tap, so the first note is usually already a piano.
 const pianoReady = engine.load(() => loadPiano(window));
 
+// Inside the iOS app the page also has the app's files and its haptics. The site never loads that code.
+const inApp = inShell(window);
+const native = inApp ? await import('./native') : null;
+
 let clock = pageClock(webClockPage(window));
-let haptics: Haptics | undefined;
+// A pattern is timed by the sound it belongs to, so it waits as long as the sound takes to reach the ear.
+let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 let now: (() => number) | undefined;
 let started: ((shell: Shell, store: Store) => void) | undefined;
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
@@ -49,6 +54,8 @@ const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
 const course = THEORY;
+/** The site's one address. */
+const SITE = 'https://ridgesong.jesselind.com/';
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
 const onPreview = /^deploy-preview-\d+--/.test(window.location.hostname);
 const checks: PageLink[] = onPreview
@@ -70,7 +77,8 @@ if (import.meta.env.MODE === 'preview' && onPreview) {
   checks.push(...tryLinks());
 }
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
-const sendReport = netlifyReports((url, init) => fetch(url, init), BUILD);
+// The app's pages come from the app itself, so it posts to the site, and needs no answer back.
+const sendReport = inApp ? netlifyReports((url, init) => fetch(url, { ...init, mode: 'no-cors' }), BUILD, SITE) : netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
 const mastery = { course, tested, finished, ...(REPORTS_ON ? { report } : {}) };
 let screens: Screens = {
@@ -109,7 +117,7 @@ if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview')
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('index.html has no #app element');
 
-const store = await openWebStore({ now });
+const store = native ? await openNativeStore({ files: native.appFiles, now }) : await openWebStore({ now });
 const shell = startShell({
   win: window,
   app,

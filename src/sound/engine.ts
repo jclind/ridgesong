@@ -114,6 +114,8 @@ export interface SoundEngine {
   /** The sound for one mounted screen. Its `hush` stops what that screen queued and nothing else. */
   screen(): Sound;
   bench(): Bench;
+  /** How long sound takes to reach the ear, in seconds, as each screen's `Sound` says it. The iOS app's haptics wait this long. */
+  latency(): number;
   /** Call on every finger down and key down, before the screen's own handlers. It runs the recovery rules. */
   tapped(): void;
   /**
@@ -480,6 +482,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
 
   return {
     screen: () => bench().sound,
+    latency: () => Math.min(MAX_LATENCY, Math.max(0, Number(ctx?.outputLatency) || 0)),
     bench,
     tapped,
     lifted,

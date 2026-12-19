@@ -144,7 +144,7 @@ Compressing the document takes about 25 ms, and a phone can close the app inside
 
 ### The backend
 
-`StorageBackend` holds text under a key. On the web it wraps `localStorage`. In a native shell it is a folder of files the app owns, which is why every method is async. `watch` reports another tab's write, and a backend with one writer leaves it out.
+`StorageBackend` holds text under a key. On the web it wraps `localStorage`. In the iOS app it writes `localStorage` first, which is stored before `write` returns, and copies every write to a file the app owns, because iOS can clear a web view's storage when the phone runs short of space and never clears the app's files. A key `localStorage` has lost is read back from its file, and a file that is there but can't be read rejects, so nothing is written over it blind. WebKit puts `localStorage` on disk a moment after the call, so after a kill the file can be the newer copy: at open its text goes to the store through `watch`, as another writer's would, and merges by event ID. A save is confirmed once both copies have it. The file is why every method is async. `watch` reports another tab's write, and a backend with one writer leaves it out.
 
 - A write is whole or not at all. A reader never finds half of a text. A file backend writes a new file beside the old one and renames it over, because the system can stop the app partway through a write.
 - Where the storage allows it, the text is stored before `write` returns, not only before its promise resolves. The journal leans on that.
@@ -378,7 +378,7 @@ Saved events name a section and a lesson by ID and are never changed. So when a 
 
 - `src/core` imports nothing from the rest of `src`. A test holds that.
 - The engine imports `day.ts` and `question-id.ts`, and reads the event types from `events.ts`. It never touches storage. Course data under `src/courses` imports only the engine. `tests/engine/boundaries.test.ts` holds both.
-- The store in `src/store` imports only core. Only its web backend names `localStorage`, `window`, or the device clock.
+- The store in `src/store` imports only core. Only its web backend and the iOS app's backend, which writes `localStorage` before its file, name `localStorage`, `window`, or the device clock.
 - The progress rules in `src/progress` import only core. They take what they need from the engine as arguments, such as `SkillOf` and a section's lesson IDs, and they are handed the events and today, so they read no clock and no storage. `tests/progress/boundaries.test.ts` holds this and the line above. `src/progress/README.md` lists the rules.
 - Screens import the types in `controller.ts` and reach everything else through `ctx`. A screen that asks questions also reads course data through the engine, and the rules in `src/progress` that say what comes next.
 - The lesson in `src/lesson` imports core, the engine, the progress rules, and `parts.ts` and `routes.ts` from the shell. It never imports the store or the sound engine. `tests/lesson/boundaries.test.ts` holds this.
@@ -396,7 +396,7 @@ Saved events name a section and a lesson by ID and are never changed. So when a 
 5. **A test and a practice lesson belong to a section.** The card a test is taken on is that section's card.
 6. **Event IDs are random**, 12 characters. No device ID and no counter, so two tabs never need to agree on anything to make one.
 7. **`record` returns at once and the write follows.** Awaiting storage inside an answer's sound and motion would move timings that were tuned by ear. The journal closes the gap that leaves: the event is stored on its own before `record` returns.
-8. **The backend is async** because a file in a native shell is.
+8. **The backend is async** because a file in a native shell is. The iOS app's backend still stores each write in `localStorage` before it returns, so the journal's promise holds there too.
 9. **A route is `{ name, params }` with text params**, and each step that adds screens adds its routes to the union. Nothing here picks hash addresses over path addresses.
 10. **The host does the common teardown**, and `ctx.signal` exists so a listener outside `el` can't outlive its screen.
 11. **`Sound` takes a cue by name and a note by number, and no voice.** A screen that could reach a marimba would tune one, and the cues were picked by ear as wholes. A single voice is in reach only of the dev build's sound door. The cost is that a new cue is a change to `Sound`.
