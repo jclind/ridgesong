@@ -32,14 +32,27 @@ export const appFiles: AppFiles = {
   remove: (key) => RidgeStore.remove({ key }),
 };
 
-/** Plays each part of a pattern. A part that fails is dropped: a missed buzz is no reason to stop a page. */
-function playParts(parts: readonly HapticPart[]): void {
-  for (const part of parts) void RidgeHaptics.play({ events: part.events, curve: part.curve ?? [], sharp: part.sharp ?? [], delay: part.delay ?? 0 }).catch(() => {});
+/** Plays each part of a pattern, `late` seconds later than it says. A part that fails is dropped: a missed buzz is no reason to stop a page. */
+function playParts(parts: readonly HapticPart[], late = 0): void {
+  for (const part of parts) void RidgeHaptics.play({ events: part.events, curve: part.curve ?? [], sharp: part.sharp ?? [], delay: (part.delay ?? 0) + late }).catch(() => {});
 }
 
-export const appHaptics: Haptics = {
-  tap: () => playParts(partsFor('tap')),
-  notify: (kind) => playParts(partsFor(kind)),
-  play: (name: string, timing?: HapticTiming) => playParts(partsFor(name, timing)),
-  stop: () => void RidgeHaptics.stop().catch(() => {}),
-};
+/** The ticks a finger feels as it goes down. They answer the finger, so they don't wait for any sound. */
+const TICKS = new Set(['tap', 'select', 'key']);
+
+/**
+ * Haptics on Core Haptics. `latency` is how long sound takes to reach the ear: every pattern
+ * but a finger's tick waits that long, so it lands with its sound, as the screens' motion does.
+ */
+export function appHaptics(latency: () => number): Haptics {
+  const late = (): number => {
+    const seconds = latency();
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  };
+  return {
+    tap: () => playParts(partsFor('tap')),
+    notify: (kind) => playParts(partsFor(kind), late()),
+    play: (name: string, timing?: HapticTiming) => playParts(partsFor(name, timing), TICKS.has(name) ? 0 : late()),
+    stop: () => void RidgeHaptics.stop().catch(() => {}),
+  };
+}

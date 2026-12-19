@@ -44,7 +44,8 @@ const inApp = inShell(window);
 const native = inApp ? await import('./native') : null;
 
 let clock = pageClock(webClockPage(window));
-let haptics: Haptics | undefined = native?.appHaptics;
+// A pattern is timed by the sound it belongs to, so it waits as long as the sound takes to reach the ear.
+let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 let now: (() => number) | undefined;
 let started: ((shell: Shell, store: Store) => void) | undefined;
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
@@ -116,7 +117,7 @@ if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview')
 const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('index.html has no #app element');
 
-const store = native ? await openNativeStore({ files: native.appFiles }) : await openWebStore({ now });
+const store = native ? await openNativeStore({ files: native.appFiles, now }) : await openWebStore({ now });
 const shell = startShell({
   win: window,
   app,

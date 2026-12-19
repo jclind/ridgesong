@@ -49,8 +49,14 @@ public class RidgeStorePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func read(_ call: CAPPluginCall) {
         guard let key = call.getString("key") else { return call.reject("no key") }
         queue.async {
-            guard let url = self.file(key), let data = try? Data(contentsOf: url) else { return call.resolve(["text": NSNull()]) }
-            call.resolve(["text": String(decoding: data, as: UTF8.self)])
+            guard let url = self.file(key) else { return call.reject("no folder") }
+            // No file is no text. A file that is there and can't be read is an error, so the page never writes over it blind.
+            guard FileManager.default.fileExists(atPath: url.path) else { return call.resolve(["text": NSNull()]) }
+            do {
+                call.resolve(["text": String(decoding: try Data(contentsOf: url), as: UTF8.self)])
+            } catch {
+                call.reject("read: \(error.localizedDescription)")
+            }
         }
     }
 
