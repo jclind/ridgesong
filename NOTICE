@@ -17,3 +17,11 @@ Salamander Grand Piano V3 (piano samples)
   its first 6 seconds without encoding it again.
   The files are in src/sound/piano/. The app's Credits page says the same, and ships in
   every build that serves them.
+
+Capacitor (the iOS app's native shell)
+  Copyright (c) 2017-present Drifty Co.
+  Source: https://github.com/ionic-team/capacitor
+  Licensed under the MIT License. The license text is in public/licenses/Capacitor-MIT.txt
+  and is served with the site at licenses/Capacitor-MIT.txt.
+  The iOS app links @capacitor/ios, and the page loads @capacitor/core inside the app,
+  both unchanged.

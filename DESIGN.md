@@ -337,5 +337,5 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## After the first release
 
-- An iOS app follows: this same app inside a native shell, so every sound and animation carries over.
+- An iOS app follows: this same app inside a native shell, so every sound and animation carries over. Settled 2026-12-19: iPhone only and portrait only for the first version, free with nothing to buy, and Sign in with Apple as the one way to sign in. The XP rule is 10 for a finished lesson, 1 for each question right the first time, 5 more when none was missed, 25 for a passed checkpoint, and 50 for a passed mastery test, with nothing extra for the day's first lesson and no boosts.
 - Accounts and sync come after that, on the web and in the app together, and before any course beyond this one. The saved log is already shaped for sync: its events never change and two logs merge by event ID, so an account adds a place to upload them, not a new kind of data.
