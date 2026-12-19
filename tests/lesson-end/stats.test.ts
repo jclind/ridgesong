@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent, Run } from '../../src/core/events';
 import type { QuestionId } from '../../src/core/question-id';
-import { LONGEST, clockTime, statsOf } from '../../src/lesson-end/stats';
+import { LONGEST, clockTime, statsOf, testEnd } from '../../src/lesson-end/stats';
 import { answer as answered, day, end, runs } from '../support/log';
 
 const q = (name: string): QuestionId => `v1:${name}`;
@@ -43,6 +43,14 @@ describe("a finished lesson's numbers", () => {
     expect(statsOf([start(run, ['a'], 0), answer(run, day(0), true, 'a')], run.id)).toBeNull();
     for (const other of [runs.test(), runs.warmup()]) expect(statsOf([end(other, day(0))], other.id)).toBeNull();
     expect(statsOf([], '')).toBeNull();
+  });
+
+  it('for a mastery test, is only the day it ended on, which the streak page needs', () => {
+    const test = runs.test();
+    expect(testEnd([end(test, day(2), 'failed')], test.id)).toMatchObject({ passed: false, day: day(2), lesson: null });
+    expect(testEnd([start(test, ['a'], 0)], test.id)).toBeNull();
+    const lesson = runs.lesson('chord-1');
+    expect(testEnd([end(lesson, day(0))], lesson.id)).toBeNull();
   });
 
   it('counts a review, which belongs to no section', () => {

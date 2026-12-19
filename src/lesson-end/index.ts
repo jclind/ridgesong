@@ -29,7 +29,7 @@ import type { AppRoute, LessonEndRoute } from '../shell/routes';
 import { octave } from '../streak/octave';
 import { weekSaid, weekday, weeksTo } from '../streak/weeks';
 import { NOTES, NOTE_COUNT } from './notes';
-import { clockTime, statsOf } from './stats';
+import { clockTime, statsOf, testEnd } from './stats';
 import type { LessonStats } from './stats';
 
 export interface LessonEndOptions {
@@ -74,14 +74,15 @@ export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<Le
     const run = params.run ?? '';
     const note = finished.take();
     const events = ctx.store.events(course.id);
-    const stats = statsOf(events, run);
+    const firstToday = params.day === 'first';
+    const streak = firstToday && params.page === 'streak';
+    // A mastery test has no stats, only the streak page when it gave its day a lesson.
+    const stats = statsOf(events, run) ?? (streak ? testEnd(events, run) : null);
     // No such lesson, or one from long enough ago that its streak may be over: home says how things stand.
     if (!stats || daysBetween(stats.day, ctx.store.today()) > 1) {
       ctx.nav.go(HOME, { replace: true });
       return () => {};
     }
-    const firstToday = params.day === 'first';
-    const streak = firstToday && params.page === 'streak';
     // A failed checkpoint has no numbers to show.
     if (!stats.passed && !streak) {
       ctx.nav.go(HOME, { replace: true });
