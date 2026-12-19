@@ -36,8 +36,8 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await until(() => me.has('.card.closing'), 'the move to begin');
   };
   const home = async (at = tab) => [await hash(at), await text('#course', at), await at.evaluate('return document.querySelectorAll(".ridge [data-m]").length'), await text('.card > small', at), await text('.card > h2', at), await at.evaluate('return Boolean(document.querySelector(".ridge .here")) && !document.querySelector(".pan, .closed") && !document.querySelector("#start").closest("[inert]")')].join();
-  const SECOND = '#/,Key of G,0,Lesson 1 of 8,G by ear,true';
-  const THIRD = '#/,Key of G,0,Lesson 1 of 8,The 6m chord,true';
+  const SECOND = '#/,The key of G,0,Lesson 1 of 8,G by ear,true';
+  const THIRD = '#/,The 6m chord,0,Lesson 1 of 8,The 6m chord,true';
   const check = async (name, run) => {
     try {
       const wrong = (await run()).filter(([ok]) => !ok).map(([, what, got]) => `${what}: ${JSON.stringify(got)}`);
@@ -104,7 +104,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       const last = frames.at(-1);
       console.log(`       ${order.map((name) => `${name} ${ms(name)}`).join(', ')}`);
       return [
-        [began.join() === 'Key of C,Section 1 doneThree chords in C,7' && inked === 8, 'it began as', [began, inked]],
+        [began.join() === 'Three chords in C,Section 1 doneThree chords in C,7' && inked === 8, 'it began as', [began, inked]],
         [ms('slide') > 1600 && ms('start') > 5200 && ms('start') < 6300 && ms('rolled') < 7600, 'the slide, Start, and the streak, in ms', beats],
         [order.every((name, i) => i === 0 || beats[name] > beats[order[i - 1]]), 'the streak was not last', beats],
         [frames.every(({ streak }) => streak === '7') && (await text('#streak')).trim() === '8', 'the streak in the move, and after', [frames[0].streak, last.streak]],
@@ -183,7 +183,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const end = await home();
     streak.push((await text('#streak')).trim());
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
-    return [[held.join() === 'Key of C,8' && slid === 0 && end === SECOND && streak.join() === '7,true,8', 'it went', [held, slid, end, streak]]];
+    return [[held.join() === 'Three chords in C,8' && slid === 0 && end === SECOND && streak.join() === '7,true,8', 'it went', [held, slid, end, streak]]];
   });
 
   await check('on a phone four times as slow it slides smoothly and ends on time', async () => {
@@ -226,7 +226,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     return [
       // Section 3 is written and not reached, so it waits above the line that says the rest is being written.
       [rows.join() === `done,open,soon57,label57,${Array(9).fill('soon57').join()}`, 'the rows', rows],
-      [now.join() === 'Key of GLesson 1 of 8,Start', 'the open row', now],
+      [now.join() === 'The key of GLesson 1 of 8,Start', 'the open row', now],
       [list.length === 7 && list[0] === '1The 1 chord', 'its lessons', list],
       [/lesson=one-chord/.test(at) && /section=three-chords/.test(at), 'the lesson', at],
       [after.join() === `${SECOND},false`, 'home', after],
@@ -249,7 +249,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       prompts.push(`${key}: ${await text('.prompt')}`);
       await me.goOn(await me.answer(true));
     }
-    return [[button.join() === 'Keep going,Key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => /^Key of [CG]: \S/.test(line)), 'the questions', prompts]];
+    return [[button.join() === 'Keep going,The key of GLesson 4 of 8', 'the course', button], [prompts.every((line) => /^Key of [CG]: \S/.test(line)), 'the questions', prompts]];
   });
 
   await check('a change heard by ear: one chord left out, then four to name, each saved with what was picked', async () => {
@@ -614,7 +614,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       [off < 6, 'the lanterns land this far from the card, in px', off],
       [turned.join() === 'Ode to Joy,3', 'turned', turned],
       [then === THIRD, 'home', then],
-      [course.join() === '2,Key of GLesson 1 of 8,true', 'the course', course],
+      [course.join() === '2,The 6m chordLesson 1 of 8,true', 'the course', course],
       [songbook.join() === '3 of 13 tunes,Ode to Joy', 'the songbook after', songbook],
     ];
   });
@@ -627,7 +627,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await tab.evaluate('location.hash = "#/course"');
     await sleep(500);
     const course = [await tab.evaluate('return document.querySelectorAll(".soon57").length'), await me.has('#start')];
-    return [[at.join() === 'Key of G,Lesson 1 of 8,G by ear' && course.join() === '10,true', 'it says', [at, course]]];
+    return [[at.join() === 'The key of G,Lesson 1 of 8,G by ear' && course.join() === '10,true', 'it says', [at, course]]];
   });
 
   note(tab.errors.length === 0, 'two sections: no page error', tab.errors.join('\n'));
