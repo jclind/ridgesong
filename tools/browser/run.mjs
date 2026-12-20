@@ -1344,10 +1344,15 @@ try {
     };
     const promised = (names) => names.map((name) => ({ name, rtype: "promise" }));
     window.Capacitor.PluginHeaders = [
-      { name: "RidgeAudio", methods: promised(["load", "note", "clip", "play", "hush", "info", "clock"]) },
+      // The app's bridge lists a native plugin's listener methods with its own, as the app does.
+      { name: "RidgeAudio", methods: [...promised(["load", "note", "clip", "play", "hush", "info", "clock", "removeListener"]), { name: "addListener", rtype: "callback" }] },
       { name: "RidgeStore", methods: promised(["read", "write", "keys", "remove"]) },
       { name: "RidgeHaptics", methods: promised(["play", "stop"]) },
     ];
+    window.Capacitor.nativeCallback = (plugin, method) => {
+      window.__calls.push({ plugin, method });
+      return "listener";
+    };
     window.Capacitor.nativePromise = (plugin, method, options) => {
       window.__calls.push({ plugin, method, key: options && options.key, plays: options && options.plays, start: options && options.start });
       return new Promise((resolve) => setTimeout(() => resolve(answer(method)), 2));
