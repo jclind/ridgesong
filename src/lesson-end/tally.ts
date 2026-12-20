@@ -156,14 +156,18 @@ export function tallyPage(page: Page, ctx: TallyContext, title: string, rows: re
   const still = stillness(doc);
   // The number's box is as wide as the total from the start, with each sum set against the XP beside it, so the XP never moves.
   const box = el.querySelector<HTMLElement>('.num95');
-  if (box) {
+  const measure = () => {
+    if (!box?.isConnected) return;
     const probe = doc.createElement('b');
     probe.textContent = String(xp);
     probe.style.cssText = 'position:absolute;visibility:hidden';
     box.append(probe);
     box.style.width = `${probe.getBoundingClientRect().width.toFixed(1)}px`;
     probe.remove();
-  }
+  };
+  measure();
+  // Measured before the page's font has loaded, the box would be the fallback font's width. It is measured again once the font is in.
+  void doc.fonts.ready.then(measure);
   const swells = el.querySelector<HTMLElement>('.score95');
   if (!plays) swells?.style.setProperty('scale', String(LOCK));
   // The streak page's seven notes, in their places round the score. They wait inside it until the last hit.
