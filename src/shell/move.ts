@@ -479,6 +479,8 @@ const SWIRL_DRAWN = 200;
 const SWIRL = 600;
 const TURNS = 1.15;
 const KEYS_GROW = 330;
+/** How long after the streak page is drawn its keys have grown and the move is over, in ms. The streak page's build presses its first key 550 ms after it is drawn, so this has to come first. */
+export const KEYS_GROWN = SWIRL + 80 - SWIRL_DRAWN;
 
 /**
  * Plays the way from the stats page into the streak page: `score` is the score, and `notes`
@@ -495,20 +497,24 @@ export function notesToKeys(el: HTMLElement, clock: Pick<Clock, 'after'>, score:
   const page = el.getBoundingClientRect();
   const local = (rect: DOMRect): Point => ({ x: middle(rect).x - page.left, y: middle(rect).y - page.top });
   hold(el);
-  /** A copy of `part` in the box, where it stands. */
-  const placed = (part: Element, lean = 0): HTMLElement => {
-    const rect = part.getBoundingClientRect();
+  /**
+   * A copy of `part` in the box, where it stands, `w` by `h`. A note is placed by its middle at
+   * its own size: its box on the page is larger than the note, since the note is turned and
+   * drifts, and the copy is turned by `lean` again in the box.
+   */
+  const placed = (part: Element, w: number, h: number, lean = 0): HTMLElement => {
+    const at = local(part.getBoundingClientRect());
     const holder = doc.createElement('div');
     holder.className = 'held95';
-    holder.style.cssText = `left:${rect.left - page.left}px;top:${rect.top - page.top}px;width:${rect.width}px;height:${rect.height}px;rotate:${lean}deg`;
+    holder.style.cssText = `left:${at.x - w / 2}px;top:${at.y - h / 2}px;width:${w}px;height:${h}px;rotate:${lean}deg`;
     holder.append(drawn(part));
     box.append(holder);
     return holder;
   };
-  const face = placed(score);
+  const face = placed(score, score.offsetWidth, score.offsetHeight);
   const flock = notes.map((note) => {
     const art = note.querySelector('svg') ?? note;
-    return placed(art, Number.parseFloat(view.getComputedStyle(art).rotate) || 0);
+    return placed(art, note.offsetWidth, note.offsetHeight, Number.parseFloat(view.getComputedStyle(art).rotate) || 0);
   });
   hide(score);
   for (const note of notes) hide(note);
@@ -537,6 +543,8 @@ export function notesToKeys(el: HTMLElement, clock: Pick<Clock, 'after'>, score:
   clock.after(SWIRL_DRAWN, () => {
     go();
     el.append(box);
+    // The box goes once the keys have grown, timed from here, so a late clock can't bring it back after it went.
+    box.animate([], { duration: KEYS_GROWN }).onfinish = () => box.remove();
     const wrap = el.querySelector<HTMLElement>('.bigwrap');
     const keys = el.querySelector<SVGElement>('.bigkeys');
     if (!wrap || !keys) {
@@ -552,7 +560,7 @@ export function notesToKeys(el: HTMLElement, clock: Pick<Clock, 'after'>, score:
       const began = swirls[i]?.startTime;
       if (typeof began === 'number') rest.startTime = began + SWIRL_DRAWN;
     });
-    const lasts = SWIRL + 80 - SWIRL_DRAWN;
+    const lasts = KEYS_GROWN;
     wrap.animate([{ opacity: 0 }, { opacity: 0, offset: (KEYS_GROW - SWIRL_DRAWN) / lasts }, { opacity: 1, offset: (KEYS_GROW + 90 - SWIRL_DRAWN) / lasts }, { opacity: 1 }], { duration: lasts });
     const grows = { transformOrigin: '50% 50%' };
     keys.animate(
@@ -564,7 +572,5 @@ export function notesToKeys(el: HTMLElement, clock: Pick<Clock, 'after'>, score:
       { duration: SWIRL + 80 - KEYS_GROW, delay: KEYS_GROW - SWIRL_DRAWN, fill: 'backwards' },
     );
   });
-  // The box goes once the notes are in, by its own time: the streak page's clock is not this move's to use.
-  box.animate([], { duration: SWIRL + 120 }).onfinish = () => box.remove();
   return true;
 }

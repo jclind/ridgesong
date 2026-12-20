@@ -1,10 +1,11 @@
 /**
  * The pages after a lesson. For the checkpoint that won the course's first card, they open
  * with the page about its mastery test: the card, plain, with a window onto its gold face
- * crossing it. Then the stats: three tiles that land on C, G, and the C
- * above. Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
+ * crossing it. Then the stats: the XP the lesson earned, added up as a ledger whose amounts
+ * fly into the score on C, G, and the C above (`tally.ts`). Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
  * press, it jumps on the chord and notes come out from behind it, the count rolls in, the
- * week arrives, and today's key fills. Continue takes those notes home.
+ * week arrives, and today's key fills. Continue takes those notes home. Into the streak
+ * page, the stats page's notes swirl round the score and bring in its keys.
  * A failed checkpoint comes here for the streak alone, on its way home.
  *
  * A page plays only when the page before it sent the learner here. Reloaded, or come back

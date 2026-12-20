@@ -167,7 +167,9 @@ export function tallyPage(page: Page, ctx: TallyContext, title: string, rows: re
   };
   measure();
   // Measured before the page's font has loaded, the box would be the fallback font's width. It is measured again once the font is in.
-  void doc.fonts.ready.then(measure);
+  void doc.fonts.ready.then(() => {
+    if (!ctx.signal.aborted) measure();
+  });
   const swells = el.querySelector<HTMLElement>('.score95');
   if (!plays) swells?.style.setProperty('scale', String(LOCK));
   // The streak page's seven notes, in their places round the score. They wait inside it until the last hit.
@@ -209,7 +211,9 @@ export function tallyPage(page: Page, ctx: TallyContext, title: string, rows: re
       const ghost = amount.cloneNode(true) as HTMLElement;
       ghost.className = 'ghost95';
       amount.append(ghost);
-      amount.animate([{ color: 'transparent' }, { color: 'transparent', offset: 0.5 }, { color: 'var(--xp)' }], { duration: (flight + 0.25) * 1000, easing: 'ease-in' });
+      // Its own color, read off the page: a keyframe isn't sure to take a variable everywhere.
+      const ink = doc.defaultView?.getComputedStyle(amount).color ?? 'currentColor';
+      amount.animate([{ color: 'transparent' }, { color: 'transparent', offset: 0.5 }, { color: ink }], { duration: (flight + 0.25) * 1000, easing: 'ease-in' });
       const from = amount.getBoundingClientRect();
       const to = box.getBoundingClientRect();
       const [dx, dy] = [to.left + to.width / 2 - (from.left + from.width / 2), to.top + to.height / 2 - (from.top + from.height / 2)];

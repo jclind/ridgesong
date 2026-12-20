@@ -1950,4 +1950,6 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 @media (max-height: 600px) { .badge95 { margin-top: 56px; } .rows95 { margin-top: 22px; } }
 @media (prefers-reduced-motion: reduce) {
   .tally95 *, .tally95 .row95.flow { animation: none !important; transition: none !important; }
+  /* The notes still wait inside the score until the last hit, and then stand still. */
+  .badge95 .notes93 .n:not(.on) { opacity: 0; }
 }
