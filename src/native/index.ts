@@ -47,7 +47,14 @@ export const appPlayer = {
   hush: (options: Parameters<RidgeAudioPlugin['hush']>[0]) => RidgeAudio.hush(options),
   info: () => RidgeAudio.info(),
   clock: () => RidgeAudio.clock(),
-  onChange: (listener: (facts: { latency?: number }) => void) => void RidgeAudio.addListener('change', listener).catch(() => {}),
+  onChange: (listener: (facts: { latency?: number }) => void) => {
+    // Where the bridge has no listeners, Capacitor throws at once rather than rejecting. The latency is then read when the page comes back.
+    try {
+      void RidgeAudio.addListener('change', listener).catch(() => {});
+    } catch {
+      // Nothing to listen to.
+    }
+  },
 };
 
 /** The app's files, through the RidgeStore plugin. */

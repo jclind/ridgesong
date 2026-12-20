@@ -1322,16 +1322,52 @@ try {
     `before: ${asWeb.type}. After the switch: ${switched.type}, contexts ${typeWhenMade.states.join(', ')}. Note: "${switched.note}"`,
   );
 
-  // Inside the app: the bridge object is on the window before the page's script runs.
+  // Inside the app: the bridge object is on the window before the page's script runs, and the
+  // app's bridge answers the page's calls. This one answers the sound player's as the app
+  // would, says it holds no clip, and counts every live audio context the page makes.
   await a.goto('about:blank');
-  const { identifier: bridgeScript } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.Capacitor = { isNativePlatform: () => true }; window.__session = { type: "auto" }; Object.defineProperty(navigator, "audioSession", { value: window.__session, configurable: true });' });
+  const bridge = `
+    window.Capacitor = { isNativePlatform: () => true };
+    window.__session = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { value: window.__session, configurable: true });
+    window.__live = 0;
+    const Live = window.AudioContext;
+    window.AudioContext = function (...args) { window.__live += 1; return new Live(...args); };
+    window.__calls = [];
+    const answer = (method) => {
+      if (method === "clock") return { now: performance.now() / 1000 + 100 };
+      if (method === "play") return { missing: true };
+      if (method === "info") return { latency: 0.01, running: true, category: "Playback", mixes: true };
+      if (method === "read") return { text: null };
+      if (method === "keys") return { keys: [] };
+      return {};
+    };
+    const promised = (names) => names.map((name) => ({ name, rtype: "promise" }));
+    window.Capacitor.PluginHeaders = [
+      { name: "RidgeAudio", methods: promised(["load", "note", "clip", "play", "hush", "info", "clock"]) },
+      { name: "RidgeStore", methods: promised(["read", "write", "keys", "remove"]) },
+      { name: "RidgeHaptics", methods: promised(["play", "stop"]) },
+    ];
+    window.Capacitor.nativePromise = (plugin, method, options) => {
+      window.__calls.push({ plugin, method, key: options && options.key, plays: options && options.plays, start: options && options.start });
+      return new Promise((resolve) => setTimeout(() => resolve(answer(method)), 2));
+    };`;
+  const { identifier: bridgeScript } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: bridge });
   await a.goto(`${site.url}/production/index.html#sound`);
   await until(() => a.evaluate('return Boolean(document.querySelector("[data-sound]"))'), 'the sound check page with the app\'s bridge');
+  await until(() => a.evaluate('return window.__calls.some((call) => call.method === "clip" && call.key === "right []")'), 'the right-answer cue handed to the app ahead of time');
+  const sentAt = await a.evaluate('return performance.now() / 1000 + 100');
   await tap('[data-sound="right"]');
-  await sleep(150);
-  const inApp = await a.evaluate('return { type: window.__session.type, pressed: [...document.querySelectorAll("[data-session]")].filter((el) => el.getAttribute("aria-pressed") === "true").map((el) => el.dataset.session), state: document.querySelector(".fact b").textContent }');
+  await until(() => a.evaluate('return window.__calls.some((call) => call.method === "clip" && call.key === "right []" && call.plays)'), 'the right-answer cue played by the app');
+  const inApp = await a.evaluate('return { type: window.__session.type, live: window.__live, calls: window.__calls.filter((call) => call.plugin === "RidgeAudio"), state: document.querySelector(".fact b").textContent }');
   await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: bridgeScript });
-  note(inApp.type === 'ambient' && same(inApp.pressed, ['ambient']) && inApp.state === 'running', 'production build with the app\'s bridge object on the window: the page asks the session for ambient, which never stops other audio, and plays', `session type ${inApp.type}, context ${inApp.state}`);
+  const methods = new Set(inApp.calls.map((call) => call.method));
+  const appPlayed = inApp.calls.filter((call) => call.method === 'clip' && call.key === 'right []' && call.plays);
+  note(
+    inApp.type === 'auto' && inApp.live === 0 && ['clock', 'load', 'info', 'play', 'clip'].every((name) => methods.has(name)) && appPlayed.length === 1 && appPlayed[0].start > sentAt - 0.5 && appPlayed[0].start < sentAt + 1 && inApp.state.startsWith('the app plays'),
+    'production build with the app\'s bridge object on the window: the app\'s player plays the sound, on the player\'s clock, and the page makes no audio context and never asks the session for a type',
+    `session type ${inApp.type}, live contexts ${inApp.live}, calls ${[...methods].join(', ')}, context fact "${inApp.state}"`,
+  );
 
   // An interruption that ends: the context says interrupted, a tap's resume leaves it suspended, and the engine resumes again by itself.
   await openSound();
