@@ -1,6 +1,6 @@
 # Progress rules
 
-What the app works out from the saved log: the streak, the freezes, the place on the path, a checkpoint's result, and where a mastery test stands. Nothing here is stored. Every function is handed the events and today, and gives the same answer for the same inputs.
+What the app works out from the saved log: the streak, the freezes, the place on the path, a checkpoint's result, where a mastery test stands, and XP. Nothing here is stored. Every function is handed the events and today, and gives the same answer for the same inputs.
 
 The store that saves the log is in `src/store`. The contracts both follow are in `src/core/CONTRACTS.md`.
 
@@ -18,6 +18,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | `freezes` | 2 at the start, 2 at most, 7 lesson days to earn one | The freeze reserve |
 | `checkpoint` | 10 questions, 8 right, 1 miss by ear | A checkpoint's pass rule, when its section brings none |
 | `test` | 12 questions, 6 by ear, out at miss 3 or at the second miss by ear, 1 try a day, open 4 days after the checkpoint | The mastery test |
+| `xp` | 10 for a finished lesson, review, or practice lesson, 25 for a passed checkpoint, 50 for a passed mastery test; 1 for each question right the first time and 5 more when all were, except on a test | What a finished run earns |
 
 ## The rules and their tests
 
@@ -38,6 +39,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | What a try answered, and what the last failed one missed, for the miss screen and the practice lesson. | `tryAnswers`, `lastMissed` | `tests/progress/mastery.test.ts` |
 | A question answered in two tabs at once counts once, by its first answer. | `testTries`, `tryAnswers` | `tests/progress/mastery.test.ts` |
 | A test open past midnight belongs to yesterday. | `testTry` | `tests/progress/mastery.test.ts` |
+| A finished run earns XP for finishing, for each question right the first time, and for none missed. A failed run earns nothing, and a run that ended twice counts once. | `runXp`, `totalXp`, `firstTries` | `tests/progress/xp.test.ts` |
 | A try has as many questions as the list it saved when it began, so a rule that changes the count leaves a try under way alone. One with an answer its list doesn't hold is as long as the rule says. | `testTries` | `tests/progress/mastery.test.ts` |
 | A test opens some days after its checkpoint was first passed, or the checkpoint of a section it replaces whole. A try under way that day goes on. | `testOpens`, `testWaits` | `tests/progress/mastery.test.ts` |
 | A try is there to take once the test has opened, until the card is mastered or the day's try is used. | `testFree` | `tests/progress/mastery.test.ts` |

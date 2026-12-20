@@ -48,6 +48,17 @@ export interface FailedCheckpointRule {
   readonly missesGoToReview: boolean;
 }
 
+/** What a finished run earns. A failed run earns nothing. */
+export interface XpRule {
+  /** For finishing a run of each kind. A checkpoint and a mastery test earn this only when passed. */
+  readonly done: Readonly<Record<RunKind, number>>;
+  /** For each question right the first time, on the kinds `countsRights` names. */
+  readonly perRight: number;
+  readonly countsRights: Readonly<Record<RunKind, boolean>>;
+  /** More, on those kinds, when every question was right the first time. */
+  readonly clean: number;
+}
+
 export interface ProgressPolicy {
   /** Which runs, once finished, count as the day's lesson and keep the streak. */
   readonly dayLesson: Readonly<Record<RunKind, boolean>>;
@@ -56,6 +67,7 @@ export interface ProgressPolicy {
   /** The pass rule for a checkpoint that brings no rule of its own. */
   readonly checkpoint: CheckpointRule;
   readonly test: TestRule;
+  readonly xp: XpRule;
 }
 
 export const POLICY: ProgressPolicy = {
@@ -66,4 +78,11 @@ export const POLICY: ProgressPolicy = {
   checkpoint: { questions: 10, right: 8, earMisses: 1 },
   // Half by ear, and four days after the checkpoint, so the card is mastered on what stayed and not on what was just played.
   test: { questions: 12, byEar: 6, missesToFail: 3, earMisses: 1, triesPerDay: 1, opensAfterDays: 4 },
+  // Settled 2026-12-19. Nothing extra for the day's first lesson, and no boosts. A mastery test earns its 50 alone: its page has no ledger to say rights on.
+  xp: {
+    done: { lesson: 10, review: 10, practice: 10, checkpoint: 25, test: 50, warmup: 0 },
+    perRight: 1,
+    countsRights: { lesson: true, review: true, practice: true, checkpoint: true, test: false, warmup: false },
+    clean: 5,
+  },
 };
