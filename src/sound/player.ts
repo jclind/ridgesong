@@ -22,19 +22,23 @@ import { LOG_LINES, MAX_LATENCY } from './engine';
 import { CUE_LEVEL, FADE, RING, makeHiss, tone } from './voices';
 import type { Rig } from './voices';
 
-/** The app's player, as the page calls it. `src/native` is the real one. */
+/** The app's player, as the page calls it. `src/native` is the real one. Every `start` is a time on the player's clock, in seconds. */
 export interface NativePlayer {
   /** Decodes the piano's samples. `path` is from the site's root. */
   load(samples: readonly { anchor: number; path: string }[]): Promise<unknown>;
-  /** A piano note, `delay` seconds from now, made the way `piano` makes one. Fails until `load` has. */
-  note(options: { midi: number; length: number; amp: number; at: number; release: number; delay: number; owner: string }): Promise<unknown>;
-  /** Keeps a clip under `key` and, with `plays`, plays it. `pcm` is base64 16-bit samples at 44100 Hz. */
-  clip(options: { key: string; pcm: string; channels: number; delay: number; owner: string; plays: boolean }): Promise<unknown>;
-  /** Plays the clip kept under `key`, or answers that it has none. */
-  play(options: { key: string; delay: number; owner: string }): Promise<{ missing?: boolean }>;
+  /** A piano note at `start`, made the way `piano` makes one. Fails until `load` has. */
+  note(options: { midi: number; length: number; amp: number; at: number; release: number; start: number; owner: string }): Promise<unknown>;
+  /** Keeps a clip under `key` and, with `plays`, plays it at `start`. `pcm` is base64 16-bit samples at 44100 Hz. */
+  clip(options: { key: string; pcm: string; channels: number; start: number; owner: string; plays: boolean }): Promise<unknown>;
+  /** Plays the clip kept under `key` at `start`, or answers that it has none. */
+  play(options: { key: string; start: number; owner: string }): Promise<{ missing?: boolean }>;
   /** Stops what `owner` queued. */
   hush(options: { owner: string }): Promise<unknown>;
   info(): Promise<PlayerInfo>;
+  /** The player's clock now, in seconds. */
+  clock(): Promise<{ now: number }>;
+  /** Calls `listener` when the time to the ear changes, as when headphones come or go. */
+  onChange(listener: (facts: { latency?: number }) => void): void;
 }
 
 export interface PlayerInfo {
@@ -64,7 +68,7 @@ export interface PlayerEnv {
 
 /** The rate every clip is rendered at, and the player's. */
 export const RATE = 44100;
-/** A clip is rendered this long past its last time argument, so a cue's tail is never cut. */
+/** A clip is rendered this long past the last time it is given, so a cue's tail is never cut. The longest, the streak's and the lanterns' chords, ring about five seconds. */
 const TAIL = 7;
 /** How many clips the page counts on the player keeping. The player keeps more. */
 const KEPT = 48;
@@ -129,13 +133,16 @@ function base64(bytes: Uint8Array): string {
   return out;
 }
 
-/** A cue's name in the player: the cue and the arguments that change its sound. */
+/** A cue's name in the player: the cue, the arguments that change its sound, and whether a piano note in it was the piano or the synth. */
 const keyOf = (name: string, args: readonly unknown[]): string => `${name} ${JSON.stringify(args)}`;
 
-/** The longest time in a cue's arguments, in seconds: the clip has to reach past it. */
-const span = (args: readonly unknown[]): number => Math.max(0, ...args.flat().filter((value): value is number => typeof value === 'number' && Number.isFinite(value) && value < 60));
+/** The latest of the times a cue is given, in seconds: its render has to reach past it. */
+const latest = (times: readonly (number | readonly number[] | undefined)[]): number => Math.max(0, ...times.flat().filter((value): value is number => typeof value === 'number' && Number.isFinite(value)));
 
 const shapeOf = (shape: NoteOptions['shape']): NoteRelease => (shape === 'ring' ? RING : shape === undefined || shape === 'fade' ? FADE : shape);
+
+/** How many readings of the two clocks are taken, keeping the one whose round trip was shortest. */
+const CLOCK_READINGS = 4;
 
 export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundEngine {
   const lines: string[] = [];
@@ -159,21 +166,59 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
     if (lines.length > LOG_LINES) lines.splice(0, lines.length - LOG_LINES);
     tell();
   };
+  const heard = (seconds: unknown) => {
+    if (typeof seconds === 'number' && Number.isFinite(seconds)) latency = Math.min(MAX_LATENCY, Math.max(0, seconds));
+  };
   const ask = () =>
     player.info().then(
       (facts) => {
         info = facts;
-        if (typeof facts.latency === 'number' && Number.isFinite(facts.latency)) latency = Math.min(MAX_LATENCY, Math.max(0, facts.latency));
+        heard(facts.latency);
         if (facts.lastError) log(`the player says: ${facts.lastError}`);
         tell();
         return facts;
       },
       () => info,
     );
-  void ask();
+  player.onChange((facts) => {
+    heard(facts.latency);
+    log(`the way out changed, ${Math.round(latency * 1000)} ms to the ear`);
+  });
 
   const now = () => env.now() / 1000;
   const failed = (what: string) => (error: unknown) => log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`);
+
+  // The page times a sound on its own clock, and the player plays it on the host clock. The
+  // two are set side by side once: the page reads its clock either side of asking the player
+  // for the time, and takes the middle of the quickest answer. Each sound then goes with the
+  // moment it starts, so a tune's notes keep their places however long each call takes.
+  let offset: number | null = null;
+  const readClocks = async (): Promise<number> => {
+    let best: { trip: number; offset: number } | null = null;
+    for (let i = 0; i < CLOCK_READINGS; i += 1) {
+      const before = now();
+      const { now: there } = await player.clock();
+      const after = now();
+      const trip = after - before;
+      if (!best || trip < best.trip) best = { trip, offset: there - (before + after) / 2 };
+    }
+    return best?.offset ?? 0;
+  };
+  let synced: Promise<number> = readClocks().then(
+    (found) => (offset = found),
+    (error: unknown) => {
+      failed('reading the player clock')(error);
+      return (offset = 0);
+    },
+  );
+  void ask();
+  /** Runs `send` with a page time turned into the player's, as soon as the clocks are set side by side. */
+  const onPlayerClock = (send: (toPlayer: (page: number) => number) => void) => {
+    if (offset !== null) {
+      const known = offset;
+      send((page) => page + known);
+    } else void synced.then((known) => send((page) => page + known));
+  };
 
   /** Renders `run` offline, from its moment at 0, `seconds` long. */
   const render = async (run: (rig: Rig, at: number) => void, seconds: number): Promise<Clip | null> => {
@@ -215,79 +260,88 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
     }
   };
 
+  /** Whether a piano note inside a cue is the piano or the synth, as part of its name. */
+  const voiced = () => (samples ? 'piano' : 'synth');
+
   /** Renders a clip and hands it to the player to keep, without playing it. */
-  const warm = (key: string, run: (rig: Rig, at: number) => void) => {
+  const warm = (key: string, run: (rig: Rig, at: number) => void, seconds = TAIL) => {
     if (held.has(key)) return;
-    void render(run, TAIL)
+    void render(run, seconds)
       .then((made) => {
         if (!made) return;
         keep(key, made.lead);
-        return player.clip({ key, pcm: made.pcm, channels: made.channels, delay: 0, owner: 'ahead', plays: false });
+        return player.clip({ key, pcm: made.pcm, channels: made.channels, start: 0, owner: 'ahead', plays: false });
       })
       .catch(failed('a render ahead'));
   };
 
   const bench = (): Bench => {
     const owner = `screen ${(screens += 1)}`;
-    /** Bumped at each hush, so a render that finishes after it plays nothing. */
+    /** Bumped at each hush, so a render or a call that finishes after it plays nothing. */
     let round = 0;
-    /** Seconds since the page asked, for a sound whose render took a while. */
-    const since = (asked: number) => now() - asked;
-    const start = () => {
+    const begin = () => {
       if (!played) {
         played = true;
         tell();
       }
     };
 
-    /** Plays a clip by name, rendering and sending it the first time. `delay` is from the moment it was asked for. */
-    const clip = (key: string | null, run: (rig: Rig, at: number) => void, seconds: number, delay: number) => {
-      start();
-      const asked = now();
-      const mine = round;
+    /**
+     * Plays a clip by name, rendering and sending it the first time. `at` is when it was asked
+     * for, on the page's clock, and `delay` how long after that it plays. A clip whose render
+     * took longer than its delay plays at once.
+     */
+    const clip = (key: string | null, run: (rig: Rig, at: number) => void, seconds: number, delay: number, at = now(), mine = round) => {
+      begin();
       const fresh = () => {
         void render(run, seconds)
           .then((made) => {
             if (!made || mine !== round) return;
-            const wait = Math.max(0, delay + made.lead - since(asked));
             if (key) keep(key, made.lead);
-            return player.clip({ key: key ?? `once ${owner} ${asked}`, pcm: made.pcm, channels: made.channels, delay: wait, owner, plays: true });
+            onPlayerClock((toPlayer) => {
+              if (mine !== round) return;
+              void player.clip({ key: key ?? `once ${owner} ${at}`, pcm: made.pcm, channels: made.channels, start: toPlayer(at + delay + made.lead), owner, plays: true }).catch(failed('a clip'));
+            });
           })
           .catch(failed('a render'));
       };
       const lead = key === null ? undefined : held.get(key);
       if (key === null || lead === undefined) return fresh();
       keep(key, lead);
-      void player
-        .play({ key, delay: Math.max(0, delay + lead), owner })
-        .then((answer) => {
-          if (!answer.missing || mine !== round) return;
-          held.delete(key);
-          fresh();
-        })
-        .catch(failed('a play'));
+      onPlayerClock((toPlayer) => {
+        void player
+          .play({ key, start: toPlayer(at + delay + lead), owner })
+          .then((answer) => {
+            if (!answer.missing || mine !== round) return;
+            held.delete(key);
+            fresh();
+          })
+          .catch(failed('a play'));
+      });
     };
 
     const play = (run: (rig: Rig, now: number) => void) => clip(null, run, TAIL, 0);
     // Every cue puts its parts at its moment plus `at`, so a cue is rendered from 0 and `at`
     // is how long the player waits. The same cue asked for at another time is the same clip.
-    const named = (name: string, args: readonly unknown[], run: (rig: Rig, at: number) => void, at = 0) => clip(keyOf(name, args), run, span(args) + TAIL, Math.max(0, at));
+    // `times` are the other times the cue is given, which its render has to reach past.
+    const named = (name: string, args: readonly unknown[], run: (rig: Rig, at: number) => void, at = 0, times: readonly (number | readonly number[] | undefined)[] = []) =>
+      clip(keyOf(name, args), run, latest(times) + TAIL, Math.max(0, at));
 
     const cues: Cues = {
       right: (at) => named('right', [], (rig, t) => cue.right(rig, t), at),
       wrong: (at) => named('wrong', [], (rig, t) => cue.wrong(rig, t), at),
-      fill: (note, at, flag, inks) => named('fill', [note, flag, inks], (rig, t) => cue.fill(rig, t, note, 0, flag, inks), at),
-      card: (at, leap) => named('card', [leap], (rig, t) => cue.card(rig, t, 0, leap), at),
+      fill: (note, at, flag, inks) => named('fill', [note, flag, inks, voiced()], (rig, t) => cue.fill(rig, t, note, 0, flag, inks), at, [flag]),
+      card: (at, leap) => named('card', [leap], (rig, t) => cue.card(rig, t, 0, leap), at, [leap]),
       slot: (at) => named('slot', [], (rig, t) => cue.slot(rig, t), at),
       chip: (at) => named('chip', [], (rig, t) => cue.chip(rig, t), at),
       headStart: (at) => named('headStart', [], (rig, t) => cue.headStart(rig, t), at),
       five: (at) => named('five', [], (rig, t) => cue.five(rig, t), at),
-      stats: (at) => named('stats', [at], (rig, t) => cue.stats(rig, t, at)),
+      stats: (at) => named('stats', [at], (rig, t) => cue.stats(rig, t, at), 0, [at]),
       streak: (at) => named('streak', [], (rig, t) => cue.streak(rig, t), at),
       week: (days, at) => named('week', [days], (rig, t) => cue.week(rig, t, days), at),
       barFull: (at) => named('barFull', [], (rig, t) => cue.barFull(rig, t), at),
       reveal: (at) => named('reveal', [], (rig, t) => cue.reveal(rig, t), at),
-      climb: (steps, sign, at) => named('climb', [steps, sign], (rig, t) => cue.climb(rig, t, steps, sign), at),
+      climb: (steps, sign, at) => named('climb', [steps, sign], (rig, t) => cue.climb(rig, t, steps, sign), at, [steps, sign]),
       lanterns: (at, still, count) => named('lanterns', [still, count], (rig, t) => cue.lanterns(rig, t, 0, still, count), at),
       question: (at) => named('question', [], (rig, t) => cue.question(rig, t), at),
       times: cue.CUE_TIMES,
@@ -303,18 +357,22 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
       },
       latency: () => latency,
       note(midi, options = {}) {
-        const delay = Math.max(0, (options.from ?? now()) + (options.when ?? 0) - now());
+        const asked = now();
+        const starts = (options.from ?? asked) + (options.when ?? 0);
         const length = options.length ?? 1.4;
         const level = options.level ?? 0.22;
         const shape = shapeOf(options.shape);
-        const synth = () => clip(`tone ${midi} ${length} ${level} ${shape.at} ${shape.release}`, (rig, t) => tone(rig, midi, t, length, level, shape), length + TAIL, delay);
-        if (!pianoThere) return synth();
-        start();
-        void player.note({ midi, length, amp: level, at: shape.at, release: shape.release, delay, owner }).catch(() => {
-          // The player lost the piano: the page's voices play it, as they do before it loads.
-          pianoThere = false;
-          log('the player has no piano, so notes are rendered on the page');
-          synth();
+        const mine = round;
+        const onPage = () => clip(`tone ${midi} ${length} ${level} ${shape.at} ${shape.release} ${voiced()}`, (rig, t) => tone(rig, midi, t, length, level, shape), length + TAIL, Math.max(0, starts - asked), asked, mine);
+        if (!pianoThere) return onPage();
+        begin();
+        onPlayerClock((toPlayer) => {
+          void player.note({ midi, length, amp: level, at: shape.at, release: shape.release, start: toPlayer(starts), owner }).catch(() => {
+            // The player lost the piano: the page's voices play it, as they do before it loads.
+            pianoThere = false;
+            log('the player has no piano, so notes are rendered on the page');
+            if (mine === round) onPage();
+          });
         });
       },
       cues,
@@ -332,8 +390,13 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
     lifted: () => void 0,
     shown(visible) {
       log(`page ${visible ? 'visible' : 'hidden'}`);
-      // Headphones may have come or gone while the app was away.
-      if (visible) void ask();
+      if (!visible) return;
+      // Headphones may have come or gone while the app was away, and the clocks are set side by side again.
+      void ask();
+      synced = readClocks().then(
+        (found) => (offset = found),
+        () => offset ?? 0,
+      );
     },
     async load(loader) {
       // The player makes the notes. Until it has the piano, notes are rendered on the page like cues.
@@ -349,7 +412,7 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
           return false;
         },
       );
-      // The page keeps the samples too, for the cues that play a piano note inside them.
+      // The page keeps the samples too, for the cue that plays a piano note inside it.
       const page = loader().then(
         (loaded) => {
           samples = loaded;
@@ -362,9 +425,17 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
         },
       );
       const [there, here] = await Promise.all([native, page]);
-      // The two cues every lesson asks for go ahead of time, so even the first answer's cue is on time.
+      // The cues asked for at once, with no time of their own to cover a render, go ahead of
+      // time, so even the first of each is on time.
       warm(keyOf('right', []), (rig, t) => cue.right(rig, t));
       warm(keyOf('wrong', []), (rig, t) => cue.wrong(rig, t));
+      warm(keyOf('question', []), (rig, t) => cue.question(rig, t));
+      warm(keyOf('slot', []), (rig, t) => cue.slot(rig, t));
+      warm(keyOf('chip', []), (rig, t) => cue.chip(rig, t));
+      warm(keyOf('headStart', []), (rig, t) => cue.headStart(rig, t));
+      warm(keyOf('five', []), (rig, t) => cue.five(rig, t));
+      warm(keyOf('barFull', []), (rig, t) => cue.barFull(rig, t));
+      warm(keyOf('card', [undefined]), (rig, t) => cue.card(rig, t));
       return there || here;
     },
     status,

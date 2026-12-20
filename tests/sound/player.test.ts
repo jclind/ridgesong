@@ -23,8 +23,12 @@ interface Calls {
   hush: string[];
 }
 
+/** How far the player's clock runs ahead of the page's, in seconds. */
+const AHEAD = 500;
+
 function rig(options: { loads?: boolean; notes?: boolean; missing?: boolean; info?: PlayerInfo } = {}) {
   const calls: Calls = { load: [], note: [], clip: [], play: [], hush: [] };
+  let clock = 1000;
   const player: NativePlayer = {
     load: (paths) => {
       calls.load.push(paths);
@@ -47,8 +51,11 @@ function rig(options: { loads?: boolean; notes?: boolean; missing?: boolean; inf
       return Promise.resolve();
     },
     info: () => Promise.resolve(options.info ?? { latency: 0.012, running: true, category: 'Playback', mixes: true }),
+    // The player's clock runs 500 s ahead of the page's.
+    clock: () => Promise.resolve({ now: clock / 1000 + AHEAD }),
+    onChange: (listener) => void changes.push(listener),
   };
-  let clock = 1000;
+  const changes: ((facts: { latency?: number }) => void)[] = [];
   const renders: FakeOffline[] = [];
   const env: PlayerEnv = {
     makeOffline: (_channels, frames) => {
@@ -63,7 +70,9 @@ function rig(options: { loads?: boolean; notes?: boolean; missing?: boolean; inf
     samplePaths: () => [{ anchor: 60, path: '/assets/C4.mp3' }],
   };
   const engine = createPlayerEngine(player, env);
-  return { engine, calls, renders, tick: (ms: number) => (clock += ms) };
+  /** A page time, in seconds from now, as the player's clock reads it. */
+  const there = (seconds: number) => clock / 1000 + seconds + AHEAD;
+  return { engine, calls, renders, changes, there, tick: (ms: number) => (clock += ms) };
 }
 
 /** Lets every promise the engine started settle. */
@@ -99,7 +108,7 @@ describe('a clip from a render', () => {
 
 describe('the app player engine', () => {
   it('renders a cue the first time and sends it with its name, then plays it by name', async () => {
-    const { engine, calls, renders } = rig();
+    const { engine, calls, renders, there } = rig();
     const sound = engine.screen();
     sound.cues.right();
     await settle();
@@ -107,15 +116,15 @@ describe('the app player engine', () => {
     expect(calls.clip).toHaveLength(1);
     expect(calls.clip[0]?.key).toBe('right []');
     expect(calls.clip[0]?.plays).toBe(true);
-    expect(calls.clip[0]?.delay).toBeCloseTo(0.01, 3);
+    expect(calls.clip[0]?.start).toBeCloseTo(there(0.01), 6);
     sound.cues.right();
     await settle();
     expect(renders).toHaveLength(1);
-    expect(calls.play).toEqual([{ key: 'right []', delay: expect.closeTo(0.01, 3) as number, owner: calls.clip[0]?.owner }]);
+    expect(calls.play).toEqual([{ key: 'right []', start: expect.closeTo(there(0.01), 6) as number, owner: calls.clip[0]?.owner }]);
   });
 
   it('plays a cue asked for later as the same clip, waiting for it', async () => {
-    const { engine, calls, renders } = rig();
+    const { engine, calls, renders, there } = rig();
     const sound = engine.screen();
     sound.cues.chip(0.5);
     await settle();
@@ -123,23 +132,25 @@ describe('the app player engine', () => {
     await settle();
     expect(renders).toHaveLength(1);
     expect(calls.clip[0]?.key).toBe('chip []');
-    expect(calls.clip[0]?.delay).toBeCloseTo(0.51, 3);
-    expect(calls.play[0]?.delay).toBeCloseTo(0.01, 3);
+    expect(calls.clip[0]?.start).toBeCloseTo(there(0.51), 6);
+    expect(calls.play[0]?.start).toBeCloseTo(there(0.01), 6);
   });
 
   it('hands the player the right and wrong cues when it loads, to keep without playing', async () => {
-    const { engine, calls, renders } = rig();
+    const { engine, calls, renders, there } = rig();
     await engine.load(() => Promise.resolve(new Map()));
     await settle();
-    expect(calls.clip.map((clip) => [clip.key, clip.plays])).toEqual([
+    expect(calls.clip.slice(0, 2).map((clip) => [clip.key, clip.plays])).toEqual([
       ['right []', false],
       ['wrong []', false],
     ]);
+    expect(calls.clip.every((clip) => !clip.plays)).toBe(true);
+    const warmed = renders.length;
     engine.screen().cues.right(0.03);
     await settle();
-    expect(renders).toHaveLength(2);
+    expect(renders).toHaveLength(warmed);
     expect(calls.play[0]?.key).toBe('right []');
-    expect(calls.play[0]?.delay).toBeCloseTo(0.04, 3);
+    expect(calls.play[0]?.start).toBeCloseTo(there(0.04), 6);
   });
 
   it('sends a cue again when the player has let it go', async () => {
@@ -155,7 +166,7 @@ describe('the app player engine', () => {
   });
 
   it('renders a note on the page until the player has the piano, then sends it as numbers', async () => {
-    const { engine, calls, renders } = rig();
+    const { engine, calls, renders, there } = rig();
     const sound = engine.screen();
     sound.note(60);
     await settle();
@@ -166,29 +177,41 @@ describe('the app player engine', () => {
     expect(calls.load).toEqual([[{ anchor: 60, path: '/assets/C4.mp3' }]]);
     sound.note(64, { when: 0.5, length: 2, level: 0.3, shape: 'ring' });
     await settle();
-    expect(calls.note).toEqual([{ midi: 64, length: 2, amp: 0.3, at: 0.8, release: 0.16, delay: 0.5, owner: calls.clip[0]?.owner }]);
+    expect(calls.note).toEqual([{ midi: 64, length: 2, amp: 0.3, at: 0.8, release: 0.16, start: expect.closeTo(there(0.5), 6) as number, owner: calls.clip[0]?.owner }]);
   });
 
   it('times a note from `from` on the same clock as `now`', async () => {
-    const { engine, calls, tick } = rig();
+    const { engine, calls, tick, there } = rig();
     await engine.load(() => Promise.resolve(new Map()));
     const sound = engine.screen();
     const from = sound.now();
-    tick(200);
-    sound.note(67, { from, when: 0.5 });
+    const want = there(0.5);
+    // A tune asks for its notes one after another, and each call takes its time. The starts don't move.
+    for (const m of [67, 69, 71]) {
+      tick(200);
+      sound.note(m, { from, when: 0.5 });
+    }
     await settle();
-    expect(calls.note[0]?.delay).toBeCloseTo(0.3, 6);
+    expect(calls.note.map((note) => note.start)).toEqual([want, want, want].map((value) => expect.closeTo(value, 6) as number));
   });
 
   it('falls back to the page when the player has lost the piano', async () => {
-    const { engine, calls, renders } = rig({ notes: false });
+    const { engine, calls } = rig({ notes: false });
     await engine.load(() => Promise.resolve(new Map()));
     engine.screen().note(60);
     await settle();
     expect(calls.note).toHaveLength(1);
-    // Two renders are the cues kept ahead at load. The third is the note.
-    expect(renders).toHaveLength(3);
     expect(calls.clip.filter((clip) => clip.key.startsWith('tone 60 '))).toHaveLength(1);
+  });
+
+  it('plays nothing for a screen that hushed before the player said it had lost the piano', async () => {
+    const { engine, calls } = rig({ notes: false });
+    await engine.load(() => Promise.resolve(new Map()));
+    const sound = engine.screen();
+    sound.note(60);
+    sound.hush();
+    await settle();
+    expect(calls.clip.filter((clip) => clip.key.startsWith('tone 60 '))).toHaveLength(0);
   });
 
   it('hushes only its own screen, and drops a render that finishes after the hush', async () => {
@@ -205,17 +228,22 @@ describe('the app player engine', () => {
     expect(calls.clip[0]?.owner).not.toBe(calls.hush[0]);
   });
 
-  it('takes its latency from the player', async () => {
-    const { engine } = rig({ info: { latency: 0.15 } });
+  it('takes its latency from the player, and again when the player says the way out changed', async () => {
+    const { engine, changes } = rig({ info: { latency: 0.15 } });
     await settle();
     expect(engine.latency()).toBeCloseTo(0.15, 6);
     expect(engine.screen().latency()).toBeCloseTo(0.15, 6);
+    for (const change of changes) change({ latency: 0.02 });
+    expect(engine.latency()).toBeCloseTo(0.02, 6);
   });
 
-  it('renders a cue long enough to reach past its last time', async () => {
+  it('renders a cue long enough to reach past its last time, and counts only times', async () => {
     const { engine, renders } = rig();
-    engine.screen().cues.stats([0.3, 0.6, 2.5]);
+    const sound = engine.screen();
+    sound.cues.stats([0.3, 0.6, 2.5]);
+    sound.cues.fill(48);
+    sound.cues.lanterns(0, false, 30);
     await settle();
-    expect(renders[0]?.frames).toBeGreaterThanOrEqual(Math.ceil((2.5 + 7) * RATE));
+    expect(renders.map((made) => made.frames)).toEqual([Math.ceil(9.5 * RATE), 7 * RATE, 7 * RATE].map((frames) => expect.closeTo(frames, -1) as number));
   });
 });

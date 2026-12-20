@@ -24,24 +24,32 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "clip", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "play", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hush", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clock", returnType: CAPPluginReturnPromise)
     ]
 
     /** Every buffer is this format, so a player is connected once. */
     private static let rate = 44100.0
     private let format = AVAudioFormat(standardFormatWithSampleRate: RidgeAudioPlugin.rate, channels: 2)!
-    /** How many sounds can play at once. A chord of four over a cue with a few parts fits easily. */
-    private static let voices = 16
-    /** How many notes and clips are kept. The page keeps fewer, so what it thinks is here is. */
-    private static let kept = 64
+    /** Voices made at the start. A tune queues every note at once, so more are added as they're needed, and a sound waiting to play is never cut for another. */
+    private static let firstVoices = 24
+    /** The most voices there can be. Past this, the voice that started longest ago is taken. */
+    private static let mostVoices = 160
+    /** How many clips are kept. The page counts on fewer, so what it thinks is here is. */
+    private static let keptClips = 64
+    /** How many baked notes are kept, apart from the clips, so a long tune can't push the cues out. */
+    private static let keptNotes = 48
     /** How long a hushed sound takes to fall silent, in seconds. */
-    private static let hushTime = 0.12
+    private static let hushTime = 0.1
 
     private let queue = DispatchQueue(label: "ridgesong.audio")
+    /** Decoding the piano takes a while, so it runs here, and sounds asked for meanwhile aren't held up. */
+    private let decoding = DispatchQueue(label: "ridgesong.audio.decode")
     private let engine = AVAudioEngine()
     private var players: [Voice] = []
     private var samples: [Int: AVAudioPCMBuffer] = [:]
-    private var made = Kept()
+    private var clips = Kept(most: RidgeAudioPlugin.keptClips)
+    private var notes = Kept(most: RidgeAudioPlugin.keptNotes)
     private var lastError = ""
     private var played = 0
     /** The loudest sample heard since `info` last asked, for the checks. */
@@ -50,12 +58,14 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     private final class Voice {
         let node = AVAudioPlayerNode()
         var owner = ""
+        /** True from when a sound is queued on it until it has played, or a hush has faded it out. */
         var busy = false
         var started = 0
     }
 
     /** Buffers by name, oldest out first. */
     private struct Kept {
+        let most: Int
         private var buffers: [String: AVAudioPCMBuffer] = [:]
         private var order: [String] = []
         mutating func get(_ key: String) -> AVAudioPCMBuffer? {
@@ -68,7 +78,7 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             buffers[key] = buffer
             order.removeAll { $0 == key }
             order.append(key)
-            while order.count > RidgeAudioPlugin.kept {
+            while order.count > most {
                 buffers.removeValue(forKey: order.removeFirst())
             }
         }
@@ -78,8 +88,9 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         center.addObserver(self, selector: #selector(again), name: UIApplication.didBecomeActiveNotification, object: nil)
-        // Headphones going in or out stop the engine.
+        // Headphones going in or out stop the engine, and change how long sound takes to reach the ear.
         center.addObserver(self, selector: #selector(again), name: .AVAudioEngineConfigurationChange, object: engine)
+        center.addObserver(self, selector: #selector(routed), name: AVAudioSession.routeChangeNotification, object: nil)
         queue.async {
             do {
                 try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
@@ -96,20 +107,28 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         queue.async { self.start() }
     }
 
+    /** Starts the engine again, if it had been started: the app opening alone doesn't. */
     @objc private func again() {
-        queue.async { self.start() }
+        queue.async {
+            if !self.players.isEmpty { self.start() }
+        }
+    }
+
+    /** Tells the page the time to the ear has changed. */
+    @objc private func routed() {
+        queue.async { self.notifyListeners("change", data: ["latency": self.latency()]) }
+    }
+
+    /** The host clock in seconds, which `start` times are on. */
+    private static func hostSeconds() -> Double {
+        AVAudioTime.seconds(forHostTime: mach_absolute_time())
     }
 
     // The session goes active only when a sound is about to play, so opening the app alone
     // never touches what another app is playing.
     private func start() {
         if players.isEmpty {
-            for _ in 0..<RidgeAudioPlugin.voices {
-                let voice = Voice()
-                engine.attach(voice.node)
-                engine.connect(voice.node, to: engine.mainMixerNode, format: format)
-                players.append(voice)
-            }
+            for _ in 0..<RidgeAudioPlugin.firstVoices { addVoice() }
             engine.mainMixerNode.installTap(onBus: 0, bufferSize: 2048, format: nil) { [weak self] buffer, _ in
                 guard let data = buffer.floatChannelData else { return }
                 var loudest: Float = 0
@@ -129,6 +148,14 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    @discardableResult private func addVoice() -> Voice {
+        let voice = Voice()
+        engine.attach(voice.node)
+        engine.connect(voice.node, to: engine.mainMixerNode, format: format)
+        players.append(voice)
+        return voice
+    }
+
     /** How long a sound takes to reach the ear once it plays, in seconds. */
     private func latency() -> Double {
         let session = AVAudioSession.sharedInstance()
@@ -145,6 +172,7 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             "mixes": session.categoryOptions.contains(.mixWithOthers),
             "latency": latency(),
             "piano": samples.count,
+            "voices": players.count,
             "played": played,
             "peak": Double(heard),
             "lastError": lastError
@@ -157,47 +185,50 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     /// `{ anchor, path }`, the path from the site's root.
     @objc func load(_ call: CAPPluginCall) {
         let asked = call.getArray("samples", JSObject.self) ?? []
-        queue.async {
+        decoding.async {
             var missing: [String] = []
+            var decoded: [Int: AVAudioPCMBuffer] = [:]
             for item in asked {
                 guard let anchor = item["anchor"] as? Int, let path = item["path"] as? String else { continue }
-                if self.samples[anchor] != nil { continue }
                 guard let url = Bundle.main.url(forResource: "public/" + path.trimmingCharacters(in: CharacterSet(charactersIn: "/.")), withExtension: nil),
                       let buffer = self.decode(url) else {
                     missing.append(path)
                     continue
                 }
-                self.samples[anchor] = buffer
+                decoded[anchor] = buffer
             }
-            if missing.isEmpty {
-                call.resolve(self.facts())
-            } else {
-                self.lastError = "no sample \(missing.joined(separator: ", "))"
-                call.reject(self.lastError)
+            self.queue.async {
+                self.samples.merge(decoded) { have, _ in have }
+                if missing.isEmpty {
+                    call.resolve(self.facts())
+                } else {
+                    self.lastError = "no sample \(missing.joined(separator: ", "))"
+                    call.reject(self.lastError)
+                }
             }
         }
     }
 
-    /// A piano note. `delay` is seconds from now. `length`, `amp`, `at` and `release` are
-    /// `piano`'s in `voices.ts`.
+    /// A piano note. `start` is when, on the host clock in seconds (see `clock`). `length`,
+    /// `amp`, `at` and `release` are `piano`'s in `voices.ts`.
     @objc func note(_ call: CAPPluginCall) {
         let midi = call.getInt("midi") ?? 60
         let length = call.getDouble("length") ?? 1.4
         let amp = call.getDouble("amp") ?? 0.22
         let at = call.getDouble("at") ?? 0.8
         let release = call.getDouble("release") ?? 0.16
-        let delay = call.getDouble("delay") ?? 0
+        let start = call.getDouble("start") ?? 0
         let owner = call.getString("owner") ?? ""
         queue.async {
             let key = "note \(midi) \(length) \(amp) \(at) \(release)"
-            guard let buffer = self.made.get(key) ?? self.bake(midi: midi, length: length, amp: amp, at: at, release: release).map({ made in
-                self.made.put(key, made)
+            guard let buffer = self.notes.get(key) ?? self.bake(midi: midi, length: length, amp: amp, at: at, release: release).map({ made in
+                self.notes.put(key, made)
                 return made
             }) else {
                 call.reject("the piano has not loaded")
                 return
             }
-            self.schedule(buffer, delay: delay, owner: owner)
+            self.schedule(buffer, start: start, owner: owner)
             call.resolve()
         }
     }
@@ -210,7 +241,7 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
         let channels = max(1, min(2, call.getInt("channels") ?? 1))
-        let delay = call.getDouble("delay") ?? 0
+        let start = call.getDouble("start") ?? 0
         let owner = call.getString("owner") ?? ""
         let plays = call.getBool("plays") ?? true
         queue.async {
@@ -218,8 +249,8 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("the clip's samples could not be read")
                 return
             }
-            self.made.put(key, buffer)
-            if plays { self.schedule(buffer, delay: delay, owner: owner) }
+            self.clips.put(key, buffer)
+            if plays { self.schedule(buffer, start: start, owner: owner) }
             call.resolve()
         }
     }
@@ -230,14 +261,14 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("play needs a key")
             return
         }
-        let delay = call.getDouble("delay") ?? 0
+        let start = call.getDouble("start") ?? 0
         let owner = call.getString("owner") ?? ""
         queue.async {
-            guard let buffer = self.made.get(key) else {
+            guard let buffer = self.clips.get(key) else {
                 call.resolve(["missing": true])
                 return
             }
-            self.schedule(buffer, delay: delay, owner: owner)
+            self.schedule(buffer, start: start, owner: owner)
             call.resolve(["missing": false])
         }
     }
@@ -248,18 +279,18 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         queue.async {
             let mine = self.players.filter { $0.busy && $0.owner == owner }
             for voice in mine {
-                // A new sound on this voice would take its stop for its own.
-                voice.busy = false
+                // It stays busy, with no owner, until it has faded, so no new sound takes it mid-fade.
                 voice.owner = ""
                 let node = voice.node
                 let started = voice.started
-                let steps = 6
+                let steps = 10
                 for step in 1...steps {
                     self.queue.asyncAfter(deadline: .now() + RidgeAudioPlugin.hushTime * Double(step) / Double(steps)) {
                         guard voice.started == started else { return }
                         if step == steps {
                             node.stop()
                             node.volume = 1
+                            voice.busy = false
                         } else {
                             node.volume = Float(1 - Double(step) / Double(steps))
                         }
@@ -274,13 +305,19 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         queue.async { call.resolve(self.facts()) }
     }
 
+    /// The host clock now, in seconds, so the page can say when a sound starts on it. Answered
+    /// straight from the bridge's thread, so the answer is as fresh as it can be.
+    @objc func clock(_ call: CAPPluginCall) {
+        call.resolve(["now": RidgeAudioPlugin.hostSeconds()])
+    }
+
     // MARK: Making and playing buffers
 
-    private func schedule(_ buffer: AVAudioPCMBuffer, delay: Double, owner: String) {
+    private func schedule(_ buffer: AVAudioPCMBuffer, start at: Double, owner: String) {
         start()
         guard engine.isRunning else { return }
-        // A free voice, or the one that started longest ago.
-        guard let voice = players.first(where: { !$0.busy }) ?? players.min(by: { $0.started < $1.started }) else { return }
+        // A free voice, a new one, or past the most, the one that started longest ago.
+        guard let voice = players.first(where: { !$0.busy }) ?? (players.count < RidgeAudioPlugin.mostVoices ? addVoice() : players.min(by: { $0.started < $1.started })) else { return }
         played += 1
         voice.started = played
         voice.busy = true
@@ -297,9 +334,8 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
         }
-        if delay > 0.002 {
-            let ticks = AVAudioTime.hostTime(forSeconds: delay)
-            node.play(at: AVAudioTime(hostTime: mach_absolute_time() + ticks))
+        if at > RidgeAudioPlugin.hostSeconds() + 0.002 {
+            node.play(at: AVAudioTime(hostTime: AVAudioTime.hostTime(forSeconds: at)))
         } else {
             node.play()
         }

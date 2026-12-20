@@ -25,11 +25,13 @@ interface RidgeHapticsPlugin {
 /** The app's sound player, called as the page's sound engine calls it (`NativePlayer` in `src/sound/player.ts`). */
 interface RidgeAudioPlugin {
   load(options: { samples: readonly { anchor: number; path: string }[] }): Promise<unknown>;
-  note(options: { midi: number; length: number; amp: number; at: number; release: number; delay: number; owner: string }): Promise<unknown>;
-  clip(options: { key: string; pcm: string; channels: number; delay: number; owner: string; plays: boolean }): Promise<unknown>;
-  play(options: { key: string; delay: number; owner: string }): Promise<{ missing?: boolean }>;
+  note(options: { midi: number; length: number; amp: number; at: number; release: number; start: number; owner: string }): Promise<unknown>;
+  clip(options: { key: string; pcm: string; channels: number; start: number; owner: string; plays: boolean }): Promise<unknown>;
+  play(options: { key: string; start: number; owner: string }): Promise<{ missing?: boolean }>;
   hush(options: { owner: string }): Promise<unknown>;
   info(): Promise<Record<string, unknown>>;
+  clock(): Promise<{ now: number }>;
+  addListener(event: 'change', listener: (facts: { latency?: number }) => void): Promise<unknown>;
 }
 
 const RidgeStore = registerPlugin<RidgeStorePlugin>('RidgeStore');
@@ -44,6 +46,8 @@ export const appPlayer = {
   play: (options: Parameters<RidgeAudioPlugin['play']>[0]) => RidgeAudio.play(options),
   hush: (options: Parameters<RidgeAudioPlugin['hush']>[0]) => RidgeAudio.hush(options),
   info: () => RidgeAudio.info(),
+  clock: () => RidgeAudio.clock(),
+  onChange: (listener: (facts: { latency?: number }) => void) => void RidgeAudio.addListener('change', listener).catch(() => {}),
 };
 
 /** The app's files, through the RidgeStore plugin. */
