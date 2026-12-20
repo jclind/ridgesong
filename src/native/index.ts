@@ -1,7 +1,8 @@
 /**
- * What the iOS app adds to the page: saved progress mirrored to the app's own files, and
- * haptics played on Core Haptics. The entry loads this only inside the app, so the site
- * never downloads it. The two plugins are Swift in `ios/App/App`.
+ * What the iOS app adds to the page: saved progress mirrored to the app's own files,
+ * haptics played on Core Haptics, and a sound player of the app's own. The entry loads
+ * this only inside the app, so the site never downloads it. The three plugins are Swift in
+ * `ios/App/App`.
  */
 import { registerPlugin } from '@capacitor/core';
 import type { Haptics, HapticTiming } from '../core/controller';
@@ -21,8 +22,40 @@ interface RidgeHapticsPlugin {
   stop(): Promise<void>;
 }
 
+/** The app's sound player, called as the page's sound engine calls it (`NativePlayer` in `src/sound/player.ts`). */
+interface RidgeAudioPlugin {
+  load(options: { samples: readonly { anchor: number; path: string }[] }): Promise<unknown>;
+  note(options: { midi: number; length: number; amp: number; at: number; release: number; start: number; owner: string }): Promise<unknown>;
+  clip(options: { key: string; pcm: string; channels: number; start: number; owner: string; plays: boolean }): Promise<unknown>;
+  play(options: { key: string; start: number; owner: string }): Promise<{ missing?: boolean }>;
+  hush(options: { owner: string }): Promise<unknown>;
+  info(): Promise<Record<string, unknown>>;
+  clock(): Promise<{ now: number }>;
+  addListener(event: 'change', listener: (facts: { latency?: number }) => void): Promise<unknown>;
+}
+
 const RidgeStore = registerPlugin<RidgeStorePlugin>('RidgeStore');
 const RidgeHaptics = registerPlugin<RidgeHapticsPlugin>('RidgeHaptics');
+const RidgeAudio = registerPlugin<RidgeAudioPlugin>('RidgeAudio');
+
+/** The app's sound player, through the RidgeAudio plugin. */
+export const appPlayer = {
+  load: (samples: readonly { anchor: number; path: string }[]) => RidgeAudio.load({ samples }),
+  note: (options: Parameters<RidgeAudioPlugin['note']>[0]) => RidgeAudio.note(options),
+  clip: (options: Parameters<RidgeAudioPlugin['clip']>[0]) => RidgeAudio.clip(options),
+  play: (options: Parameters<RidgeAudioPlugin['play']>[0]) => RidgeAudio.play(options),
+  hush: (options: Parameters<RidgeAudioPlugin['hush']>[0]) => RidgeAudio.hush(options),
+  info: () => RidgeAudio.info(),
+  clock: () => RidgeAudio.clock(),
+  onChange: (listener: (facts: { latency?: number }) => void) => {
+    // Where the bridge has no listeners, Capacitor throws at once rather than rejecting. The latency is then read when the page comes back.
+    try {
+      void RidgeAudio.addListener('change', listener).catch(() => {});
+    } catch {
+      // Nothing to listen to.
+    }
+  },
+};
 
 /** The app's files, through the RidgeStore plugin. */
 export const appFiles: AppFiles = {

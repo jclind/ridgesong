@@ -9,7 +9,7 @@ const read = (name: string) => readFileSync(join(folder, name), 'utf8');
 
 describe('the sound folder', () => {
   it('holds the files this test knows', () => {
-    expect(files.sort()).toEqual(['cues.ts', 'engine.ts', 'page.ts', 'voices.ts', 'web.ts']);
+    expect(files.sort()).toEqual(['cues.ts', 'engine.ts', 'page.ts', 'player.ts', 'voices.ts', 'web.ts']);
   });
 
   it('imports only the core and itself', () => {
@@ -18,10 +18,10 @@ describe('the sound folder', () => {
     }
   });
 
-  it('keeps the browser out of the voices, the cues, and the engine, so its rules run in a test', () => {
+  it('keeps the browser out of the voices, the cues, and the two engines, so their rules run in a test', () => {
     // The page, its clock, its timers, and its randomness come in through SoundEnv and the rig.
     const banned = ['window', 'document', 'navigator', 'performance.', 'setTimeout', 'setInterval', 'Date.now', 'new Date', 'Math.random', 'localStorage', 'fetch('];
-    for (const name of ['voices.ts', 'cues.ts', 'engine.ts']) {
+    for (const name of ['voices.ts', 'cues.ts', 'engine.ts', 'player.ts']) {
       const code = read(name)
         .split('\n')
         .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line))

@@ -9,6 +9,7 @@ final class ShellViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(RidgeHapticsPlugin())
         bridge?.registerPluginInstance(RidgeStorePlugin())
+        bridge?.registerPluginInstance(RidgeAudioPlugin())
     }
 
     override func viewDidLayoutSubviews() {
