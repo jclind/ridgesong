@@ -120,7 +120,9 @@ export async function proveJourney({ tab, production, note }) {
       }
       // The stats, and on the day's first lesson the streak after them.
       await at('#/lesson-end');
-      const done = await text('h1');
+      // After the course's first card, the page about its mastery test comes before the stats.
+      await until(() => me.has('.row95, .told92'), 'the stats');
+      const done = await text('.row95 span');
       for (let pages = 0; pages < 3 && (await hash()).startsWith('#/lesson-end'); pages += 1) {
         const from = await hash();
         await me.press('#ldgo');

@@ -540,8 +540,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     const told = await text('h1');
     await sleep(2900);
     await me.press('#ldgo');
-    await until(() => me.has('.stats'), 'the stats');
-    await sleep(2500);
+    await until(() => me.has('.rows95'), 'the stats');
     await me.press('#ldgo');
     await until(async () => (await hash()).includes('page=streak'), 'the streak page');
     await sleep(4500);
