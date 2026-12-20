@@ -116,9 +116,13 @@ export function five(rig: Rig, now: number, at = 0): void {
   [72, 76, 79, 84, 88].forEach((m, k) => marimba(rig, m, now + at + run + k * step, 0.4 + k * 0.08, k === 4 ? 1.6 : 0.7));
 }
 
-/** The stats page: one marimba note as each of its three tiles lands, C, G, and the C above. `at` is when each tile lands. */
+/** The stats page: one marimba note on each hit, C, G, and the C above. `at` is when each rings, and a time that isn't a number leaves its note out. */
 export function stats(rig: Rig, now: number, at: readonly [number, number, number]): void {
-  [72, 79, 84].forEach((m, k) => marimba(rig, m, now + (at[k] ?? 0), 0.9, k === 2 ? 1.8 : 1));
+  [72, 79, 84].forEach((m, k) => {
+    const t = at[k];
+    // A note whose time isn't a number is left out: the stats page asks for two or one.
+    if (t !== undefined && Number.isFinite(t)) marimba(rig, m, now + t, 0.9, k === 2 ? 1.8 : 1);
+  });
 }
 
 /**
