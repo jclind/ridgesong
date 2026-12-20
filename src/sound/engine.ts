@@ -55,8 +55,10 @@ export type SessionType = 'playback' | 'ambient' | 'transient' | 'auto';
 export const SESSION_TYPES: readonly SessionType[] = ['playback', 'ambient', 'transient', 'auto'];
 /**
  * The type each place the app runs asks for. On the web a lesson has to be heard, so the
- * page asks for playback. Inside the iOS app the page asks for ambient, which never stops
- * the learner's music, and leaves the silent switch to the app's own code.
+ * page asks for playback. Inside the iOS app the page makes no live context at all: the
+ * app's own player plays every sound (`player.ts`), over other audio and under the silent
+ * switch. `shell` is the type a page would ask for there if it ever did: ambient, which
+ * never stops the learner's music.
  */
 export const SESSION: { readonly web: SessionType; readonly shell: SessionType } = { web: 'playback', shell: 'ambient' };
 

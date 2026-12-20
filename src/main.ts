@@ -31,17 +31,18 @@ import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, plainPage } from './shell/pages';
 import { soundPage } from './sound/page';
 import { songbookMount } from './songbook';
-import { inShell, loadPiano, startSound } from './sound/web';
+import { inShell, loadPiano, startAppSound, startSound } from './sound/web';
 import { openNativeStore, openWebStore } from './store';
 import { streakMount } from './streak';
 
-const { engine } = startSound(window);
-// The piano loads with the page and decodes without a tap, so the first note is usually already a piano.
-const pianoReady = engine.load(() => loadPiano(window));
-
-// Inside the iOS app the page also has the app's files and its haptics. The site never loads that code.
+// Inside the iOS app the page also has the app's files, its haptics, and its sound player. The site never loads that code.
 const inApp = inShell(window);
 const native = inApp ? await import('./native') : null;
+
+// In the app, the app's player plays every sound, so the silent switch doesn't mute it and other apps' audio keeps playing.
+const { engine } = native ? startAppSound(window, native.appPlayer) : startSound(window);
+// The piano loads with the page and decodes without a tap, so the first note is usually already a piano.
+const pianoReady = engine.load(() => loadPiano(window));
 
 let clock = pageClock(webClockPage(window));
 // A pattern is timed by the sound it belongs to, so it waits as long as the sound takes to reach the ear.

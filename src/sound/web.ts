@@ -4,6 +4,8 @@
  */
 import { SESSION, createSoundEngine } from './engine';
 import type { AudioSessionLike, SessionType, SoundEngine, SoundEnv } from './engine';
+import { createPlayerEngine } from './player';
+import type { NativePlayer, PlayerEnv } from './player';
 import { ANCHORS, sampleName } from './voices';
 
 type AudioWindow = Window & {
@@ -57,7 +59,8 @@ export async function loadPiano(page: Window): Promise<ReadonlyMap<number, Audio
       const url = sampleUrl(anchor);
       if (!url) throw new Error(`${sampleName(anchor)} is not in the build`);
       const response = await page.fetch(url);
-      if (!response.ok) throw new Error(`${sampleName(anchor)}: ${response.status}`);
+      // Inside the iOS app the app's own server answers a sound file with its bytes and a status of 0. An empty answer still fails, in the decoder.
+      if (!response.ok && response.status !== 0) throw new Error(`${sampleName(anchor)}: ${response.status}`);
       samples.set(anchor, await decoder.decodeAudioData(await response.arrayBuffer()));
     }),
   );
@@ -116,4 +119,38 @@ export function startSound(page: Window): { engine: SoundEngine; stop: () => voi
       page.removeEventListener('pageshow', back);
     },
   };
+}
+
+/** What the app's player needs from the page: offline contexts to render cues in, and where the piano's files are. */
+export function playerEnv(page: Window): PlayerEnv {
+  const view = page as AudioWindow;
+  const web = webSoundEnv(page);
+  return {
+    makeOffline(channels, frames, rate) {
+      const Offline = view.OfflineAudioContext ?? view.webkitOfflineAudioContext;
+      return Offline ? new Offline(channels, frames, rate) : null;
+    },
+    now: web.now,
+    later: web.later,
+    random: web.random,
+    stamp: web.stamp,
+    samplePaths: () =>
+      ANCHORS.flatMap((anchor) => {
+        const url = sampleUrl(anchor);
+        return url ? [{ anchor, path: new URL(url, page.location.href).pathname }] : [];
+      }),
+  };
+}
+
+/**
+ * Sound inside the iOS app: the app's player plays it, so it is heard over other apps'
+ * audio and under the silent switch. The page makes no live audio context, so there is no
+ * tap to wait for, and the engine only hears when the page comes back.
+ */
+export function startAppSound(page: Window, player: NativePlayer): { engine: SoundEngine; stop: () => void } {
+  const engine = createPlayerEngine(player, playerEnv(page));
+  const doc = page.document;
+  const seen = () => engine.shown(doc.visibilityState === 'visible');
+  doc.addEventListener('visibilitychange', seen);
+  return { engine, stop: () => doc.removeEventListener('visibilitychange', seen) };
 }

@@ -74,6 +74,12 @@ describe('the piano files', () => {
     (bare.raw as { OfflineAudioContext?: unknown }).OfflineAudioContext = undefined;
     await expect(loadPiano(bare.page)).rejects.toThrow('no offline audio context');
   });
+
+  it("takes a status of 0 with the file's bytes, the way the iOS app's own server answers a sound file", async () => {
+    const { page, raw } = fakePage();
+    raw.fetch = (url: string) => Promise.resolve({ ok: false, status: 0, arrayBuffer: () => Promise.resolve(new ArrayBuffer(url.length)) });
+    expect((await loadPiano(page)).size).toBe(17);
+  });
 });
 
 describe('the page events', () => {
