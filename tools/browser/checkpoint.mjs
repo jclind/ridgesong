@@ -242,9 +242,8 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     const told = [await text('h1'), await text('.say92'), (await hash()).includes('page=test')];
     await sleep(2900);
     await me.press('#ldgo');
-    await until(() => me.has('.stats'), 'the stats');
-    const stats = await text('.stats');
-    await sleep(2300);
+    await until(() => me.has('.rows95'), 'the stats');
+    const stats = await text('.rows95');
     await me.press('#ldgo');
     await until(async () => (await hash()).includes('page=streak'), 'the streak page');
     await sleep(4500);
@@ -263,7 +262,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
       [under, 'the card under the lanterns takes taps', under],
       [turned.join() === "That's the one,Keep your streak going", 'turned', turned],
       [/^Mastery test opens \w+day,Pass the test and this card turns gold\.,true$/.test(told.join()), 'the page about the mastery test', told],
-      [stats.startsWith('8 of 108/10') || stats.includes('8/10'), 'the stats', stats],
+      [stats.includes('8 of 10 right first try'), 'the stats', stats],
       [home.join() === '#/,0,Lesson 1 of 8', 'home', home],
       [course.join() === 'Amazing Grace,true' && songbook.join() === '2 of 13 tunes,Amazing Grace', 'the course and the songbook', [course, songbook]],
     ];

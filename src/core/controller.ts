@@ -100,7 +100,7 @@ export interface Cues {
   headStart(at?: number): void;
   /** Five right answers in a row, after the right-answer cue. */
   five(at?: number): void;
-  /** The stats page: one note as each of its three tiles lands. `at` is when each lands. */
+  /** The stats page: C, G, and the C above, one on each hit as the XP adds up. `at` is when each rings, and a time that is not a number leaves its note out. */
   stats(at: readonly [number, number, number]): void;
   /** The streak page's build, chord, and bass. */
   streak(at?: number): void;

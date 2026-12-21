@@ -4,6 +4,7 @@
  */
 import type { LocalDate } from '../core/day';
 import type { LessonId, ProgressEvent, RunId, SectionId } from '../core/events';
+import { firstTries } from '../progress/xp';
 
 export interface LessonStats {
   /** False for a failed checkpoint. */
@@ -29,18 +30,7 @@ export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonS
   const own = events.filter((event) => event.run.id === runId);
   const ended = own.find((event) => event.type === 'end');
   if (!ended || ended.run.kind === 'warmup' || ended.run.kind === 'test') return null;
-  const tried = new Set<string>();
-  const missed = new Set<string>();
-  const listed = new Set<string>();
-  for (const event of own) {
-    if (event.type === 'start') for (const question of event.questions) listed.add(question.id);
-    if (event.type !== 'answer') continue;
-    tried.add(event.questionId);
-    // A missed question comes back until it's right, so any miss means the first try was one.
-    if (!event.correct) missed.add(event.questionId);
-  }
-  const asked = listed.size ? [...listed] : [...tried];
-  const right = asked.filter((id) => tried.has(id) && !missed.has(id)).length;
+  const { asked, right } = firstTries(own, runId);
   // In clock order, so a clock set back partway can't take time off. The guess at a card's
   // tune is saved on its checkpoint's run too, and isn't one of its questions.
   const times = own.filter((event) => event.type !== 'answer' || asked.includes(event.questionId)).map((event) => event.at).sort((a, b) => a - b);

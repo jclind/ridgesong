@@ -28,6 +28,7 @@ import { samples } from '../../../src/dev/lesson-sample';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { checkRemount } from '../../../src/dev/remount';
 import { questionById, reviewSchedule } from '../../../src/engine';
+import { tallyTimes } from '../../../src/lesson-end/tally';
 import { homeMount } from '../../../src/home';
 import { lessonMount } from '../../../src/lesson';
 import { askFor } from '../../../src/lesson/asks';
@@ -273,14 +274,18 @@ window.proveLesson = async () => {
     say(at() === 'lesson-end' && runId() === id && location.hash.includes('day=first') === first, `the lesson ended on ${location.hash}`);
     say(heard.at(-1) === 'stats', `the stats page opened with ${heard.at(-1)}`);
     const bar = () => find('.go12') as HTMLElement | null;
+    // The XP: 10 for the lesson, 1 for each first-try right, and 5 more for none missed, one row each, with a row worth nothing left out.
+    const xp = 10 + right + (right === 10 ? 5 : 0);
+    const rows = right === 0 ? 1 : right === 10 ? 3 : 2;
+    const { go } = tallyTimes(rows);
     say(bar()?.inert === true, 'Continue could be pressed as the stats arrived');
-    clock.advance(1500);
+    clock.advance(go * 1000 - 100);
     say(bar()?.inert === true, 'Continue could be pressed before it could be seen');
-    clock.advance(300);
+    clock.advance(400);
     say(bar()?.inert === false, 'Continue never came');
-    const tiles = [...screen().querySelectorAll('.stat b')].map((b) => b.textContent);
-    say(tiles[0] === `${right}/10` && /^\d+:\d\d$/.test(tiles[1] ?? '') && tiles[2] === `${found} of 8`, `the tiles say ${tiles.join(', ')}`);
-    say(said().includes(`${right} of 10`), `the stats were announced as "${said()}"`);
+    const rowsSaid = [...screen().querySelectorAll('.row95')].map((row) => row.textContent);
+    say(find('.score95 .sr')?.textContent === `${xp} XP` && rowsSaid.length === rows && rowsSaid[0] === 'Lesson done+10 XP' && (right === 0 || rowsSaid[1] === `${right} of 10 right first try+${right} XP`), `the stats say ${find('.score95 .sr')?.textContent}: ${rowsSaid.join(' | ')}`);
+    say(said().includes(`${xp} XP`), `the stats were announced as "${said()}"`);
     /** Continue, pressed twice. The streak page takes longer to leave: its notes build before home opens. */
     const press = (leaves = 200) => {
       tap('#ldgo');
@@ -288,7 +293,8 @@ window.proveLesson = async () => {
       clock.advance(leaves);
     };
     let from = heard.length;
-    press();
+    // Into the streak page the swirl draws it 200 ms after the tap. Home is drawn once the notes have built, as from the streak page.
+    press(first ? 200 : 1200);
     if (first) {
       say(at() === 'lesson-end' && location.hash.includes('page=streak'), `after the stats comes ${location.hash}`);
       say(heard.slice(from).join() === 'streak', `the streak page opened with ${heard.slice(from).join()}`);

@@ -471,7 +471,7 @@ window.proveCheckpoint = async () => {
     wrong.push(...misfit('the page about the test', ['h1', '.hint92', '.say92', '#ldgo'], [['h1', '.hint92'], ['.hint92', '.say92'], ['.say92', '#ldgo']]));
     press('#ldgo');
     clock.advance(1000);
-    wrong.push(is(at() === 'lesson-end #/lesson-end?day=first&run=a%20pass' && find('.ld.settled') === null && find('.stat b')?.textContent === '9/10', 'the stats', [at(), find('.stat b')?.textContent]));
+    wrong.push(is(at() === 'lesson-end #/lesson-end?day=first&run=a%20pass' && find('.ld.settled') === null && find('.score95 .sr')?.textContent === '34 XP', 'the stats', [at(), find('.score95 .sr')?.textContent]));
     clock.advance(3000);
     press('#ldgo');
     clock.advance(1000);
@@ -507,7 +507,7 @@ window.proveCheckpoint = async () => {
     wrong.push(...misfit('the page at rest', ['h1', '.hint92', '.say92', '#ldgo'], [['h1', '.hint92'], ['.hint92', '.say92'], ['.say92', '#ldgo']]));
     press('#ldgo');
     clock.advance(1000);
-    wrong.push(is(at() === 'lesson-end #/lesson-end?run=a%20pass' && find('.stat b') !== null, 'and on to the stats', at()));
+    wrong.push(is(at() === 'lesson-end #/lesson-end?run=a%20pass' && find('.score95') !== null, 'and on to the stats', at()));
     shell.stop();
     return wrong;
   });
@@ -526,11 +526,11 @@ window.proveCheckpoint = async () => {
     const wrong: (string | false)[] = [is(/^Mastery test opens (Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/.test(find('.when90')?.textContent ?? '') && find('.when90 svg') !== null && !find('.when90')?.closest('[inert]'), 'when the test opens', find('.when90')?.textContent)];
     wrong.push(...misfit('turned', ['h1', '.songcard14', '#go', '#again', '.strip', '.when90'], [['.songcard14', '.strip'], ['.strip', '.when90'], ['.when90', '#go'], ['#go', '#again']]));
     press('#go');
-    wrong.push(is(at() === 'lesson-end #/lesson-end?run=two' && find('.stat b') !== null, 'the stats', at()));
+    wrong.push(is(at() === 'lesson-end #/lesson-end?run=two' && find('.score95') !== null, 'the stats', at()));
     // Asked for by its address, the page about the test is the stats: only the course's first card has it.
     shell.nav.go({ name: 'credits' });
     shell.nav.go({ name: 'lesson-end', params: { run: 'two', page: 'test' } });
-    wrong.push(is(at() === 'lesson-end #/lesson-end?run=two' && find('.stat b') !== null && find('.told92') === null, 'its address', at()));
+    wrong.push(is(at() === 'lesson-end #/lesson-end?run=two' && find('.score95') !== null && find('.told92') === null, 'its address', at()));
     shell.stop();
     return wrong;
   });
@@ -544,9 +544,9 @@ window.proveCheckpoint = async () => {
     const wrong = [is(at() === 'home #/' && all('.ridge [data-m]').length === STOPS, 'the X', [at(), all('.ridge [data-m]').length])];
     const again = await (async () => {
       arrive(answered(Array.from({ length: 10 }, () => true), 'again'));
-      return [at(), find('.stat b')?.textContent];
+      return [at(), find('.score95 .sr')?.textContent];
     })();
-    wrong.push(is(again.join() === 'lesson-end #/lesson-end?run=again,10/10', 'passed again', again));
+    wrong.push(is(again.join() === 'lesson-end #/lesson-end?run=again,40 XP', 'passed again', again));
     // A try that fails after a pass takes nothing back.
     shell.nav.go({ name: 'credits' });
     arrive(answered(fails(3), 'worse'), { plays: false });

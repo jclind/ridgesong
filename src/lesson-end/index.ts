@@ -1,10 +1,11 @@
 /**
  * The pages after a lesson. For the checkpoint that won the course's first card, they open
  * with the page about its mastery test: the card, plain, with a window onto its gold face
- * crossing it. Then the stats: three tiles that land on C, G, and the C
- * above. Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
+ * crossing it. Then the stats: the XP the lesson earned, added up as a ledger whose amounts
+ * fly into the score on C, G, and the C above (`tally.ts`). Then, for the lesson that gave its day a lesson, the streak: the icon's three keys
  * press, it jumps on the chord and notes come out from behind it, the count rolls in, the
- * week arrives, and today's key fills. Continue takes those notes home.
+ * week arrives, and today's key fills. Continue takes those notes home. Into the streak
+ * page, the stats page's notes swirl round the score and bring in its keys.
  * A failed checkpoint comes here for the streak alone, on its way home.
  *
  * A page plays only when the page before it sent the learner here. Reloaded, or come back
@@ -20,16 +21,18 @@ import type { Handoff } from '../core/handoff';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import type { Finished } from '../lesson/next';
 import { testWaits } from '../progress/mastery';
-import { lessonsDone } from '../progress/path';
 import { firstDay, streakOn } from '../progress/streak';
-import { landsAfter, notesHome } from '../shell/move';
+import { runXp } from '../progress/xp';
+import type { XpPart } from '../progress/xp';
+import { landsAfter, notesHome, notesToKeys } from '../shell/move';
 import { esc, pill, stillness } from '../shell/parts';
 import { HOME } from '../shell/routes';
 import type { AppRoute, LessonEndRoute } from '../shell/routes';
 import { octave } from '../streak/octave';
 import { weekSaid, weekday, weeksTo } from '../streak/weeks';
 import { NOTES, NOTE_COUNT } from './notes';
-import { clockTime, statsOf, testEnd } from './stats';
+import { statsOf, testEnd } from './stats';
+import { tallyPage } from './tally';
 import type { LessonStats } from './stats';
 
 export interface LessonEndOptions {
@@ -38,11 +41,6 @@ export interface LessonEndOptions {
 }
 
 // All in seconds from the page's arrival.
-/** When each stats tile lands. */
-const TILES = [0.3, 0.63, 0.96] as const;
-/** A tile starts to rise this long before it lands. */
-const RISE = 0.07;
-const STATS_GO = 1.55;
 /** The page about the mastery test: when its card and its sentence arrive, when the window first crosses the card, and when Continue comes. */
 const CARD = 0.15;
 const SAYS = 0.5;
@@ -105,14 +103,14 @@ export function lessonEndMount({ course, finished }: LessonEndOptions): Mount<Le
     const page = pageIn(el, ctx, note?.run === run);
     if (section) testPage(page, ctx, section, opensOn(ctx.store.today(), waits), go(toStats));
     else if (streak) streakPage(page, ctx, course, stats, go(HOME), (keys, notes) => notesHome(el, ctx.clock, keys, notes, go(HOME, true)));
-    else statsPage(page, ctx, course, stats, go(firstToday ? { name: 'lesson-end', params: { run, day: 'first', page: 'streak' } } : HOME));
+    else statsPage(el, page, ctx, course, stats, run, firstToday, go);
     return () => {};
   };
 }
 
 type Context = Ctx<LessonEndRoute, AppRoute>;
 
-interface Page {
+export interface Page {
   /** True when the page plays. False when it is drawn the way it ends. */
   readonly plays: boolean;
   /** Seconds a picture waits for its sound to reach the ear. */
@@ -183,27 +181,23 @@ function testPage(page: Page, ctx: Context, section: SectionSpec, opens: string,
   if (page.plays) ctx.live.say(`${heading}. ${TEST_SAYS}`);
 }
 
-function statsPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void): void {
+/** What each part of the XP says on its row. */
+const rowLabel = (part: XpPart, heading: string, stats: LessonStats): string => (part.kind === 'done' ? heading : part.kind === 'right' ? `${stats.right} of ${stats.total} right first try` : 'No misses');
+
+/** The XP the lesson earned, added up on the page. Continue takes the score and its notes home, or brings the streak page's keys in with them. */
+function statsPage(el: HTMLElement, page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, run: string, toStreak: boolean, go: (to: AppRoute, flown?: boolean) => () => void): void {
+  const events = ctx.store.events(course.id);
   const review = stats.section === null;
   const section = review ? course.sections.at(-1) : course.sections.find((item) => item.id === stats.section);
   // A practice lesson goes by its section's tune, and a review by the sections it is about.
   const practice = !review && stats.lesson === null;
   const all = course.sections.length > 1 ? `Sections 1 ${course.sections.length === 2 ? 'and' : 'to'} ${course.sections.length}` : section?.title;
   const title = (review ? all : practice ? section?.tune.title : section?.lessons.find((item) => item.id === stats.lesson)?.title) ?? '';
-  const heading = review ? 'Review done' : practice ? 'Practice done' : 'Lesson done';
-  const about = review ? course.sections : section ? [section] : [];
-  const total = about.reduce((sum, item) => sum + item.lessons.length, 0);
-  const found = about.reduce((sum, item) => sum + lessonsDone(ctx.store.events(course.id), item).size, 0);
-  const tile = (value: string, label: string, lands: number, said = '') =>
-    `<div class="stat flow rise41" style="--d:${Math.max(0, lands - RISE + page.late)}s"><b${said ? ' aria-hidden="true"' : ''}>${value}</b>${said ? `<span class="sr">${said}</span>` : ''}<small>${label}</small></div>`;
-  const inside = `<h1 class="prompt first flow" style="--d:0s">${heading}</h1><p class="ldsub flow" style="--d:.08s">${esc(title)}</p>
-    <div class="stats">${tile(`${stats.right}/${stats.total}`, 'Right', TILES[0], `${stats.right} of ${stats.total}`)}${tile(clockTime(stats.seconds), 'Time', TILES[1])}${tile(`${found} of ${total}`, 'Notes found', TILES[2])}</div>`;
-  page.show(inside, '', STATS_GO, next);
-  if (!page.plays) return;
-  ctx.live.say(`${heading}. ${stats.right} of ${stats.total} right.`);
-  ctx.sound.cues.stats(TILES);
-  // Each tile is felt as it lands on its note.
-  ctx.haptics.play('statCards', { at: TILES });
+  const xp = runXp(events, run);
+  const heading = xp?.kind === 'checkpoint' ? 'Checkpoint passed' : review ? 'Review done' : practice ? 'Practice done' : 'Lesson done';
+  const rows = (xp?.parts ?? []).map((part) => ({ label: rowLabel(part, heading, stats), part }));
+  const onward: AppRoute = toStreak ? { name: 'lesson-end', params: { run, day: 'first', page: 'streak' } } : HOME;
+  tallyPage(page, ctx, title, rows, go(onward), (lift, notes) => (toStreak ? notesToKeys(el, ctx.clock, lift, notes, go(onward)) : notesHome(el, ctx.clock, lift, notes, go(HOME, true))));
 }
 
 function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void, fly: (keys: Element, notes: readonly HTMLElement[]) => boolean): void {

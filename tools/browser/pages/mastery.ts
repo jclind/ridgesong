@@ -664,7 +664,7 @@ window.proveMastery = async () => {
       goOn(it);
     }
     it.clock.advance(2500);
-    wrong.push(is(at().startsWith('lesson-end ') && find('h1')?.textContent === 'Practice done' && find('.ldsub')?.textContent === 'Amazing Grace' && words().includes('8/8'), 'the stats', words()));
+    wrong.push(is(at().startsWith('lesson-end ') && find('h1')?.textContent === 'Amazing Grace' && find('.row95 span')?.textContent === 'Practice done' && find('.score95 .sr')?.textContent === '23 XP', 'the stats', words()));
     const after = streakOn(it.events(), it.store.today());
     wrong.push(is(!before.todayDone && after.todayDone && after.current === before.current + 1, 'the day', [before, after]));
     press('#ldgo');
@@ -780,9 +780,9 @@ window.proveMastery = async () => {
       answer(it, true);
       goOn(it);
     }
-    it.clock.advance(3000);
-    const stats = [find('h1')?.textContent, find('.ldsub')?.textContent, ...all('.stat b').map((one) => one.textContent)];
-    wrong.push(is(stats[0] === 'Review done' && stats[1] === 'Three chords in C' && stats[2] === '10/10' && stats[4] === '8 of 8', 'the stats', stats));
+    it.clock.advance(4000);
+    const stats = [find('h1')?.textContent, find('.score95 .sr')?.textContent, ...all('.row95').map((one) => one.textContent)];
+    wrong.push(is(stats.join() === 'Three chords in C,25 XP,Review done+10 XP,10 of 10 right first try+10 XP,No misses+5 XP', 'the stats', stats));
     press('#ldgo');
     it.clock.advance(7000);
     wrong.push(is(at().includes('page=streak'), 'the streak', at()));

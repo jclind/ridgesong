@@ -93,7 +93,7 @@ window.proveHome = async () => {
     const header = find('.hdr60')?.getBoundingClientRect();
     if (header && Math.round(header.top) !== 0) wrong.push(`scrolled down, the header is at ${header.top}`);
     window.scrollTo(0, 0);
-    for (const el of all('a, button, h1, h2, small, .stat b, .ridge, .ldweek, .bigkeys, .week32 svg')) {
+    for (const el of all('a, button, h1, h2, small, .score95, .row95, .ridge, .ldweek, .bigkeys, .week32 svg')) {
       const box = el.getBoundingClientRect();
       // The cards of the sections beside this one wait out of sight.
       if (box.width === 0 || getComputedStyle(el).visibility === 'hidden' || el.getAttribute('aria-hidden') === 'true') continue;
@@ -484,7 +484,7 @@ window.proveHome = async () => {
   await check('the stats and the streak fit, and reloaded each stands at rest with no sound and Continue ready', async () => {
     const wrong: (string | false)[] = [];
     const stats = await open('lesson-3-done', { hash: '#/lesson-end?run=RUN&day=first' });
-    wrong.push(is(find('.ld.settled') !== null && find('.go12')?.inert === false && find('.stat b')?.textContent === '9/10', 'the stats', screen().textContent), ...(await misfit()));
+    wrong.push(is(find('.ld.settled') !== null && find('.go12')?.inert === false && find('.score95 .sr')?.textContent === '19 XP', 'the stats', screen().textContent), ...(await misfit()));
     if (document.documentElement.scrollHeight > window.innerHeight) wrong.push(`the stats page is ${document.documentElement.scrollHeight} px tall`);
     tap('#ldgo');
     wrong.push(is(stats.woken.length === 1, 'sound woken inside the tap on Continue', stats.woken));

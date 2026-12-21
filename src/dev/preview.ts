@@ -14,7 +14,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'streak-page' }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'streak-page' | 'stats' | 'stats-first' }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -24,6 +24,8 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home, Resume', state: 'lesson-3-open' },
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
+  { label: 'Stats page, then home', state: 'lesson-3-done', word: 'stats-home', opens: 'stats' },
+  { label: 'Stats page, then the streak page', state: 'lesson-3-done', word: 'stats-streak', opens: 'stats-first' },
   { label: 'Review label', state: 'review-question', opens: 'lesson' },
   { label: 'Two keys', state: 'two-keys', opens: 'lesson' },
   { label: 'Review lesson next', state: 'review-lesson-next' },
@@ -106,7 +108,12 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     if (left && run.kind === 'checkpoint') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
     if (left && run.kind === 'lesson' && wanted.opens === 'lesson') hash = to('lesson', { lesson: run.lesson, run: run.id, section: run.section });
     if (left && run.kind === 'test') hash = to('test', { run: run.id, section: run.section });
-    if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
+    // The stats page after the last lesson, which plays: Continue goes home, or to the streak page as after the day's first lesson.
+    if ((wanted.opens === 'stats' || wanted.opens === 'stats-first') && ended) {
+      const first = wanted.opens === 'stats-first';
+      note = { run: ended.run.id, firstToday: first };
+      hash = to('lesson-end', first ? { day: 'first', run: ended.run.id } : { run: ended.run.id });
+    } else if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
     else if (wanted.opens === 'about') hash = '#/about';
     else if (wanted.opens === 'streak-page') hash = '#/streak';
     else if (wanted.opens && wanted.opens !== 'lesson' && about && 'section' in about.run) hash = to(wanted.opens, { section: about.run.section });

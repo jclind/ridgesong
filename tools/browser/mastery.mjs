@@ -265,7 +265,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
       [still[0] === ended && still[1] === '2 right', 'reloaded', still],
       [ended.includes('streak=') && label === 'Close', 'the X while the streak page is owed', [ended, label]],
       [list === 1 && partway[0].startsWith('#/practice?') && partway[1] > 10, 'reloaded partway', [list, partway]],
-      [/Practice done/.test(stats) && /7\/8/.test(stats), 'the stats', stats],
+      [/Practice done/.test(stats) && /7 of 8 right first try/.test(stats), 'the stats', stats],
       [home && practice === 1 && /^\d+ day streak$/.test(carried ?? ''), 'the streak page, then home', [home, practice, carried]],
       [paid === 'Back to the songbook' && closedTo.startsWith('#/songbook'), 'the X once it is paid', [paid, closedTo]],
       [book === 'Key of C / Mastery test Next try tomorrow | Practice | false', 'the card', book],
