@@ -2,10 +2,12 @@
  * What the learner plays next, and where that leaves the path. Pure. Home, the streak page,
  * and the lesson's own address all ask this, so they can't disagree.
  */
+import type { TimeOfDay } from '../core/controller';
 import type { LessonId, ProgressEvent, RunId } from '../core/events';
 import { lessonNumber } from '../engine/course';
 import type { CourseSpec, LessonSpec, SectionSpec } from '../engine/course';
 import { lessonsDone, nextLesson } from '../progress/path';
+import type { ReminderDay } from '../progress/reminder';
 import type { LessonRoute, ReviewRoute } from '../shell/routes';
 
 /** A lesson that was just finished, left by the lesson for the pages after it. */
@@ -117,3 +119,27 @@ export function startWords(up: NextUp, { todayDone, headStart }: { readonly toda
 
 /** What it says on the streak page, where nothing else names the lesson. */
 export const playLabel = (up: NextUp): string => `${up.partway ? 'Resume' : 'Start'} ${up.lesson === null ? 'the review' : `lesson ${up.number}`}`;
+
+/**
+ * What a day's reminder says, under the app's name. It names a section and never a tune,
+ * and the streak's number is the one going into the day.
+ */
+export function reminderSays(day: ReminderDay, events: readonly ProgressEvent[], course: CourseSpec): string {
+  const streak = `${day.streak}-day streak`;
+  if (day.kind === 'test') {
+    const title = course.sections.find(({ id }) => id === day.section)?.title ?? '';
+    return day.streak > 0 ? `The mastery test for ${title} is open, and taking it keeps your ${streak}.` : `The mastery test for ${title} is open.`;
+  }
+  if (day.kind === 'ends') return `Your ${streak} ends at midnight. One lesson keeps it.`;
+  if (day.kind === 'keeps') return `One lesson keeps your ${streak} going.`;
+  const up = nextUp(events, course);
+  if (up.lesson === null) return "Today's review is ready.";
+  if (up.lesson.kind === 'checkpoint') return `The checkpoint for ${up.section.title} is next.`;
+  return `Lesson ${up.number} of ${up.section.title} is next.`;
+}
+
+/** A time of day as the reminder's settings say it, such as `7:30 PM`. */
+export const timeSaid = ({ hour, minute }: TimeOfDay): string => `${((hour + 11) % 12) + 1}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
+
+/** Minutes past midnight as a time of day. */
+export const timeOf = (minute: number): TimeOfDay => ({ hour: Math.floor(minute / 60) % 24, minute: minute % 60 });

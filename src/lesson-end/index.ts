@@ -31,6 +31,7 @@ import type { AppRoute, LessonEndRoute } from '../shell/routes';
 import { octave } from '../streak/octave';
 import { weekSaid, weekday, weeksTo } from '../streak/weeks';
 import { NOTES, NOTE_COUNT } from './notes';
+import { offerReminder } from './remind';
 import { statsOf, testEnd } from './stats';
 import { tallyPage } from './tally';
 import type { LessonStats } from './stats';
@@ -223,6 +224,8 @@ function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonS
       return icon !== null && fly(icon, [...shown.querySelectorAll<HTMLElement>('.notes93 .n')]);
     },
   );
+  // In the app, the first streak page offers the daily reminder over Continue.
+  offerReminder(el.nextElementSibling, ctx, events);
   const keys = [...el.querySelectorAll('.bigkeys .w')];
   const add = (selector: string, ...names: string[]) => el.querySelector(selector)?.classList.add(...names);
   const wrap = el.querySelector<HTMLElement>('.bigwrap');

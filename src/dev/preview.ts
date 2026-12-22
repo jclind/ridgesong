@@ -4,6 +4,8 @@
  * build that holds this file besides a check build, and the entry runs it only on a
  * preview's own address, where the saved progress is the preview's own.
  */
+import type { ReminderChoice, ReminderPermission, Reminders } from '../core/controller';
+import { NO_REMINDER } from '../core/web';
 import type { CourseSpec } from '../engine';
 import type { Finished } from '../lesson/next';
 import { createDevTools } from './hook';
@@ -14,7 +16,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'streak-page' | 'stats' | 'stats-first' }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'streak-page' | 'stats' | 'stats-first'; readonly reminder?: 'granted' | 'denied' }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -73,7 +75,57 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'One freeze held', state: 'freeze-used', opens: 'streak-page' },
   { label: 'No freezes held', state: 'freezes-gone', opens: 'streak-page' },
   { label: 'Two freezes held', state: 'lesson-3-done', word: 'freezes-full', opens: 'streak-page' },
+  { label: 'Daily reminder, Allow', state: 'lesson-3-done', word: 'reminder', arrives: true, opens: 'streak', reminder: 'granted' },
+  { label: "Daily reminder, Don't Allow", state: 'lesson-3-done', word: 'reminder-deny', arrives: true, opens: 'streak', reminder: 'denied' },
 ];
+
+/** Where a try link keeps the app's reminder it stands in, for the tab. */
+const REMINDER = 'ridgesong.preview.reminder';
+
+interface StoodIn {
+  readonly answer: 'granted' | 'denied';
+  readonly permission: Exclude<ReminderPermission, 'unavailable'>;
+  readonly choice: ReminderChoice;
+}
+
+/**
+ * The app's daily reminder, stood in for on a preview after a try link asked for it: the
+ * switch, the prompt answered the way the link said, and About's page. Nothing is sent.
+ * `null` when no link asked.
+ */
+export function previewReminders(win: Window): Reminders | null {
+  const read = (): StoodIn | null => {
+    try {
+      return JSON.parse(win.sessionStorage.getItem(REMINDER) ?? 'null') as StoodIn | null;
+    } catch {
+      return null;
+    }
+  };
+  let kept = read();
+  if (!kept) return null;
+  const listeners = new Set<() => void>();
+  const keep = (next: StoodIn) => {
+    kept = next;
+    win.sessionStorage.setItem(REMINDER, JSON.stringify(next));
+    for (const changed of listeners) changed();
+  };
+  return {
+    state: () => ({ permission: kept?.permission ?? 'not-asked', choice: kept?.choice ?? NO_REMINDER }),
+    request: () => {
+      if (kept && kept.permission === 'not-asked') keep({ ...kept, permission: kept.answer });
+      return Promise.resolve(kept?.permission ?? 'denied');
+    },
+    save: (choice) => {
+      if (kept) keep({ ...kept, choice });
+      return Promise.resolve();
+    },
+    openSettings() {},
+    subscribe: (changed) => {
+      listeners.add(changed);
+      return () => listeners.delete(changed);
+    },
+  };
+}
 
 /** The word in the address that asks for one. */
 const WORD = 'try';
@@ -96,6 +148,9 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
   let note: Finished | null = null;
   if (wanted) {
     const tools = createDevTools({ localStorage: win.localStorage, sessionStorage: win.sessionStorage, deviceNow: () => Date.now() }, course);
+    // A link for the reminder starts it never asked. Any other link leaves the site's, which has none.
+    if (wanted.reminder) win.sessionStorage.setItem(REMINDER, JSON.stringify({ answer: wanted.reminder, permission: 'not-asked', choice: NO_REMINDER } satisfies StoodIn));
+    else win.sessionStorage.removeItem(REMINDER);
     const events = await tools.seed(wanted.state);
     const ended = events.filter((event) => event.type === 'end').at(-1);
     // The section a place is opened for: the one whose checkpoint was passed last, or whose card was last tried or practiced. Lessons of the next section can come after either.

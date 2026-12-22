@@ -17,6 +17,7 @@ import { streakOn } from '../progress/streak';
 import { esc, pill, pillLink, round } from '../shell/parts';
 import type { AboutRoute, AppRoute } from '../shell/routes';
 import { slotsOf } from '../songbook/slots';
+import { reminderPage, reminderValue } from './reminder';
 
 export interface AboutOptions {
   readonly course: CourseSpec;
@@ -26,7 +27,11 @@ export interface AboutOptions {
   readonly contact: string;
   /** Puts text on the clipboard and says whether it got there. Called inside the tap, since a browser copies nowhere else. */
   readonly copy: (text: string) => Promise<boolean>;
+  /** Where progress is kept: a browser's storage, or the app on a phone. Left out, a browser. */
+  readonly place?: Place;
 }
+
+export type Place = 'browser' | 'phone';
 
 type AboutCtx = Ctx<AboutRoute, AppRoute>;
 
@@ -36,10 +41,23 @@ export const COPIED_FOR = 2400;
 const TICK = '<svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 11.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-const WHERE = 'Saved in this browser only';
-const NONE = 'Nothing is saved in this browser yet';
-/** Over the Copy button. Where the code goes back in is another page, so it is named. */
-const KEEP = 'Keep this code in your notes. To bring your progress back, paste it under Restore from a code, in any browser.';
+/** What the page says about where progress is kept. `keep` is over the Copy button: where the code goes back in is another page, so it is named. */
+const WORDS: Readonly<Record<Place, { readonly where: string; readonly none: string; readonly keep: string; readonly here: string; readonly away: string }>> = {
+  browser: {
+    where: 'Saved in this browser only',
+    none: 'Nothing is saved in this browser yet',
+    keep: 'Keep this code in your notes. To bring your progress back, paste it under Restore from a code, in any browser.',
+    here: 'This browser',
+    away: 'this browser',
+  },
+  phone: {
+    where: 'Saved on this phone only',
+    none: 'Nothing is saved on this phone yet',
+    keep: 'Keep this code in your notes. To bring your progress back, paste it under Restore from a code, in the app or any browser.',
+    here: 'This phone',
+    away: 'the app',
+  },
+};
 
 /** What is saved, in the three numbers a learner knows it by. */
 export interface Saved {
@@ -62,20 +80,22 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export const savedSaid = ({ lessons, cards, streak }: Saved) => `${count(lessons, 'lesson')}, ${count(cards, 'card')}, a ${streak} day streak`;
 
 /** What the page says after a code is pasted. */
-export function restoreSaid(result: RestoreResult, saved: Saved, kept = true): { readonly text: string; readonly good: boolean } {
+export function restoreSaid(result: RestoreResult, saved: Saved, kept = true, place: Place = 'browser'): { readonly text: string; readonly good: boolean } {
+  const { here } = WORDS[place];
   // The code was read, and the browser would not keep it. Saying Restored would be untrue after a reload.
-  if (result.ok && !kept) return { good: false, text: "This browser couldn't save it. Free some storage space, then paste the code again." };
+  if (result.ok && !kept) return { good: false, text: `${here} couldn't save it. Free some storage space, then paste the code again.` };
   if (!result.ok) {
     return result.reason === 'newer-build'
       ? { good: false, text: 'That code is from a newer Ridgesong. Reload this page, then paste it again.' }
       : { good: false, text: "That isn't a backup code. Copy the whole code, then paste it again." };
   }
-  if (result.added === 0) return { good: true, text: 'Nothing new in that code. This browser already has it.' };
+  if (result.added === 0) return { good: true, text: `Nothing new in that code. ${here} already has it.` };
   return { good: true, text: `Restored: ${savedSaid(saved)}.` };
 }
 
 export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
-  const { course, build, contact } = options;
+  const { course, build, contact, place = 'browser' } = options;
+  const { where: WHERE, none: NONE, keep: KEEP, away } = WORDS[place];
   return (el, ctx) => {
     const doc = el.ownerDocument;
     const page = ctx.route.params?.page;
@@ -93,6 +113,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     let restored = false;
     let restoring = false;
     let copyFailed = false;
+    let stopReminder: (() => void) | null = null;
 
     const make$ = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
       const made = doc.createElement(tag);
@@ -165,13 +186,19 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
         body.append(make$('h1', 'title79', 'Restore from a code'), restore());
         return [top(), body];
       }
+      if (page === 'reminder' && ctx.reminders.state().permission !== 'unavailable') {
+        body.classList.add('rem95');
+        stopReminder?.();
+        stopReminder = reminderPage(body, ctx, () => ctx.store.events(course.id));
+        return [top(), body];
+      }
       return null;
     }
 
-    const row = (label: string, to: AppRoute, sub?: string): HTMLElement => {
+    const row = (label: string, to: AppRoute, sub?: string, value?: string): HTMLElement => {
       const link = make$('a', 'row79');
       link.href = ctx.nav.href(to);
-      link.innerHTML = `<span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${CHEVRON}`;
+      link.innerHTML = `<span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${value ? `<span class="val95">${esc(value)}${CHEVRON}</span>` : CHEVRON}`;
       return link;
     };
     /** The address to write to: its name where a row's name goes, and the address where a row's arrow goes. */
@@ -189,6 +216,12 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     };
     const toBackup: AppRoute = { name: 'about', params: { page: 'backup' } };
     const toRestore: AppRoute = { name: 'about', params: { page: 'restore' } };
+    const toReminder: AppRoute = { name: 'about', params: { page: 'reminder' } };
+    /** The daily reminder's row, in the app only. */
+    const reminderRow = (): HTMLElement[] => {
+      const state = ctx.reminders.state();
+      return state.permission === 'unavailable' ? [] : [row('Daily reminder', toReminder, undefined, reminderValue(state))];
+    };
 
     /** What is saved, drawn: the section's ridge and three numbers. With nothing saved, one line holds the numbers' place. */
     const picture = (bare: boolean): HTMLElement => {
@@ -209,7 +242,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       body.append(
         make$('h1', 'title79', 'About'),
         picture(bare),
-        list([...(bare ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), row('Credits', { name: 'credits' }), mailRow()]),
+        list([...(bare ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), ...reminderRow(), row('Credits', { name: 'credits' }), mailRow()]),
         make$('p', 'foot79', `Build ${build}`),
       );
       return [top(), body];
@@ -241,7 +274,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       copyFailed = false;
       button.classList.add('done79');
       button.innerHTML = `${TICK}Copied`;
-      ctx.live.say('Backup code copied. Keep it outside this browser, like in your notes.');
+      ctx.live.say(`Backup code copied. Keep it outside ${away}, like in your notes.`);
       timers.forEach((cancel) => cancel());
       timers = [ctx.clock.after(COPIED_FOR, () => {
         button.classList.remove('done79');
@@ -264,7 +297,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       }
       if (ctx.signal.aborted) return;
       const kept = ctx.store.problem() !== 'write-failed';
-      said = restoreSaid(result, savedOf(ctx, course), kept);
+      said = restoreSaid(result, savedOf(ctx, course), kept, place);
       restored = result.ok && result.added > 0 && kept;
       draw();
       ctx.live.say(said.text, result.ok ? 'polite' : 'assertive');
@@ -291,8 +324,12 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       // What is saved changed under the page, in another tab or by a restore. A box being typed in is left alone.
       if (!pasting) draw();
     });
+    // The row's value follows the reminder, when Settings changed it while the app was away.
+    const stopRow = page === undefined ? ctx.reminders.subscribe(draw) : () => {};
     return () => {
       unsubscribe();
+      stopRow();
+      stopReminder?.();
       timers.forEach((cancel) => cancel());
     };
   };

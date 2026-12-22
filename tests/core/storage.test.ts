@@ -75,9 +75,10 @@ describe('the web stand-ins', () => {
   it('do nothing and say reminders are unavailable', async () => {
     expect(webHaptics.tap('heavy')).toBeUndefined();
     expect(webHaptics.notify('success')).toBeUndefined();
-    expect(await webReminders.permission()).toBe('unavailable');
+    expect(webReminders.state()).toEqual({ permission: 'unavailable', choice: { on: false, time: null, offered: [] } });
     expect(await webReminders.request()).toBe('unavailable');
-    expect(await webReminders.setDaily({ hour: 19, minute: 0, title: 'Ridgesong', body: 'One lesson keeps the streak.' })).toBeUndefined();
-    expect(await webReminders.setDaily(null)).toBeUndefined();
+    expect(await webReminders.save({ on: true, time: null, offered: [] })).toBeUndefined();
+    expect(webReminders.state().choice.on).toBe(false);
+    expect(webReminders.openSettings()).toBeUndefined();
   });
 });

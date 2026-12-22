@@ -59,6 +59,23 @@ export interface XpRule {
   readonly clean: number;
 }
 
+/** The daily reminder: when it comes, and how far ahead it is set. Times are minutes past midnight. */
+export interface ReminderRule {
+  /** Days set ahead, today first. Each is set again whenever the app opens, so a learner who stops opening it hears this many and then nothing. */
+  readonly days: number;
+  /** Automatic's time until the log has enough days to go on. */
+  readonly start: number;
+  /** Automatic goes by this many of the latest days with a lesson. */
+  readonly lookBack: number;
+  /** And waits until the log has this many days with a lesson. */
+  readonly needs: number;
+  /** Automatic's time is rounded down to this many minutes. */
+  readonly step: number;
+  /** Automatic's time is kept between these two. */
+  readonly earliest: number;
+  readonly latest: number;
+}
+
 export interface ProgressPolicy {
   /** Which runs, once finished, count as the day's lesson and keep the streak. */
   readonly dayLesson: Readonly<Record<RunKind, boolean>>;
@@ -68,6 +85,7 @@ export interface ProgressPolicy {
   readonly checkpoint: CheckpointRule;
   readonly test: TestRule;
   readonly xp: XpRule;
+  readonly reminder: ReminderRule;
 }
 
 export const POLICY: ProgressPolicy = {
@@ -85,4 +103,6 @@ export const POLICY: ProgressPolicy = {
     countsRights: { lesson: true, review: true, practice: true, checkpoint: true, test: false, warmup: false },
     clean: 5,
   },
+  // Settled 2026-12-21. Automatic by default: 5 PM, then the middle of when the day's first lesson ended over the last 14 days with one, once there are 7.
+  reminder: { days: 7, start: 17 * 60, lookBack: 14, needs: 7, step: 15, earliest: 9 * 60, latest: 21 * 60 },
 };

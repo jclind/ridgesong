@@ -5,7 +5,7 @@ import './screens.css';
 import './app.css';
 import { aboutMount } from './about';
 import { BUILD } from './build';
-import type { Haptics } from './core/controller';
+import type { Haptics, Reminders } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { webCopy } from './core/web';
@@ -48,6 +48,7 @@ let clock = pageClock(webClockPage(window));
 // A pattern is timed by the sound it belongs to, so it waits as long as the sound takes to reach the ear.
 let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 let now: (() => number) | undefined;
+let reminders: Reminders | undefined;
 let started: ((shell: Shell, store: Store) => void) | undefined;
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
 // From the Home Screen an iPhone blurs the top of the page, so the app keeps clear of it there.
@@ -72,9 +73,10 @@ const tested = createHandoff<TestEnded>();
 // It also links ways into home, the streak page, the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
-  const { applyTry, tryLinks } = await import('./dev/preview');
+  const { applyTry, previewReminders, tryLinks } = await import('./dev/preview');
   const ended = await applyTry(window, course);
   if (ended) finished.leave(ended);
+  reminders = previewReminders(window) ?? undefined;
   checks.push(...tryLinks());
 }
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
@@ -88,7 +90,7 @@ let screens: Screens = {
   songbook: songbookMount({ course }),
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
-  about: aboutMount({ course, build: BUILD, contact: 'apps@jesselind.com', copy: webCopy(window) }),
+  about: aboutMount({ course, build: BUILD, contact: 'apps@jesselind.com', copy: webCopy(window), place: inApp ? 'phone' : 'browser' }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
@@ -119,6 +121,8 @@ const app = document.querySelector<HTMLElement>('#app');
 if (!app) throw new Error('index.html has no #app element');
 
 const store = native ? await openNativeStore({ files: native.appFiles, now }) : await openWebStore({ now });
+// The app sets the daily reminder from the log. The site has none, and a preview's try link stands one in.
+if (native) reminders = await native.appReminders({ win: window, plugin: native.reminderPlugin, store, course });
 const shell = startShell({
   win: window,
   app,
@@ -127,5 +131,6 @@ const shell = startShell({
   clock,
   screens,
   ...(haptics ? { haptics } : {}),
+  ...(reminders ? { reminders } : {}),
 });
 started?.(shell, store);

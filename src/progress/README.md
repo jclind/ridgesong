@@ -1,6 +1,6 @@
 # Progress rules
 
-What the app works out from the saved log: the streak, the freezes, the place on the path, a checkpoint's result, where a mastery test stands, and XP. Nothing here is stored. Every function is handed the events and today, and gives the same answer for the same inputs.
+What the app works out from the saved log: the streak, the freezes, the place on the path, a checkpoint's result, where a mastery test stands, XP, and the daily reminder's days. Nothing here is stored. Every function is handed the events and today, and gives the same answer for the same inputs.
 
 The store that saves the log is in `src/store`. The contracts both follow are in `src/core/CONTRACTS.md`.
 
@@ -18,6 +18,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | `freezes` | 2 at the start, 2 at most, 7 lesson days to earn one | The freeze reserve |
 | `checkpoint` | 10 questions, 8 right, 1 miss by ear | A checkpoint's pass rule, when its section brings none |
 | `test` | 12 questions, 6 by ear, out at miss 3 or at the second miss by ear, 1 try a day, open 4 days after the checkpoint | The mastery test |
+| `reminder` | 7 days set ahead; Automatic is 5 PM until 7 days with a lesson, then the earlier middle of when the day's first lesson ended over the last 14 such days, rounded down to the quarter hour and kept between 9 AM and 9 PM | The daily reminder |
 | `xp` | 10 for a finished lesson, review, or practice lesson, 25 for a passed checkpoint, 50 for a passed mastery test; 1 for each question right the first time and 5 more when all were, except on a test | What a finished run earns |
 
 ## The rules and their tests
@@ -46,6 +47,9 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | A lesson is done when a run of it is finished. The next lesson is the first one not done. | `lessonsDone`, `nextLesson` | `tests/progress/path.test.ts` |
 | A lesson of a section that a rewritten one replaces counts as the lesson its map names. With `whole`, a passed old checkpoint finishes the new section and a mastered old card is a mastered new one. | `lessonsDone`, `masteredSection`, `wholeFrom` | `tests/progress/path.test.ts` |
 | Saved progress from every course that shipped loses nothing under the course as it is now. A rule may add days to a streak, and the longer streak may have spent a freeze to keep going. It may not shorten one, or cost a freeze with the streak the same. | all of the above, with `streakOn` | `tests/progress/lineage.test.ts` |
+| Automatic's time: 5 PM until there are enough days with a lesson, then when the day's first lesson usually ends, rounded down and kept in the day's hours. | `automaticMinute` | `tests/progress/reminder.test.ts` |
+| The reminder comes on 7 days, none before the first lesson, none on a day with its lesson, and not today once its time has gone. Each day says the streak keeps going while a freeze is held, ends at midnight once none is, or what's next with no streak. | `reminderDays` | `tests/progress/reminder.test.ts` |
+| A won card's open mastery test is said on the first day without a lesson since it opened, and on no other. | `reminderDays` | `tests/progress/reminder.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |
 | The daily review is offered once the course has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
 
