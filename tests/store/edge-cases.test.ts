@@ -86,6 +86,22 @@ describe('a newer build\'s text', () => {
   });
 });
 
+describe('compressed text this browser cannot open', () => {
+  it('handed over by watch is never written over, though the key reads a document it can open', async () => {
+    const home = origin();
+    const plain = JSON.stringify({ version: 1, courses: { theory: { events: [] } } });
+    home.texts.set(STORAGE_KEY, plain);
+    const sealed = await encodeDocument({ version: 1, courses: { theory: { events: [{ id: 'a', day: '2026-12-21', at: 1, type: 'end', run, result: 'completed' }] } } });
+    const tab = home.tab();
+    const backend: StorageBackend = { ...tab, watch: (_key, changed) => (changed(sealed), () => {}) };
+    const store = await createStore({ backend, now, timeZone: 'UTC', locks: null, streams: {} });
+    store.record('theory', miss);
+    await store.settled();
+    expect(store.problem()).toBe('write-failed');
+    expect(home.texts.get(STORAGE_KEY)).toBe(plain);
+  });
+});
+
 describe('a pasted code', () => {
   it('with the prefix rs0. or rs01. is no code, not a newer build\'s', async () => {
     expect((await decodeDocument('rs0.AAAA')).kind).toBe('unreadable');

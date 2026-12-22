@@ -82,6 +82,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   let newerBuild = false;
   /** True once `watch` handed over a newer build's text. Such text is theirs for the life of the page, even when the key reads older. */
   let heardNewer = false;
+  /** True once `watch` handed over compressed text this browser can't open. It may hold events, so nothing is written over it. */
+  let heardSealed = false;
   let shownProblem: StoreProblem | null = null;
 
   const onError =
@@ -261,6 +263,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const decoded = await decodeDocument(other, streams);
       // In the app, `watch` hands over the copy the key doesn't read, and it may be the only one a newer build wrote.
       if (isNewer(decoded)) heardNewer = true;
+      if (decoded.kind === 'no-decoder') heardSealed = true;
       if (decoded.kind === 'document' && learn(decoded.document)) told = true;
     }
     if (await readJournal()) told = true;
@@ -272,6 +275,11 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     try {
       text = await backend.read(STORAGE_KEY);
     } catch {
+      writeFailed = true;
+      return false;
+    }
+    if (heardSealed) {
+      // As with stored text this browser can't open: leave it alone.
       writeFailed = true;
       return false;
     }
