@@ -92,6 +92,14 @@ describe('the reminders the app sets', () => {
     expect(sets).toHaveLength(count);
   });
 
+  it('go by the wall calendar, even when a clock set back keeps the log\'s day later', async () => {
+    const { store } = storeOf(lessonsOn(0, 1, 2), day(5));
+    const { plugin, sets } = pluginOf('granted', '{"on":true,"time":{"hour":23,"minute":59},"offered":[]}');
+    await appReminders({ win, plugin, store, course: THEORY });
+    await settle();
+    expect(sets.at(-1)?.[0]?.day).toBe(day(3));
+  });
+
   it('asks iOS only when asked to, and says what it answered', async () => {
     const { store } = storeOf(lessonsOn(0));
     const { plugin } = pluginOf('not-asked');
