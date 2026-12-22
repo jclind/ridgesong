@@ -8,8 +8,10 @@ import { STORAGE_VERSION } from '../core/storage';
 import { storedFromJson } from './document';
 import type { StoredDocument } from './document';
 
-/** Marks compressed text, and names its layout. A new layout gets a new prefix. */
-export const STORED_PREFIX = 'rs1.';
+/** The layout of the stored text. A new layout gets a new prefix. */
+const LAYOUT = 1;
+/** Marks compressed text, and names its layout. */
+export const STORED_PREFIX = `rs${LAYOUT}.`;
 
 /** The most characters the stored text may reach after two years of daily use. The size test holds this. */
 export const STORED_LIMIT = 1_000_000;
@@ -126,7 +128,11 @@ export async function decodeDocument(text: string, streams: Streams = globalThis
   const trimmed = text.trim();
   if (trimmed.startsWith('{')) return parse(trimmed);
   const compact = trimmed.replace(/\s+/g, '');
-  if (!compact.startsWith(STORED_PREFIX)) return { kind: /^rs[0-9]+\./.test(compact) ? 'newer-build' : 'unreadable' };
+  if (!compact.startsWith(STORED_PREFIX)) {
+    // Only a later layout is a newer build's. `rs0.` or `rs01.` is a mistyped code.
+    const layout = /^rs([1-9][0-9]*)\./.exec(compact);
+    return { kind: layout && Number(layout[1]) > LAYOUT ? 'newer-build' : 'unreadable' };
+  }
   const bytes = fromBase64Url(compact.slice(STORED_PREFIX.length));
   if (!bytes || !bytes.length) return { kind: 'unreadable' };
   const stream = streamOf(streams.DecompressionStream);

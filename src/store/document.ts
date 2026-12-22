@@ -110,10 +110,19 @@ export function holdsAll(outer: StoredDocument, inner: StoredDocument): boolean 
 export function lastDayStored(document: StoredDocument): LocalDate | null {
   let last: LocalDate | null = null;
   for (const log of Object.values(document.courses)) {
-    for (const event of log.events) if (isLocalDate(event.day) && (last === null || event.day > last)) last = event.day;
+    for (const event of log.events) if (isUsableDay(event.day) && (last === null || event.day > last)) last = event.day;
   }
   return last;
 }
+
+/**
+ * A day the rules can count from. A phone's clock gives nothing outside 1970 to 2999, so a
+ * day outside them came from an edited code: a streak counted from the year 100 would take
+ * seconds a draw, and a day near 9999 has no day after it.
+ */
+const isUsableDay = (value: unknown): value is LocalDate => isLocalDate(value) && value >= '1970-01-01' && value <= '2999-12-31';
+/** The most milliseconds from 1970 a `Date` can hold. A time past it can't be shown as a time of day. */
+const LATEST_TIME = 8.64e15;
 
 const isText = (value: unknown): boolean => typeof value === 'string' && value !== '';
 
@@ -134,7 +143,7 @@ function isRun(value: unknown): boolean {
  * out as that type. Its run kind may be one this build doesn't know.
  */
 export function isReadable(event: StoredEvent): boolean {
-  if (!isLocalDate(event.day) || typeof event.at !== 'number' || !Number.isFinite(event.at) || !isRun(event.run)) return false;
+  if (!isUsableDay(event.day) || typeof event.at !== 'number' || !(Math.abs(event.at) <= LATEST_TIME) || !isRun(event.run)) return false;
   if (event.type === 'answer') return typeof event.questionId === 'string' && event.questionId !== '' && typeof event.correct === 'boolean';
   if (event.type === 'end') return event.result === 'completed' || event.result === 'passed' || event.result === 'failed';
   if (event.type === 'start') {

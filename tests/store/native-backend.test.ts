@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventDraft, Run } from '../../src/core/events';
-import { STORAGE_KEY } from '../../src/core/storage';
+import { JOURNAL_PREFIX, STORAGE_KEY } from '../../src/core/storage';
 import type { AppFiles } from '../../src/store/native-backend';
 import { mirroredBackend, openMirror } from '../../src/store/native-backend';
 import { createStore } from '../../src/store/store';
@@ -89,15 +89,21 @@ describe('the native backend', () => {
     await expect(mirroredBackend(webBackend(() => storage), api).read('k')).rejects.toThrow('disk');
   });
 
-  it('hands the store a file that differs from local storage at open, inside the watch call', () => {
+  it('for a key whose copies differed at open, reads the file and hands the store local storage\'s text inside the watch call, until a write lands in both', async () => {
     const storage = fakeStorage();
-    const { api } = fakeFiles();
+    const { files, api } = fakeFiles();
+    storage.items.set('k', 'here');
+    files.set('k', 'there');
     const heard: (string | null | undefined)[] = [];
-    const backend = mirroredBackend(webBackend(() => storage), api, new Map([['k', 'newer']]));
+    const backend = mirroredBackend(webBackend(() => storage), api, new Map([['k', 'here']]));
     backend.watch?.('k', (text) => heard.push(text));
-    expect(heard).toEqual(['newer']);
+    expect(heard).toEqual(['here']);
     backend.watch?.('other', (text) => heard.push(text));
-    expect(heard).toEqual(['newer']);
+    expect(heard).toEqual(['here']);
+    expect(await backend.read('k')).toBe('there');
+    await backend.write('k', 'both');
+    storage.items.set('k', 'here again');
+    expect(await backend.read('k')).toBe('here again');
   });
 
   it('rejects a write local storage refuses', async () => {
@@ -128,5 +134,103 @@ describe('the native backend', () => {
     // And the file was not written over with the thinner text.
     const third = await createStore({ backend: await openMirror(webBackend(() => fakeStorage()), api), now, timeZone: 'America/New_York', locks: null });
     expect(third.events('theory')).toHaveLength(2);
+  });
+
+  describe('when the file fell behind local storage', () => {
+    const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
+    const miss: EventDraft = { type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: false };
+    const now = () => Date.parse('2026-12-22T15:00:00Z');
+    const openOn = async (storage: ReturnType<typeof fakeStorage>, api: AppFiles) => createStore({ backend: await openMirror(webBackend(() => storage), api), now, timeZone: 'UTC', locks: null });
+    /** Files whose writes fail while `down` is true. */
+    function flakyFiles() {
+      const { files, api } = fakeFiles();
+      const state = { down: false, unreadable: false };
+      const flaky: AppFiles = {
+        ...api,
+        read: (key) => (state.unreadable ? Promise.reject(new Error('disk')) : api.read(key)),
+        write: (key, text) => (state.down ? Promise.reject(new Error('disk')) : api.write(key, text)),
+      };
+      return { files, api: flaky, state };
+    }
+
+    it('a file write that failed is repaired at the next open, before the journal lets the event go', async () => {
+      const storage = fakeStorage();
+      const { files, api, state } = flakyFiles();
+      const first = await openOn(storage, api);
+      first.record('theory', miss);
+      await first.settled();
+      state.down = true;
+      const lost = first.record('theory', miss);
+      await first.settled();
+      expect(first.problem()).toBe('write-failed');
+      state.down = false;
+      // Reopened with room on the disk, then iOS clears local storage.
+      const second = await openOn(storage, api);
+      await second.settled();
+      expect(second.problem()).toBe(null);
+      storage.items.clear();
+      const third = await openOn(storage, api);
+      expect(third.events('theory').map(({ id }) => id)).toContain(lost.id);
+      expect(files.get(STORAGE_KEY)).toBeDefined();
+    });
+
+    it('a missing file is given local storage\'s text at open', async () => {
+      const storage = fakeStorage();
+      const { files, api } = fakeFiles();
+      const first = await openOn(storage, api);
+      const mine = first.record('theory', miss);
+      await first.settled();
+      files.clear();
+      await openOn(storage, api);
+      storage.items.clear();
+      expect((await openOn(storage, api)).events('theory').map(({ id }) => id)).toEqual([mine.id]);
+    });
+
+    it.each([
+      ['a later prefix', 'rs2.AAAA'],
+      ['a later version', JSON.stringify({ version: 2, courses: { theory: { events: [] } } })],
+    ])('a newer build\'s file is never written over by local storage\'s older text: %s', async (_name, newer) => {
+      const storage = fakeStorage();
+      const { files, api } = fakeFiles();
+      const first = await openOn(storage, api);
+      first.record('theory', miss);
+      await first.settled();
+      files.set(STORAGE_KEY, newer);
+      const second = await openOn(storage, api);
+      expect(second.problem()).toBe('newer-build');
+      const mine = second.record('theory', miss);
+      await second.settled();
+      expect(files.get(STORAGE_KEY)).toBe(newer);
+      expect(storage.items.has(JOURNAL_PREFIX + mine.id)).toBe(true);
+    });
+
+    it('a file that is there and can\'t be read is not written over, and is merged once it can be', async () => {
+      const storage = fakeStorage();
+      const { files, api, state } = flakyFiles();
+      const first = await openOn(storage, api);
+      const kept = first.record('theory', miss);
+      await first.settled();
+      // Only the file has this one: the app was killed before WebKit put local storage on disk.
+      const older = storage.items.get(STORAGE_KEY) ?? '';
+      const onlyFile = first.record('theory', miss);
+      await first.settled();
+      storage.items.clear();
+      storage.items.set(STORAGE_KEY, older);
+      const inFile = files.get(STORAGE_KEY);
+      state.unreadable = true;
+      const second = await openOn(storage, api);
+      second.record('theory', miss);
+      await second.settled();
+      expect(second.problem()).toBe('write-failed');
+      expect(files.get(STORAGE_KEY)).toBe(inFile);
+      state.unreadable = false;
+      second.record('theory', miss);
+      await second.settled();
+      expect(second.problem()).toBe(null);
+      storage.items.clear();
+      const ids = (await openOn(storage, api)).events('theory').map(({ id }) => id);
+      expect(ids).toEqual(expect.arrayContaining([kept.id, onlyFile.id]));
+      expect(ids).toHaveLength(4);
+    });
   });
 });

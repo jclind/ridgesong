@@ -23,8 +23,12 @@ describe('what About says after a code is pasted', () => {
   });
 
   it("says the browser couldn't save it when the code was read and the write failed", () => {
-    expect(restoreSaid({ ok: true, added: 40 }, saved, false)).toEqual({ good: false, text: "This browser couldn't save it. Free some storage space, then paste the code again." });
-    expect(restoreSaid({ ok: false, reason: 'unreadable' }, saved, false)).toMatchObject({ text: expect.stringContaining('whole code') });
+    expect(restoreSaid({ ok: true, added: 40 }, saved, 'write-failed')).toEqual({ good: false, text: "This browser couldn't save it. Free some storage space, then paste the code again." });
+    expect(restoreSaid({ ok: false, reason: 'unreadable' }, saved, 'write-failed')).toMatchObject({ text: expect.stringContaining('whole code') });
+  });
+
+  it('asks for a reload when the code was read in a page that leaves a newer build\'s progress alone', () => {
+    expect(restoreSaid({ ok: true, added: 40 }, saved, 'newer-build')).toEqual({ good: false, text: 'A newer Ridgesong saved your progress here. Reload this page, then paste the code again.' });
   });
 
   it('counts one of each in the singular', () => {
@@ -34,8 +38,8 @@ describe('what About says after a code is pasted', () => {
 
 describe('what About says inside the app', () => {
   it('says this phone where the site says this browser', () => {
-    expect(restoreSaid({ ok: true, added: 0 }, saved, true, 'phone').text).toBe('Nothing new in that code. This phone already has it.');
-    expect(restoreSaid({ ok: true, added: 40 }, saved, false, 'phone').text).toContain("This phone couldn't save it.");
+    expect(restoreSaid({ ok: true, added: 0 }, saved, null, 'phone').text).toBe('Nothing new in that code. This phone already has it.');
+    expect(restoreSaid({ ok: true, added: 40 }, saved, 'write-failed', 'phone').text).toContain("This phone couldn't save it.");
   });
 });
 
