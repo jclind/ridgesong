@@ -59,31 +59,35 @@ export function reminderPage(body: HTMLElement, ctx: Ctx, events: () => readonly
       </div>`;
   }
 
+  /** True while the switch slides, so the page under it waits to change. */
+  let sliding = false;
   body.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target : null;
     const { permission, choice } = ctx.reminders.state();
     if (target?.closest('#settings')) return ctx.reminders.openSettings();
+    if (busy || sliding) return;
     const mode = target?.closest<HTMLElement>('[data-mode]')?.dataset['mode'];
     if (mode === 'auto' && choice.time) return save({ ...choice, time: null });
     // Set a time starts from the time Automatic had.
     if (mode === 'set' && !choice.time) return save({ ...choice, time: timeOf(automaticMinute(events())) });
     const flip = target?.closest<HTMLButtonElement>('#remind');
-    if (!flip || busy) return;
-    busy = true;
+    if (!flip) return;
     flip.setAttribute('aria-checked', String(!(permission === 'granted' && choice.on)));
     if (permission === 'granted') {
-      // The switch slides before the choices under it come or go.
+      // Saved at once, so leaving can't lose it. Only the page under the switch waits for it to slide.
+      sliding = true;
       ctx.clock.after(SLIDE, () => {
-        busy = false;
-        save({ ...choice, on: !choice.on });
+        sliding = false;
+        draw();
       });
-      return;
+      return save({ ...choice, on: !choice.on });
     }
+    busy = true;
     void ctx.reminders.request().then((answer) => {
       busy = false;
-      if (ctx.signal.aborted) return;
+      // Allowed is a yes to the switch, even if the page has gone since.
       if (answer === 'granted') save({ ...ctx.reminders.state().choice, on: true });
-      else draw();
+      if (!ctx.signal.aborted && answer !== 'granted') draw();
     });
   }, { signal: ctx.signal });
   body.addEventListener('input', (event) => {
@@ -102,7 +106,10 @@ export function reminderPage(body: HTMLElement, ctx: Ctx, events: () => readonly
   draw();
   // A saved choice, or Settings changed while the app was away.
   return ctx.reminders.subscribe(() => {
-    const typing = doc.activeElement?.id === 'time';
+    if (sliding) return;
+    // A time being picked is left alone, unless the picker is no longer on the page's to show.
+    const { permission, choice } = ctx.reminders.state();
+    const typing = doc.activeElement?.id === 'time' && permission === 'granted' && choice.on && choice.time !== null;
     if (!typing) draw();
   });
 }

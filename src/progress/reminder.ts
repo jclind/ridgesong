@@ -86,8 +86,8 @@ export function reminderDays(events: readonly ProgressEvent[], today: LocalDate,
   const won = sections.filter((section) => lessonsDone(events, section, policy).size === section.lessons.length);
   const said = new Map(won.map((section) => [section.id, testSaidOn(events, section, days, policy)]));
   const out: ReminderDay[] = [];
-  // Today is the only day that can already have its lesson or be past its time, so a week from tomorrow is always there.
-  for (let i = 0; i <= policy.reminder.days && out.length < policy.reminder.days; i += 1) {
+  // Usually only today can already have its lesson. A clock set back can leave days ahead with one too, so look on until the week is full.
+  for (let i = 0; out.length < policy.reminder.days && i < policy.reminder.days + 366; i += 1) {
     const day = addDays(today, i);
     if (days.has(day) || (i === 0 && now >= minute)) continue;
     const { current, freezes } = streakOn(events, day, policy);

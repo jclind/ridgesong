@@ -321,8 +321,8 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     draw();
     const unsubscribe = ctx.store.subscribe(() => {
       make();
-      // What is saved changed under the page, in another tab or by a restore. A box being typed in is left alone.
-      if (!pasting) draw();
+      // What is saved changed under the page, in another tab or by a restore. A box being typed in is left alone, and so is the reminder's page, which draws itself.
+      if (!pasting && page !== 'reminder') draw();
     });
     // The row's value follows the reminder, when Settings changed it while the app was away.
     const stopRow = page === undefined ? ctx.reminders.subscribe(draw) : () => {};

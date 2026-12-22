@@ -56,14 +56,19 @@ export function readChoice(text: string | null): ReminderChoice {
 /**
  * The week of reminders the log and the choice call for, at the instant `at`. None unless the
  * learner turned it on and the system allows it. The days are the wall calendar's, since that
- * is what a notification fires by, even where a clock set back keeps the log's day later.
+ * is what a notification fires by. Where a clock set back, or a flight west, leaves the wall's
+ * date before the log's last day, they start from the log's day: a lesson played now is
+ * stamped with it, so that is the day it keeps.
  */
 export function reminderItems(store: Store, course: CourseSpec, state: ReminderState, at: number): readonly ReminderItem[] {
   const { choice, permission } = state;
   if (!choice.on || permission !== 'granted') return [];
   const events = store.events(course.id);
   const minute = choice.time ? choice.time.hour * 60 + choice.time.minute : automaticMinute(events);
-  return reminderDays(events, calendarDay(at), minuteOfDay(at), minute, course.sections).map((day) => ({
+  const wall = calendarDay(at);
+  const today = store.today() > wall ? store.today() : wall;
+  // On a day the wall hasn't reached yet, no time of it has gone.
+  return reminderDays(events, today, today === wall ? minuteOfDay(at) : -1, minute, course.sections).map((day) => ({
     day: day.day,
     hour: Math.floor(day.minute / 60),
     minute: day.minute % 60,
@@ -82,8 +87,10 @@ export interface AppRemindersOptions {
 
 /** Reads what the system and the device know, then keeps the reminders set for as long as the page lives. */
 export async function appReminders({ win, plugin, store, course, now = () => Date.now() }: AppRemindersOptions): Promise<Reminders> {
-  const read = async (): Promise<Answer> => (await plugin.permission().catch(() => ({ permission: 'not-asked' as const }))).permission;
-  let state: ReminderState = { permission: await read(), choice: readChoice((await plugin.load().catch(() => ({ text: null }))).text) };
+  /** The system's answer, or `null` when the plugin couldn't say. */
+  const read = async (): Promise<Answer | null> => (await plugin.permission().catch(() => null))?.permission ?? null;
+  const [first, kept] = await Promise.all([read(), plugin.load().catch(() => ({ text: null }))]);
+  let state: ReminderState = { permission: first ?? 'not-asked', choice: readChoice(kept.text) };
   const listeners = new Set<() => void>();
   const change = (next: ReminderState) => {
     const moved = JSON.stringify(next) !== JSON.stringify(state);
@@ -99,18 +106,27 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
       const items = reminderItems(store, course, state, now());
       const text = JSON.stringify(items);
       if (text === sent) return;
+      // Forgotten first: a set that fails partway leaves iOS holding neither list.
+      sent = '';
       await plugin.schedule({ items });
       sent = text;
     }).catch(() => {
       // Set again on the next change. A reminder that didn't get set is no reason to stop a page.
     });
   };
+  // Each read and each prompt takes a number. An answer that a later one overtook is dropped,
+  // so a slow read from coming to the front can't undo an Allow given since.
+  let asked = 0;
   const refresh = async () => {
+    const mine = ++asked;
     // Read first: a choice saved while the system answers stays saved.
     const permission = await read();
+    if (mine !== asked || permission === null) return;
     change({ ...state, permission });
     sync();
   };
+  // One write at a time, and each writes the choice as it is then, so the last one saved is the one kept.
+  let keeping = Promise.resolve();
 
   store.subscribe(sync);
   // Notifications can be turned off or on in Settings while the app is away.
@@ -122,15 +138,18 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
   return {
     state: () => state,
     request: async () => {
-      const { permission } = await plugin.request().catch(() => ({ permission: 'denied' as const }));
+      ++asked;
+      const permission = (await plugin.request().catch(() => null))?.permission ?? (await read()) ?? 'denied';
+      ++asked;
       change({ ...state, permission });
       sync();
       return permission;
     },
     save: async (choice) => {
       change({ ...state, choice });
-      await plugin.keep({ text: JSON.stringify(choice) }).catch(() => {});
       sync();
+      keeping = keeping.then(() => plugin.keep({ text: JSON.stringify(state.choice) })).catch(() => {});
+      await keeping;
     },
     openSettings: () => void plugin.openSettings().catch(() => {}),
     subscribe: (changed) => {

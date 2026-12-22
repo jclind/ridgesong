@@ -40,36 +40,47 @@ export function offerReminder(bar: Element | null, ctx: Ctx, events: readonly Pr
   bar.prepend(row);
   const flip = row.querySelector<HTMLButtonElement>('.switch96');
   const when = row.querySelector('.when96');
+  /** Said no, here or in Settings: a plain line, not something to tap. */
+  const declined = () => {
+    row.classList.remove('on96');
+    row.classList.add('off96');
+    row.replaceChildren(Object.assign(doc.createElement('span'), { className: 'what96', textContent: 'You can turn it on later in About' }));
+  };
+  const turnedOn = () => {
+    const time = reminderTime(ctx.reminders.state().choice, events);
+    if (when) when.textContent = `Around ${time}`;
+    row.classList.add('on96');
+    return time;
+  };
   let busy = false;
   flip?.addEventListener('click', () => {
     if (busy) return;
+    const now = ctx.reminders.state();
+    if (now.permission === 'denied') return declined();
     const on = flip.getAttribute('aria-checked') !== 'true';
     flip.setAttribute('aria-checked', String(on));
-    const now = ctx.reminders.state();
     // Asked once. After that the switch only turns the reminder on and off.
     if (now.permission === 'granted') {
-      row.classList.toggle('on96', on);
       void ctx.reminders.save({ ...now.choice, on });
+      if (on) turnedOn();
+      else row.classList.remove('on96');
       return;
     }
     busy = true;
     void ctx.reminders.request().then((answer) => {
       busy = false;
+      // Allowed is a yes to the switch, even if the page has gone since.
+      if (answer === 'granted') void ctx.reminders.save({ ...ctx.reminders.state().choice, on: true });
       if (ctx.signal.aborted) return;
-      if (answer === 'granted') {
-        const chosen = { ...ctx.reminders.state().choice, on: true };
-        void ctx.reminders.save(chosen);
-        const time = reminderTime(chosen, events);
-        if (when) when.textContent = `Around ${time}`;
-        row.classList.add('on96');
-        ctx.live.say(`Daily reminder on, around ${time}`);
-        return;
-      }
-      // Said no: a plain line, not something to tap.
+      if (answer === 'granted') return ctx.live.say(`Daily reminder on, around ${turnedOn()}`);
       flip.setAttribute('aria-checked', 'false');
-      row.classList.add('off96');
-      row.replaceChildren(Object.assign(doc.createElement('span'), { className: 'what96', textContent: 'You can turn it on later in About' }));
+      declined();
       ctx.live.say('You can turn the daily reminder on later in About');
     });
   }, { signal: ctx.signal });
+  // Turned off in Settings while the page is up. Once the page is gone, the first change ends this.
+  const stop = ctx.reminders.subscribe(() => {
+    if (ctx.signal.aborted) return void stop();
+    if (ctx.reminders.state().permission === 'denied' && !row.classList.contains('off96')) declined();
+  });
 }

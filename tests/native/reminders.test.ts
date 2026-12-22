@@ -92,12 +92,13 @@ describe('the reminders the app sets', () => {
     expect(sets).toHaveLength(count);
   });
 
-  it('go by the wall calendar, even when a clock set back keeps the log\'s day later', async () => {
+  it('start from the log\'s day when a clock set back leaves the wall\'s date before it, so a lesson played now clears that day', async () => {
     const { store } = storeOf(lessonsOn(0, 1, 2), day(5));
     const { plugin, sets } = pluginOf('granted', '{"on":true,"time":{"hour":23,"minute":59},"offered":[]}');
     await appReminders({ win, plugin, store, course: THEORY });
     await settle();
-    expect(sets.at(-1)?.[0]?.day).toBe(day(3));
+    expect(sets.at(-1)?.[0]?.day).toBe(day(5));
+    expect(sets.at(-1)).toHaveLength(7);
   });
 
   it('asks iOS only when asked to, and says what it answered', async () => {
@@ -111,5 +112,43 @@ describe('the reminders the app sets', () => {
     expect(await reminders.request()).toBe('granted');
     expect(reminders.state().permission).toBe('granted');
     expect(heard).toHaveBeenCalledTimes(1);
+  });
+
+  it('drop a slow read from coming to the front once the learner has allowed since', async () => {
+    const { store } = storeOf(lessonsOn(0, 1, 2));
+    let answer: (value: { permission: 'not-asked' }) => void = () => {};
+    let visible: () => void = () => {};
+    const page = { document: { hidden: false, addEventListener: (_: string, listener: () => void) => (visible = listener) } } as unknown as Window;
+    const { plugin, sets } = pluginOf('not-asked', '{"on":true,"time":{"hour":23,"minute":59},"offered":[]}');
+    const reminders = await appReminders({ win: page, plugin, store, course: THEORY });
+    plugin.permission = () => new Promise((done) => (answer = done));
+    visible();
+    expect(await reminders.request()).toBe('granted');
+    answer({ permission: 'not-asked' });
+    await settle();
+    expect(reminders.state().permission).toBe('granted');
+    expect(sets.at(-1)).toHaveLength(7);
+  });
+
+  it('keep the last of two quick saves', async () => {
+    const { store } = storeOf(lessonsOn(0));
+    const { plugin } = pluginOf('granted');
+    const reminders = await appReminders({ win, plugin, store, course: THEORY });
+    await Promise.all([reminders.save({ on: true, time: null, offered: [] }), reminders.save({ on: false, time: null, offered: [] })]);
+    expect(vi.mocked(plugin.keep).mock.calls.at(-1)?.[0].text).toBe(JSON.stringify({ on: false, time: null, offered: [] }));
+  });
+
+  it('set a list again after a set of it failed', async () => {
+    const { store, add } = storeOf(lessonsOn(0, 1, 2));
+    const { plugin, sets } = pluginOf('granted', '{"on":true,"time":{"hour":23,"minute":59},"offered":[]}');
+    const schedule = plugin.schedule;
+    let fail = true;
+    plugin.schedule = (options) => (fail ? ((fail = false), Promise.reject(new Error('add'))) : schedule(options));
+    await appReminders({ win, plugin, store, course: THEORY });
+    await settle();
+    expect(sets).toHaveLength(0);
+    add(lessonsOn(0)[0] as ProgressEvent);
+    await settle();
+    expect(sets.at(-1)).toHaveLength(7);
   });
 });

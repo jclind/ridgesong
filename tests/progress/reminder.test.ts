@@ -73,6 +73,11 @@ describe('the days that get a reminder', () => {
     expect(reminderDays(lessonsOn(0), day(1), SEVEN_PM, SEVEN_PM, [])[0]?.day).toBe(day(2));
   });
 
+  it('stay 7 when a clock set back leaves days ahead that have their lesson', () => {
+    const list = reminderDays(lessonsOn(...range(0, 9)), day(0), 0, SEVEN_PM, []);
+    expect(list.map(({ day: on }) => on)).toEqual(range(10, 16).map(day));
+  });
+
   it('count the freezes down across the week, then say the streak ends, then what\'s next', () => {
     // A 3-day streak and two freezes: days 3 and 4 each use one, day 5 would end it, and from day 6 there is none.
     const list = reminderDays(lessonsOn(0, 1, 2), day(3), 0, SEVEN_PM, []);
