@@ -53,11 +53,14 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
     const own = [...new Set<string>(question.steps)];
     const rest = section.chords.filter((item) => !own.includes(item.chord) && taughtIn(section, item.idea) <= at).map((item) => item.chord);
     const numbers = [...own, ...shuffled(rest, random).slice(0, Math.max(0, CHOICES - own.length))].sort(byNumber);
-    // A moved chart's tiles are the same chords by name, in the key it is moved to.
-    return question.kind === 'moveChart' ? numbers.map((chord) => chordByNumber(question.targetKey, chord as ChordNumber).name) : numbers;
+    // A moved chart's tiles are the same chords by name, in the key it is moved to, in the order of their names: in the order of their numbers, the place of a tile would say its number.
+    return question.kind === 'moveChart' ? numbers.map((chord) => chordByNumber(question.targetKey, chord as ChordNumber).name).sort() : numbers;
   }
   // A phrase has its two endings and no others.
   if (question.kind === 'findHomeChord') return [...question.endings];
+  // A question the section names tiles for keeps them wherever it is asked.
+  const kept = section.tilesOf?.get(question.id);
+  if (kept?.includes(question.answer as string)) return [...kept];
   if (answerMode(question) !== 'label') return undefined;
   const answer = question.answer as string;
   let others: string[];
@@ -325,7 +328,7 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   for (const entry of schedule) {
     if (chosen.size >= length || entry.dueDay > today) continue;
     // A due family comes back as a member some finished section taught, and not the one asked last where there is another.
-    const back = freshOf(membersOf(entry).flatMap((question) => {
+    const back = freshOf(membersOf(entry).filter(asksAgain).flatMap((question) => {
       if (question.kind === 'tuneChord') return [];
       const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
       return from ? [{ question, from }] : [];
@@ -333,7 +336,8 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
     if (back) chosen.set(back.question.id, { question: back.question, review: true, section: back.from });
   }
 
-  const pool = sectionPool(section);
+  // A review asks again, so nothing that only teaches and nothing guided fills it.
+  const pool = sectionPool(section).filter(asksAgain);
   const back = new Set<string>([...chosen.keys()].map(reviewKey));
   for (const question of shuffled(pool.filter(({ id }) => !back.has(reviewKey(id))), random).sort(bySeen)) {
     if (chosen.size >= length) break;

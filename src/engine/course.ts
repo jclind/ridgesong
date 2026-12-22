@@ -119,6 +119,8 @@ export interface SectionSpec {
   readonly chords: readonly { readonly chord: ChordNumber; readonly idea: IdeaId }[];
   /** The notes the section asks for by ear, as the tiles of a heard note, when they are fewer than four. Left out, a heard note has four of the seven numbers. */
   readonly noteTiles?: readonly string[];
+  /** Answer tiles a question keeps wherever it is asked, by its ID: in a lesson, a review, a practice lesson, and the mastery test alike. */
+  readonly tilesOf?: ReadonlyMap<string, readonly string[]>;
   /** Ideas taught before lesson 1, in the first visit. */
   readonly before: readonly IdeaId[];
   /** Ideas that open only when the section is finished, such as the tune itself. */

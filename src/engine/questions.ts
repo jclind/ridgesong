@@ -503,7 +503,10 @@ const FAMILY_OF = new Map<string, string>();
 /**
  * Every question of a review family, or `null` for a family that is one question. A chord
  * heard is one family in any key and any spacing. A note heard is one in any key, and so is
- * a chord's low note. `reviewKey` names a question's family.
+ * a chord's low note. `reviewKey` names a question's family. These are what a family that is
+ * due comes back as, so a chord heard is listed in its named spacings, which have its own
+ * number as their low note, and as version 1 only where it has none. A version 1 ID in a
+ * saved log still names the family.
  */
 export function familyMembers(family: string): readonly Question[] | null {
   const [what, which, ...more] = family.split(':');
@@ -522,10 +525,28 @@ export function familyMembers(family: string): readonly Question[] | null {
   const members = ALL_KEYS.flatMap((key) => (what === HEARD_NOTE
     ? built({ kind: 'hearNote', key, degree: Number(which) as Degree })
     : what === HEARD_BASS ? built({ kind: 'hearBass', key, chord: which as ChordNumber })
-    : [undefined, ...VOICINGS].flatMap((voicing) => built({ kind: 'nameChord', key, chord: which as ChordNumber, presentation: 'hear', ...(voicing ? { voicing } : {}) }))));
+    : heardIn(key, which as ChordNumber)));
   FAMILIES.set(family, members);
   return members;
 }
+/**
+ * A chord heard in one key: in each named spacing, and as version 1 where that has its own
+ * number as its low note too, or where the chord has no spacing.
+ */
+function heardIn(key: Key, chord: ChordNumber): Question[] {
+  const built = (spec: QuestionSpec): Question[] => {
+    try {
+      return [createQuestion(spec)];
+    } catch {
+      return [];
+    }
+  };
+  const spaced = VOICINGS.flatMap((voicing) => built({ kind: 'nameChord', key, chord, presentation: 'hear', voicing }));
+  const plain = built({ kind: 'nameChord', key, chord, presentation: 'hear' });
+  const low = (question: Question | undefined) => (question?.kind === 'nameChord' ? pitchClass(Math.min(...heardNotes(question))) : null);
+  return [...spaced, ...plain.filter((question) => !spaced.length || low(question) === low(spaced[0]))];
+}
+
 /** Families already worked out. A family's members depend on nothing but its name. */
 const FAMILIES = new Map<string, readonly Question[]>();
 let numbers: ReadonlySet<string> | undefined;
