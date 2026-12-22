@@ -34,12 +34,12 @@ export function offerReminder(bar: Element | null, ctx: Ctx, events: readonly Pr
   if (!choice.offered.includes(today)) void ctx.reminders.save({ ...choice, offered: [...choice.offered, today] });
   const doc = bar.ownerDocument;
   const row = doc.createElement('div');
-  row.className = 'row95';
-  row.innerHTML = `<span class="what95">Daily reminder<small class="when95"></small></span>
-    <button type="button" class="switch95" role="switch" aria-checked="false" aria-label="Daily reminder"><i></i></button>`;
+  row.className = 'row96';
+  row.innerHTML = `<span class="what96">Daily reminder<small class="when96"></small></span>
+    <button type="button" class="switch96" role="switch" aria-checked="false" aria-label="Daily reminder"><i></i></button>`;
   bar.prepend(row);
-  const flip = row.querySelector<HTMLButtonElement>('.switch95');
-  const when = row.querySelector('.when95');
+  const flip = row.querySelector<HTMLButtonElement>('.switch96');
+  const when = row.querySelector('.when96');
   let busy = false;
   flip?.addEventListener('click', () => {
     if (busy) return;
@@ -48,7 +48,7 @@ export function offerReminder(bar: Element | null, ctx: Ctx, events: readonly Pr
     const now = ctx.reminders.state();
     // Asked once. After that the switch only turns the reminder on and off.
     if (now.permission === 'granted') {
-      row.classList.toggle('on95', on);
+      row.classList.toggle('on96', on);
       void ctx.reminders.save({ ...now.choice, on });
       return;
     }
@@ -61,14 +61,14 @@ export function offerReminder(bar: Element | null, ctx: Ctx, events: readonly Pr
         void ctx.reminders.save(chosen);
         const time = reminderTime(chosen, events);
         if (when) when.textContent = `Around ${time}`;
-        row.classList.add('on95');
+        row.classList.add('on96');
         ctx.live.say(`Daily reminder on, around ${time}`);
         return;
       }
       // Said no: a plain line, not something to tap.
       flip.setAttribute('aria-checked', 'false');
-      row.classList.add('off95');
-      row.replaceChildren(Object.assign(doc.createElement('span'), { className: 'what95', textContent: 'You can turn it on later in About' }));
+      row.classList.add('off96');
+      row.replaceChildren(Object.assign(doc.createElement('span'), { className: 'what96', textContent: 'You can turn it on later in About' }));
       ctx.live.say('You can turn the daily reminder on later in About');
     });
   }, { signal: ctx.signal });

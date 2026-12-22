@@ -187,7 +187,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
         return [top(), body];
       }
       if (page === 'reminder' && ctx.reminders.state().permission !== 'unavailable') {
-        body.classList.add('rem95');
+        body.classList.add('rem96');
         stopReminder?.();
         stopReminder = reminderPage(body, ctx, () => ctx.store.events(course.id));
         return [top(), body];
@@ -198,7 +198,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     const row = (label: string, to: AppRoute, sub?: string, value?: string): HTMLElement => {
       const link = make$('a', 'row79');
       link.href = ctx.nav.href(to);
-      link.innerHTML = `<span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${value ? `<span class="val95">${esc(value)}${CHEVRON}</span>` : CHEVRON}`;
+      link.innerHTML = `<span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${value ? `<span class="val96">${esc(value)}${CHEVRON}</span>` : CHEVRON}`;
       return link;
     };
     /** The address to write to: its name where a row's name goes, and the address where a row's arrow goes. */

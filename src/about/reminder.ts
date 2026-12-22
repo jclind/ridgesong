@@ -11,8 +11,8 @@ import { automaticMinute } from '../progress/reminder';
 import { lessonDays } from '../progress/streak';
 import { esc, pill } from '../shell/parts';
 
-const TICK = '<svg class="tick95" width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1.5 7.5l5 4.5L16.5 1.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const DOWN = '<svg class="down95" width="14" height="8" viewBox="0 0 14 8" aria-hidden="true"><path d="M1 1l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const TICK = '<svg class="tick96" width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><path d="M1.5 7.5l5 4.5L16.5 1.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const DOWN = '<svg class="down96" width="14" height="8" viewBox="0 0 14 8" aria-hidden="true"><path d="M1 1l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /** How long the switch slides before the page under it changes, in ms. */
 const SLIDE = 200;
 
@@ -41,20 +41,20 @@ export function reminderPage(body: HTMLElement, ctx: Ctx, events: () => readonly
     const { permission, choice } = ctx.reminders.state();
     const title = '<h1 class="title79">Daily reminder</h1>';
     if (permission === 'denied') {
-      body.innerHTML = `${title}<p class="lead79">Notifications for Ridgesong are off in Settings.</p><div class="go95"></div>`;
-      body.querySelector('.go95')?.append(pill(doc, { label: 'Open Settings', wide: true, id: 'settings' }));
+      body.innerHTML = `${title}<p class="lead79">Notifications for Ridgesong are off in Settings.</p><div class="go96"></div>`;
+      body.querySelector('.go96')?.append(pill(doc, { label: 'Open Settings', wide: true, id: 'settings' }));
       return;
     }
     const on = permission === 'granted' && choice.on;
     const set = choice.time;
-    const modes = `<div class="modes95" role="radiogroup" aria-label="When it comes">
-        <button type="button" class="mode95" role="radio" aria-checked="${set === null}" data-mode="auto"><span><b>Automatic</b><small>${esc(automaticSaid(events()))}</small></span>${TICK}</button>
-        <button type="button" class="mode95" role="radio" aria-checked="${set !== null}" data-mode="set"><span><b>Set a time</b></span>${TICK}</button>
-        ${set ? `<label class="big95"><span class="sr">Reminder time</span><input type="time" id="time" value="${asValue(set)}" step="900"><b aria-hidden="true">${timeSaid(set)}</b>${DOWN}</label>` : ''}
+    const modes = `<div class="modes96" role="radiogroup" aria-label="When it comes">
+        <button type="button" class="mode96" role="radio" aria-checked="${set === null}" data-mode="auto"><span><b>Automatic</b><small>${esc(automaticSaid(events()))}</small></span>${TICK}</button>
+        <button type="button" class="mode96" role="radio" aria-checked="${set !== null}" data-mode="set"><span><b>Set a time</b></span>${TICK}</button>
+        ${set ? `<label class="big96"><span class="sr">Reminder time</span><input type="time" id="time" value="${asValue(set)}" step="900"><b aria-hidden="true">${timeSaid(set)}</b>${DOWN}</label>` : ''}
       </div>`;
     body.innerHTML = `${title}
-      <div class="remcard95">
-        <div class="line95"><span>Remind me</span><button type="button" class="switch95" id="remind" role="switch" aria-checked="${on}" aria-label="Remind me"><i></i></button></div>
+      <div class="remcard96">
+        <div class="line96"><span>Remind me</span><button type="button" class="switch96" id="remind" role="switch" aria-checked="${on}" aria-label="Remind me"><i></i></button></div>
         ${on ? modes : ''}
       </div>`;
   }
@@ -89,7 +89,7 @@ export function reminderPage(body: HTMLElement, ctx: Ctx, events: () => readonly
   body.addEventListener('input', (event) => {
     if (!(event.target instanceof HTMLInputElement) || event.target.id !== 'time') return;
     const [hour, minute] = event.target.value.split(':').map(Number);
-    const shown = body.querySelector('.big95 b');
+    const shown = body.querySelector('.big96 b');
     if (shown && hour !== undefined && minute !== undefined && Number.isInteger(hour) && Number.isInteger(minute)) shown.textContent = timeSaid({ hour, minute });
   }, { signal: ctx.signal });
   body.addEventListener('change', (event) => {

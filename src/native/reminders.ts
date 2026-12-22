@@ -6,7 +6,7 @@
  * who stops opening the app hears a week of them and then nothing.
  */
 import type { ReminderChoice, ReminderPermission, ReminderState, Reminders, TimeOfDay } from '../core/controller';
-import { isLocalDate, minuteOfDay } from '../core/day';
+import { calendarDay, isLocalDate, minuteOfDay } from '../core/day';
 import type { Store } from '../core/storage';
 import { NO_REMINDER } from '../core/web';
 import type { CourseSpec } from '../engine/course';
@@ -53,13 +53,17 @@ export function readChoice(text: string | null): ReminderChoice {
   }
 }
 
-/** The week of reminders the log and the choice call for. None unless the learner turned it on and the system allows it. */
+/**
+ * The week of reminders the log and the choice call for, at the instant `at`. None unless the
+ * learner turned it on and the system allows it. The days are the wall calendar's, since that
+ * is what a notification fires by, even where a clock set back keeps the log's day later.
+ */
 export function reminderItems(store: Store, course: CourseSpec, state: ReminderState, at: number): readonly ReminderItem[] {
   const { choice, permission } = state;
   if (!choice.on || permission !== 'granted') return [];
   const events = store.events(course.id);
   const minute = choice.time ? choice.time.hour * 60 + choice.time.minute : automaticMinute(events);
-  return reminderDays(events, store.today(), minuteOfDay(at), minute, course.sections).map((day) => ({
+  return reminderDays(events, calendarDay(at), minuteOfDay(at), minute, course.sections).map((day) => ({
     day: day.day,
     hour: Math.floor(day.minute / 60),
     minute: day.minute % 60,
@@ -72,10 +76,12 @@ export interface AppRemindersOptions {
   readonly plugin: ReminderPlugin;
   readonly store: Store;
   readonly course: CourseSpec;
+  /** The clock the store stamps events with. Left out, the device clock. A dev build passes its moved one. */
+  readonly now?: (() => number) | undefined;
 }
 
 /** Reads what the system and the device know, then keeps the reminders set for as long as the page lives. */
-export async function appReminders({ win, plugin, store, course }: AppRemindersOptions): Promise<Reminders> {
+export async function appReminders({ win, plugin, store, course, now = () => Date.now() }: AppRemindersOptions): Promise<Reminders> {
   const read = async (): Promise<Answer> => (await plugin.permission().catch(() => ({ permission: 'not-asked' as const }))).permission;
   let state: ReminderState = { permission: await read(), choice: readChoice((await plugin.load().catch(() => ({ text: null }))).text) };
   const listeners = new Set<() => void>();
@@ -90,7 +96,7 @@ export async function appReminders({ win, plugin, store, course }: AppRemindersO
   let queue = Promise.resolve();
   const sync = () => {
     queue = queue.then(async () => {
-      const items = reminderItems(store, course, state, Date.now());
+      const items = reminderItems(store, course, state, now());
       const text = JSON.stringify(items);
       if (text === sent) return;
       await plugin.schedule({ items });
@@ -100,7 +106,9 @@ export async function appReminders({ win, plugin, store, course }: AppRemindersO
     });
   };
   const refresh = async () => {
-    change({ ...state, permission: await read() });
+    // Read first: a choice saved while the system answers stays saved.
+    const permission = await read();
+    change({ ...state, permission });
     sync();
   };
 

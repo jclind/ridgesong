@@ -63,33 +63,52 @@ public class RidgeRemindersPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     // Replaces every reminder the app has set with the ones handed over. An empty list clears them.
+    // It answers only once every add has landed, so the page never sets the next week over one
+    // still being added, and a failed add is an error the page tries again.
     @objc func schedule(_ call: CAPPluginCall) {
-        let items = call.getArray("items", JSObject.self) ?? []
+        var requests: [UNNotificationRequest] = []
+        var said: [String] = []
+        for item in call.getArray("items", JSObject.self) ?? [] {
+            guard let day = item["day"] as? String, let hour = item["hour"] as? Int, let minute = item["minute"] as? Int, let body = item["body"] as? String else { continue }
+            let parts = day.split(separator: "-").compactMap { Int($0) }
+            guard parts.count == 3 else { continue }
+            var when = DateComponents()
+            when.year = parts[0]
+            when.month = parts[1]
+            when.day = parts[2]
+            when.hour = hour
+            when.minute = minute
+            let content = UNMutableNotificationContent()
+            content.body = body
+            content.sound = .default
+            // One a day, so the day is the ID, and an add for a day already set replaces it.
+            requests.append(UNNotificationRequest(identifier: Self.prefix + day, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+            said.append("\(day) \(String(format: "%02d:%02d", hour, minute)) \(body)")
+        }
+        let keep = Set(requests.map(\.identifier))
         center.getPendingNotificationRequests { pending in
-            let ours = pending.map(\.identifier).filter { $0.hasPrefix(Self.prefix) }
-            self.center.removePendingNotificationRequests(withIdentifiers: ours)
-            var set: [String] = []
-            for item in items {
-                guard let day = item["day"] as? String, let hour = item["hour"] as? Int, let minute = item["minute"] as? Int, let body = item["body"] as? String else { continue }
-                let parts = day.split(separator: "-").compactMap { Int($0) }
-                guard parts.count == 3 else { continue }
-                var when = DateComponents()
-                when.year = parts[0]
-                when.month = parts[1]
-                when.day = parts[2]
-                when.hour = hour
-                when.minute = minute
-                let content = UNMutableNotificationContent()
-                content.body = body
-                content.sound = .default
-                let id = Self.prefix + day
-                let request = UNNotificationRequest(identifier: id, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
-                self.center.add(request)
-                set.append("\(day) \(String(format: "%02d:%02d", hour, minute)) \(body)")
+            let stale = pending.map(\.identifier).filter { $0.hasPrefix(Self.prefix) && !keep.contains($0) }
+            self.center.removePendingNotificationRequests(withIdentifiers: stale)
+            let group = DispatchGroup()
+            var failed: Error?
+            let lock = NSLock()
+            for request in requests {
+                group.enter()
+                self.center.add(request) { error in
+                    if let error {
+                        lock.lock()
+                        failed = error
+                        lock.unlock()
+                    }
+                    group.leave()
+                }
             }
-            // The simulator check reads this from the log.
-            NSLog("RidgeReminders set %d: %@", set.count, set.joined(separator: " | "))
-            call.resolve()
+            group.notify(queue: .global()) {
+                // The simulator check reads this from the log.
+                NSLog("RidgeReminders set %d: %@", requests.count, said.joined(separator: " | "))
+                if let failed { return call.reject("add: \(failed.localizedDescription)") }
+                call.resolve()
+            }
         }
     }
 

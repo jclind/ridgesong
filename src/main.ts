@@ -122,7 +122,7 @@ if (!app) throw new Error('index.html has no #app element');
 
 const store = native ? await openNativeStore({ files: native.appFiles, now }) : await openWebStore({ now });
 // The app sets the daily reminder from the log. The site has none, and a preview's try link stands one in.
-if (native) reminders = await native.appReminders({ win: window, plugin: native.reminderPlugin, store, course });
+if (native) reminders = await native.appReminders({ win: window, plugin: native.reminderPlugin, store, course, now });
 const shell = startShell({
   win: window,
   app,
