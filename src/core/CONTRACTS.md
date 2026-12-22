@@ -215,7 +215,7 @@ A screen is a module with one export, `mount(el, ctx)`. It builds the screen ins
 | `sound` | The piano, the cues, `wake`, `awake`, `now`, `hush`, and `latency`. See Sound below. |
 | `live` | The page's one live region. |
 | `haptics` | Touch feedback: `tap`, `notify`, a pattern by name with `play`, and `stop`. Does nothing on the web. |
-| `reminders` | The daily reminder. Does nothing on the web. |
+| `reminders` | The daily reminder: `state` (the system's permission and the learner's choice), `request` from a tap, `save`, `openSettings`, and `subscribe`. On the web the permission is `unavailable` and nothing is sent. See The daily reminder below. |
 | `signal` | Aborts when the screen is disposed. |
 
 A controller may not:
@@ -233,6 +233,14 @@ A controller may not:
 Teardown is split in two. When the host disposes a screen it calls the screen's `dispose`, then aborts `ctx.signal`, cancels everything started through `ctx.clock`, hushes `ctx.sound`, stops `ctx.haptics`, empties the live region, and empties `el`. `dispose` undoes what `ctx` never saw, such as an observer or an object URL. Calling `dispose` twice is safe.
 
 Every controller passes a remount test: mount it, dispose it at three points partway through its sequence, mount it again. Afterward no timer, listener, frame, sound, or element outside `el` is left, and the second run matches the first. `checkRemount` in `src/dev/remount.ts` is that test: it plays the host's part in a real page, with a clock it moves by hand.
+
+## The daily reminder
+
+The learner's choice (on or off, Automatic or a set time, and the days the streak page offered it) belongs to the device, as its notifications do. The app keeps it outside saved progress, so the store stays the only writer of progress and a backup code never carries it.
+
+A screen reads `ctx.reminders.state()` and changes the choice with `save`. It never sets a notification. The shell does that: in the app, `src/native/reminders.ts` sets the next week of single notifications from `reminderDays` in `src/progress/reminder.ts` and the words in `src/lesson/next.ts`, and sets them all again when the app opens, comes to the front, the log changes, or the choice is saved. A day with its lesson gets none, and nothing comes before the first lesson.
+
+`request` shows the system's prompt the first time and answers at once after that. Call it only from a tap: nothing asks on its own. The streak page offers the switch on the first streak page drawn in the app and once more a week later, while the system hasn't been asked, and About has the row from then on.
 
 ```ts
 import type { Mount } from './controller';

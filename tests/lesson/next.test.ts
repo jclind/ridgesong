@@ -3,7 +3,8 @@ import type { ProgressEvent } from '../../src/core/events';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { STAND_IN, withStandIn } from '../support/sample-section';
-import { movedOnFrom, nextUp, playLabel, startWords } from '../../src/lesson/next';
+import { movedOnFrom, nextUp, playLabel, reminderSays, startWords, timeOf, timeSaid } from '../../src/lesson/next';
+import type { ReminderDay } from '../../src/progress';
 import { answer, day, end, runs } from '../support/log';
 
 const lessons = SECTION_1.lessons.filter((lesson) => lesson.kind === 'lesson').map((lesson) => lesson.id);
@@ -133,5 +134,32 @@ describe('the lesson that moves the learner on to the next section', () => {
     const all = [...passed, ...STAND_IN.lessons.map((lesson) => end(lesson.kind === 'checkpoint' ? runs.checkpoint(lesson.id, STAND_IN.id) : runs.lesson(lesson.id, STAND_IN.id), day(11), lesson.kind === 'checkpoint' ? 'passed' : 'completed'))];
     expect(movedOnFrom(all, two, all.at(-1)?.run.id ?? '')).toBeNull();
     expect(nextUp(all, two)).toMatchObject({ section: { id: STAND_IN.id }, stop: null, waitingFor: 'section' });
+  });
+});
+
+describe('what a day\'s reminder says', () => {
+  const on = (kind: ReminderDay['kind'], streak: number, section: string | null = null): ReminderDay => ({ day: day(1), minute: 17 * 60, kind, streak, section });
+
+  it('says the streak ends at midnight with no freeze left, and keeps going with one', () => {
+    expect(reminderSays(on('ends', 12), [], THEORY)).toBe('Your 12-day streak ends at midnight. One lesson keeps it.');
+    expect(reminderSays(on('keeps', 12), [], THEORY)).toBe('One lesson keeps your 12-day streak going.');
+  });
+
+  it('says what\'s next with no streak: a lesson, the checkpoint, or the review', () => {
+    expect(reminderSays(on('next', 0), first(2), THEORY)).toBe(`Lesson 3 of ${SECTION_1.title} is next.`);
+    expect(reminderSays(on('next', 0), first(7), THEORY)).toBe(`The checkpoint for ${SECTION_1.title} is next.`);
+    const all = [...first(7), end(runs.checkpoint(checkpoint, SECTION_1.id), day(0), 'passed')];
+    expect(reminderSays(on('next', 0), all, ONE)).toBe("Today's review is ready.");
+  });
+
+  it('names the open mastery test by its section, never its tune, with the streak when there is one', () => {
+    expect(reminderSays(on('test', 12, SECTION_1.id), [], THEORY)).toBe(`The mastery test for ${SECTION_1.title} is open, and taking it keeps your 12-day streak.`);
+    expect(reminderSays(on('test', 0, SECTION_1.id), [], THEORY)).toBe(`The mastery test for ${SECTION_1.title} is open.`);
+    expect(reminderSays(on('test', 3, SECTION_1.id), [], THEORY)).not.toContain(SECTION_1.tune.title);
+  });
+
+  it('says a time of day the way a phone does', () => {
+    expect([timeSaid({ hour: 0, minute: 5 }), timeSaid({ hour: 12, minute: 0 }), timeSaid({ hour: 17, minute: 0 }), timeSaid({ hour: 19, minute: 30 })]).toEqual(['12:05 AM', '12:00 PM', '5:00 PM', '7:30 PM']);
+    expect(timeOf(19 * 60 + 30)).toEqual({ hour: 19, minute: 30 });
   });
 });

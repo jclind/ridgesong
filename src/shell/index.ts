@@ -7,7 +7,7 @@
  * element. The host stamps the route's name on it as `data-screen`, which is how a rule
  * in the stylesheet is kept to one screen.
  */
-import type { Clock, Haptics, Mount, Navigation, Route, Sound } from '../core/controller';
+import type { Clock, Haptics, Mount, Navigation, Reminders, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
 import { webHaptics, webReminders } from '../core/web';
 import { createHost } from './host';
@@ -36,6 +36,8 @@ export interface ShellOptions {
   readonly screens: Screens;
   /** Touch feedback. Left out, the web's, which does nothing. A build that is not production passes one that logs each name. */
   readonly haptics?: Haptics;
+  /** The daily reminder. Left out, the web's, which says reminders are unavailable. */
+  readonly reminders?: Reminders;
 }
 
 export interface Shell {
@@ -46,7 +48,7 @@ export interface Shell {
   stop(): void;
 }
 
-export function startShell({ win, app, sound, store, clock, screens, haptics = webHaptics }: ShellOptions): Shell {
+export function startShell({ win, app, sound, store, clock, screens, haptics = webHaptics, reminders = webReminders }: ShellOptions): Shell {
   const doc = win.document;
   const screen = doc.createElement('div');
   screen.className = 'screen';
@@ -73,7 +75,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     sound,
     live,
     haptics,
-    reminders: webReminders,
+    reminders,
     problem: (what, error) => console.error(`ridgesong: a screen threw in ${what}`, error),
   });
   // Where each tab was scrolled to when it was last left. The browser's own guess, made before

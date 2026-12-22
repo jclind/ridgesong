@@ -1953,3 +1953,43 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   /* The notes still wait inside the score until the last hit, and then stand still. */
   .badge95 .notes93 .n:not(.on) { opacity: 0; }
 }
+
+/* The daily reminder, in the app. Its switch, the streak page's row over Continue, and About's page. */
+.switch96 { flex: none; width: 56px; height: 34px; border-radius: 17px; background: #A9A89F; position: relative; padding: 0; transition: background-color .2s; }
+.switch96 i { position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 14px; background: #FCFCF9; box-shadow: 0 1px 2px rgba(42, 42, 39, .3); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1); }
+.switch96[aria-checked="true"] { background: var(--ink); }
+.switch96[aria-checked="true"] i { transform: translateX(22px); background: var(--butter); }
+.switch96:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.row96 { display: flex; align-items: center; gap: 10px; height: 58px; margin-bottom: 12px; padding: 0 12px 0 18px; border-radius: 18px; background: var(--card); }
+.go12.late .row96 { animation: fade22 .3s ease-out both; animation-delay: var(--d, 0s); }
+.go12.settled .row96 { animation: none; }
+.what96 { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 16px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.when96 { display: none; font-size: 13px; line-height: 17px; color: var(--muted); }
+.row96.on96 .when96 { display: block; }
+/* Said no: a plain line, not a card, so it doesn't look like something to tap. */
+.row96.off96 { justify-content: center; padding: 0 18px; background: none; }
+.row96.off96 .what96 { flex: none; font-size: 15px; color: var(--muted); }
+.row79 .val96 { flex: none; flex-direction: row; align-items: center; gap: 12px; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.val96 .go79 { margin-right: 6px; }
+.remcard96 { margin-top: 22px; padding: 14px 16px; border-radius: 24px; background: var(--card); }
+.line96 { display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 4px; font-size: 17px; }
+.modes96 { margin-top: 14px; padding-top: 6px; border-top: 1px solid #D6D5CC; }
+.mode96 { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 8px 4px; background: none; color: var(--ink); text-align: left; }
+.mode96 + .mode96 { border-top: 1px solid #D6D5CC; }
+.mode96 span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mode96 b { font-size: 17px; line-height: 24px; font-weight: 500; }
+.mode96 small { font-size: 14px; line-height: 20px; color: var(--muted); text-wrap: pretty; }
+.mode96 .tick96 { flex: none; margin-right: 6px; color: var(--ink); visibility: hidden; }
+.mode96[aria-checked="true"] .tick96 { visibility: visible; }
+.mode96:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 12px; }
+.big96 { position: relative; display: flex; align-items: center; justify-content: center; gap: 12px; height: 84px; margin: 4px 0; border-radius: 18px; background: var(--paper); font-variant-numeric: tabular-nums; color: var(--ink); }
+.big96 input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; margin: 0; border: 0; padding: 0; cursor: pointer; }
+.big96:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
+.big96 b { font-size: 44px; line-height: 52px; font-weight: 500; letter-spacing: -0.02em; }
+.down96 { flex: none; color: var(--muted); }
+.go96 { padding: 22px 0 0; }
+@media (prefers-reduced-motion: reduce) {
+  .go12.late .row96 { animation: none; }
+  .go12.late:not(.ready) .row96 { visibility: hidden; }
+  .switch96, .switch96 i { transition: none; }
+}

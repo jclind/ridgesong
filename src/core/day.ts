@@ -68,6 +68,29 @@ export function calendarDay(at: number, timeZone?: string): LocalDate {
   return day;
 }
 
+const HOURS = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
+const zonedHours = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Minutes past midnight that a wall clock shows at the instant `at`, 0 to 1439.
+ * `timeZone` is an IANA name; leave it out for the device's zone, read fresh every time.
+ */
+export function minuteOfDay(at: number, timeZone?: string): number {
+  if (!Number.isFinite(at)) throw new RangeError('Not a time');
+  let formatter = timeZone === undefined ? new Intl.DateTimeFormat(LOCALE, HOURS) : zonedHours.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(LOCALE, { ...HOURS, timeZone });
+    zonedHours.set(timeZone ?? '', formatter);
+  }
+  let hour = 0;
+  let minute = 0;
+  for (const part of formatter.formatToParts(at)) {
+    if (part.type === 'hour') hour = Number(part.value) % 24;
+    else if (part.type === 'minute') minute = Number(part.value);
+  }
+  return hour * 60 + minute;
+}
+
 /**
  * The day an event belongs to: the device's local date at `at`, or the last stored date if
  * the device's date is earlier than that. A clock set back, or a flight west over the date

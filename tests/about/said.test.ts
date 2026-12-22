@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { restoreSaid, savedSaid } from '../../src/about';
+import { automaticSaid, reminderValue } from '../../src/about/reminder';
+import { lessonsOn } from '../support/log';
 
 const saved = { lessons: 3, cards: 1, streak: 3 };
 
@@ -27,5 +29,30 @@ describe('what About says after a code is pasted', () => {
 
   it('counts one of each in the singular', () => {
     expect(savedSaid({ lessons: 1, cards: 2, streak: 1 })).toBe('1 lesson, 2 cards, a 1 day streak');
+  });
+});
+
+describe('what About says inside the app', () => {
+  it('says this phone where the site says this browser', () => {
+    expect(restoreSaid({ ok: true, added: 0 }, saved, true, 'phone').text).toBe('Nothing new in that code. This phone already has it.');
+    expect(restoreSaid({ ok: true, added: 40 }, saved, false, 'phone').text).toContain("This phone couldn't save it.");
+  });
+});
+
+describe('the daily reminder\'s row and page', () => {
+  const choice = { on: true, time: null, offered: [] };
+
+  it('the row says Automatic, the time set, Off, or Off in Settings', () => {
+    expect(reminderValue({ permission: 'granted', choice })).toBe('Automatic');
+    expect(reminderValue({ permission: 'granted', choice: { ...choice, time: { hour: 20, minute: 0 } } })).toBe('8:00 PM');
+    expect(reminderValue({ permission: 'granted', choice: { ...choice, on: false } })).toBe('Off');
+    expect(reminderValue({ permission: 'not-asked', choice })).toBe('Off');
+    expect(reminderValue({ permission: 'denied', choice })).toBe('Off in Settings');
+  });
+
+  it('Automatic says 5 PM until 7 days of lessons, then around when they usually play', () => {
+    expect(automaticSaid(lessonsOn(0, 1, 2))).toBe("5:00 PM until you've played 7 days");
+    // The log's lessons end at 17:00 UTC, which is a time of day in whatever zone the test runs in.
+    expect(automaticSaid(lessonsOn(0, 1, 2, 3, 4, 5, 6))).toMatch(/^Around \d{1,2}:\d{2} [AP]M, when you usually play$/);
   });
 });

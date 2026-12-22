@@ -2,6 +2,7 @@
  * The contract every screen follows. A screen is a module that exports `mount`.
  * CONTRACTS.md says what a controller may and may not do.
  */
+import type { LocalDate } from './day';
 import type { Store } from './storage';
 
 /** Tears a screen down. Safe to call twice. After it returns, nothing the screen started may run. */
@@ -164,21 +165,46 @@ export interface Haptics {
 /** `unavailable` is the answer on the web, where there are no reminders. */
 export type ReminderPermission = 'granted' | 'denied' | 'not-asked' | 'unavailable';
 
-export interface DailyReminder {
-  /** Local time of day, 0 to 23. */
+/** A local time of day. */
+export interface TimeOfDay {
+  /** 0 to 23. */
   readonly hour: number;
   readonly minute: number;
-  readonly title: string;
-  readonly body: string;
 }
 
-/** The daily reminder. On the web every method does nothing and permission is `unavailable`. */
+/**
+ * What the learner chose about the daily reminder. It belongs to the device, as its
+ * notifications do, so it is kept there and never in saved progress.
+ */
+export interface ReminderChoice {
+  readonly on: boolean;
+  /** The time they set, or `null` for Automatic, which the progress rules work out. */
+  readonly time: TimeOfDay | null;
+  /** The days the streak page offered the switch, oldest first. */
+  readonly offered: readonly LocalDate[];
+}
+
+export interface ReminderState {
+  readonly permission: ReminderPermission;
+  readonly choice: ReminderChoice;
+}
+
+/**
+ * The daily reminder. A screen reads what is known with `state`, and the shell sets the
+ * reminders themselves to match the log and the choice. On the web the permission is
+ * `unavailable` and every method does nothing.
+ */
 export interface Reminders {
-  permission(): Promise<ReminderPermission>;
-  /** Shows the system's permission prompt. Call it only from a tap. */
+  /** What is known now. The system's answer is read again each time the app comes to the front. */
+  state(): ReminderState;
+  /** Shows the system's permission prompt, or answers at once if it was answered before. Call it only from a tap. Saves nothing. */
   request(): Promise<ReminderPermission>;
-  /** Sets the one daily reminder, or clears it with `null`. */
-  setDaily(reminder: DailyReminder | null): Promise<void>;
+  /** Keeps the choice on this device and sets the reminders to match. */
+  save(choice: ReminderChoice): Promise<void>;
+  /** Opens the app's page in the system's Settings, where notifications are turned back on. */
+  openSettings(): void;
+  /** Calls `changed` after the state changes. Returns a function that stops it. */
+  subscribe(changed: () => void): () => void;
 }
 
 /**

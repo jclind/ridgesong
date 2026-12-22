@@ -1,14 +1,17 @@
 /**
  * What the iOS app adds to the page: saved progress mirrored to the app's own files,
- * haptics played on Core Haptics, and a sound player of the app's own. The entry loads
- * this only inside the app, so the site never downloads it. The three plugins are Swift in
- * `ios/App/App`.
+ * haptics played on Core Haptics, a sound player of the app's own, and the daily reminder.
+ * The entry loads this only inside the app, so the site never downloads it. The four
+ * plugins are Swift in `ios/App/App`.
  */
 import { registerPlugin } from '@capacitor/core';
 import type { Haptics, HapticTiming } from '../core/controller';
 import type { AppFiles } from '../store';
 import { partsFor } from './haptics';
 import type { HapticPart } from './haptics';
+import type { ReminderPlugin } from './reminders';
+
+export { appReminders } from './reminders';
 
 interface RidgeStorePlugin {
   read(options: { key: string }): Promise<{ text: string | null }>;
@@ -37,6 +40,8 @@ interface RidgeAudioPlugin {
 const RidgeStore = registerPlugin<RidgeStorePlugin>('RidgeStore');
 const RidgeHaptics = registerPlugin<RidgeHapticsPlugin>('RidgeHaptics');
 const RidgeAudio = registerPlugin<RidgeAudioPlugin>('RidgeAudio');
+/** The daily reminder's plugin. Its calls are the plugin's own, so it is handed over as it is. */
+export const reminderPlugin = registerPlugin<ReminderPlugin>('RidgeReminders');
 
 /** The app's sound player, through the RidgeAudio plugin. */
 export const appPlayer = {

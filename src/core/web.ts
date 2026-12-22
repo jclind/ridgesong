@@ -1,5 +1,5 @@
 /** The web's stand-ins for what only a native shell can do. They do nothing, on purpose. */
-import type { Haptics, Reminders } from './controller';
+import type { Haptics, ReminderChoice, Reminders } from './controller';
 
 export const webHaptics: Haptics = {
   tap() {},
@@ -8,10 +8,15 @@ export const webHaptics: Haptics = {
   stop() {},
 };
 
+/** A choice with the reminder off and never offered. */
+export const NO_REMINDER: ReminderChoice = { on: false, time: null, offered: [] };
+
 export const webReminders: Reminders = {
-  permission: () => Promise.resolve('unavailable'),
+  state: () => ({ permission: 'unavailable', choice: NO_REMINDER }),
   request: () => Promise.resolve('unavailable'),
-  setDaily: () => Promise.resolve(),
+  save: () => Promise.resolve(),
+  openSettings() {},
+  subscribe: () => () => {},
 };
 
 /**
