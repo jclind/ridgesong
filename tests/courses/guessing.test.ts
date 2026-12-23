@@ -169,6 +169,21 @@ describe('a mastery test', () => {
       }
     }
   });
+
+  it('asks its tune with only the chords the tune has on the tiles, each as likely to be the answer as the others', () => {
+    for (const section of THEORY.sections) {
+      const has = [...new Set(cardPool(section).flatMap((question) => (question.kind === 'tuneChord' && question.tune === section.tune.id ? [question.answer] : [])))].sort();
+      const answers = new Map<string, number>();
+      for (const seed of Array.from({ length: 600 }, (_, index) => `tune-${index}`)) {
+        const last = buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar).at(-1);
+        expect([...(last?.choices ?? [])].sort(), `${section.id} ${seed}`).toEqual(has);
+        const answer = String(last?.question.answer);
+        answers.set(answer, (answers.get(answer) ?? 0) + 1);
+      }
+      expect([...answers.keys()].sort(), section.id).toEqual(has);
+      for (const answer of has) expect(share(answers, answer), `${section.id} ${answer}`).toBeCloseTo(1 / has.length, 1);
+    }
+  });
 });
 
 describe('what the first answer gives away about the next', () => {
