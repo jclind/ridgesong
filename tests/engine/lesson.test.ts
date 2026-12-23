@@ -116,10 +116,13 @@ describe('due reviews in a lesson', () => {
   it('are not asked a second time by another place', () => {
     const history = [miss('v1:findNote:C:1'), miss('v1:hearNote:C:2')];
     for (let index = 0; index < 50; index++) {
-      const asked = buildLesson(tiny, 'high', history, DAY, `s${index}`).items.map((item) => item.question.id);
+      const { items } = buildLesson(tiny, 'high', history, DAY, `s${index}`);
+      const asked = items.map((item) => item.question.id);
       expect(asked.filter((id) => id === 'v1:findNote:C:1')).toHaveLength(1);
-      // A note heard is one thing to review in any key, and this made-up section takes any key.
-      expect(asked.filter((id) => reviewKey(id) === 'hearNote:2')).toHaveLength(1);
+      // A note heard is one thing to review in any key, and this made-up section takes any key. Another place may ask the same note in another key, as it may a chord.
+      const heard = items.filter((item) => item.review && reviewKey(item.question.id) === 'hearNote:2');
+      expect(heard).toHaveLength(1);
+      expect(asked.filter((id) => id === heard[0]?.question.id)).toHaveLength(1);
     }
   });
 

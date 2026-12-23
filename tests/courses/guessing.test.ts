@@ -294,4 +294,98 @@ describe('what two outside runs found on 2026-12-22', () => {
       }
     }
   });
+
+  it('a chart\'s every bar asks for each of its section\'s chords once, so which bar is ringed says nothing', () => {
+    for (const section of THEORY.sections) {
+      const chords = section.chords.map(({ chord }) => chord as string).sort();
+      const charts = sectionPool(section).filter((question) => question.kind === 'readChart');
+      for (const key of new Set(charts.map((question) => (question.kind === 'readChart' ? question.key : '')))) {
+        for (let bar = 0; bar < 4; bar++) {
+          const answers = charts.filter((question) => question.kind === 'readChart' && question.key === key && question.bar === bar).map(({ answer }) => answer as string).sort();
+          expect(answers, `${section.id} in ${key}, bar ${bar}`).toEqual(chords);
+        }
+      }
+    }
+  });
+
+  it('a change with two chords to name comes with every pair of its section\'s chords, so what shows says nothing about what to name', () => {
+    for (const section of THEORY.sections) {
+      const chords = section.chords.map(({ chord }) => chord as string);
+      const shown = new Map<string, Set<string>>();
+      for (const question of sectionPool(section)) {
+        if (question.kind !== 'pickChange' || !question.given) continue;
+        const given = question.given;
+        const screen = `${question.key} ${question.steps.map((step, place) => (given.includes(place) ? step : '?')).join(' ')}`;
+        shown.set(screen, (shown.get(screen) ?? new Set()).add(question.steps.filter((_, place) => !given.includes(place)).join(' ')));
+      }
+      if (!shown.size) continue;
+      for (const [screen, pairs] of shown) expect(pairs.size, `${section.id}: ${screen}`).toBe(chords.length ** 2);
+    }
+  });
+
+  it('a sitting hears a change once, and shows a change with a chord left out once, so the answer to one is never the answer to another', () => {
+    const heardTwice = (items: readonly LessonItem[]) => {
+      const heard = items.flatMap(({ question }) => (question.kind === 'pickChange' ? [`${question.key} ${question.steps.join('-')}`] : question.kind === 'fillChange' ? [`${question.key} ${question.steps.map((step, place) => (place === question.missing ? '?' : step)).join(' ')}`] : []));
+      return heard.length !== new Set(heard).size;
+    };
+    for (const section of THEORY.sections) {
+      for (const seed of SEEDS) {
+        for (const lesson of section.lessons) expect(heardTwice(built(section, lesson.id, seed)), `${section.id}/${lesson.id}`).toBe(false);
+        expect(heardTwice(buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar)), `${section.id} test`).toBe(false);
+      }
+    }
+  });
+
+  it('a lesson\'s place by ear shows no tile its pool can\'t have as the answer', () => {
+    const seeds = Array.from({ length: 100 }, (_, index) => `tile-${index}`);
+    for (const section of THEORY.sections) {
+      for (const lesson of section.lessons) {
+        const tiles = new Map<number, Set<string>>();
+        const answers = new Map<number, Set<string>>();
+        for (const seed of seeds) {
+          built(section, lesson.id, seed).forEach(({ question, choices, review }, place) => {
+            if (review || !choices || !isListening(question) || isGuided(question) || typeof question.answer !== 'string') return;
+            for (const choice of choices) tiles.set(place, (tiles.get(place) ?? new Set()).add(choice));
+            answers.set(place, (answers.get(place) ?? new Set()).add(question.answer));
+          });
+        }
+        for (const [place, shown] of tiles) for (const tile of shown) expect(answers.get(place), `${section.id}/${lesson.id} place ${place + 1}: ${tile}`).toContain(tile);
+      }
+    }
+  });
+
+  describe('a chord, a low note, or a note by ear comes again as often as chance says', () => {
+    const seeds = Array.from({ length: 1500 }, (_, index) => `again-${index}`);
+    /** How often two places of a lesson hold the same answer. */
+    const sameAt = (section: SectionSpec, lesson: string, first: number, second: number) => seeds.filter((seed) => {
+      const items = buildLesson(section, lesson, [], '2026-12-16', seed, sectionsBefore(THEORY, section)).items;
+      return items[first]?.question.answer === items[second]?.question.answer;
+    }).length / seeds.length;
+    const [one, two] = THEORY.sections;
+    if (!one || !two) throw new Error('no sections 1 and 2');
+
+    it('a checkpoint\'s two chords heard alone', () => {
+      expect(sameAt(one, 's1-checkpoint', 0, 4)).toBeCloseTo(1 / 3, 1);
+    });
+
+    it('a practice lesson\'s two low notes and two notes', () => {
+      expect(sameAt(one, 's1-practice', 1, 5)).toBeCloseTo(1 / 3, 1);
+      expect(sameAt(one, 's1-practice', 2, 6)).toBeCloseTo(1 / 3, 1);
+    });
+
+    it('a mastery test\'s low notes in one key', () => {
+      let pairs = 0;
+      let same = 0;
+      for (const seed of seeds.slice(0, 1000)) {
+        const lows = buildTest(two, seed, POLICY.test.questions, POLICY.test.byEar).flatMap(({ question }) => (question.kind === 'hearBass' ? [question] : []));
+        for (let a = 0; a < lows.length; a++) for (let b = a + 1; b < lows.length; b++) {
+          if (lows[a]?.key !== lows[b]?.key) continue;
+          pairs += 1;
+          if (lows[a]?.chord === lows[b]?.chord) same += 1;
+        }
+      }
+      expect(pairs).toBeGreaterThan(100);
+      expect(same / pairs).toBeCloseTo(1 / 3, 1);
+    });
+  });
 });

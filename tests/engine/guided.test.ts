@@ -78,9 +78,10 @@ describe("a chord's low note", () => {
 
   it('has a tile for the note each taught chord stands on, and borrows the next when one chord is taught', () => {
     const tiles = (at: number, chord: '1' | '5' | '6m' = '1') => new Set(SEEDS.map((seed) => choicesFor(STAND_IN, at, createQuestion({ kind: 'hearBass', key: 'G', chord }), seededRandom(seed))?.join()));
-    // Lesson 3 teaches 1 and 5, lesson 4 the 4, and lesson 5 the 2 minor and the 6 minor.
+    // Lesson 3 teaches 1 and 5, lesson 4 the 4, and lesson 5 the 2 minor and the 6 minor. The ear waits a lesson for each, so the 4's note is a tile from lesson 5.
     expect(tiles(3)).toEqual(new Set(['1,5']));
-    expect(tiles(4)).toEqual(new Set(['1,4,5']));
+    expect(tiles(4)).toEqual(new Set(['1,5']));
+    expect(tiles(5)).toEqual(new Set(['1,4,5']));
     for (const list of tiles(5, '6m')) {
       expect(list?.split(',')).toHaveLength(4);
       expect(list).toContain('6');

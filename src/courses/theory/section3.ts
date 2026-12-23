@@ -10,7 +10,7 @@ import type { ChordNumber } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, LessonTune, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import type { Key } from '../../engine/keys';
 import { VOICINGS } from '../../engine/progressions';
-import { createQuestion } from '../../engine/questions';
+import { BASS_VOICINGS, createQuestion } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 
@@ -88,7 +88,8 @@ const see = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: '
 const hear = (key: Key, ...chords: Taught[]): readonly QuestionSpec[] => VOICINGS.flatMap((voicing) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear', voicing })));
 /** A chord heard beside its answers, each of which can be played to compare. It is how the 6m is first heard. */
 const compare = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'compare' }));
-const lowNote = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'hearBass', key, chord }));
+/** A chord's low note, the chord in each of the three spacings a heard chord has. So a lesson can ask a low note twice, as it can a chord. */
+const lowNote = (key: Key, ...chords: Taught[]): readonly QuestionSpec[] => [undefined, ...BASS_VOICINGS].flatMap((voicing) => all(chords, (chord): QuestionSpec => ({ kind: 'hearBass', key, chord, ...(voicing ? { voicing } : {}) })));
 const change = (key: Key, ...steps: Taught[][]) => all(steps, (list) => ({ kind: 'followChange', key, steps: list }));
 const missing = (key: Key, ...changes: [Taught[], number][]) => all(changes, ([steps, place]) => ({ kind: 'fillChange', key, steps, missing: place }));
 const read = (key: Key, ...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => ({ kind: 'readChart', key, steps, bar }));
@@ -110,24 +111,25 @@ const LOOP_STEPS: Taught[][] = [
 const LOOPS = named(FIRST, ...LOOP_STEPS);
 const LOOPS_IN_G = named(KEY, ...LOOP_STEPS);
 /**
- * The step before a loop named whole: two numbers show and two are named. Each thing the
- * screen can show has more than one answer, a place to name can hold a chord that is showing,
- * and none of these changes is one a lesson asks for whole.
+ * The step before a loop named whole: two numbers show and two are named. The screen shows
+ * "1 ? ? 4", with every pair of the four chords, so what shows says nothing about what to
+ * name. A sitting hears a change once, so one asked here isn't asked whole after it.
  */
-const TWO: [Taught[], number[]][] = [
-  [['1', '5', '5', '4'], [0, 3]], [['1', '6m', '6m', '4'], [0, 3]], [['1', '6m', '5', '4'], [0, 3]], [['1', '1', '6m', '4'], [0, 3]],
-  [['1', '6m', '4', '4'], [0, 1]], [['1', '6m', '5', '1'], [0, 1]], [['1', '6m', '6m', '5'], [0, 1]],
-  [['4', '4', '1', '5'], [2, 3]], [['6m', '6m', '1', '5'], [2, 3]], [['4', '6m', '1', '5'], [2, 3]], [['5', '6m', '1', '5'], [2, 3]],
-  [['1', '4', '6m', '4'], [0, 3]],
-];
+const TWO: [Taught[], number[]][] = FOUR.flatMap((a) => FOUR.map((b): [Taught[], number[]] => [['1', a, b, '4'], [0, 3]]));
 const TWO_TO_NAME = twoToName(FIRST, ...TWO);
 const TWO_IN_G = twoToName(KEY, ...TWO);
 /** Changes to build with the 6m in them. */
 const SIX_CHANGES: Taught[][] = [['1', '6m'], ['6m', '4'], ['1', '6m', '4'], ['6m', '4', '5'], ['6m', '4', '1']];
-/** A chart with the 6m in it, one bar's number asked for. Each of the four numbers is the answer as often as the others, so the one minor name doesn't give it away. */
+/**
+ * A chart with the 6m in it, one bar's number asked for: the five loops of `LOOP_STEPS` that
+ * have it. Each bar asks for each of the four numbers once, so neither the one minor name nor
+ * which bar is asked gives the answer away.
+ */
 const SIX_CHARTS: [Taught[], number][] = [
-  [['1', '6m', '4', '5'], 1], [['1', '5', '6m', '4'], 2], [['6m', '4', '1', '5'], 1], [['6m', '4', '1', '5'], 2],
-  [['1', '6m', '4', '5'], 3], [['4', '1', '5', '6m'], 0], [['1', '5', '6m', '4'], 1], [['4', '1', '5', '6m'], 1],
+  [['1', '5', '6m', '4'], 0], [['4', '1', '5', '6m'], 0], [['5', '6m', '4', '1'], 0], [['6m', '4', '1', '5'], 0],
+  [['4', '1', '5', '6m'], 1], [['6m', '4', '1', '5'], 1], [['1', '5', '6m', '4'], 1], [['1', '6m', '4', '5'], 1],
+  [['6m', '4', '1', '5'], 2], [['1', '6m', '4', '5'], 2], [['4', '1', '5', '6m'], 2], [['1', '5', '6m', '4'], 2],
+  [['5', '6m', '4', '1'], 3], [['1', '5', '6m', '4'], 3], [['1', '6m', '4', '5'], 3], [['4', '1', '5', '6m'], 3],
 ];
 /**
  * A change heard with one chord left out. Each row is one thing the screen can show, such as

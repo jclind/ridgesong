@@ -344,8 +344,9 @@ describe('the review lesson', () => {
   it('by ear, draws any question of its pool, so what was just missed is not what comes first', () => {
     // The low notes of the 1 and the 5 were missed. The lesson's two low notes are not those two every time.
     const missed = ['v1:hearBass:C:1', 'v1:hearBass:C:5'];
-    const lows = new Set(SEEDS.map((seed) => ids(buildLesson(section, lesson.id, missed.map((id) => answer(id, false, DAY)), NEXT, seed)).filter((id) => id.startsWith('v1:hearBass:')).sort().join()));
-    expect(lows.size).toBe(3);
+    // A low note can come twice, in another spacing, so the two places hold any two of the three, the same one twice too.
+    const lows = new Set(SEEDS.map((seed) => ids(buildLesson(section, lesson.id, missed.map((id) => answer(id, false, DAY)), NEXT, seed)).map(reviewKey).filter((family) => family.startsWith('hearBass:')).sort().join()));
+    expect(lows.size).toBe(6);
   });
 
   it('leaves out what it may not ask yet', () => {
@@ -405,6 +406,8 @@ describe('the checkpoint', () => {
 
 describe('answer tiles', () => {
   const taughtBy = (at: number) => section.chords.filter((item) => taughtIn(section, item.idea) <= at).map((item) => item.chord as string);
+  /** The chords the ear may be asked alone by lesson `at`: a lesson after each is taught. */
+  const heardBy = (at: number) => section.chords.filter((item) => taughtIn(section, item.idea) + 1 <= at).map((item) => item.chord as string);
 
   it('come with every label question and no tap question', () => {
     for (const { lesson, at } of numbered) for (const seed of SEEDS.slice(0, 20)) {
@@ -415,10 +418,18 @@ describe('answer tiles', () => {
         }
         // A note question has four of the seven numbers. A question answered with a chord, or with the note a chord stands on, has the chords taught so far, up to four.
         const chord = ['nameChord', 'tuneChord', 'fillChange', 'readChart', 'hearBass'].includes(item.question.kind);
+        // By ear, a chord is a tile once the ear may be asked it, and a place's tiles are the answers it can have, so there may be fewer.
+        const byEar = chord && isListening(item.question) && !isGuided(item.question);
+        if (byEar) {
+          const ready = item.question.kind === 'hearBass' ? heardBy(at).map((number) => `${parseInt(number, 10)}`) : heardBy(at);
+          expect(item.choices?.length).toBeGreaterThanOrEqual(FEWEST_CHOICES);
+          // Where the ear has one chord, the next one is borrowed so there are two to choose between.
+          if (ready.length >= FEWEST_CHOICES) for (const choice of item.choices ?? []) expect(ready).toContain(choice);
+        }
         // A note by ear has the three notes the section's chords stand on, where its lesson asks it. As a review it has four of the seven.
         const tiles = chord ? Math.min(CHOICES, Math.max(FEWEST_CHOICES, taughtBy(at).length)) : item.question.kind === 'hearNote' && !item.review ? 3 : CHOICES;
-        expect(item.choices).toHaveLength(tiles);
-        expect(new Set(item.choices).size).toBe(tiles);
+        if (!byEar) expect(item.choices).toHaveLength(tiles);
+        expect(new Set(item.choices).size).toBe(item.choices?.length);
         expect(item.choices).toContain(item.question.answer);
         expect([...(item.choices ?? [])].sort((a, b) => parseInt(a, 10) - parseInt(b, 10))).toEqual(item.choices);
       }
@@ -442,11 +453,14 @@ describe('answer tiles', () => {
     expect(new Set(tiles)).toEqual(new Set(['1,5']));
   });
 
-  it('are two in the lesson with two chords taught, and three from the lesson with three', () => {
-    const counts = (id: string) => new Set(SEEDS.slice(0, 20).flatMap((seed) => buildLesson(section, id, [], NEXT, seed).items.filter((item) => item.question.kind === 'nameChord').map((item) => item.choices?.length)));
-    expect(counts('five-chord')).toEqual(new Set([2]));
-    expect(counts('four-chord')).toEqual(new Set([3]));
-    expect(counts('charts-and-tunes')).toEqual(new Set([3]));
+  it('are two in the lesson with two chords taught, and three from the lesson with three, and by ear from the lesson after', () => {
+    const counts = (id: string, ear: boolean) => new Set(SEEDS.slice(0, 20).flatMap((seed) => buildLesson(section, id, [], NEXT, seed).items.filter((item) => item.question.kind === 'nameChord' && (item.question.presentation === 'hear') === ear).map((item) => item.choices?.length)));
+    expect(counts('five-chord', false)).toEqual(new Set([2]));
+    expect(counts('four-chord', false)).toEqual(new Set([3]));
+    // The 4 is taught in its own lesson and heard alone from the next, so there a chord heard is the 1 or the 5.
+    expect(counts('four-chord', true)).toEqual(new Set([2]));
+    expect(counts('low-note', true)).toEqual(new Set([3]));
+    expect(counts('charts-and-tunes', true)).toEqual(new Set([3]));
   });
 });
 
