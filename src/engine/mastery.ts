@@ -5,9 +5,9 @@
  */
 import { sectionPool } from './course';
 import type { SectionSpec } from './course';
-import { choicesFor } from './lesson';
+import { choicesFor, evenAnswer } from './lesson';
 import type { LessonItem } from './lesson';
-import { createQuestion, isGuided, isTested } from './questions';
+import { createQuestion, heardOnce, isGuided, isTested } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -39,18 +39,24 @@ function dealer(section: SectionSpec, random: Random) {
   for (const question of shuffled(cardPool(section), random)) decks.set(skillOfQuestion(question), [...(decks.get(skillOfQuestion(question)) ?? []), question]);
   // Two questions answered on the keys can read the same, such as finding home and finding 1. One of them is enough.
   const reads = (question: Question) => (typeof question.answer === 'string' ? question.id : question.prompt);
+  // A change is heard once, and a change with a chord left out shows its screen once, so the answer to one isn't the answer to another.
+  const sounds = (question: Question) => heardOnce(question) ?? question.id;
+  const fresh = (question: Question) => !used.has(question.id) && !used.has(reads(question)) && !used.has(sounds(question));
+  const mark = (question: Question) => void used.add(question.id).add(reads(question)).add(sounds(question));
   return {
     skills: [...decks.keys()],
-    use: (question: Question) => void used.add(question.id).add(reads(question)),
+    use: mark,
     /** A fresh question of a skill, one that `first` likes if there is one, or `undefined` when the skill has none left. */
     draw(skill: Skill, first: (question: Question) => boolean = () => false): Question | undefined {
-      const fresh = (decks.get(skill) ?? []).filter((question) => !used.has(question.id) && !used.has(reads(question)));
+      const unused = (decks.get(skill) ?? []).filter(fresh);
       // One change named whole is enough for a test or a practice lesson: four chords right at once, where one miss by ear is all a pass allows.
-      const light = whole ? fresh.filter((question) => !isWhole(question)) : fresh;
-      const left = light.length ? light : fresh;
-      const drawn = left.find(first) ?? left[0];
+      const light = whole ? unused.filter((question) => !isWhole(question)) : unused;
+      const left = light.length ? light : unused;
+      const found = left.find(first) ?? left[0];
+      // By ear, the answer is drawn first and the spacing second, so a chord asked once is as likely as the others to come again.
+      const drawn = found && evenAnswer(found, left, random, (list) => list[0] as Question);
       if (drawn && isWhole(drawn)) whole = true;
-      if (drawn) used.add(drawn.id).add(reads(drawn));
+      if (drawn) mark(drawn);
       return drawn;
     },
   };

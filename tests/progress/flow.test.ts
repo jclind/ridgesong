@@ -3,7 +3,7 @@ import type { Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { buildDailyReview, buildLesson, dueQuestionIds, inputsForRun } from '../../src/engine';
+import { buildDailyReview, buildLesson, dueQuestionIds, inputsForRun, reviewKey } from '../../src/engine';
 import type { BuiltLesson } from '../../src/engine';
 import { checkpointScore, checkpointVerdict, eventsForReview, firstVisitOver, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn } from '../../src/progress';
 import { createStore } from '../../src/store/store';
@@ -59,8 +59,8 @@ describe('section 1 from the first visit to the daily review', () => {
       store.record(COURSE, { type: 'end', run, result: 'completed' });
       expect(streak()).toMatchObject({ current: index + 1, todayDone: true, freezes: 2 });
       nextDay();
-      // Yesterday's miss is due today.
-      expect(dueQuestionIds(store.events(COURSE).filter((event) => event.type === 'answer'), store.today())).toContain(asked[0]);
+      // Yesterday's miss is due today. A chord or a note heard can come again in the same lesson, so it is the family that is due.
+      expect(dueQuestionIds(store.events(COURSE).filter((event) => event.type === 'answer'), store.today()).map(reviewKey)).toContain(reviewKey(asked[0] ?? ''));
     }
 
     // The checkpoint, failed first: three questions missed.

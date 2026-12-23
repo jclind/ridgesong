@@ -12,6 +12,7 @@ import { DEGREES } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import type { Key } from '../../engine/keys';
 import { VOICINGS } from '../../engine/progressions';
+import { BASS_VOICINGS } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 
@@ -110,7 +111,8 @@ const hearInC = heardIn(BACK);
 const SEVEN: readonly QuestionSpec[] = [{ kind: 'findNote', key: KEY, degree: 7 }, { kind: 'nameNote', key: KEY, degree: 7 }];
 /** A chord heard beside its answers, each of which can be played to compare. It is how G is first heard. */
 const compare = all(THREE, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'compare' }));
-const lowNote = all(THREE, (chord) => ({ kind: 'hearBass', key: KEY, chord }));
+/** A chord's low note, the chord in each of the three spacings a heard chord has. So a lesson can ask a low note twice, as it can a chord. */
+const lowNote: readonly QuestionSpec[] = [undefined, ...BASS_VOICINGS].flatMap((voicing) => all(THREE, (chord): QuestionSpec => ({ kind: 'hearBass', key: KEY, chord, ...(voicing ? { voicing } : {}) })));
 const change = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'followChange', key: KEY, steps: list }));
 const missing = (...changes: [Taught[], number][]) => all(changes, ([steps, place]) => ({ kind: 'fillChange', key: KEY, steps, missing: place }));
 const read = (...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => ({ kind: 'readChart', key: KEY, steps, bar }));
@@ -131,12 +133,13 @@ const MISSING = missing(
   [['1', '4', '1', '1'], 1], [['1', '5', '1', '1'], 1], [['1', '1', '1', '1'], 1],
   [['1', '1', '4', '1'], 2], [['1', '1', '5', '1'], 2], [['1', '1', '1', '1'], 2],
 );
-/** A chart of four bars in G, one bar's number asked for. Each of the three numbers is the answer as often as the others. */
+/** A chart of four bars in G, one bar's number asked for. Each bar asks for each of the three numbers once, so which bar is asked doesn't say what it holds. */
 const CHARTS = read(
-  [['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '4', '5', '1'], 3], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2],
-  [['4', '1', '5', '1'], 1], [['4', '1', '5', '1'], 0], [['1', '4', '1', '5'], 3], [['5', '1', '4', '1'], 1],
+  [['1', '4', '5', '1'], 0], [['4', '1', '5', '1'], 0], [['5', '1', '4', '1'], 0],
+  [['4', '1', '5', '1'], 1], [['1', '4', '5', '1'], 1], [['1', '5', '4', '1'], 1],
   // The chord a chart holds twice is not always the 1.
-  [['1', '4', '4', '5'], 3], [['1', '5', '5', '4'], 3], [['5', '5', '1', '4'], 2],
+  [['5', '5', '1', '4'], 2], [['1', '5', '4', '1'], 2], [['1', '4', '5', '1'], 2],
+  [['1', '4', '5', '1'], 3], [['1', '5', '5', '4'], 3], [['1', '4', '4', '5'], 3],
 );
 /** A chart in C written again in G. */
 const MOVED = moved(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4', '1', '5'], ['4', '1', '5', '1'], ['1', '1', '4', '5'], ['1', '4', '4', '5'], ['1', '5', '5', '4']);
@@ -147,15 +150,15 @@ const FOURS: Taught[][] = [['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4'
 const NAMED_IN_C = named(BACK, ...FOURS);
 const NAMED = named(KEY, ...FOURS);
 /**
- * The step before naming all four: two numbers show and two are named. Each thing the screen
- * can show has more than one answer, a place to name can hold a chord that is showing, and
- * none of these changes is one a lesson asks for whole, so an answer here isn't an answer there.
+ * The step before naming all four: two numbers show and two are named. The screen shows
+ * "1 ? ? 1" or "? ? 5 1", and each comes with every pair of the three chords, so what shows
+ * says nothing about what to name. A sitting hears a change once, so one asked here isn't
+ * asked whole after it.
  */
+const PAIRS = THREE.flatMap((first) => THREE.map((second): [Taught, Taught] => [first, second]));
 const TWO: [Taught[], number[]][] = [
-  // Each pair differs in one place, so which sounds repeat doesn't settle the answer.
-  [['1', '4', '4', '1'], [0, 3]], [['1', '5', '5', '1'], [0, 3]], [['1', '1', '5', '1'], [0, 3]], [['1', '1', '4', '1'], [0, 3]], [['1', '4', '1', '1'], [0, 3]], [['1', '5', '1', '1'], [0, 3]],
-  [['1', '4', '4', '5'], [0, 1]], [['1', '4', '5', '5'], [0, 1]], [['1', '4', '1', '4'], [0, 1]],
-  [['4', '4', '5', '1'], [2, 3]], [['5', '4', '5', '1'], [2, 3]], [['4', '5', '5', '1'], [2, 3]],
+  ...PAIRS.map(([a, b]): [Taught[], number[]] => [['1', a, b, '1'], [0, 3]]),
+  ...PAIRS.map(([a, b]): [Taught[], number[]] => [[a, b, '5', '1'], [2, 3]]),
 ];
 const TWO_TO_NAME = twoToName(BACK, ...TWO);
 const TWO_IN_G = twoToName(KEY, ...TWO);

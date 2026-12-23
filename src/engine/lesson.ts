@@ -7,9 +7,9 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, SectionId } from '../core/events';
 import { chordByNumber } from './chords';
 import type { ChordNumber } from './chords';
-import { LESSON_LENGTH, LESSON_REVIEWS, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
+import { LESSON_LENGTH, LESSON_REVIEWS, delayOf, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, familyMembers, heardNotes, isGuided, isListening, isTested, questionById, reviewKey } from './questions';
+import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOnce, isGuided, isListening, isTested, questionById, reviewKey } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -45,7 +45,8 @@ const byNumber = (a: string, b: string) => parseInt(a, 10) - parseInt(b, 10) || 
  * chords it holds, and other taught chords up to four. A phrase that finds home has its two endings. A chart that is moved has the same, each by its name in the new key. For a chord, the others are chords the section has taught by then
  * and no other, so a tile never names a chord the learner hasn't met. The one exception is
  * a lesson with a single chord taught, which borrows the next chord the section teaches so
- * there is something to choose between.
+ * there is something to choose between. By ear, a chord counts as taught once its listening
+ * delay has passed, so no tile names a chord the ear can't be asked yet.
  * Returns `undefined` for a question answered by tapping.
  */
 export function choicesFor(section: SectionSpec, at: number, question: Question, random: Random): readonly string[] | undefined {
@@ -63,6 +64,9 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
   if (kept?.includes(question.answer as string)) return [...kept];
   if (answerMode(question) !== 'label') return undefined;
   const answer = question.answer as string;
+  // By ear, a chord is on the tiles once the ear may be asked it alone. By sight, once it is taught.
+  const listening = isListening(question) && !isGuided(question);
+  const opens = (item: SectionSpec['chords'][number]) => taughtIn(section, item.idea) + (listening ? delayOf(section, item.idea) : 0);
   let others: string[];
   if (question.kind === 'hearNote' && section.noteTiles?.includes(answer)) {
     // The section asks for few enough notes by ear that they are the tiles, wherever the question is asked.
@@ -72,14 +76,14 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
   } else if (question.kind === 'hearBass') {
     // A low note is one of the notes the taught chords stand on, and the next chord's when only one is taught.
     const stands = (list: typeof section.chords) => [...new Set(list.map((item) => `${parseInt(item.chord, 10)}`))].filter((label) => label !== answer);
-    const taught = stands(section.chords.filter((item) => taughtIn(section, item.idea) <= at));
-    const ahead = stands(section.chords.filter((item) => taughtIn(section, item.idea) > at).sort((a, b) => taughtIn(section, a.idea) - taughtIn(section, b.idea))).filter((label) => !taught.includes(label));
+    const taught = stands(section.chords.filter((item) => opens(item) <= at));
+    const ahead = stands(section.chords.filter((item) => opens(item) > at).sort((a, b) => opens(a) - opens(b))).filter((label) => !taught.includes(label));
     others = [...shuffled(taught, random), ...ahead.slice(0, Math.max(0, FEWEST_CHOICES - 1 - taught.length))];
   } else {
     const rest = section.chords.filter((item) => item.chord !== answer);
-    const taught = rest.filter((item) => taughtIn(section, item.idea) <= at).map((item) => item.chord);
+    const taught = rest.filter((item) => opens(item) <= at).map((item) => item.chord);
     // The chords still to come, the soonest first, whatever order the section lists them in.
-    const ahead = rest.filter((item) => taughtIn(section, item.idea) > at).sort((a, b) => taughtIn(section, a.idea) - taughtIn(section, b.idea)).map((item) => item.chord);
+    const ahead = rest.filter((item) => opens(item) > at).sort((a, b) => opens(a) - opens(b)).map((item) => item.chord);
     others = [...shuffled(taught, random), ...ahead.slice(0, Math.max(0, FEWEST_CHOICES - 1 - taught.length))];
   }
   return [answer, ...others.slice(0, CHOICES - 1)].sort(byNumber);
@@ -90,6 +94,44 @@ function item(section: SectionSpec, at: number, question: Question, review: bool
   const own = tiles && typeof question.answer === 'string' && tiles.includes(question.answer) && answerMode(question) === 'label' ? tiles : undefined;
   const choices = own ?? choicesFor(section, at, question, random);
   return choices ? { question, choices, review } : { question, review };
+}
+
+/**
+ * By ear, a place's tiles are the answers its pool can have, so no tile is one the place never
+ * asks. `undefined` for a question by sight, one that lets each answer be played, or one from
+ * outside the pool.
+ */
+function placeTiles(pool: readonly Question[], drawn: Question): readonly string[] | undefined {
+  if (!isListening(drawn) || isGuided(drawn) || answerMode(drawn) !== 'label' || !pool.some(({ id }) => id === drawn.id)) return undefined;
+  const answers: string[] = [...new Set(pool.flatMap(({ answer }): string[] => (typeof answer === 'string' ? [answer] : [])))].sort(byNumber);
+  return answers.length >= FEWEST_CHOICES && answers.length <= CHOICES && answers.includes(drawn.answer as string) ? answers : undefined;
+}
+
+/**
+ * A question by ear in a spacing or an octave, drawn again: its answer first, from those
+ * `from` has for the same kind and key, and then one of that answer's spacings. Drawn the
+ * plain way, a chord asked once in one spacing would have fewer spacings left than the others,
+ * and be less likely than them to come again. `choose` takes the spacing, at random unless
+ * given.
+ */
+export function evenAnswer(drawn: Question, from: readonly Question[], random: Random, choose: (list: readonly Question[]) => Question = (list) => pick(list, random)): Question {
+  const heard = heardAs(drawn);
+  if (!heard) return drawn;
+  const kin = from.filter((question) => heardAs(question)?.asks === heard.asks);
+  const answer = pick([...new Set(kin.map((question) => heardAs(question)?.answer))], random);
+  return choose(kin.filter((question) => heardAs(question)?.answer === answer));
+}
+
+/** A list with the second of any two that `heardOnce` says a sitting may hold only one of left out. */
+function onceEach<Item extends { readonly question: Question }>(list: readonly Item[]): Item[] {
+  const seen = new Set<string>();
+  return list.filter(({ question }) => {
+    const once = heardOnce(question);
+    if (once === null) return true;
+    if (seen.has(once)) return false;
+    seen.add(once);
+    return true;
+  });
 }
 
 /** Whether a question may come back as a review. One that lets each answer be played first, or has no wrong answer, teaches and is done. */
@@ -219,7 +261,8 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const places = lesson.slots.filter((slot) => slot.yields).length;
   const family = seededRandom(`${seed}:${section.id}:${lessonId}:family`);
   const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier, family);
-  const reviews = lesson.review ? fewNotes([...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question))).slice(0, places) : fewNotes(due).slice(0, Math.min(LESSON_REVIEWS, places));
+  // Two due reviews can be the same change, or the same screen with a chord left out, which a sitting holds once.
+  const reviews = lesson.review ? fewNotes(onceEach([...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)))).slice(0, places) : fewNotes(onceEach(due)).slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
   // Due, met, and used all go by family, so a chord heard in one key or spacing counts as the same chord heard in another.
   const dueNow = new Map<string, ReviewItem>(reviewSchedule(answers, today).flatMap((entry) => (entry.dueDay <= today ? [[entry.family, entry] as const] : [])));
@@ -235,11 +278,13 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
     return ahead.length ? ahead : unmet.length ? unmet : pool;
   };
   /**
-   * What a lesson asks once. A chord heard in a named spacing is itself, so the same chord can
-   * come again in another key or spacing, and the last of three chords isn't known before it
-   * sounds. Everything else goes by family.
+   * What a lesson asks once. A chord heard in a named spacing is itself, and so is a low note
+   * and a note heard, so each can come again in another key, spacing, or octave, and the last
+   * of three isn't known before it sounds. A change is heard once, whole or with places given,
+   * and a change with a chord left out shows its screen once, so the answer to one isn't the
+   * answer to another. Everything else goes by family.
    */
-  const useKey = (question: Question) => (question.kind === 'nameChord' && question.presentation === 'hear' && question.voicing ? question.id : familyOf(question));
+  const useKey = (question: Question) => heardOnce(question) ?? (heardAs(question) ? question.id : familyOf(question));
   const uses = new Map<string, number>(reviews.map(({ question }) => [useKey(question), 1]));
   /** The families the lesson has asked from. */
   const asked = new Set<string>(reviews.map(({ question }) => familyOf(question)));
@@ -268,7 +313,9 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
       const apart = rested.filter((question) => !previous || familyOf(question) !== familyOf(previous));
       candidates = apart.length ? apart : rested;
     }
-    const chosen = turned(pick(lesson.kind === 'checkpoint' ? candidates : first(candidates), random));
+    const from = lesson.kind === 'checkpoint' ? candidates : first(candidates);
+    // By ear, the answer is drawn first and the spacing second, so each answer is as likely as the others every time.
+    const chosen = turned(evenAnswer(pick(from, random), from, random));
     uses.set(useKey(chosen), used(chosen) + 1);
     asked.add(familyOf(chosen));
     return chosen;
@@ -287,8 +334,9 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
       items.push(item(review.section, review.at, review.question, true, random));
       continue;
     }
-    const drawn = draw(slot.pool.map(createQuestion), items[items.length - 1]?.question);
-    items.push(item(section, at, drawn, false, random, tilesOf.get(drawn.id)));
+    const pool = slot.pool.map(createQuestion);
+    const drawn = draw(pool, items[items.length - 1]?.question);
+    items.push(item(section, at, drawn, false, random, tilesOf.get(drawn.id) ?? placeTiles(pool, drawn)));
   }
   return { section: section.id, lesson: lessonId, items };
 }
@@ -333,6 +381,9 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
       const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
       return from ? [{ question, from }] : [];
     }), entry, family);
+    // A change is heard once, and a screen with a chord left out shown once, as in a lesson.
+    const once = back && heardOnce(back.question);
+    if (back && once !== null && [...chosen.values()].some(({ question }) => heardOnce(question) === once)) continue;
     if (back) chosen.set(back.question.id, { question: back.question, review: true, section: back.from });
   }
 
@@ -341,6 +392,8 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const back = new Set<string>([...chosen.keys()].map(reviewKey));
   for (const question of shuffled(pool.filter(({ id }) => !back.has(reviewKey(id))), random).sort(bySeen)) {
     if (chosen.size >= length) break;
+    const once = heardOnce(question);
+    if (once !== null && [...chosen.values()].some((entry) => heardOnce(entry.question) === once)) continue;
     chosen.set(question.id, { question, review: false, section });
   }
 

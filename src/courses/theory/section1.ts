@@ -13,6 +13,7 @@ import type { ChordNumber, Degree } from '../../engine/chords';
 import { DEGREES } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import { VOICINGS } from '../../engine/progressions';
+import { BASS_VOICINGS, NOTE_OCTAVES } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 import { AMAZING_GRACE } from './amazing-grace';
@@ -89,7 +90,8 @@ const find = all(DEGREES.filter((degree) => degree !== 1), (degree: Degree) => (
 const nameNote = all(DEGREES, (degree: Degree) => ({ kind: 'nameNote', key: KEY, degree }));
 /** The notes this section's chords stand on, which are the only ones it asks for by ear. */
 const LOW: readonly Degree[] = [1, 4, 5];
-const hearNote = all(LOW, (degree) => ({ kind: 'hearNote', key: KEY, degree }));
+/** A note heard alone, in the octave from middle C or the one under it, so a lesson can ask a note twice without the last of three being known before it sounds. */
+const hearNote = [undefined, ...NOTE_OCTAVES].flatMap((octave) => all(LOW, (degree): QuestionSpec => ({ kind: 'hearNote', key: KEY, degree, ...(octave ? { octave } : {}) })));
 /** A note heard beside its answers, each of which can be played to compare. It is how a note is first heard. */
 const compareNote = all(LOW, (degree) => ({ kind: 'hearNote', key: KEY, degree, presentation: 'compare' }));
 const build = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'spellChord', key: KEY, chord }));
@@ -101,7 +103,8 @@ const see = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord'
 const hear = (...chords: Taught[]): readonly QuestionSpec[] => VOICINGS.flatMap((voicing) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'hear', voicing })));
 /** A chord heard beside its answers, each of which can be played to compare. It is how a chord is first heard. */
 const compare = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'compare' }));
-const lowNote = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'hearBass', key: KEY, chord }));
+/** A chord's low note, the chord in each of the three spacings a heard chord has. So a lesson can ask a low note twice, as it can a chord. */
+const lowNote = (...chords: Taught[]): readonly QuestionSpec[] => [undefined, ...BASS_VOICINGS].flatMap((voicing) => all(chords, (chord): QuestionSpec => ({ kind: 'hearBass', key: KEY, chord, ...(voicing ? { voicing } : {}) })));
 const change = (...steps: Taught[][]) => all(steps, (list) => ({ kind: 'followChange', key: KEY, steps: list }));
 const missing = (...changes: [Taught[], number][]) => all(changes, ([steps, place]) => ({ kind: 'fillChange', key: KEY, steps, missing: place }));
 const read = (...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => ({ kind: 'readChart', key: KEY, steps, bar }));
@@ -124,12 +127,13 @@ const MISSING = missing(
   [['1', '4', '1', '1'], 1], [['1', '5', '1', '1'], 1], [['1', '1', '1', '1'], 1],
   [['1', '1', '4', '1'], 2], [['1', '1', '5', '1'], 2], [['1', '1', '1', '1'], 2],
 );
-/** A chart of four bars, one bar's number asked for. Each of the three numbers is the answer as often as the others. */
+/** A chart of four bars, one bar's number asked for. Each bar asks for each of the three numbers once, so which bar is asked doesn't say what it holds. */
 const CHARTS = read(
-  [['1', '4', '5', '1'], 1], [['1', '4', '5', '1'], 2], [['1', '4', '5', '1'], 3], [['1', '5', '4', '1'], 1], [['1', '5', '4', '1'], 2],
-  [['4', '1', '5', '1'], 1], [['4', '1', '5', '1'], 0], [['1', '4', '1', '5'], 3], [['5', '1', '4', '1'], 1],
+  [['1', '4', '5', '1'], 0], [['4', '1', '5', '1'], 0], [['5', '1', '4', '1'], 0],
+  [['4', '1', '5', '1'], 1], [['1', '4', '5', '1'], 1], [['1', '5', '4', '1'], 1],
   // The chord a chart holds twice is not always the 1.
-  [['1', '4', '4', '5'], 3], [['1', '5', '5', '4'], 3], [['5', '5', '1', '4'], 2],
+  [['5', '5', '1', '4'], 2], [['1', '5', '4', '1'], 2], [['1', '4', '5', '1'], 2],
+  [['1', '4', '5', '1'], 3], [['1', '5', '5', '4'], 3], [['1', '4', '4', '5'], 3],
 );
 /** The chord under a word of the first visit's tune: "cross", "buns", "One", and "Two", each asked about once. */
 const UNDER = all([1, 2, 6, 10], (stop) => ({ kind: 'tuneChord', key: KEY, tune: BUNS, stop }));

@@ -231,7 +231,8 @@ export function taughtIn(section: SectionSpec, idea: IdeaId): number {
   return index < 0 ? Infinity : index + 1;
 }
 
-function delayOf(section: SectionSpec, idea: IdeaId): number {
+/** Lessons the ear waits after an idea is taught before a listening question may ask about it alone. */
+export function delayOf(section: SectionSpec, idea: IdeaId): number {
   return section.ideas.find((item) => item.id === idea)?.listeningDelay ?? 0;
 }
 

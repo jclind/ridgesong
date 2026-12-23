@@ -304,6 +304,8 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
     case 'hearNote':
       return {
         ...base, form: 'listen', what: 'note', cadence: midiOf(question.cadence), cadenceLabels: numbersOf(question.cadence), target: [inRange(question.midi)],
+        // A note in the octave under the keyboard sounds there. The keyboard shows the same letter.
+        ...(question.midi !== inRange(question.midi) ? { voiced: [question.midi] } : {}),
         // A compared note's tiles each play their own note, where the note itself sounds.
         ...(question.presentation === 'compare' ? { compare: choices.map(({ value }) => [inRange(heardNote(question.key, Number(value) as Degree))]) } : {}),
         choices, answer: question.answer, ...first,
