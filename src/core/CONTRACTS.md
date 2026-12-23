@@ -194,9 +194,27 @@ A subscriber that throws stops nothing. The other subscribers are still called, 
 
 The code is in `src/store`: `createStore` takes the backend, the clock, and the locks, and `openWebStore` wires the browser's own. `openWebStore` takes another clock in place of the device's, for a scripted run that moves the date.
 
+`carried` and `merge` are for sync. `carried` hands over every stored event of every course as it was stored, the ones this build can't read among them, so a newer build's events reach the learner's other devices. `merge` takes events from elsewhere by ID, the way `restore` takes a code: it reads them as a stored document is read, leaves out an entry with no ID or no course, saves the rest, and says how many were new.
+
 The store is the only code that writes saved progress, with one exception outside the shipped app: the state seeder in `src/dev` replaces it with text the store itself wrote to memory. A production build does not hold the seeder.
 
 The host mounts no screen until the store has loaded.
+
+## Sync
+
+Files: `src/sync`, and `firestore.rules` at the root of the repo.
+
+Sync puts a learner's events on a server, so every device signed in to one account holds the same log. Events never change and two logs merge by event ID, so sync is that merge with the server as the other side, and adds no kind of data.
+
+- Each event is one document, `learners/{uid}/events/{id}`, holding its course as `c`, the event as JSON text as `e`, and the moment the server took it in as `t`. The event goes as text because Firestore holds no list inside a list, and an answer's `keys` is one. Text keeps every event as it was, one this build can't read included.
+- The rules let a signed-in learner read and add only their own events. Nothing is changed in place: sending an event the server already holds is let through only when it sends the same course and the same text, so a device that lost track of what it sent can send it again. Nothing is deleted yet. The web config is public, and the rules are what protect the data.
+- A sync pulls first, then pushes. A pull asks for what the server took in after the last pull, in the server's order, and merges it through `Store.merge`. A push sends what `Store.carried` holds that the server doesn't, in batches of `PUSH_BATCH`. The store stays the only code that writes saved progress.
+- Sync pulls and pushes when it starts and when the entry asks it to, and pushes after every change to the store.
+- Sync keeps the last pull's place and the ID of every event it knows the server holds, under `ridgesong.sync.` and the account's ID in `localStorage`. That is no saved progress. Lost or unreadable, the next sync pulls everything and sends only what the server lacks.
+- A pull after the first starts `OVERLAP_SECONDS` before the last one stopped, since two events the server takes in at nearly the same moment can arrive out of order. Anything it brings back twice merges to nothing.
+- A failed pull or push changes nothing on the device. `Sync.problem()` says `offline` when the server didn't answer, `refused` when it said no, as for an account signed out, and `failed` for anything else, and the next sync tries again.
+- `firebase/*` is imported only by `src/sync/firestore.ts`, so the site holds none of Firebase until sync starts. `tests/sync/boundaries.test.ts` holds that.
+- `tests/sync/sync.test.ts` runs the loop against a server in memory, in `npm run check`. `npm run check:sync` runs the rules and the Firestore side against Firebase's emulator, which needs Java. It is not part of `npm run check`.
 
 ## Controllers
 
@@ -392,6 +410,7 @@ Saved events name a section and a lesson by ID and are never changed. So when a 
 - Screens import the types in `controller.ts` and reach everything else through `ctx`. A screen that asks questions also reads course data through the engine, and the rules in `src/progress` that say what comes next.
 - The lesson in `src/lesson` imports core, the engine, the progress rules, and `parts.ts` and `routes.ts` from the shell. It never imports the store or the sound engine. `tests/lesson/boundaries.test.ts` holds this.
 - Home, the course, the songbook, the pages after a lesson, and the streak page keep to the same list, and each names the few modules it reads from another screen. `tests/screens/boundaries.test.ts` holds this.
+- Sync in `src/sync` imports only core, and only its `firestore.ts` imports Firebase. `tests/sync/boundaries.test.ts` holds this.
 - The shell in `src/shell` imports core and the credits. The entry hands it the store, the clock, and the sound, so it names none of them. `tests/shell/boundaries.test.ts` holds this, and that only `router.ts` touches an address.
 
 ## Choices made here

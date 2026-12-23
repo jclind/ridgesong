@@ -16,10 +16,10 @@ import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
 import { JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
-import type { BackupCode, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
+import type { BackupCode, CarriedEvent, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
 import type { Streams } from './codec';
-import { countStored, emptyStored, holdsAll, idsOf, inOrder, journalEntry, journalText, lastDayStored, mergeStored, readableEvents, withEvent } from './document';
+import { countStored, emptyStored, holdsAll, idsOf, inOrder, journalEntry, journalText, lastDayStored, mergeStored, readableEvents, storedFromJson, withEvent } from './document';
 import type { StoredDocument, StoredEvent } from './document';
 
 /** The one part of Web Locks the store uses. The browser's own lock manager fits. */
@@ -447,6 +447,29 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return event;
     },
     settled,
+    carried() {
+      return Object.entries(known.courses).flatMap(([course, log]) => log.events.map((event) => ({ course, event })));
+    },
+    async merge(events: readonly CarriedEvent[]): Promise<number> {
+      const courses = new Map<CourseId, unknown[]>();
+      for (const item of events as readonly unknown[]) {
+        if (typeof item !== 'object' || item === null) continue;
+        const { course, event } = item as { course?: unknown; event?: unknown };
+        if (typeof course === 'string' && course !== '') courses.set(course, [...(courses.get(course) ?? []), event]);
+      }
+      // Read as a document is, so an entry with no ID is left out and everything else is kept as it came.
+      const document = storedFromJson({ version: STORAGE_VERSION, courses: Object.fromEntries([...courses].map(([course, list]) => [course, { events: list }])) });
+      if (!document) return 0;
+      const before = countStored(known);
+      const fresh = learn(document);
+      const added = countStored(known) - before;
+      if (fresh) {
+        tell();
+        void sync();
+      }
+      await settled();
+      return added;
+    },
     problem: currentProblem,
     subscribe(changed) {
       listeners.add(changed);

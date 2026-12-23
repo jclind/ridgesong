@@ -3,7 +3,7 @@
  * and the store that screens talk to. CONTRACTS.md has the rules.
  */
 import type { LocalDate } from './day';
-import type { EventDraft, ProgressEvent } from './events';
+import type { EventDraft, EventId, ProgressEvent } from './events';
 
 /** A course's ID, such as `theory`. The document is keyed by it. */
 export type CourseId = string;
@@ -40,6 +40,15 @@ export interface JournalEntry {
   readonly version: typeof JOURNAL_VERSION;
   readonly course: CourseId;
   readonly event: ProgressEvent;
+}
+
+/**
+ * One stored event as sync carries it: its course, and the event as it was stored. It may be
+ * one this build can't read, written by a newer build, and it is carried all the same.
+ */
+export interface CarriedEvent {
+  readonly course: CourseId;
+  readonly event: { readonly id: EventId } & Readonly<Record<string, unknown>>;
 }
 
 /** A backup code: the document, compressed and encoded as text. Restoring one merges by event ID. */
@@ -123,6 +132,13 @@ export interface Store {
   backupCode(): Promise<BackupCode>;
   /** Merges a backup code into saved progress, by event ID. Restoring the same code twice adds nothing. Never rejects. */
   restore(code: BackupCode): Promise<RestoreResult>;
+  /** Every stored event of every course, as stored, the ones this build can't read among them. Sync sends these. */
+  carried(): readonly CarriedEvent[];
+  /**
+   * Merges events from elsewhere into saved progress, by event ID, as `restore` does a code.
+   * Resolves to how many were new. An entry with no ID, or no course, is left out. Never rejects.
+   */
+  merge(events: readonly CarriedEvent[]): Promise<number>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
   /** Calls `changed` after the events or the problem change, from this page or another. Returns a function that stops it. */
