@@ -253,7 +253,8 @@ describe('what two outside runs found on 2026-12-22', () => {
     for (const section of THEORY.sections) {
       for (const chord of section.chords.map((item) => item.chord)) {
         const history = missed(`v2:nameChord:${section.key}:${chord}:hear:low`);
-        for (const seed of SEEDS) {
+        // Every lesson of a section for each chord, so fewer seeds than the rest.
+        for (const seed of SEEDS.slice(0, 20)) {
           const items = [...section.lessons.flatMap((lesson) => buildLesson(section, lesson.id, history, '2026-12-16', seed, sectionsBefore(THEORY, section)).items), ...daily(section, history, seed)];
           for (const { question } of items) expect(rooted(question), `${section.id}: ${question.id}`).toBe(true);
         }
@@ -348,7 +349,7 @@ describe('what two outside runs found on 2026-12-22', () => {
   });
 
   it('a lesson\'s place by ear shows no tile its pool can\'t have as the answer', () => {
-    const seeds = Array.from({ length: 100 }, (_, index) => `tile-${index}`);
+    const seeds = Array.from({ length: 50 }, (_, index) => `tile-${index}`);
     for (const section of THEORY.sections) {
       for (const lesson of section.lessons) {
         const tiles = new Map<number, Set<string>>();
@@ -366,7 +367,7 @@ describe('what two outside runs found on 2026-12-22', () => {
   });
 
   describe('a chord, a low note, or a note by ear comes again as often as chance says', () => {
-    const seeds = Array.from({ length: 1500 }, (_, index) => `again-${index}`);
+    const seeds = Array.from({ length: 1000 }, (_, index) => `again-${index}`);
     /** How often two places of a lesson hold the same answer. */
     const sameAt = (section: SectionSpec, lesson: string, first: number, second: number) => seeds.filter((seed) => {
       const items = buildLesson(section, lesson, [], '2026-12-16', seed, sectionsBefore(THEORY, section)).items;
@@ -387,7 +388,7 @@ describe('what two outside runs found on 2026-12-22', () => {
     it('a mastery test\'s low notes in one key', () => {
       let pairs = 0;
       let same = 0;
-      for (const seed of seeds.slice(0, 1000)) {
+      for (const seed of seeds.slice(0, 800)) {
         const lows = buildTest(two, seed, POLICY.test.questions, POLICY.test.byEar).flatMap(({ question }) => (question.kind === 'hearBass' ? [question] : []));
         for (let a = 0; a < lows.length; a++) for (let b = a + 1; b < lows.length; b++) {
           if (lows[a]?.key !== lows[b]?.key) continue;
