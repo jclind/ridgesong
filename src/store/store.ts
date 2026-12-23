@@ -80,6 +80,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   let writeFailed = false;
   let unreadable = false;
   let newerBuild = false;
+  /** True once `watch` handed over a newer build's text. Such text is theirs for the life of the page, even when the key reads older. */
+  let heardNewer = false;
+  /** True once `watch` handed over compressed text this browser can't open. It may hold events, so nothing is written over it. */
+  let heardSealed = false;
   let shownProblem: StoreProblem | null = null;
 
   const onError =
@@ -101,6 +105,12 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     }
   };
   const currentProblem = (): StoreProblem | null => (writeFailed ? 'write-failed' : newerBuild ? 'newer-build' : unreadable ? 'unreadable' : null);
+  /** The key read fine and holds a newer build's text, which this page leaves alone. */
+  const leaveToNewer = () => {
+    newerBuild = true;
+    writeFailed = false;
+  };
+  const isNewer = (decoded: Awaited<ReturnType<typeof decodeDocument>>) => decoded.kind === 'newer-build' || (decoded.kind === 'document' && decoded.document.version > STORAGE_VERSION);
 
   /** Takes in a document. Returns true when it held something new. */
   const learn = (document: StoredDocument): boolean => {
@@ -220,11 +230,19 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     const document = { ...known, version: STORAGE_VERSION };
     try {
       const text = await encodeDocument(document, streams);
-      if (gaveWay < GIVE_WAY && (await backend.read(STORAGE_KEY)) !== read) {
-        gaveWay += 1;
-        yielded = true;
-        again = true;
-        return;
+      const last = await backend.read(STORAGE_KEY);
+      if (last !== read) {
+        if (gaveWay < GIVE_WAY) {
+          gaveWay += 1;
+          yielded = true;
+          again = true;
+          return;
+        }
+        // Past five in a row the write goes ahead, except over a newer build's text.
+        if (last !== null && isNewer(await decodeDocument(last, streams))) {
+          leaveToNewer();
+          return;
+        }
       }
       await backend.write(STORAGE_KEY, text);
       seen = { text, count: countStored(document) };
@@ -243,7 +261,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     let told = false;
     for (const other of heard.splice(0)) {
       const decoded = await decodeDocument(other, streams);
-      if (decoded.kind === 'document' && decoded.document.version <= STORAGE_VERSION && learn(decoded.document)) told = true;
+      // In the app, `watch` hands over the copy the key doesn't read, and it may be the only one a newer build wrote.
+      if (isNewer(decoded)) heardNewer = true;
+      if (decoded.kind === 'no-decoder') heardSealed = true;
+      if (decoded.kind === 'document' && learn(decoded.document)) told = true;
     }
     if (await readJournal()) told = true;
     return (await readMergeWrite()) || told;
@@ -257,8 +278,14 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       writeFailed = true;
       return false;
     }
+    if (heardSealed) {
+      // As with stored text this browser can't open: leave it alone.
+      writeFailed = true;
+      return false;
+    }
     if (seen && text === seen.text) {
-      if (countStored(known) === seen.count) {
+      if (heardNewer) leaveToNewer();
+      else if (countStored(known) === seen.count) {
         writeFailed = false;
         saved = known;
       } else await write(text);
@@ -276,7 +303,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       }
       if (decoded.kind === 'newer-build') {
         // A newer build's text in a layout this build can't read. It is theirs: nothing is copied or written.
-        newerBuild = true;
+        leaveToNewer();
         return false;
       }
       if (decoded.kind === 'unreadable') {
@@ -294,8 +321,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       }
     }
     const changed = learn(stored);
-    if (stored.version > STORAGE_VERSION) {
-      newerBuild = true;
+    if (stored.version > STORAGE_VERSION || heardNewer) {
+      leaveToNewer();
       return changed;
     }
     newerBuild = false;
@@ -427,7 +454,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     },
     async backupCode(): Promise<BackupCode> {
       await settled();
-      return encodeDocument(known, streams);
+      // A newer build's document keeps its version. This build's own is written as this build writes it.
+      return encodeDocument(newerBuild ? known : { ...known, version: STORAGE_VERSION }, streams);
     },
     async restore(code: BackupCode): Promise<RestoreResult> {
       const decoded = await decodeDocument(code, streams, RESTORE_LIMIT);

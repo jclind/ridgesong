@@ -8,7 +8,7 @@
  */
 import { cardRidge } from '../cards/ridge';
 import type { Cancel, Ctx, Mount } from '../core/controller';
-import type { RestoreResult } from '../core/storage';
+import type { RestoreResult, StoreProblem } from '../core/storage';
 import type { CourseSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
 import { sectionNow } from '../lesson/next';
@@ -80,10 +80,12 @@ const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? on
 export const savedSaid = ({ lessons, cards, streak }: Saved) => `${count(lessons, 'lesson')}, ${count(cards, 'card')}, a ${streak} day streak`;
 
 /** What the page says after a code is pasted. */
-export function restoreSaid(result: RestoreResult, saved: Saved, kept = true, place: Place = 'browser'): { readonly text: string; readonly good: boolean } {
+export function restoreSaid(result: RestoreResult, saved: Saved, problem: StoreProblem | null = null, place: Place = 'browser'): { readonly text: string; readonly good: boolean } {
   const { here } = WORDS[place];
-  // The code was read, and the browser would not keep it. Saying Restored would be untrue after a reload.
-  if (result.ok && !kept) return { good: false, text: `${here} couldn't save it. Free some storage space, then paste the code again.` };
+  // The code was read, and nothing kept it. Saying Restored would be untrue after a reload.
+  if (result.ok && problem === 'write-failed') return { good: false, text: `${here} couldn't save it. Free some storage space, then paste the code again.` };
+  // A newer build's text is saved here, and this page leaves it alone. The newer build loads on a reload and keeps the code.
+  if (result.ok && problem === 'newer-build') return { good: false, text: 'A newer Ridgesong saved your progress here. Reload this page, then paste the code again.' };
   if (!result.ok) {
     return result.reason === 'newer-build'
       ? { good: false, text: 'That code is from a newer Ridgesong. Reload this page, then paste it again.' }
@@ -296,9 +298,9 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
         restoring = false;
       }
       if (ctx.signal.aborted) return;
-      const kept = ctx.store.problem() !== 'write-failed';
-      said = restoreSaid(result, savedOf(ctx, course), kept, place);
-      restored = result.ok && result.added > 0 && kept;
+      const problem = ctx.store.problem();
+      said = restoreSaid(result, savedOf(ctx, course), problem, place);
+      restored = result.ok && result.added > 0 && problem !== 'write-failed' && problem !== 'newer-build';
       draw();
       ctx.live.say(said.text, result.ok ? 'polite' : 'assertive');
       if (!restored) el.querySelector<HTMLTextAreaElement>('#code')?.focus({ preventScroll: true });

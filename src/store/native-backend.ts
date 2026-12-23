@@ -6,8 +6,11 @@
  *
  * Neither copy is always the newer one. WebKit puts `localStorage` on disk a moment after
  * the call, so an app killed in that moment can come back with an older text there than in
- * its file. At open the file's text is handed to the store as if another writer had stored
- * it, and the store merges the two by event ID.
+ * its file, and a file write that failed leaves the file the older one. So when the two
+ * differ at open, the store reads the file, `localStorage`'s text is handed over as if
+ * another writer had stored it, and the store merges the two by event ID. The file is the
+ * copy that lasts, so until a write has put the merged text in both, the file is what a
+ * save is confirmed against.
  */
 import { STORAGE_KEY } from '../core/storage';
 import type { StorageBackend, Store } from '../core/storage';
@@ -30,12 +33,19 @@ export interface AppFiles {
 /**
  * `fast` is read and written first. `files` keeps a copy that outlasts it. A write is
  * confirmed only once both have it, so the journal keeps an event until its file copy has
- * landed. `kept` is the files' text for keys whose file differed from `fast` at open, and
- * `watch` hands it to the store.
+ * landed. `behind` holds, for each key whose copies differed at open, `localStorage`'s text
+ * then. Until a write lands in both, a read of that key reads the file, and rejects while the
+ * file can't be read, so nothing is written over it blind. `watch` hands the store that text.
  */
-export function mirroredBackend(fast: StorageBackend, files: AppFiles, kept: ReadonlyMap<string, string> = new Map()): StorageBackend {
+export function mirroredBackend(fast: StorageBackend, files: AppFiles, behind: ReadonlyMap<string, string> = new Map()): StorageBackend {
+  const differs = new Map(behind);
   return {
     async read(key) {
+      if (differs.has(key)) {
+        // A missing file holds nothing to lose, so the key reads as `localStorage` has it.
+        const file = await files.read(key);
+        if (file !== null) return file;
+      }
       const text = await fast.read(key);
       if (text !== null) return text;
       // A file that is there and can't be read rejects, so the store never writes over it blind.
@@ -49,6 +59,7 @@ export function mirroredBackend(fast: StorageBackend, files: AppFiles, kept: Rea
       const stored = fast.write(key, text);
       const copied = files.write(key, text);
       await Promise.all([stored, copied]);
+      differs.delete(key);
     },
     async keys(prefix) {
       const [here, there] = await Promise.all([fast.keys(prefix), files.keys(prefix)]);
@@ -58,9 +69,9 @@ export function mirroredBackend(fast: StorageBackend, files: AppFiles, kept: Rea
       await Promise.all([fast.remove(key), files.remove(key)]);
     },
     watch(key, changed) {
-      const file = kept.get(key);
+      const text = behind.get(key);
       // Handed over at once, inside the call, so the store's first pass merges it before it writes anything.
-      if (file !== undefined) changed(file);
+      if (text !== undefined) changed(text);
       return () => {};
     },
   };
@@ -73,14 +84,19 @@ export interface NativeStoreOptions {
 }
 
 /**
- * The backend at open: reads the file and `localStorage` once, and keeps the file's text for
- * `watch` when the two differ. A file that can't be read here is left to `read`, which
- * refuses when `localStorage` has lost the key too.
+ * The backend at open: reads the file and `localStorage` once. With the two the same, or
+ * nothing in `localStorage`, there is nothing to settle. A missing file is given
+ * `localStorage`'s text, which loses nothing. Any other difference, a file that can't be read
+ * included, is left for the store to settle through `behind`.
  */
 export async function openMirror(fast: StorageBackend, files: AppFiles): Promise<StorageBackend> {
-  const [file, here] = await Promise.all([files.read(STORAGE_KEY).catch(() => null), fast.read(STORAGE_KEY).catch(() => null)]);
-  // Only a file that differs from a text `localStorage` still has. With none there, `read` brings the file back itself.
-  return mirroredBackend(fast, files, new Map(file !== null && here !== null && file !== here ? [[STORAGE_KEY, file]] : []));
+  const [file, here] = await Promise.all([
+    files.read(STORAGE_KEY).then((text) => ({ text }), () => null),
+    fast.read(STORAGE_KEY).catch(() => null),
+  ]);
+  if (here === null || file?.text === here) return mirroredBackend(fast, files);
+  if (file?.text === null && (await files.write(STORAGE_KEY, here).then(() => true, () => false))) return mirroredBackend(fast, files);
+  return mirroredBackend(fast, files, new Map([[STORAGE_KEY, here]]));
 }
 
 /** The store for the page inside the iOS app. */
