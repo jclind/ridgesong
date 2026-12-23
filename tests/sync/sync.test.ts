@@ -7,14 +7,19 @@ import type { SyncMemory } from '../../src/sync';
 import { RemoteError } from '../../src/sync/remote';
 import type { Remote, RemoteFailure } from '../../src/sync/remote';
 import { fakeLocks, origin } from '../support/origin';
+import type { Tab } from '../support/origin';
 
 const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
 const answer = (questionId: `v${number}:${string}`): EventDraft => ({ type: 'answer', run, questionId, correct: true });
 
-/** One account's events on a server: each kept once, in the order the server took them in. */
-function server() {
+/**
+ * One account's events on a server: each kept once, in the order the server took them in.
+ * A pull that overlaps starts `overlap` entries early. `pullsLeft` fails every pull after that many.
+ */
+function server(overlap = 0) {
   const held: { id: string; course: string; text: string }[] = [];
   let down: RemoteFailure | null = null;
+  const limits = { pullsLeft: Infinity };
   const pushes: number[] = [];
   const remote = (): Remote => ({
     push(list) {
@@ -23,14 +28,15 @@ function server() {
       for (const { course, event } of list) if (!held.some(({ id }) => id === event.id)) held.push({ id: event.id, course, text: JSON.stringify(event) });
       return Promise.resolve();
     },
-    pull(after, page) {
-      if (down) return Promise.reject(new RemoteError(down));
-      const from = after === null ? 0 : Number(after);
+    pull(after, page, early) {
+      if (down || limits.pullsLeft <= 0) return Promise.reject(new RemoteError(down ?? 'offline'));
+      limits.pullsLeft -= 1;
+      const from = after === null ? 0 : Math.max(0, Number(after) - (early ? overlap : 0));
       const slice = held.slice(from, from + page);
       return Promise.resolve({ events: slice.map(({ course, text }) => ({ course, event: JSON.parse(text) as CarriedEvent['event'] })), cursor: slice.length ? String(from + slice.length) : after, read: slice.length });
     },
   });
-  return { held, pushes, remote, fail: (failure: RemoteFailure | null) => void (down = failure) };
+  return { held, pushes, remote, limits, fail: (failure: RemoteFailure | null) => void (down = failure) };
 }
 
 function memory(): SyncMemory & { text: string | null } {
@@ -45,7 +51,7 @@ function memory(): SyncMemory & { text: string | null } {
   return box;
 }
 
-const openStore = (): Promise<Store> => createStore({ backend: origin().tab(), now: () => Date.parse('2026-12-23T15:00:00Z'), timeZone: 'America/New_York', locks: fakeLocks() });
+const openStore = (tab: Tab = origin().tab()): Promise<Store> => createStore({ backend: tab, now: () => Date.parse('2026-12-23T15:00:00Z'), timeZone: 'America/New_York', locks: fakeLocks() });
 const ids = (store: Store) => store.carried().map(({ event }) => event.id).sort();
 
 describe('sync', () => {
@@ -156,5 +162,58 @@ describe('sync', () => {
     await startSync({ store: laptop, remote: account.remote(), memory: memory() }).now();
     expect(laptop.carried()).toEqual([{ course: 'theory', event: { id: 'newer', type: 'hint', day: '2026-12-23', at: 1 } }]);
     expect(laptop.events('theory')).toEqual([]);
+  });
+
+  it('keeps its place only once the events it pulled are saved, so a pull whose save failed comes again after a reload', async () => {
+    const account = server();
+    const phone = await openStore();
+    for (const id of ['1', '4']) phone.record('theory', answer(`v1:spellChord:C:${id}`));
+    await startSync({ store: phone, remote: account.remote(), memory: memory() }).now();
+    const laptop = origin();
+    const tab = laptop.tab();
+    const kept = memory();
+    const before = await openStore(tab);
+    tab.failWrites = true;
+    const sync = startSync({ store: before, remote: account.remote(), memory: kept });
+    await sync.now();
+    expect(sync.problem()).toBe('failed');
+    sync.stop();
+    // The page is reloaded once storage works again: the pull starts where it did, and brings the events back.
+    const after = await openStore(laptop.tab());
+    expect(after.carried()).toEqual([]);
+    await startSync({ store: after, remote: account.remote(), memory: kept }).now();
+    expect(ids(after)).toEqual(ids(phone));
+  });
+
+  it('goes on past a page that started early and held only events pulled before', async () => {
+    const account = server(3);
+    const [phone, laptop] = [await openStore(), await openStore()];
+    for (let index = 0; index < 6; index++) phone.record('theory', answer(`v1:spellChord:C:${index % 2 ? '1' : '4'}`));
+    const onPhone = startSync({ store: phone, remote: account.remote(), memory: memory() });
+    await onPhone.now();
+    const onLaptop = startSync({ store: laptop, remote: account.remote(), memory: memory(), pullPage: 3 });
+    await onLaptop.now();
+    for (let index = 0; index < 2; index++) phone.record('theory', answer('v1:spellChord:C:5'));
+    await phone.settled();
+    await onPhone.now();
+    await onLaptop.now();
+    expect(ids(laptop)).toEqual(ids(phone));
+    expect(ids(laptop)).toHaveLength(8);
+  });
+
+  it('still says a pull failed after a push that had nothing to send', async () => {
+    const account = server();
+    const [phone, laptop] = [await openStore(), await openStore()];
+    for (let index = 0; index < 4; index++) phone.record('theory', answer(`v1:spellChord:C:${index % 2 ? '1' : '4'}`));
+    await startSync({ store: phone, remote: account.remote(), memory: memory() }).now();
+    // The first page comes, and its merge asks for a push. The second page doesn't.
+    account.limits.pullsLeft = 1;
+    const sync = startSync({ store: laptop, remote: account.remote(), memory: memory(), pullPage: 2 });
+    // The sync that starts on its own, with no second pull asked for after it.
+    for (let wait = 0; wait < 50 && laptop.carried().length < 2; wait++) await new Promise((resolve) => setTimeout(resolve, 1));
+    await laptop.settled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(laptop.carried()).toHaveLength(2);
+    expect(sync.problem()).toBe('offline');
   });
 });

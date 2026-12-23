@@ -69,11 +69,15 @@ export function startSync(options: SyncOptions): Sync {
   const pushBatch = options.pushBatch ?? PUSH_BATCH;
   const pullPage = options.pullPage ?? PULL_PAGE;
   let known: Known | null = null;
+  /** Why the last pull, and the last push, didn't go through. A push that worked says nothing about a pull that didn't. */
+  const failed: { pull: RemoteFailure | null; push: RemoteFailure | null } = { pull: null, push: null };
   let failure: RemoteFailure | null = null;
   const listeners = new Set<() => void>();
-  const fail = (next: RemoteFailure | null) => {
-    if (next === failure) return;
-    failure = next;
+  const fail = (step: 'pull' | 'push', next: RemoteFailure | null) => {
+    failed[step] = next;
+    const now = failed.pull ?? failed.push;
+    if (now === failure) return;
+    failure = now;
     for (const changed of [...listeners]) {
       try {
         changed();
@@ -106,14 +110,19 @@ export function startSync(options: SyncOptions): Sync {
   const pull = async (held: Known) => {
     for (let first = true; ; first = false) {
       const from = held.cursor;
-      const pulled = await remote.pull(from, pullPage, first && from !== null);
-      // Known as the server's before the merge, so the push the merge sets off doesn't send them back.
-      for (const { event } of pulled.events) held.sent.add(event.id);
+      const overlap = first && from !== null;
+      const pulled = await remote.pull(from, pullPage, overlap);
       await store.merge(pulled.events);
+      // Held only in this page's memory, the events would be gone after a reload, and a place kept past them would never pull them again.
+      const kept = store.problem();
+      if (kept === 'write-failed' || kept === 'newer-build') throw new RemoteError('failed');
+      for (const { event } of pulled.events) held.sent.add(event.id);
       held.cursor = pulled.cursor;
       await remember(held);
-      // A full page that didn't move the cursor would come back the same forever.
-      if (pulled.read < pullPage || pulled.cursor === from) return;
+      if (pulled.read < pullPage) return;
+      // A page that started early can be all events pulled before, and end where the last pull did. The next page starts from there.
+      // Any other full page that didn't move the cursor would come back the same forever.
+      if (!overlap && pulled.cursor === from) return;
     }
   };
 
@@ -138,13 +147,23 @@ export function startSync(options: SyncOptions): Sync {
       while (wanted) {
         const { pull: pulling } = wanted;
         wanted = null;
+        const held = await recall();
+        const failureOf = (error: unknown) => (error instanceof RemoteError ? error.failure : 'failed');
+        if (pulling) {
+          try {
+            await pull(held);
+            fail('pull', null);
+          } catch (error) {
+            fail('pull', failureOf(error));
+            // With the pull refused or offline, the push would be too.
+            continue;
+          }
+        }
         try {
-          const held = await recall();
-          if (pulling) await pull(held);
           await push(held);
-          fail(null);
+          fail('push', null);
         } catch (error) {
-          fail(error instanceof RemoteError ? error.failure : 'failed');
+          fail('push', failureOf(error));
         }
       }
       running = null;
