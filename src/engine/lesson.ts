@@ -101,7 +101,7 @@ function item(section: SectionSpec, at: number, question: Question, review: bool
  * asks. `undefined` for a question by sight, one that lets each answer be played, or one from
  * outside the pool.
  */
-function placeTiles(pool: readonly Question[], drawn: Question): readonly string[] | undefined {
+export function placeTiles(pool: readonly Question[], drawn: Question): readonly string[] | undefined {
   if (!isListening(drawn) || isGuided(drawn) || answerMode(drawn) !== 'label' || !pool.some(({ id }) => id === drawn.id)) return undefined;
   const answers: string[] = [...new Set(pool.flatMap(({ answer }): string[] => (typeof answer === 'string' ? [answer] : [])))].sort(byNumber);
   return answers.length >= FEWEST_CHOICES && answers.length <= CHOICES && answers.includes(drawn.answer as string) ? answers : undefined;
@@ -112,14 +112,17 @@ function placeTiles(pool: readonly Question[], drawn: Question): readonly string
  * `from` has for the same kind and key, and then one of that answer's spacings. Drawn the
  * plain way, a chord asked once in one spacing would have fewer spacings left than the others,
  * and be less likely than them to come again. `choose` takes the spacing, at random unless
- * given.
+ * given. `as` says what a question asks and its answer, `heardAs` unless given.
  */
-export function evenAnswer(drawn: Question, from: readonly Question[], random: Random, choose: (list: readonly Question[]) => Question = (list) => pick(list, random)): Question {
-  const heard = heardAs(drawn);
+export function evenAnswer(
+  drawn: Question, from: readonly Question[], random: Random,
+  choose: (list: readonly Question[]) => Question = (list) => pick(list, random), as: typeof heardAs = heardAs,
+): Question {
+  const heard = as(drawn);
   if (!heard) return drawn;
-  const kin = from.filter((question) => heardAs(question)?.asks === heard.asks);
-  const answer = pick([...new Set(kin.map((question) => heardAs(question)?.answer))], random);
-  return choose(kin.filter((question) => heardAs(question)?.answer === answer));
+  const kin = from.filter((question) => as(question)?.asks === heard.asks);
+  const answer = pick([...new Set(kin.map((question) => as(question)?.answer))], random);
+  return choose(kin.filter((question) => as(question)?.answer === answer));
 }
 
 /** A list with the second of any two that `heardOnce` says a sitting may hold only one of left out. */

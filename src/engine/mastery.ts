@@ -5,9 +5,9 @@
  */
 import { sectionPool } from './course';
 import type { SectionSpec } from './course';
-import { choicesFor, evenAnswer } from './lesson';
+import { choicesFor, evenAnswer, placeTiles } from './lesson';
 import type { LessonItem } from './lesson';
-import { createQuestion, heardOnce, isGuided, isTested } from './questions';
+import { createQuestion, heardAs, heardOnce, isGuided, isTested } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -29,6 +29,17 @@ export function cardPool(section: SectionSpec): readonly Question[] {
   // A question that lets each answer be played teaches and doesn't test.
   return [...sectionPool(section), ...section.testOnly.map(createQuestion)].filter((question) => isTested(question) && !isGuided(question));
 }
+
+/**
+ * What a question asks and its answer, as `heardAs` gives them, and for a word of a tune, the
+ * tune in its key and the chord under the word. A tune has fewer words over one chord than over
+ * another, so a test picks the chord first and then a word over it.
+ */
+const askedAs = (question: Question) => heardAs(question) ?? (question.kind === 'tuneChord' ? { asks: `tuneChord:${question.key}:${question.tune}`, answer: question.answer } : null);
+
+/** The questions about the same tune in the same key as `question`. */
+const sameTune = (pool: readonly Question[], question: Question) =>
+  question.kind === 'tuneChord' ? pool.filter((other) => other.kind === 'tuneChord' && other.tune === question.tune && other.key === question.key) : [];
 
 /** Draws a section's questions with none repeated, and gives them out by skill. */
 function dealer(section: SectionSpec, random: Random) {
@@ -53,8 +64,8 @@ function dealer(section: SectionSpec, random: Random) {
       const light = whole ? unused.filter((question) => !isWhole(question)) : unused;
       const left = light.length ? light : unused;
       const found = left.find(first) ?? left[0];
-      // By ear, the answer is drawn first and the spacing second, so a chord asked once is as likely as the others to come again.
-      const drawn = found && evenAnswer(found, left, random, (list) => list[0] as Question);
+      // By ear, the answer is drawn first and the spacing or the word second, so each chord is as likely as the others.
+      const drawn = found && evenAnswer(found, left, random, (list) => list[0] as Question, askedAs);
       if (drawn && isWhole(drawn)) whole = true;
       if (drawn) mark(drawn);
       return drawn;
@@ -133,12 +144,17 @@ function spread(section: SectionSpec, count: number, tune: number, random: Rando
   return all;
 }
 
-/** A question as a card asks it: every chord the section teaches may be among its answer tiles. */
-const asked = (section: SectionSpec, questions: readonly Question[], random: Random): readonly LessonItem[] =>
-  questions.map((question) => {
-    const choices = choicesFor(section, Infinity, question, random);
+/**
+ * A question as a card asks it: every chord the section teaches may be among its answer tiles.
+ * A word of a tune has the chords under the tune's other words the card may ask, so no tile is one the tune never has.
+ */
+const asked = (section: SectionSpec, questions: readonly Question[], random: Random): readonly LessonItem[] => {
+  const pool = cardPool(section);
+  return questions.map((question) => {
+    const choices = placeTiles(sameTune(pool, question), question) ?? choicesFor(section, Infinity, question, random);
     return choices ? { question, choices, review: false } : { question, review: false };
   });
+};
 
 /**
  * A mastery test: `count` different questions, from every skill the section teaches, `byEar` of them answered by ear
