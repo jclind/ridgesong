@@ -336,6 +336,17 @@ describe('what two outside runs found on 2026-12-22', () => {
     }
   });
 
+  it('two due reviews of one change come back as one, in a lesson and in the daily review', () => {
+    const second = THEORY.sections.find(({ id }) => id === 'key-of-g');
+    if (!second) throw new Error('no section 2');
+    const history = [...missed('v1:pickChange:G:1-4-5-1'), ...missed('v1:pickChange:G:1-4-5-1:0.3')];
+    const heard = (items: readonly LessonItem[]) => items.filter(({ question }) => question.kind === 'pickChange' && question.key === 'G' && question.steps.join('-') === '1-4-5-1').length;
+    for (const seed of SEEDS) {
+      expect(heard(buildLesson(second, 'tune-you-earned', history, '2026-12-16', seed, sectionsBefore(THEORY, second)).items), seed).toBe(1);
+      expect(heard(daily(second, history, seed)), seed).toBe(1);
+    }
+  });
+
   it('a lesson\'s place by ear shows no tile its pool can\'t have as the answer', () => {
     const seeds = Array.from({ length: 100 }, (_, index) => `tile-${index}`);
     for (const section of THEORY.sections) {

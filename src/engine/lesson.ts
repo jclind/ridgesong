@@ -122,6 +122,18 @@ export function evenAnswer(drawn: Question, from: readonly Question[], random: R
   return choose(kin.filter((question) => heardAs(question)?.answer === answer));
 }
 
+/** A list with the second of any two that `heardOnce` says a sitting may hold only one of left out. */
+function onceEach<Item extends { readonly question: Question }>(list: readonly Item[]): Item[] {
+  const seen = new Set<string>();
+  return list.filter(({ question }) => {
+    const once = heardOnce(question);
+    if (once === null) return true;
+    if (seen.has(once)) return false;
+    seen.add(once);
+    return true;
+  });
+}
+
 /** Whether a question may come back as a review. One that lets each answer be played first, or has no wrong answer, teaches and is done. */
 const asksAgain = (question: Question) => isTested(question) && !isGuided(question);
 
@@ -249,7 +261,8 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const places = lesson.slots.filter((slot) => slot.yields).length;
   const family = seededRandom(`${seed}:${section.id}:${lessonId}:family`);
   const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier, family);
-  const reviews = lesson.review ? fewNotes([...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question))).slice(0, places) : fewNotes(due).slice(0, Math.min(LESSON_REVIEWS, places));
+  // Two due reviews can be the same change, or the same screen with a chord left out, which a sitting holds once.
+  const reviews = lesson.review ? fewNotes(onceEach([...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)))).slice(0, places) : fewNotes(onceEach(due)).slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
   // Due, met, and used all go by family, so a chord heard in one key or spacing counts as the same chord heard in another.
   const dueNow = new Map<string, ReviewItem>(reviewSchedule(answers, today).flatMap((entry) => (entry.dueDay <= today ? [[entry.family, entry] as const] : [])));
@@ -368,6 +381,9 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
       const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
       return from ? [{ question, from }] : [];
     }), entry, family);
+    // A change is heard once, and a screen with a chord left out shown once, as in a lesson.
+    const once = back && heardOnce(back.question);
+    if (back && once !== null && [...chosen.values()].some(({ question }) => heardOnce(question) === once)) continue;
     if (back) chosen.set(back.question.id, { question: back.question, review: true, section: back.from });
   }
 
@@ -376,6 +392,8 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const back = new Set<string>([...chosen.keys()].map(reviewKey));
   for (const question of shuffled(pool.filter(({ id }) => !back.has(reviewKey(id))), random).sort(bySeen)) {
     if (chosen.size >= length) break;
+    const once = heardOnce(question);
+    if (once !== null && [...chosen.values()].some((entry) => heardOnce(entry.question) === once)) continue;
     chosen.set(question.id, { question, review: false, section });
   }
 
