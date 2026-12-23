@@ -88,7 +88,9 @@ describe('a review family', () => {
   it('lists every question in it, each of which names the same family', () => {
     const members = familyMembers('hear:4') ?? [];
     const ids = members.map(({ id }) => id);
-    expect(ids).toEqual(expect.arrayContaining(['v1:nameChord:C:4:hear', 'v2:nameChord:C:4:hear:low', 'v2:nameChord:C:4:hear:mid', 'v2:nameChord:C:4:hear:wide', 'v1:nameChord:G:4:hear', 'v2:nameChord:G:4:hear:wide']));
+    expect(ids).toEqual(expect.arrayContaining(['v1:nameChord:C:4:hear', 'v2:nameChord:C:4:hear:low', 'v2:nameChord:C:4:hear:mid', 'v2:nameChord:C:4:hear:wide', 'v2:nameChord:G:4:hear:wide']));
+    // Version 1 played the 4 in G as C E G from middle C's G up, with G as its low note, so the family doesn't come back as it.
+    expect(ids).not.toContain('v1:nameChord:G:4:hear');
     expect(new Set(ids).size).toBe(ids.length);
     for (const { id } of members) expect(reviewKey(id)).toBe('hear:4');
     for (const { id } of familyMembers('hearNote:5') ?? []) expect(reviewKey(id)).toBe('hearNote:5');

@@ -10,6 +10,7 @@ import type { ChordNumber } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, LessonTune, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import type { Key } from '../../engine/keys';
 import { VOICINGS } from '../../engine/progressions';
+import { createQuestion } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 
@@ -253,6 +254,8 @@ export const SECTION_3: SectionSpec = {
   tune: { id: TUNE, ...TUNES[TUNE] },
   // The pickup note, then the first and third beat of every bar, so the stops fall two beats apart as the tune plays.
   ridge: [0, 1, 3, 5, 7, 9, 11, 13],
+  // Each phrase comes with the 1 and the 6m as its endings and never the 4 or the 5, so those two are its tiles wherever it is asked.
+  tilesOf: new Map(HEARD_ENDINGS.map((spec) => [createQuestion(spec).id, ENDING_TILES])),
   card: {
     words: 'Should auld ac-quain-tance be for-got, and days of auld lang syne',
     beat: 0.55,

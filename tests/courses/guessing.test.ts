@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
-import { buildLesson, buildTest, cardPool, createQuestion, isGuided, isListening, sectionsBefore } from '../../src/engine';
-import type { LessonItem, QuestionSpec, SectionSpec } from '../../src/engine';
+import { buildDailyReview, buildLesson, buildPractice, buildTest, cardPool, createQuestion, heardNotes, isGuided, isListening, isTested, pitchClass, sectionPool, sectionsBefore, voiceRooted } from '../../src/engine';
+import type { ChordNumber, LessonItem, Question, QuestionSpec, SectionSpec } from '../../src/engine';
 import { POLICY } from '../../src/progress';
 
 const SEEDS = Array.from({ length: 60 }, (_, index) => `run-${index}`);
@@ -241,5 +241,57 @@ describe('what round three of the review asked for', () => {
     const inG = createQuestion({ kind: 'hearNote', key: 'G', degree: 4 });
     expect(second.ideasOf(inG)).toBeNull();
     expect(third.ideasOf(inG)).toBeNull();
+  });
+});
+
+describe('what two outside runs found on 2026-12-22', () => {
+  const missed = (questionId: string) => [{ questionId, correct: false, day: '2026-12-15' as const }];
+  const daily = (section: SectionSpec, history: ReturnType<typeof missed>, seed: string) => buildDailyReview(section, history, '2026-12-16', seed, sectionsBefore(THEORY, section)).items;
+  const rooted = (question: Question) => question.kind !== 'nameChord' || question.presentation !== 'hear' || pitchClass(Math.min(...heardNotes(question))) === pitchClass(voiceRooted(question.key, question.chord as ChordNumber, 'low').midi[0] ?? 0);
+
+  it('a chord heard alone that comes back due has its own number as its low note, in a lesson and in a review', () => {
+    for (const section of THEORY.sections) {
+      for (const chord of section.chords.map((item) => item.chord)) {
+        const history = missed(`v2:nameChord:${section.key}:${chord}:hear:low`);
+        for (const seed of SEEDS) {
+          const items = [...section.lessons.flatMap((lesson) => buildLesson(section, lesson.id, history, '2026-12-16', seed, sectionsBefore(THEORY, section)).items), ...daily(section, history, seed)];
+          for (const { question } of items) expect(rooted(question), `${section.id}: ${question.id}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('a review asks nothing guided and nothing that only teaches, whether it is due or fills a place', () => {
+    for (const section of THEORY.sections) {
+      const guided = sectionPool(section).filter((question) => isGuided(question) || !isTested(question));
+      for (const seed of SEEDS) {
+        for (const history of [[], ...guided.slice(0, 4).map((question) => missed(question.id))]) {
+          for (const { question } of daily(section, history, seed)) expect(isGuided(question) || !isTested(question), `${section.id}: ${question.id}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('a phrase with its ending to name has the tiles 1 and 6m wherever it is asked: in the mastery test, a practice lesson, and a review', () => {
+    const section = THEORY.sections.find(({ id }) => id === 'six-minor');
+    if (!section) throw new Error('no section 3');
+    const endings = sectionPool(section).filter((question) => section.tilesOf?.has(question.id));
+    expect(endings.length).toBeGreaterThan(0);
+    const [ending] = endings;
+    if (!ending) throw new Error('no ending');
+    for (const seed of SEEDS) {
+      const items = [...buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar), ...buildPractice(section, seed, [ending]), ...daily(section, missed(ending.id), seed)];
+      for (const { question, choices } of items) if (section.tilesOf?.has(question.id)) expect(choices, question.id).toEqual(['1', '6m']);
+    }
+  });
+
+  it('a moved chart\'s tiles are in the order of their names, so a tile\'s place says nothing of its number', () => {
+    for (const section of THEORY.sections) {
+      for (const lesson of section.lessons) {
+        for (const { question, choices } of built(section, lesson.id, 'run-0')) {
+          if (question.kind === 'moveChart') expect(choices).toEqual([...(choices ?? [])].sort());
+        }
+      }
+    }
   });
 });
