@@ -12,7 +12,7 @@ import { DEGREES } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import type { Key } from '../../engine/keys';
 import { VOICINGS } from '../../engine/progressions';
-import { BASS_VOICINGS } from '../../engine/questions';
+import { BASS_VOICINGS, createQuestion } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 
@@ -36,13 +36,15 @@ const CHORDS = FOUR.map(chordIdea);
  * all four from C and G, so nothing waits a lesson. Its notes come a lesson later.
  */
 const IDEAS: readonly IdeaSpec[] = [
+  // What sections 1 to 3 taught in C and G, which stays this section's to bring back when it is due.
+  { id: 'earlier', listeningDelay: 0 },
   ...CHORDS.map((id) => ({ id, listeningDelay: 0 })),
   { id: 'scale', listeningDelay: 0 },
   { id: 'spelled', listeningDelay: 0 },
   { id: 'chart', listeningDelay: 0 },
   { id: 'move', listeningDelay: 0 },
   { id: 'loops', listeningDelay: 0 },
-  // What sections 1 to 3 taught in C and G, asked beside the same thing in D.
+  // A chord or a chart taken out of D, to C or to G.
   { id: 'three-keys', listeningDelay: 0 },
   { id: 'tunes', listeningDelay: 0 },
   { id: 'tune', listeningDelay: 0 },
@@ -53,10 +55,10 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
   const known = (chord: string) => (FOUR as readonly string[]).includes(chord);
   const chords = (steps: readonly string[]) => [...new Set(steps.map(chordIdea))];
   const old = (key: Key) => (OLD as readonly Key[]).includes(key);
-  /** In D a question is about `ideas`. In C or G it is what an earlier section taught, which the lesson on three keys brings back. */
-  const inKey = (key: Key, ideas: readonly IdeaId[]) => (key === KEY ? ideas : old(key) ? ['three-keys'] : null);
-  /** A chord or a chart moved to D or from it is this section's. One moved between C and G is the lesson on three keys'. */
-  const between = (from: Key, to: Key, ideas: readonly IdeaId[]) => (![from, to].every((key) => key === KEY || old(key)) ? null : from === KEY || to === KEY ? ideas : ['three-keys']);
+  /** In D a question is about `ideas`. In C or G it is what an earlier section taught. */
+  const inKey = (key: Key, ideas: readonly IdeaId[]) => (key === KEY ? ideas : old(key) ? ['earlier'] : null);
+  /** A chord or a chart moved to D is about `ideas`, and one taken out of D waits for the lesson on three keys. Between C and G it is an earlier section's. */
+  const between = (from: Key, to: Key, ideas: readonly IdeaId[]) => (![from, to].every((key) => key === KEY || old(key)) ? null : to === KEY ? ideas : from === KEY ? ['three-keys', ...ideas] : ['earlier']);
   switch (question.kind) {
     case 'findHome':
     case 'findNote':
@@ -75,10 +77,7 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'hearBass':
       return known(question.chord) ? inKey(question.key, [chordIdea(question.chord)]) : null;
     case 'fillChange':
-      if (!question.steps.every(known)) return null;
-      // A phrase with its ending to name is section 3's, on section 3's two tiles. This section asks for a chord in the middle of a change.
-      if (question.missing === question.steps.length - 1) return null;
-      return inKey(question.key, chords(question.steps));
+      return question.steps.every(known) ? inKey(question.key, chords(question.steps)) : null;
     case 'pickChange':
       return question.steps.every(known) ? inKey(question.key, ['loops', ...chords(question.steps)]) : null;
     case 'readChart':
@@ -172,6 +171,12 @@ const MISSING: [Taught[], number][] = [
   [['1', '4', '1', '5'], 1], [['1', '6m', '1', '5'], 1], [['1', '5', '1', '5'], 1], [['1', '1', '1', '5'], 1],
 ];
 const MISSING_IN_D = missing(KEY, ...MISSING);
+/**
+ * Section 3's phrases heard whole with the ending to name, the 1 or the 6m. No lesson here
+ * asks one. A due one comes back on the two tiles section 3 gave it, wherever it is asked.
+ */
+const ENDINGS = inKeys(OLD, (key) => missing(key, ...([['1', '4', '5'], ['6m', '4', '5'], ['6m', '5', '4']] as Taught[][]).flatMap((opening) => (['1', '6m'] as const).map((ending): [Taught[], number] => [[...opening, ending], 3]))));
+const ENDING_TILES = ['1', '6m'];
 /** Charts to write again in another key: four with the 6m, and two without. */
 const TO_MOVE: Taught[][] = [['1', '6m', '4', '5'], ['1', '5', '6m', '4'], ['6m', '4', '1', '5'], ['4', '1', '5', '6m'], ['1', '4', '5', '1'], ['1', '4', '1', '5']];
 /** A chart in C or G written again in D. */
@@ -228,7 +233,7 @@ const LESSONS: readonly LessonSpec[] = [
     teach: { title: 'D by ear', text: 'Make D home and the same four chords are there. The 1 rests, the 4 leans away, the 5 pulls back, and the 6m is dark.', parts: [part('1'), part('4'), part('5'), part('6m')] },
     // Nothing is spelled yet. Two chords are heard beside their answers, then chords alone, a low note, and changes with a chord left out.
     slots: [ask(compare(KEY, ...FOUR)), ask(compare(KEY, ...FOUR)), ask(HEAR), ask(HEAR), ask(MISSING_IN_D), ask(HEAR), ask(LOW), ask(MISSING_IN_D), orReview(LOW), orReview(HEAR)],
-    reviews: [],
+    reviews: ['earlier'],
   },
   {
     id: 'spell-d', title: 'Spell it in D', kind: 'lesson', teaches: ['scale', 'spelled'],
@@ -238,41 +243,41 @@ const LESSONS: readonly LessonSpec[] = [
     },
     // A black key is asked for by name or by key, whatever else is drawn, and the 6m is always built. One chord is heard between the ones built.
     slots: [ask(BLACK), ask(nameNote), ask(build(KEY, '1', '4', '5')), ask(build(KEY, '6m')), ask(SEE), ask(build(KEY, '1', '4', '5')), ask(HEAR), ask(find), orReview(SEE), orReview(HEAR)],
-    reviews: CHORDS,
+    reviews: [...CHORDS, 'earlier'],
   },
   {
     id: 'charts-in-d', title: 'Charts in D', kind: 'lesson', teaches: ['chart', 'move'],
     teach: { title: 'Charts in D', text: 'In D, the 1, 4, 5, and 6m are D, G, A, and Bm. To move a chart to D, keep the numbers and change the names.', parts: [called('D', D['1']), called('G', D['4']), called('A', D['5']), called('Bm', D['6m'])] },
     // One chord is moved first, then a chart is read in D, and then a whole chart is moved there.
     slots: [ask(CHORD_TO_D), ask(CHARTS_IN_D), ask(MOVED_TO_D), ask(CHORD_TO_D), ask(CHARTS_IN_D), ask(MOVED_TO_D), ask(HEAR), orReview(BUILD), orReview(HEAR), orReview(SEE)],
-    reviews: ['spelled', ...CHORDS, 'scale'],
+    reviews: ['spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
     id: 'loops-in-d', title: 'Loops in D', kind: 'lesson', teaches: ['loops'],
     teach: { title: 'Loops in D', text: 'The loops you know from C and G go around in D too. Name two chords of a loop first, then all four.', parts: [part('1'), part('5'), part('6m'), part('4')] },
     // Two loops with two numbers given come first, and then two named whole, with a low note and a change with a chord left out between them.
     slots: [ask(TWO_IN_D), ask(TWO_IN_D), ask(LOOPS), ask(LOW), ask(LOOPS), ask(MISSING_IN_D), ask(CHARTS_IN_D), orReview(CHANGES), orReview(HEAR), orReview(MOVED_TO_D)],
-    reviews: ['chart', 'move', 'spelled', ...CHORDS, 'scale'],
+    reviews: ['chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
     // Eight places by ear and two for what is due. Nothing new.
     id: 's4-practice', title: 'Practice by ear', kind: 'lesson', review: true, teaches: [],
     slots: [ask(HEAR), ask(TWO_IN_D), ask(LOW), orReview([...BUILD, ...CHANGES]), ask(MISSING_IN_D), ask(HEAR), ask(LOOPS), ask(LOW), orReview(MOVED_TO_D), ask(MISSING_IN_D)],
-    reviews: ['loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale'],
+    reviews: ['loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
     id: 'three-keys', title: 'Three keys', kind: 'lesson', teaches: ['three-keys'],
     teach: { title: 'Three keys', text: 'Three keys now. The 5 chord is G in C, D in G, and A in D. Read the key over each question before you answer.', parts: [called('G', [67, 71, 74]), called('D', [62, 66, 69]), called('A', D['5'])] },
     // A chord in C or G and then one in D, a chord moved out of D, and a chart moved out of it. By ear, a chord and two chords of a loop, in any of the three keys.
     slots: [ask(BUILD_OLD), ask(BUILD), ask(CHORD_FROM_D), ask(EVERY_HEAR), ask(EVERY_CHART), ask(MOVED_FROM_D), ask(EVERY_TWO), orReview(EVERY_SEE), orReview(EVERY_LOW), orReview(MOVED_TO_D)],
-    reviews: ['loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale'],
+    reviews: ['loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
     id: 'tunes-in-d', title: 'Tunes in D', kind: 'lesson', teaches: ['tunes'],
     teach: { title: 'Tunes in D', text: `${TUNES[SYNE].title} and ${TUNES[LOMOND].title}, moved to D. Hear each over its chords and name the chord under a word.`, parts: [part('1'), part('4'), part('5'), part('6m')] },
     // Two words of each tune. Between them, a change with a chord left out, a loop to name, and a low note in any key.
     slots: [ask(SYNE_A), ask(MISSING_IN_D), ask(LOMOND_A), ask(LOOPS), ask(SYNE_B), ask(EVERY_LOW), ask(LOMOND_B), orReview(EVERY_BUILD), orReview(MOVED_FROM_D), orReview(EVERY_CHART)],
-    reviews: ['three-keys', 'loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale'],
+    reviews: ['three-keys', 'loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
     // Half by ear: a chord in D, two chords of a loop, a change with a chord left out, a chord in any of the three keys, and a low note. No place says which chord it holds.
@@ -305,9 +310,10 @@ export const SECTION_4: SectionSpec = {
     ],
     names: ['Shenandoah', 'Come, Thou Fount', 'Holy, Holy, Holy'],
   },
+  tilesOf: new Map(ENDINGS.map((spec) => [createQuestion(spec).id, ENDING_TILES])),
   ideas: IDEAS,
   chords: FOUR.map((chord) => ({ chord, idea: chordIdea(chord) })),
-  before: [],
+  before: ['earlier'],
   after: ['tune'],
   lessons: LESSONS,
   testOnly: askableStops(TUNES[TUNE]).map((stop) => ({ kind: 'tuneChord', key: KEY, tune: TUNE, stop })),

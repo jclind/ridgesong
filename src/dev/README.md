@@ -26,7 +26,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `checkpoint-failed` | Checkpoint failed today. Still the next stop, today kept. |
 | `section-done` | Section 1's checkpoint passed today. Section 2 is next. |
 | `section-2-partway` | Three lessons of section 2 done, the third today. |
-| `section-2-lesson-1` to `section-2-lesson-7`, `section-3-lesson-1` to `section-3-lesson-7` | That lesson is next, everything before it done, one a day. Today open. |
+| `section-2-lesson-1` to `section-2-lesson-7`, and the same for sections 3 and 4 | That lesson is next, everything before it done, one a day. Today open. |
 | `two-keys` | Section 2's third lesson is open today on its first question, a chord to build in C and then in G. |
 | `read-chart` | The same lesson, open on its second question, a chord chart in G with one bar to name. The next moves a chart from C to G. |
 | `four-chords` | Section 2's fourth lesson is open today on its first question, four chords to name by ear. |
@@ -34,9 +34,9 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `earned-tune` | The same lesson, open on its first question, the chord under a word of section 1's tune. |
 | `tune-and-home` | Section 3's seventh lesson is open today on its first question, the chord under a word of a tune that is on no card. The next asks which ending sounds like home. |
 | `which-is-home` | Section 3's fourth lesson is open today on its first question, which asks which ending sounds like home. |
-| `section-2-checkpoint-next`, `section-3-checkpoint-next` | Every lesson of that section done, the last one yesterday. Its checkpoint is next. |
-| `section-2-last`, `section-3-last` | On the tenth question of that section's checkpoint, eight right. |
-| `section-2-done`, `section-3-done` | That section's checkpoint passed today. |
+| `section-2-checkpoint-next`, `section-3-checkpoint-next`, `section-4-checkpoint-next` | Every lesson of that section done, the last one yesterday. Its checkpoint is next. |
+| `section-2-last`, `section-3-last`, `section-4-last` | On the tenth question of that section's checkpoint, eight right. |
+| `section-2-done`, `section-3-done`, `section-4-done` | That section's checkpoint passed today. |
 | `review-due` | Every section finished, the last one yesterday. Today open, and the review is what there is to play. |
 | `review-done` | Every section finished, and today's review lesson done. |
 | `freeze-used` | One missed day, covered by a freeze. One freeze left. |
@@ -49,6 +49,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `test-open` | Today's mastery test try is five questions in. |
 | `test-failed` | Today's try failed. Next try tomorrow. |
 | `mastered` | Mastery test passed today. |
+| `section-4-test-ready` | The first four sections finished, the fourth four days ago. Its mastery test opens today, not tried. |
 | `year` | Every section, then a review lesson a day for a year. For speed checks. |
 
 A new state is a few lines in `SEED_STATES` and a test in `tests/dev/seed.test.ts` that says what the progress rules make of it. The test that lists the names fails until both are there.
@@ -127,7 +128,7 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 
 ## The ways in on a deploy preview
 
-`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links ways in. Among them: `fresh` and `first-tune`, which open the first visit at its start and at its three dotted keys, `first-home`, which opens home as the first visit leaves it, `warmed-up`, `lesson-3-next`, `lesson-3-open`, and `lesson-3-done`, which open home with a different word on its button, `streak-page`, which plays the streak page after `lesson-3-done`'s last lesson, `stats-home` and `stats-streak`, which play the stats page after that lesson, with Continue going home or to the streak page, and the states `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, `section-2-last`, `test-ready`, `test-last`, `test-edge`, `mastered`, and `test-failed`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. The ones for `test-ready` and `mastered` open the songbook on that card, and the one for `test-failed` opens the practice lesson. `review-question` opens a lesson on a question with the review label, `two-keys` opens one on a question in two keys, `heard-change` opens one on a change heard with one chord left out, with four chords to name after it, `review-lesson-next` opens home on a section's review lesson, and `course-done` opens it with only the review left. Each is an address, `?try=` and its name, that works in a fresh browser. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
+`preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links ways in. Among them: `fresh` and `first-tune`, which open the first visit at its start and at its three dotted keys, `first-home`, which opens home as the first visit leaves it, `warmed-up`, `lesson-3-next`, `lesson-3-open`, and `lesson-3-done`, which open home with a different word on its button, `streak-page`, which plays the streak page after `lesson-3-done`'s last lesson, `stats-home` and `stats-streak`, which play the stats page after that lesson, with Continue going home or to the streak page, and the states `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, `section-2-last`, `test-ready`, `test-last`, `test-edge`, `mastered`, and `test-failed`. Each lesson of sections 2 to 4 has one too, `section-4-lesson-1` to `section-4-lesson-7`, with `section-4-checkpoint-next`, `section-4-last`, and `section-4-test-ready`, which opens the songbook on section 4's card with its mastery test to take. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. The ones for `test-ready` and `mastered` open the songbook on that card, and the one for `test-failed` opens the practice lesson. `review-question` opens a lesson on a question with the review label, `two-keys` opens one on a question in two keys, `heard-change` opens one on a change heard with one chord left out, with four chords to name after it, `review-lesson-next` opens home on a section's review lesson, and `course-done` opens it with only the review left. Each is an address, `?try=` and its name, that works in a fresh browser. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
 
 ## The haptics log
 
