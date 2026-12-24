@@ -272,8 +272,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         if (mine === turn) waiting = whyOf(error) === 'offline' ? 'offline' : 'trouble';
         return;
       }
-      if (mine !== turn) return;
       if (!there) return void inTurn(() => settle('gone', account));
+      if (mine !== turn) return;
       if (!stopped && !ending) start(got, account);
     } finally {
       if (begun === mine) begun = -1;
@@ -322,7 +322,10 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (stopped) return;
     if (news === 'gone') {
       // Said of one account. If somebody else is signed in by now, it says nothing of them.
-      if (who !== null && who === about) await leave(true);
+      if (about === undefined) return;
+      if (who === about) await leave(true);
+      // The session's own news of its end can come first and sign them out. The hint still goes: nobody signs in to that account again.
+      else unkeep(about);
       return;
     }
     const current = loaded ? loaded.server.identity.current() : undefined;
@@ -527,8 +530,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     checking = mine;
     void (async () => {
       try {
-        // An answer about a session that has ended since, by a sign-out or another sign-in, says nothing of the one there now.
-        if (identity && !(await identity.confirm())) return void (mine === turn && inTurn(() => settle('gone', account)));
+        // The answer is about `account`, whoever is signed in by the time it comes. `settle` acts on it for that account alone.
+        if (identity && !(await identity.confirm())) return void inTurn(() => settle('gone', account));
       } catch {
         // It can't be asked. Sync will find the same.
       } finally {

@@ -389,6 +389,8 @@ describe('while signed in', () => {
     expect(w.held('uid-alice')).toEqual([]);
     expect(phone.ids()).toHaveLength(2);
     expect(w.log.filter((line) => line.startsWith('stop') || line.startsWith('forget'))).toEqual(['stop uid-alice', 'forget uid-alice']);
+    // The hint goes with the account, though the session's own news of its end came first.
+    expect(phone.keys.has(HINT)).toBe(false);
   });
 
   it('starts sync once when another tab signs in to the same account while this one is signing in', async () => {
