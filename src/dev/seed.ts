@@ -578,6 +578,40 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   { name: 'section-4-test-ready', about: 'The first four sections were finished, the fourth four days ago, with a lesson or a review lesson each day since. Section 4\'s mastery test opens today, and nobody has tried it.', play: (learner) => testOpenToday(learner, 4) },
   {
+    name: 'chord-by-sight',
+    about: 'One lesson done yesterday. Lesson 2 is open today on its first question, a chord shown on the keys to name, whose tiles are numbers with nothing under them until Check.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(1, 1);
+      learner.lessonOpen(0);
+    },
+  },
+  {
+    name: 'section-4-chord-by-sight',
+    about: 'Section 3 finished and five lessons of section 4 done, one a day. Its sixth is open today on its first question, a chord shown on the keys in C or G that is another chord in D.',
+    play: (learner) => {
+      sectionsDoneYesterday(learner, 3);
+      learner.lessonADay(5, 1);
+      learner.lessonOpen(0);
+    },
+  },
+  {
+    name: 'section-4-loop-back',
+    about: 'Everything up to section 4\'s fifth lesson was played yesterday, in one day, with two loops in D missed in its fourth: one with two chords to name, and one named whole. So today they are all that is due. Its sixth lesson is open on its eighth question, the first of its places for a review, where each comes back as another loop.',
+    play: (learner) => {
+      learner.warmup();
+      for (let done = 0; done < 3; done++) {
+        for (let lessons = lessonCount(learner); lessons > 0; lessons--) learner.lesson();
+        learner.checkpoint(true);
+      }
+      for (let lessons = 0; lessons < 3; lessons++) learner.lesson();
+      learner.lesson([0, 2]);
+      learner.lesson();
+      learner.sleep();
+      learner.lessonOpen(7);
+    },
+  },
+  {
     name: 'year',
     about: 'Every section, then a review lesson every day for a year, one question missed each day. For checking that a long log stays quick.',
     play: (learner) => {

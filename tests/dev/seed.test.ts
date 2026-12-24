@@ -301,6 +301,34 @@ describe('the seeded states', () => {
     expect(streak(ready)).toMatchObject({ current: COURSE_DAYS + POLICY.test.opensAfterDays - 1, freezes: 2, todayDone: false });
   });
 
+  it('chord-by-sight, section-4-chord-by-sight, section-4-loop-back: a lesson open on a chord shown on the keys, and on a missed loop that comes back as another', async () => {
+    const opened = async (name: string) => {
+      const seeded = await make(name);
+      const start = seeded.events.filter((event) => event.type === 'start').at(-1);
+      const answered = seeded.events.filter((event) => event.type === 'answer' && event.run.id === start?.run.id).length;
+      return { seeded, run: start?.run, ids: start?.type === 'start' ? start.questions.map(({ id }) => id) : [], reviews: start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [], answered };
+    };
+    const first = await opened('chord-by-sight');
+    expect(first.run).toMatchObject({ kind: 'lesson', section: SECTION_1.id, lesson: 'five-chord' });
+    expect([first.answered, first.ids[0]]).toEqual([0, 'v1:nameChord:C:5:see']);
+    const fourth = await opened('section-4-chord-by-sight');
+    expect(fourth.run).toMatchObject({ kind: 'lesson', section: SECTION_4.id, lesson: 'three-keys' });
+    expect(fourth.answered).toBe(0);
+    expect(fourth.ids[0]).toMatch(/^v1:nameChord:[CG]:(1|4|5|6m):see$/);
+    const back = await opened('section-4-loop-back');
+    expect(back.run).toMatchObject({ kind: 'lesson', section: SECTION_4.id, lesson: 'three-keys' });
+    expect(back.answered).toBe(7);
+    // The two loops missed in lesson 4, and what the review places hold: a loop of each kind, and neither the one that was missed.
+    const missed = back.seeded.events.flatMap((event) => (event.type === 'answer' && !event.correct ? [event.questionId] : []));
+    expect(missed.map((id) => id.split(':').slice(0, 3).join(':'))).toEqual(['v1:pickChange:D', 'v1:pickChange:D']);
+    expect(back.reviews.slice(7, 9)).toEqual([true, true]);
+    const [whole, given] = [back.ids[7] ?? '', back.ids[8] ?? ''];
+    expect(whole).toMatch(/^v1:pickChange:D:[0-9m-]+$/);
+    expect(given).toMatch(/^v1:pickChange:D:[0-9m-]+:\d\.\d$/);
+    expect(missed).not.toContain(whole);
+    expect(missed).not.toContain(given);
+  });
+
   it('year: a review lesson on each of 365 days after the section', async () => {
     const seeded = await make('year');
     expect(streak(seeded)).toMatchObject({ current: COURSE_DAYS + 365, todayDone: true, freezes: 2 });
@@ -309,7 +337,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3, 4].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3, 4].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'section-4-test-ready', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3, 4].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3, 4].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'section-4-test-ready', 'chord-by-sight', 'section-4-chord-by-sight', 'section-4-loop-back', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

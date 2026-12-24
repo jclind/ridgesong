@@ -82,6 +82,18 @@ describe('a missed question in D comes back changed', () => {
     }
   });
 
+  it('the word a daily review ends on is in none of its other places, over either set', () => {
+    const was = 'v1:tuneChord:D:auld-lang-syne:9:second';
+    // Every other question of the section answered right a day later, so the word's own-set question is what was seen longest ago and would fill a place first.
+    const others = sectionPool(SECTION_4).filter(({ id }) => reviewKey(id) !== 'v1:tuneChord:D:auld-lang-syne:9').map(({ id }) => ({ questionId: id, correct: true, day: '2026-12-22' as const }));
+    for (const seed of [...SEEDS, 'probe']) {
+      const items = buildDailyReview(SECTION_4, [missed(was, '2026-12-21'), ...others], '2026-12-23', seed, EARLIER).items;
+      expect(items.at(-1)?.question.id, seed).toBe('v1:tuneChord:D:auld-lang-syne:9');
+      expect(items.filter(({ question }) => reviewKey(question.id) === 'v1:tuneChord:D:auld-lang-syne:9'), seed).toHaveLength(1);
+      expect(new Set(items.map(({ question }) => question.id)).size, seed).toBe(10);
+    }
+  });
+
   it('with nothing due about a tune, the daily review ends on a card\'s tune, as it did', () => {
     for (const seed of SEEDS) {
       const last = buildDailyReview(SECTION_4, [], '2026-12-23', seed, EARLIER).items.at(-1)?.question;

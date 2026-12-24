@@ -408,6 +408,8 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   // A review asks again, so nothing that only teaches and nothing guided fills it.
   const pool = sectionPool(section).filter(asksAgain);
   const back = new Set<string>([...chosen.keys()].map(reviewKey));
+  // The word the review ends on is asked once: a lesson's tune word is in the pool too, and its family's other question would give the last one away.
+  if (tune) back.add(reviewKey(tune.question.id));
   for (const question of shuffled(pool.filter(({ id }) => !back.has(reviewKey(id))), random).sort(bySeen)) {
     if (chosen.size >= length) break;
     const once = heardOnce(question);
