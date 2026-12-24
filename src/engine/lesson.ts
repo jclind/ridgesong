@@ -392,10 +392,12 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
 
   // Which finished section's tune the review ends on, and what it asks about it.
   const cards = [section, ...earlier].flatMap((from) => from.testOnly.map((spec) => ({ from, question: createQuestion(spec) })).filter(({ question }) => question.kind === 'tuneChord'));
-  // A due word of a tune this section's own lesson asked can end it too, since no lesson is left to bring it back.
-  const words = schedule.filter((entry) => entry.dueDay <= today).flatMap((entry) => membersOf(entry, [section])
-    .filter((question) => question.kind === 'tuneChord' && asksAgain(question) && Boolean(section.ideasOf(question)?.length) && !cards.some((card) => card.question.id === question.id))
-    .map((question) => ({ from: section, question })));
+  // A due word of a tune this section's own lesson asked can end it too, where the tune has two sets of chords: no lesson is left to bring it back over the other set. A word of a tune with one set is left to the lessons, as it always was.
+  const words = schedule.filter((entry) => entry.dueDay <= today).flatMap((entry) => {
+    const members = membersOf(entry, [section]);
+    if (members.length < 2 || !members.every((question) => question.kind === 'tuneChord')) return [];
+    return members.filter((question) => asksAgain(question) && Boolean(section.ideasOf(question)?.length) && !cards.some((card) => card.question.id === question.id)).map((question) => ({ from: section, question }));
+  });
   const misses = lastMissed(answers, today);
   /** True for the question of its family that was asked last, or missed last. A due family comes back as another of its questions where it has one, such as a word over the tune's other set of chords. */
   const askedLast = (question: Question) => stands(question)?.questionId === question.id || misses.get(reviewKey(question.id))?.has(question.id) === true;

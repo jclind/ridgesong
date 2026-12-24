@@ -109,6 +109,11 @@ describe('a missed question in D comes back changed', () => {
     for (const seed of SEEDS) {
       const last = buildDailyReview(SECTION_4, [], '2026-12-23', seed, EARLIER).items.at(-1)?.question;
       expect(last?.kind === 'tuneChord' ? THEORY.sections.map(({ tune }) => tune.id).includes(last.tune) : false, seed).toBe(true);
+      // Nor does a due word of a lesson's tune that has one set of chords, in a course that ends at that section: the first visit's tune, which section 1's lesson asks.
+      const first = THEORY.sections[0];
+      if (!first) throw new Error('no section 1');
+      const alone = buildDailyReview(first, [missed('v1:tuneChord:C:hot-cross-buns:1')], '2026-12-23', seed, []).items.at(-1)?.question;
+      expect(alone?.kind === 'tuneChord' ? alone.tune : '', seed).toBe('amazing-grace');
       // A due word of an earlier section's lesson tune doesn't end it: that section's lessons are behind the learner, as before.
       const older = buildDailyReview(SECTION_4, [missed('v1:tuneChord:G:loch-lomond:4')], '2026-12-23', seed, EARLIER).items.at(-1)?.question;
       expect(older?.id, seed).not.toBe('v1:tuneChord:G:loch-lomond:4');
