@@ -244,6 +244,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       if (!run && !beginning()) void begin();
       return;
     }
+    // News of the sign-in under way, come before its own answer. The sign-in takes it from here.
+    if (who === null && signing) return;
     // The server's side holds a session this device knows nothing of: one a sign-out couldn't reach. It ends here.
     if (who === null && !hinted()) return void (await loaded?.server.identity.signOut().catch(() => {}));
     if (who !== null) await options.forget(who).catch(() => {});
@@ -284,6 +286,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       } catch (error) {
         signing = false;
         tell();
+        // Whatever the server's side now holds is looked at again, since news that came during the try was set aside.
+        if (loaded) await heard();
         return { ok: false, why: whyOf(error) };
       }
     });
