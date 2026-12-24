@@ -61,6 +61,17 @@ describe('a missed question in D comes back changed', () => {
     }
   });
 
+  it('and not as the loop that was missed, when another was answered after it that day', () => {
+    // As a lesson leaves it: the loop missed, put right at the lesson's end, and another loop named right later the same day.
+    const [was, later] = ['v1:pickChange:D:6m-4-5-1', 'v1:pickChange:D:1-5-6m-4'];
+    const history = [missed(was), { questionId: was, correct: true, day: '2026-12-22' as const }, { questionId: later, correct: true, day: '2026-12-22' as const }];
+    for (const seed of SEEDS) {
+      const back = reviews(buildLesson(SECTION_4, 'three-keys', history, '2026-12-23', seed, EARLIER).items).filter((question) => question.kind === 'pickChange');
+      expect(back, seed).toHaveLength(1);
+      expect([was, later], seed).not.toContain(back[0]?.id);
+    }
+  });
+
   it('a loop with two to name comes back as another with two to name', () => {
     const was = 'v1:pickChange:D:1-5-6m-4:0.3';
     for (const seed of SEEDS) {

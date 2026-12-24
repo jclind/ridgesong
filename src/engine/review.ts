@@ -130,6 +130,23 @@ export function reviewSchedule(answers: readonly ReviewAnswer[], today: LocalDat
   return items.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.family < b.family ? -1 : a.family > b.family ? 1 : 0));
 }
 
+/**
+ * For each family that has a miss, its questions that were missed on the latest day it had
+ * one. A family of several questions that comes back after a miss comes back as another of
+ * them where it can, so the sheet that showed the answer doesn't answer it again.
+ */
+export function lastMissed(answers: readonly ReviewAnswer[], today: LocalDate): ReadonlyMap<string, ReadonlySet<string>> {
+  const latest = new Map<string, { day: LocalDate; ids: Set<string> }>();
+  for (const answer of answers) {
+    if (!usable(answer) || answer.correct || answer.day > today) continue;
+    const family = reviewKey(answer.questionId);
+    const last = latest.get(family);
+    if (!last || answer.day > last.day) latest.set(family, { day: answer.day, ids: new Set([answer.questionId]) });
+    else if (answer.day === last.day) last.ids.add(answer.questionId);
+  }
+  return new Map([...latest].map(([family, { ids }]) => [family, ids]));
+}
+
 /** The questions due on `today`, most overdue first, one for each family that is due: the one answered last. A question never met is never due. */
 export function dueQuestionIds(answers: readonly ReviewAnswer[], today: LocalDate): readonly string[] {
   return reviewSchedule(answers, today).filter((item) => item.dueDay <= today).map((item) => item.questionId);

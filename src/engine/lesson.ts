@@ -13,7 +13,7 @@ import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOn
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
-import { reviewSchedule } from './review';
+import { lastMissed, reviewSchedule } from './review';
 import type { ReviewAnswer, ReviewItem } from './review';
 import { nth } from './nth';
 
@@ -195,13 +195,25 @@ function soundsSame(a: Question, b: Question | null): boolean {
   return heardNotes(a).join() === heardNotes(b).join();
 }
 
-/** One of the questions a due family may come back as: one that wasn't the last asked and doesn't sound the same, where there is one. */
-function freshOf<Item extends { readonly question: Question }>(items: readonly Item[], entry: ReviewItem, random: Random): Item | undefined {
+/**
+ * One of the questions a due family may come back as: one that wasn't the last asked and
+ * doesn't sound the same, where there is one. `missed` is the family's questions that were
+ * missed last, for a family that comes back changed: none of those either, where another is left.
+ */
+function freshOf<Item extends { readonly question: Question }>(items: readonly Item[], entry: ReviewItem, random: Random, missed?: ReadonlySet<string>): Item | undefined {
   if (items.length < 2) return items[0];
   const last = questionById(entry.questionId);
   const others = items.filter(({ question }) => question.id !== entry.questionId && !soundsSame(question, last));
-  return pick(others.length ? others : items, random);
+  const changed = missed ? others.filter(({ question }) => !missed.has(question.id)) : others;
+  return pick(changed.length ? changed : others.length ? others : items, random);
 }
+
+/**
+ * The questions of a due family not to bring back, for a family that comes back changed: a
+ * key's four-chord changes, and a word of a tune with two sets of chords. A chord, a low note,
+ * or a note heard comes back as sections 1 to 3 have always had it.
+ */
+const missedOf = (misses: ReadonlyMap<string, ReadonlySet<string>>, family: string) => (isPooledFamily(family) || family.includes(':tuneChord:') ? misses.get(family) : undefined);
 
 /** The finished section a question was taught in, or `undefined` for none. */
 const taughtBy = (earlier: readonly SectionSpec[], question: Question) => earlier.find((section) => mayAsk(section, section.lessons.length, question));
@@ -213,6 +225,7 @@ const taughtBy = (earlier: readonly SectionSpec[], question: Question) => earlie
  */
 function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, earlier: readonly SectionSpec[], random: Random): (Due & { readonly family: string })[] {
   const due: (Due & { readonly family: string; readonly dueDay: LocalDate; readonly rank: number })[] = [];
+  const misses = lastMissed(answers, today);
   for (const entry of reviewSchedule(answers, today)) {
     if (entry.dueDay > today) continue;
     // A question that only teaches never comes back: a phrase tried with each ending, or a chord or note compared with its answers.
@@ -221,7 +234,7 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
       const ideas = section.ideasOf(question) ?? [];
       return ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question) ? [{ question, ideas }] : [];
     });
-    const here = freshOf(own, entry, random);
+    const here = freshOf(own, entry, random, missedOf(misses, entry.family));
     if (here) {
       due.push({ question: here.question, section, at, family: entry.family, dueDay: entry.dueDay, rank: Math.min(...here.ideas.map((idea) => lesson.reviews.indexOf(idea))) });
       continue;
@@ -230,7 +243,7 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
     const before = freshOf(members.flatMap((question) => {
       const taught = taughtBy(earlier, question);
       return taught ? [{ question, taught }] : [];
-    }), entry, random);
+    }), entry, random, missedOf(misses, entry.family));
     if (before) due.push({ question: before.question, section: before.taught, at: Infinity, family: entry.family, dueDay: entry.dueDay, rank: lesson.reviews.length });
   }
   // The schedule is already ordered by due day, then ID, and this sort keeps that order inside a rank.
@@ -311,7 +324,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
     });
     // Not one the lesson has asked already, now that a chord heard can come twice in different spacings.
     const unused = allowed.filter((member) => member.id === question.id || !used(member));
-    return freshOf(unused.map((member) => ({ question: member })), entry, family)?.question ?? question;
+    return freshOf(unused.map((member) => ({ question: member })), entry, family, missedOf(lastMissed(answers, today), entry.family))?.question ?? question;
   };
 
   const draw = (pool: readonly Question[], previous: Question | undefined): Question => {
@@ -383,8 +396,9 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const words = schedule.filter((entry) => entry.dueDay <= today).flatMap((entry) => membersOf(entry, [section])
     .filter((question) => question.kind === 'tuneChord' && asksAgain(question) && Boolean(section.ideasOf(question)?.length) && !cards.some((card) => card.question.id === question.id))
     .map((question) => ({ from: section, question })));
-  /** True for the question of its family that was asked last. A due family comes back as another of its questions where it has one, such as a word over the tune's other set of chords. */
-  const askedLast = (question: Question) => stands(question)?.questionId === question.id;
+  const misses = lastMissed(answers, today);
+  /** True for the question of its family that was asked last, or missed last. A due family comes back as another of its questions where it has one, such as a word over the tune's other set of chords. */
+  const askedLast = (question: Question) => stands(question)?.questionId === question.id || misses.get(reviewKey(question.id))?.has(question.id) === true;
   const tunes = shuffled([...cards, ...words], random)
     .sort((a, b) => Number(isDue(b.question)) - Number(isDue(a.question)) || (isDue(a.question) ? Number(askedLast(a.question)) - Number(askedLast(b.question)) : 0) || bySeen(a.question, b.question));
   const [tune] = tunes;
@@ -398,7 +412,7 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
       if (question.kind === 'tuneChord') return [];
       const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
       return from ? [{ question, from }] : [];
-    }), entry, family);
+    }), entry, family, missedOf(misses, entry.family));
     // A change is heard once, and a screen with a chord left out shown once, as in a lesson.
     const once = back && heardOnce(back.question);
     if (back && once !== null && [...chosen.values()].some(({ question }) => heardOnce(question) === once)) continue;
