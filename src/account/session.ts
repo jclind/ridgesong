@@ -380,7 +380,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       () =>
         void inTurn(async () => {
           // Read in its turn: a sign-in in this tab may have been under way when the news came, and be over now.
-          let now: string | null = null;
+          let now: string | null;
           try {
             now = hint.read();
           } catch {
