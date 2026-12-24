@@ -233,6 +233,8 @@ export function deletePage(body: HTMLElement, ctx: AboutCtx, { ridge, words }: A
     });
   }, { signal: ctx.signal });
 
+  // The tap that deletes opens the way in again, and must wait for nothing, so the code it needs is asked for as the page opens.
+  ctx.account.prepare();
   draw();
   // Signed out from under the page, in another tab or by the server: there is no account here to delete, so the account's page takes over.
   const stop = ctx.account.subscribe(() => {
