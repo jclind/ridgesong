@@ -10,7 +10,7 @@ export type CourseRoute = { readonly name: 'course' };
 /** The songbook: a card for every tune. It opens on a section's card when `section` names one, and on the newest otherwise. */
 export type SongbookRoute = { readonly name: 'songbook'; readonly params?: { readonly section?: string } };
 export type CreditsRoute = { readonly name: 'credits' };
-/** About: where progress is saved, and the backup code. `page` is `backup` or `restore` where those have pages of their own. */
+/** About: where progress is saved, the backup code, and the account. `page` is `backup`, `restore`, `reminder`, `account`, or `delete` where those have pages of their own. */
 export type AboutRoute = { readonly name: 'about'; readonly params?: { readonly page?: string } };
 /** The sound check page. Linked from nowhere; reached by its address. */
 export type SoundRoute = { readonly name: 'sound' };

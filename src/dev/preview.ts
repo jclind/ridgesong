@@ -8,6 +8,9 @@ import type { ReminderChoice, ReminderPermission, Reminders } from '../core/cont
 import { NO_REMINDER } from '../core/web';
 import type { CourseSpec } from '../engine';
 import type { Finished } from '../lesson/next';
+import type { Server } from '../account/server';
+import { STAND_IN_STATES, resetStandIn, standInServer } from './account';
+import type { StandInSetup } from './account';
 import { createDevTools } from './hook';
 
 /**
@@ -16,7 +19,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'streak-page' | 'stats' | 'stats-first'; readonly reminder?: 'granted' | 'denied' }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'account' | 'delete' | 'streak-page' | 'stats' | 'stats-first'; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -72,6 +75,15 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Mastered card', state: 'mastered', opens: 'songbook' },
   { label: 'Practice lesson', state: 'test-failed', opens: 'practice' },
   { label: 'About', state: 'lesson-3-done', word: 'about', opens: 'about' },
+  { label: 'Account, signed out', state: 'lesson-3-done', word: 'account', opens: 'account' },
+  { label: 'Account, signed in', state: 'lesson-3-done', word: 'account-in', opens: 'account', account: STAND_IN_STATES['in'] },
+  { label: 'Account, offline', state: 'lesson-3-done', word: 'account-offline', opens: 'account', account: STAND_IN_STATES['offline'] },
+  { label: 'Account, not syncing', state: 'lesson-3-done', word: 'account-trouble', opens: 'account', account: STAND_IN_STATES['trouble'] },
+  { label: 'Account, another account was here', state: 'lesson-3-done', word: 'account-ask', opens: 'account', account: STAND_IN_STATES['ask'] },
+  { label: "Account, signing in doesn't work", state: 'lesson-3-done', word: 'account-signin-fails', opens: 'account', account: STAND_IN_STATES['signin-fails'] },
+  { label: 'Account, on a new device', state: 'fresh', word: 'account-new', opens: 'account' },
+  { label: 'Delete account', state: 'lesson-3-done', word: 'account-delete', opens: 'delete', account: STAND_IN_STATES['in'] },
+  { label: "Delete account, it doesn't go through", state: 'lesson-3-done', word: 'account-delete-fails', opens: 'delete', account: STAND_IN_STATES['delete-fails'] },
   { label: 'One freeze held', state: 'freeze-used', opens: 'streak-page' },
   { label: 'No freezes held', state: 'freezes-gone', opens: 'streak-page' },
   { label: 'Two freezes held', state: 'lesson-3-done', word: 'freezes-full', opens: 'streak-page' },
@@ -127,6 +139,12 @@ export function previewReminders(win: Window): Reminders | null {
   };
 }
 
+/**
+ * The stand-in for the server's side of accounts, which every preview has: there is nothing
+ * to sign in to yet, and a preview sends nothing anywhere. A try link sets it up.
+ */
+export const previewServer = (win: Window): (() => Promise<Server>) => () => Promise.resolve(standInServer(win));
+
 /** The word in the address that asks for one. */
 const WORD = 'try';
 
@@ -151,6 +169,8 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     // A link for the reminder starts it never asked. Any other link leaves the site's, which has none.
     if (wanted.reminder) win.sessionStorage.setItem(REMINDER, JSON.stringify({ answer: wanted.reminder, permission: 'not-asked', choice: NO_REMINDER } satisfies StoodIn));
     else win.sessionStorage.removeItem(REMINDER);
+    // Every link starts from nobody signed in and nothing on the stand-in's server. Sync would bring the last link's progress back into this one's.
+    resetStandIn(win, wanted.account);
     const events = await tools.seed(wanted.state);
     const ended = events.filter((event) => event.type === 'end').at(-1);
     // The section a place is opened for: the one whose checkpoint was passed last, or whose card was last tried or practiced. Lessons of the next section can come after either.
@@ -170,6 +190,7 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
       hash = to('lesson-end', first ? { day: 'first', run: ended.run.id } : { run: ended.run.id });
     } else if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
     else if (wanted.opens === 'about') hash = '#/about';
+    else if (wanted.opens === 'account' || wanted.opens === 'delete') hash = `#/about?page=${wanted.opens}`;
     else if (wanted.opens === 'streak-page') hash = '#/streak';
     else if (wanted.opens && wanted.opens !== 'lesson' && about && 'section' in about.run) hash = to(wanted.opens, { section: about.run.section });
   }

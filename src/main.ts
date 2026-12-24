@@ -4,6 +4,9 @@ import '@fontsource/onest/latin-700.css';
 import './screens.css';
 import './app.css';
 import { aboutMount } from './about';
+import { firebaseConfig } from './account/config';
+import type { Server } from './account/server';
+import { webAccount } from './account/web';
 import { BUILD } from './build';
 import type { Haptics, Reminders } from './core/controller';
 import { createHandoff } from './core/handoff';
@@ -50,6 +53,12 @@ let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 let now: (() => number) | undefined;
 let reminders: Reminders | undefined;
 let started: ((shell: Shell, store: Store) => void) | undefined;
+// Accounts and sync. A build has them when it has a server's side to load, and a learner who never signs in loads none of it.
+// A production build needs a Firebase config in its environment and a way to sign in. Sign in with Apple is the one way, and it
+// is not written yet, so a production build has no accounts today. A preview and a dev build have a stand-in to try them with.
+let server: (() => Promise<Server>) | undefined;
+const firebase = firebaseConfig(import.meta.env['VITE_FIREBASE_CONFIG']);
+if (firebase) console.warn('ridgesong: this build has a Firebase config and no way to sign in yet, so it has no accounts');
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
 // From the Home Screen an iPhone blurs the top of the page, so the app keeps clear of it there.
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
@@ -73,7 +82,8 @@ const tested = createHandoff<TestEnded>();
 // It also links ways into home, the streak page, the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
-  const { applyTry, previewReminders, tryLinks } = await import('./dev/preview');
+  const { applyTry, previewReminders, previewServer, tryLinks } = await import('./dev/preview');
+  server = previewServer(window);
   const ended = await applyTry(window, course);
   if (ended) finished.leave(ended);
   reminders = previewReminders(window) ?? undefined;
@@ -106,7 +116,11 @@ let screens: Screens = {
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
 if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
-  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish')]);
+  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
+  // The stand-in, or Firebase's emulators when the address says `?server=emulator`.
+  const accounts = devServer(window, window.location.search, () => import('./account/emulator'));
+  if (accounts.search !== window.location.search) window.history.replaceState(window.history.state, '', `${window.location.pathname}${accounts.search}${window.location.hash}`);
+  server = accounts.server;
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
   started = (shell, store) => installFinish(window, store, course.id, finished, shell.nav);
@@ -123,6 +137,7 @@ if (!app) throw new Error('index.html has no #app element');
 const store = native ? await openNativeStore({ files: native.appFiles, now }) : await openWebStore({ now });
 // The app sets the daily reminder from the log. The site has none, and a preview's try link stands one in.
 if (native) reminders = await native.appReminders({ win: window, plugin: native.reminderPlugin, store, course, now });
+const account = server ? webAccount({ win: window, store, server }) : undefined;
 const shell = startShell({
   win: window,
   app,
@@ -132,5 +147,6 @@ const shell = startShell({
   screens,
   ...(haptics ? { haptics } : {}),
   ...(reminders ? { reminders } : {}),
+  ...(account ? { account } : {}),
 });
 started?.(shell, store);

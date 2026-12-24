@@ -5,7 +5,7 @@ import { importsIn } from '../support/imports';
 
 /** Each screen's folder, the files this test knows, and the other screens' modules it may read. */
 const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonly string[] }>> = {
-  about: { files: ['index.ts', 'reminder.ts'], from: ['../cards/ridge', '../home/ridge', '../lesson/next', '../songbook/slots'] },
+  about: { files: ['account.ts', 'index.ts', 'reminder.ts'], from: ['../cards/ridge', '../home/ridge', '../lesson/next', '../songbook/slots'] },
   cards: { files: ['face.ts', 'guess.ts', 'handle.ts', 'opens.ts', 'ridge.ts', 'section.ts', 'tune.ts'], from: ['../home/ridge', '../streak/weeks'] },
   checkpoint: { files: ['card.ts', 'climb.ts', 'draw.ts', 'index.ts', 'lanterns.ts', 'sparks.ts', 'topic.ts'], from: ['../cards/guess', '../cards/opens', '../cards/section', '../home/ridge', '../lesson/next'] },
   'course-page': { files: ['index.ts'], from: ['../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },

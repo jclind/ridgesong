@@ -17,6 +17,8 @@ import { streakOn } from '../progress/streak';
 import { esc, pill, pillLink, round } from '../shell/parts';
 import type { AboutRoute, AppRoute } from '../shell/routes';
 import { slotsOf } from '../songbook/slots';
+import { accountPage, accountValue, deletePage, savedInAccount } from './account';
+import type { OwnPage, Ridge } from './account';
 import { reminderPage, reminderValue } from './reminder';
 
 export interface AboutOptions {
@@ -42,9 +44,10 @@ const TICK = '<svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"
 const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /** What the page says about where progress is kept. `keep` is over the Copy button: where the code goes back in is another page, so it is named. */
-const WORDS: Readonly<Record<Place, { readonly where: string; readonly none: string; readonly keep: string; readonly here: string; readonly away: string }>> = {
+const WORDS: Readonly<Record<Place, { readonly where: string; readonly none: string; readonly keep: string; readonly here: string; readonly away: string; readonly kept: string }>> = {
   browser: {
     where: 'Saved in this browser only',
+    kept: 'in this browser',
     none: 'Nothing is saved in this browser yet',
     keep: 'Keep this code in your notes. To bring your progress back, paste it under Restore from a code, in any browser.',
     here: 'This browser',
@@ -52,6 +55,7 @@ const WORDS: Readonly<Record<Place, { readonly where: string; readonly none: str
   },
   phone: {
     where: 'Saved on this phone only',
+    kept: 'on this phone',
     none: 'Nothing is saved on this phone yet',
     keep: 'Keep this code in your notes. To bring your progress back, paste it under Restore from a code, in the app or any browser.',
     here: 'This phone',
@@ -97,7 +101,8 @@ export function restoreSaid(result: RestoreResult, saved: Saved, problem: StoreP
 
 export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
   const { course, build, contact, place = 'browser' } = options;
-  const { where: WHERE, none: NONE, keep: KEEP, away } = WORDS[place];
+  const { where: WHERE, none: NONE, keep: KEEP, away, here, kept } = WORDS[place];
+  const words = { here, device: here.toLowerCase(), kept };
   return (el, ctx) => {
     const doc = el.ownerDocument;
     const page = ctx.route.params?.page;
@@ -116,6 +121,15 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     let restoring = false;
     let copyFailed = false;
     let stopReminder: (() => void) | null = null;
+    /** The account's page or the page that deletes one, once drawn. Each draws itself from then on. */
+    let own: OwnPage | null = null;
+    /** The learner's place on the section's ridge, for the account's drawing. */
+    const ridgeNow = (): Ridge => {
+      const events = ctx.store.events(course.id);
+      const section = sectionNow(events, course);
+      return { notes: stopNotes(section), done: lessonsDone(events, section).size };
+    };
+    const hasAccounts = () => ctx.account.state().status !== 'unavailable';
 
     const make$ = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
       const made = doc.createElement(tag);
@@ -194,6 +208,15 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
         stopReminder = reminderPage(body, ctx, () => ctx.store.events(course.id));
         return [top(), body];
       }
+      if (page === 'account' && hasAccounts()) {
+        own = accountPage(body, ctx, { ridge: ridgeNow, words });
+        return [top(), body];
+      }
+      // Only a signed-in learner has an account to delete.
+      if (page === 'delete' && ctx.account.state().status === 'signed-in') {
+        own = deletePage(body, ctx, { ridge: ridgeNow, words });
+        return [top(), body];
+      }
       return null;
     }
 
@@ -219,6 +242,9 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
     const toBackup: AppRoute = { name: 'about', params: { page: 'backup' } };
     const toRestore: AppRoute = { name: 'about', params: { page: 'restore' } };
     const toReminder: AppRoute = { name: 'about', params: { page: 'reminder' } };
+    const toAccount: AppRoute = { name: 'about', params: { page: 'account' } };
+    /** The account's row, in a build that has accounts. */
+    const accountRow = (): HTMLElement[] => (hasAccounts() ? [row('Account', toAccount, undefined, accountValue(ctx.account.state()))] : []);
     /** The daily reminder's row, in the app only. */
     const reminderRow = (): HTMLElement[] => {
       const state = ctx.reminders.state();
@@ -244,13 +270,16 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       body.append(
         make$('h1', 'title79', 'About'),
         picture(bare),
-        list([...(bare ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), ...reminderRow(), row('Credits', { name: 'credits' }), mailRow()]),
+        // "This browser only" is said under Back up progress while it is true. Once the account has the progress, the account's row says so.
+        list([...accountRow(), ...(bare ? [] : [row('Back up progress', toBackup, savedInAccount(ctx.account.state()) ? undefined : WHERE)]), row('Restore from a code', toRestore), ...reminderRow(), row('Credits', { name: 'credits' }), mailRow()]),
         make$('p', 'foot79', `Build ${build}`),
       );
       return [top(), body];
     }
 
     function draw() {
+      // The account's two pages draw themselves, and keep what a tap on them came to.
+      if (own) return own.draw();
       const typed = el.querySelector<HTMLTextAreaElement>('#code')?.value ?? '';
       el.replaceChildren(...(subpage() ?? about()));
       const text = el.querySelector<HTMLTextAreaElement>('#code');
@@ -326,12 +355,16 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       // What is saved changed under the page, in another tab or by a restore. A box being typed in is left alone, and so is the reminder's page, which draws itself.
       if (!pasting && page !== 'reminder') draw();
     });
+    // The row's value and where progress is saved follow the account.
+    const stopAccountRow = page === undefined ? ctx.account.subscribe(draw) : () => {};
     // The row's value follows the reminder, when Settings changed it while the app was away.
     const stopRow = page === undefined ? ctx.reminders.subscribe(draw) : () => {};
     return () => {
       unsubscribe();
       stopRow();
+      stopAccountRow();
       stopReminder?.();
+      own?.stop();
       timers.forEach((cancel) => cancel());
     };
   };

@@ -1993,3 +1993,39 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .go12.late:not(.ready) .row96 { visibility: hidden; }
   .switch96, .switch96 i { transition: none; }
 }
+
+/* ---- round 97: About's account. A drawing of where the progress is: this device, the account, and the line between them, which is the state. ---- */
+.places97 { display: flex; align-items: stretch; margin-top: 22px; }
+.place97 { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 16px 12px 12px; border-radius: 22px; background: var(--card); }
+.place97 svg.mini { display: block; width: 100%; height: auto; }
+.place97 b { font-size: 15px; line-height: 21px; font-weight: 500; text-align: center; }
+/* An account this device can't see into, signed out or not yet joined: an outline, and the dashed ridge of a tune not yet earned. */
+.place97.unseen97 { background: none; box-shadow: inset 0 0 0 1.5px #A9A89F; }
+/* The account's copy while sync isn't going through: it may be behind, so it is faint. */
+.place97.stale97 svg.mini { opacity: .4; }
+/* The account a delete would take, in the color of the button that takes it. */
+.place97.goes97 { background: var(--blush); }
+.link97 { flex: none; width: 52px; position: relative; display: grid; place-items: center; }
+.link97::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; margin-top: -1px; border-top: 2px solid var(--ink); }
+.link97.off97::before, .link97.stuck97::before { border-top: 2px dashed #A9A89F; }
+.link97 i { position: relative; width: 28px; height: 28px; border-radius: 14px; display: grid; place-items: center; background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.link97.on97 i { background: var(--butter); }
+/* The plus is a sign, not a button, so it has no ring. */
+.link97.plus97 i { box-shadow: none; width: 22px; }
+.says97 { margin: 18px 4px 0; font-size: 16px; line-height: 23px; text-wrap: pretty; }
+.says97 + .pill, .says97 + .two97 { margin-top: 18px; }
+.two97 { display: flex; flex-direction: column; gap: 12px; }
+.acts97 { margin-top: 14px; display: flex; flex-direction: column; }
+.act97 { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 64px; padding: 10px 4px; border-top: 1px solid #E2E2DC; background: none; color: var(--ink); text-align: left; text-decoration: none; }
+.act97 span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.act97 b { font-size: 17px; line-height: 24px; font-weight: 500; }
+.act97 small { font-size: 14px; line-height: 20px; color: var(--muted); }
+.act97:disabled { cursor: default; }
+.act97:disabled b { color: var(--muted); }
+.act97 .go79 { flex: none; color: var(--muted); margin-right: 6px; }
+.act97:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 12px; }
+/* The one button that can't be undone. */
+.pill.del97 { background: var(--blush); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pill.del97:disabled { background: var(--card); color: var(--muted); box-shadow: none; }
+.about79 > .said79 { margin: 14px 0 0; }
+.about79 > .pill + .said79 { margin-top: 12px; }

@@ -38,7 +38,7 @@ describe('the dev folder', () => {
     expect(way).toBeLessThan(previewEnd);
     // The hook, the sound door, the shared parts' page, the lesson's samples, and the haptics log, and every mention of the folder, sit inside that check.
     const mentions = [...main.matchAll(/\.\/dev\/(?!preview')/g)].map((match) => match.index);
-    expect(mentions).toHaveLength(6);
+    expect(mentions).toHaveLength(7);
     for (const at of mentions) {
       expect(at).toBeGreaterThan(guard);
       expect(at).toBeLessThan(end);
@@ -48,6 +48,11 @@ describe('the dev folder', () => {
     expect(main).toContain("import('./dev/parts')");
     expect(main).toContain("import('./dev/lesson-sample')");
     expect(main).toContain("import('./dev/haptics')");
+    expect(main).toContain("import('./dev/account')");
+    // The emulators' side of accounts is for a dev build too, and sits inside the same check.
+    const emulator = main.indexOf("import('./account/emulator')");
+    expect(emulator).toBeGreaterThan(guard);
+    expect(emulator).toBeLessThan(end);
   });
 
   it("leaves the tests' sample section to the tests: no build's code asks for it, or for anything else under tests", () => {
