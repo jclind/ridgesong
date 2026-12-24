@@ -356,6 +356,23 @@ describe('while signed in', () => {
     expect(w.log.filter((line) => line.startsWith('stop') || line.startsWith('forget'))).toEqual(['stop uid-alice', 'forget uid-alice']);
   });
 
+  it('starts sync once when another tab signs in to the same account while this one is signing in', async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.account.prepare();
+    await rest();
+    const signing = phone.account.signIn();
+    // The other tab's sign-in lands first and writes the hint. The news reaches this tab while its own sign-in is still under way.
+    phone.keys.set(HINT, 'uid-alice');
+    phone.hinted();
+    await signing;
+    await phone.synced();
+    await rest();
+    expect(phone.starts).toEqual(['uid-alice']);
+    expect(w.log.filter((line) => line.startsWith('forget'))).toEqual([]);
+    expect(phone.keys.has(memoryKey('uid-alice'))).toBe(true);
+  });
+
   it('follows another tab that signs out, and one that signs in', async () => {
     const w = world();
     const phone = await device(w);

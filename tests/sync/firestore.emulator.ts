@@ -15,7 +15,7 @@ import type { CarriedEvent, Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import type { SyncDevice, SyncMemory, SyncOptions } from '../../src/sync';
-import { firestoreRemote, TEXT_LIMIT } from '../../src/sync/firestore';
+import { eraseEvents, firestoreRemote, TEXT_LIMIT, TIME_LIMIT } from '../../src/sync/firestore';
 import type { Remote } from '../../src/sync/remote';
 import { PUSH_BATCH, SETTLE_MS } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
@@ -231,5 +231,20 @@ describe('sync on Firestore', () => {
     expect(sync.problem()).toBeNull();
     expect(ids(laptop)).toEqual(ids(phone));
     expect(ids(laptop)).toHaveLength(3);
+  });
+
+  it('erases every event of an account a batch at a time, until none is left, and leaves another account alone', async () => {
+    const [alice, bob] = [firestoreRemote(as('alice'), 'alice'), firestoreRemote(as('bob'), 'bob')];
+    await alice.push(Array.from({ length: 23 }, (_, index) => made(`a${index}`)));
+    await bob.push([made('b1')]);
+    // Five at a time takes five passes.
+    await eraseEvents(as('alice'), 'alice', TIME_LIMIT, 5);
+    expect(await alice.pull(null, 50)).toEqual([]);
+    expect(await bob.pull(null, 50)).toHaveLength(1);
+    // Nobody else may: the rules let only the owner delete.
+    await expect(eraseEvents(as('alice'), 'bob')).rejects.toMatchObject({ failure: 'refused' });
+    expect(await bob.pull(null, 50)).toHaveLength(1);
+    // With the server out of reach it says so, and deletes nothing.
+    await expect(eraseEvents(as('bob', 9), 'bob', 2_000)).rejects.toMatchObject({ failure: 'offline' });
   });
 });

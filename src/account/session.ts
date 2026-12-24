@@ -210,9 +210,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     }
   };
 
-  /** Someone is signed in. Sync for anyone else ends, and sync for them is on its way. */
+  /** Someone else is signed in than a moment ago. Sync for anyone before them ends, and sync for them is on its way. */
   const adopt = (account: string) => {
-    if (who === account && (run || beginning())) return;
     quit();
     who = account;
     waiting = null;
@@ -377,21 +376,23 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const unwake = options.wake?.(woke) ?? (() => {});
   // Another tab signed in or out.
   const unhint =
-    hint.watch?.(() => {
-      let now: string | null = null;
-      try {
-        now = hint.read();
-      } catch {
-        return;
-      }
-      if (now === who) return;
-      void inTurn(async () => {
-        // Signed out in the other tab. This tab's copy of the session may not have heard yet.
-        if (now === null) return heard('gone');
-        if (who !== null) await options.forget(who).catch(() => {});
-        adopt(now);
-      });
-    }) ?? (() => {});
+    hint.watch?.(
+      () =>
+        void inTurn(async () => {
+          // Read in its turn: a sign-in in this tab may have been under way when the news came, and be over now.
+          let now: string | null = null;
+          try {
+            now = hint.read();
+          } catch {
+            return;
+          }
+          if (now === who || stopped) return;
+          // Signed out in the other tab. This tab's copy of the session may not have heard yet.
+          if (now === null) return heard('gone');
+          if (who !== null) await options.forget(who).catch(() => {});
+          adopt(now);
+        }),
+    ) ?? (() => {});
   if (who !== null) void begin();
 
   return {
