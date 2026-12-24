@@ -1,10 +1,10 @@
 /**
- * About: where progress is saved, the backup code out and back in, the credits, and an
- * address to write to. Progress lives in one browser, so this is the page that says so and
+ * About: where progress is saved, the backup code out and back in, the credits, the privacy
+ * policy, and an address to write to. Progress lives in one browser, so this is the page that says so and
  * gives the way to carry it to another.
  *
  * The page is a picture of what is saved over a short list. Each row opens a page with one
- * job: the code out, a code in, the credits. The address to write to is the last row.
+ * job: the code out, a code in, the credits, the privacy policy. The address to write to is the last row.
  */
 import { cardRidge } from '../cards/ridge';
 import type { Cancel, Ctx, Mount } from '../core/controller';
@@ -244,7 +244,7 @@ export function aboutMount(options: AboutOptions): Mount<AboutRoute, AppRoute> {
       body.append(
         make$('h1', 'title79', 'About'),
         picture(bare),
-        list([...(bare ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), ...reminderRow(), row('Credits', { name: 'credits' }), mailRow()]),
+        list([...(bare ? [] : [row('Back up progress', toBackup, WHERE)]), row('Restore from a code', toRestore), ...reminderRow(), row('Credits', { name: 'credits' }), row('Privacy', { name: 'privacy' }), mailRow()]),
         make$('p', 'foot79', `Build ${build}`),
       );
       return [top(), body];

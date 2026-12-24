@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { policyText } from '../src/privacy';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -60,6 +61,35 @@ describe('the built site', () => {
     }
     // And the page has a route: the browser check follows home's link to it.
     expect(script).toMatch(/name:\s*["'`]credits["'`]/);
+  });
+
+  it('has the privacy policy on a page of its own, whole with no script, every path relative', () => {
+    const page = readFileSync(path.join(out, 'privacy.html'), 'utf8');
+    expect(page).not.toContain('<!--policy-->');
+    expect(page).not.toMatch(/<script/);
+    for (const line of policyText().split('\n')) expect(page.replace(/<[^>]+>/g, ''), line).toContain(line.replace(/&/g, '&amp;'));
+    const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? '').filter((ref) => !ref.startsWith('mailto:') && !ref.startsWith('https://'));
+    // Every link off the site is one a person follows. The page loads nothing from any of them.
+    expect(page).not.toMatch(/<(?:link|img|script|iframe)[^>]+(?:src|href)="https?:/);
+    // Its sheet, the icon, and the way back to the app, which is the folder the page is in.
+    expect(refs.length).toBe(3);
+    for (const ref of refs) expect(ref, ref).toMatch(/^\.\/(assets\/[\w-]+\.css|icons\/icon\.svg)?$/);
+    const sheet = refs.find((ref) => ref.endsWith('.css')) ?? '';
+    const css = readFileSync(path.join(out, sheet), 'utf8');
+    // The sheet carries the typeface by relative path and asks no other site for anything.
+    expect(css).toMatch(/url\(\.\/onest-latin-400-normal-[\w-]+\.woff2\)/);
+    expect(css.replace(/url\((['"])data:.*?\1\)/g, '')).not.toMatch(/https?:\/\//);
+    // The app has the same page, for inside the iOS app and for About's row.
+    const script = assets.filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
+    expect(script).toMatch(/name:\s*["'`]privacy["'`]/);
+    expect(script).toContain('What leaves your device');
+  });
+
+  it('asks no other site for anything: the only outside addresses in the build are links a person follows', () => {
+    const built = assets.filter((name) => /\.(js|css)$/.test(name)).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') + html;
+    const outside = new Set((built.match(/https?:\/\/[\w.-]+/g) ?? []).filter((address) => address !== 'http://www.w3.org'));
+    // The credits' sources, the policies of the companies the privacy policy names, and the site itself, which the app posts a report to.
+    expect([...outside].sort()).toEqual(['https://akismet.com', 'https://archive.org', 'https://creativecommons.org', 'https://firebase.google.com', 'https://github.com', 'https://ridgesong.jesselind.com', 'https://www.netlify.com']);
   });
 
   it('can be added to a home screen: a manifest and icons, every path relative', () => {

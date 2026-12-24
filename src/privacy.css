@@ -1,0 +1,16 @@
+/* The sheet of privacy.html: the typeface, then the app's own sheet for the page's colors
+   and its plain pages. The rules for the policy itself are in app.css, since the app draws
+   the same page at #/privacy. */
+@import '@fontsource/onest/latin-400.css';
+@import '@fontsource/onest/latin-500.css';
+@import './app.css';
+
+/* The page's column: the screen's width and paper, clear of the notch and the home
+   indicator. Its text can be selected, which a screen's can't. */
+.doc {
+  min-height: 100svh;
+  max-width: 430px;
+  margin: 0 auto;
+  background: var(--paper);
+  padding: env(safe-area-inset-top) calc(20px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(20px + env(safe-area-inset-left));
+}

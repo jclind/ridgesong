@@ -8,7 +8,7 @@ It is for people who already play by ear or from chord charts and never learned 
 
 ## Status
 
-Early. The first three sections play, each with eight lessons that end in a checkpoint, and a mastery test, with a stats page and a streak after each day's first, and home has each section's ridge. The course lists every section, and the songbook holds a tune for the first visit and one for each section. What comes after section 3 is not here yet. The About page gives a backup code that moves your progress to another browser, and a flag on each answer reports a question that looks wrong. The site also has a Credits page, a sound check page at `#/sound` that plays every sound the app makes, and a top edge check at `#/edge` for an iPhone that opens the app from its Home Screen.
+Early. The first three sections play, each with eight lessons that end in a checkpoint, and a mastery test, with a stats page and a streak after each day's first, and home has each section's ridge. The course lists every section, and the songbook holds a tune for the first visit and one for each section. What comes after section 3 is not here yet. The About page gives a backup code that moves your progress to another browser, and a flag on each answer reports a question that looks wrong. The site also has a Credits page, a privacy policy at https://ridgesong.jesselind.com/privacy.html, a sound check page at `#/sound` that plays every sound the app makes, and a top edge check at `#/edge` for an iPhone that opens the app from its Home Screen.
 
 ## Run it
 
@@ -31,6 +31,7 @@ npm run check:browser   # the checks that need a Chrome on the machine
 - `netlify.toml` sets the redirect and the response headers for the hosted site.
 - `DESIGN.md` records what has been decided. `IDEAS.md` holds what hasn't.
 - `NOTICE` lists third-party work that ships with the app. The app's Credits page says the same.
+- `privacy.html` is the privacy policy as a page of its own. Its words are in `src/privacy.ts`.
 
 ## Contact
 

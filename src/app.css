@@ -344,6 +344,66 @@ html[data-sheet='edge'] #app .sheet12.almost > .edge12 {
   font-weight: 500;
 }
 
+/* The privacy policy, at #/privacy and in privacy.html. One card says what leaves the
+   device, and the sections under it are plain headings and text. */
+.policy {
+  font-size: 16px;
+}
+
+.policy h1 {
+  margin-bottom: 4px;
+}
+
+.policy .updated {
+  color: var(--muted);
+  font-size: 15px;
+  margin-bottom: 20px;
+}
+
+.policy .lead {
+  font-size: 18px;
+  line-height: 1.45;
+  margin-bottom: 20px;
+}
+
+.policy .leavesbox {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 16px 18px 6px;
+}
+
+.policy .leaves dt {
+  font-weight: 500;
+}
+
+.policy .leaves dd {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+
+.policy > h2 {
+  font-size: 19px;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: var(--ink);
+  margin: 32px 0 8px;
+}
+
+.policy p + p,
+.policy p + ul {
+  margin-top: 10px;
+}
+
+.policy ul {
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+
+.policy a {
+  overflow-wrap: anywhere;
+}
+
 .soundhead {
   display: flex;
   align-items: center;

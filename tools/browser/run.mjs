@@ -881,7 +881,7 @@ try {
     // About draws what is saved over its rows, and the code copied on one page restores it in a browser with nothing saved.
     await open('lesson-3-done', '#/about', '.saved79');
     const about = await a.evaluate(`return { stats: [...document.querySelectorAll('.saved79 .stat')].map((stat) => stat.textContent).join(), rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join(), mail: document.querySelector('.row79[href^="mailto:"] .mail80')?.textContent };`);
-    note(about.stats === '3lessons,1card,3day streak' && about.rows === 'Back up progress,Restore from a code,Credits,Contact' && about.mail === 'apps@jesselind.com', 'About shows the lessons, cards, and streak saved, over rows for the backup, a restore, the credits, and the address', JSON.stringify(about));
+    note(about.stats === '3lessons,1card,3day streak' && about.rows === 'Back up progress,Restore from a code,Credits,Privacy,Contact' && about.mail === 'apps@jesselind.com', 'About shows the lessons, cards, and streak saved, over rows for the backup, a restore, the credits, the privacy policy, and the address', JSON.stringify(about));
     await a.evaluate(`document.querySelector('.row79').click();`);
     await until(() => a.evaluate('return Boolean(document.querySelector("#copy"))'), 'the Copy button');
     // The code is made ahead of the tap. Give it a moment, as a learner reading the page does.
