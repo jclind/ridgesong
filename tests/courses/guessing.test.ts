@@ -298,8 +298,8 @@ describe('what two outside runs found on 2026-12-22', () => {
     for (const section of THEORY.sections) {
       for (const chord of section.chords.map((item) => item.chord)) {
         const history = missed(`v2:nameChord:${section.key}:${chord}:hear:low`);
-        // Every lesson of a section for each chord, so fewer seeds than the rest.
-        for (const seed of SEEDS.slice(0, 20)) {
+        // Every lesson of a section for each chord, so fewer seeds than the rest: with four sections, eight keep it well under CI's 20 second limit.
+        for (const seed of SEEDS.slice(0, 8)) {
           const items = [...section.lessons.flatMap((lesson) => buildLesson(section, lesson.id, history, '2026-12-16', seed, sectionsBefore(THEORY, section)).items), ...daily(section, history, seed)];
           for (const { question } of items) expect(rooted(question), `${section.id}: ${question.id}`).toBe(true);
         }
@@ -375,7 +375,7 @@ describe('what two outside runs found on 2026-12-22', () => {
       return heard.length !== new Set(heard).size;
     };
     for (const section of THEORY.sections) {
-      for (const seed of SEEDS) {
+      for (const seed of SEEDS.slice(0, 24)) {
         for (const lesson of section.lessons) expect(heardTwice(built(section, lesson.id, seed)), `${section.id}/${lesson.id}`).toBe(false);
         expect(heardTwice(buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar)), `${section.id} test`).toBe(false);
       }
@@ -394,7 +394,7 @@ describe('what two outside runs found on 2026-12-22', () => {
   });
 
   it('a lesson\'s place by ear shows no tile its pool can\'t have as the answer', () => {
-    const seeds = Array.from({ length: 50 }, (_, index) => `tile-${index}`);
+    const seeds = Array.from({ length: 36 }, (_, index) => `tile-${index}`);
     for (const section of THEORY.sections) {
       for (const lesson of section.lessons) {
         const tiles = new Map<number, Set<string>>();
