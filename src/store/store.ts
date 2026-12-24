@@ -455,7 +455,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       for (const item of events as readonly unknown[]) {
         if (typeof item !== 'object' || item === null) continue;
         const { course, event } = item as { course?: unknown; event?: unknown };
-        if (typeof course === 'string' && course !== '') courses.set(course, [...(courses.get(course) ?? []), event]);
+        if (typeof course !== 'string' || course === '') continue;
+        const list = courses.get(course);
+        if (list) list.push(event);
+        else courses.set(course, [event]);
       }
       // Read as a document is, so an entry with no ID is left out and everything else is kept as it came.
       const document = storedFromJson({ version: STORAGE_VERSION, courses: Object.fromEntries([...courses].map(([course, list]) => [course, { events: list }])) });
@@ -463,10 +466,9 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const before = countStored(known);
       const fresh = learn(document);
       const added = countStored(known) - before;
-      if (fresh) {
-        tell();
-        void sync();
-      }
+      if (fresh) tell();
+      // After a write that failed, events merged before are still only in the page. Sync hands them in again, and this is the try that saves them.
+      if (fresh || writeFailed) void sync();
       await settled();
       return added;
     },

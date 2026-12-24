@@ -1,18 +1,23 @@
 /**
  * Sync on the Firestore remote, against the emulator with the real rules: two devices on one
- * account, and one that isn't. `npm run check:sync` runs this.
+ * account, one that isn't, and what the server refuses. `npm run check:sync` runs this.
  */
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import type { Firestore } from 'firebase/firestore';
+import { initializeApp } from 'firebase/app';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore/lite';
+import type { Firestore } from 'firebase/firestore/lite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { EventDraft, Run } from '../../src/core/events';
-import type { Store } from '../../src/core/storage';
+import type { CarriedEvent, Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
-import type { SyncMemory } from '../../src/sync';
-import { firestoreRemote } from '../../src/sync/firestore';
+import type { SyncDevice, SyncMemory, SyncOptions } from '../../src/sync';
+import { firestoreRemote, TEXT_LIMIT } from '../../src/sync/firestore';
+import type { Remote } from '../../src/sync/remote';
+import { PUSH_BATCH, SETTLE_MS } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
 
 let env: RulesTestEnvironment;
@@ -22,11 +27,18 @@ beforeAll(async () => {
 afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());
 
-const as = (uid: string): Firestore => env.authenticatedContext(uid).firestore() as unknown as Firestore;
+/** Firestore Lite signed in as `uid`, as the app has it. Nothing listens on port 9. */
+let apps = 0;
+const as = (uid: string, port = 8085): Firestore => {
+  const db = getFirestore(initializeApp({ projectId: 'demo-ridgesong' }, `app-${apps++}`));
+  connectFirestoreEmulator(db, '127.0.0.1', port, { mockUserToken: { sub: uid } });
+  return db;
+};
 const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
+const answer = (index = 0): EventDraft => ({ type: 'answer', run, questionId: `v1:spellChord:C:${index % 2 ? '1' : '4'}`, correct: true });
+const made = (id: string, more: Record<string, unknown> = {}): CarriedEvent => ({ course: 'theory', event: { id, type: 'hint', day: '2026-12-23', at: 1, ...more } });
 const openStore = (): Promise<Store> => createStore({ backend: origin().tab(), now: () => Date.now(), timeZone: 'America/New_York', locks: fakeLocks() });
-function memory(): SyncMemory {
-  let text: string | null = null;
+function memory(text: string | null = null): SyncMemory {
   return {
     read: () => Promise.resolve(text),
     write: (next) => {
@@ -35,7 +47,26 @@ function memory(): SyncMemory {
     },
   };
 }
+function device(): SyncDevice {
+  let account: string | null = null;
+  return { read: () => Promise.resolve(account), write: (next) => Promise.resolve(void (account = next)) };
+}
+const start = (store: Store, options: Partial<SyncOptions> = {}) =>
+  startSync({ store, remote: firestoreRemote(as('alice'), 'alice'), account: 'alice', memory: memory(), device: device(), now: () => Date.now(), ...options });
 const ids = (store: Store) => store.carried().map(({ event }) => event.id).sort();
+/** `remote`, and how many documents its pulls have read. */
+function counted(remote: Remote): Remote & { read: number } {
+  const box = {
+    ...remote,
+    read: 0,
+    async pull(after: string | null, page: number) {
+      const entries = await remote.pull(after, page);
+      box.read += entries.length;
+      return entries;
+    },
+  };
+  return box;
+}
 
 describe('sync on Firestore', () => {
   it('brings two devices on one account to the same events, an answer played on the keys among them', async () => {
@@ -43,10 +74,10 @@ describe('sync on Firestore', () => {
     const keys: EventDraft = { type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: true, given: { keys: [[60, 64, 67]] }, ms: 2400 };
     phone.record('theory', keys);
     phone.record('theory', { type: 'end', run, result: 'completed' });
-    const onPhone = startSync({ store: phone, remote: firestoreRemote(as('alice'), 'alice'), memory: memory() });
+    const onPhone = start(phone);
     await onPhone.now();
     expect(onPhone.problem()).toBeNull();
-    const onLaptop = startSync({ store: laptop, remote: firestoreRemote(as('alice'), 'alice'), memory: memory() });
+    const onLaptop = start(laptop);
     await onLaptop.now();
     expect(laptop.events('theory')).toEqual(phone.events('theory'));
     laptop.record('theory', { type: 'answer', run: { ...run, id: 'run-2' }, questionId: 'v1:spellChord:C:4', correct: false });
@@ -57,22 +88,42 @@ describe('sync on Firestore', () => {
     expect(ids(phone)).toEqual(ids(laptop));
   });
 
-  it('pulls in pages, and a pull that starts a little early brings back nothing twice', async () => {
+  it('pulls in pages, reads a first push again a minute on, and after that reads nothing until there is something new', async () => {
     const [phone, laptop] = [await openStore(), await openStore()];
-    for (let index = 0; index < 12; index++) phone.record('theory', { type: 'answer', run, questionId: `v1:spellChord:C:${index % 2 ? '1' : '4'}`, correct: true });
-    await startSync({ store: phone, remote: firestoreRemote(as('alice'), 'alice'), memory: memory(), pushBatch: 5 }).now();
-    const onLaptop = startSync({ store: laptop, remote: firestoreRemote(as('alice'), 'alice'), memory: memory(), pullPage: 5 });
+    for (let index = 0; index < 12; index++) phone.record('theory', answer(index));
+    await start(phone, { pushBatch: 5 }).now();
+    const clock = { now: Date.now() };
+    const remote = counted(firestoreRemote(as('alice'), 'alice'));
+    const onLaptop = start(laptop, { remote, pullPage: 5, now: () => clock.now });
     await onLaptop.now();
     expect(ids(laptop)).toEqual(ids(phone));
+    expect(remote.read).toBe(12);
+    clock.now += SETTLE_MS;
     await onLaptop.now();
-    expect(laptop.carried()).toHaveLength(12);
+    expect(remote.read).toBe(24);
+    for (let visit = 0; visit < 3; visit++) await onLaptop.now();
+    expect(remote.read).toBe(24);
+    phone.record('theory', answer());
+    await phone.settled();
+    await start(phone).now();
+    await onLaptop.now();
+    expect(remote.read).toBe(25);
+    expect(laptop.carried()).toHaveLength(13);
+  });
+
+  it('sends a whole push of the most events one takes', async () => {
+    const phone = await openStore();
+    await phone.merge(Array.from({ length: PUSH_BATCH }, (_, index) => made(`full-${index}`)));
+    const remote = firestoreRemote(as('alice'), 'alice');
+    await expect(remote.push(phone.carried())).resolves.toBeUndefined();
+    expect(await remote.pull(null, PUSH_BATCH + 1)).toHaveLength(PUSH_BATCH);
   });
 
   it('sends again what the server already holds without a refusal, as after the device forgot what it sent', async () => {
     const phone = await openStore();
     phone.record('theory', { type: 'end', run, result: 'completed' });
-    await startSync({ store: phone, remote: firestoreRemote(as('alice'), 'alice'), memory: memory() }).now();
-    const again = startSync({ store: phone, remote: firestoreRemote(as('alice'), 'alice'), memory: memory() });
+    await start(phone).now();
+    const again = start(phone);
     await again.now();
     expect(again.problem()).toBeNull();
     const remote = firestoreRemote(as('alice'), 'alice');
@@ -80,8 +131,93 @@ describe('sync on Firestore', () => {
   });
 
   it('is refused another account\'s events', async () => {
-    const sync = startSync({ store: await openStore(), remote: firestoreRemote(as('bob'), 'alice'), memory: memory() });
+    const sync = start(await openStore(), { remote: firestoreRemote(as('bob'), 'alice') });
     await sync.now();
     expect(sync.problem()).toBe('refused');
+  });
+
+  it('says offline at once when the server can\'t be reached, for a pull and for a push, and ends', async () => {
+    const phone = await openStore();
+    phone.record('theory', answer());
+    const away = firestoreRemote(as('alice', 9), 'alice');
+    await expect(away.push(phone.carried())).rejects.toMatchObject({ failure: 'offline' });
+    await expect(away.pull(null, 5)).rejects.toMatchObject({ failure: 'offline' });
+    await expect(away.latest()).rejects.toMatchObject({ failure: 'offline' });
+    const sync = start(phone, { remote: away });
+    await sync.now();
+    expect(sync.problem()).toBe('offline');
+  });
+
+  it('counts a request that takes too long as offline', async () => {
+    const slow = firestoreRemote(as('alice'), 'alice', 0);
+    await expect(slow.pull(null, 5)).rejects.toMatchObject({ failure: 'offline' });
+  });
+
+  it('carries an event whose ID has the shape Firestore keeps for itself', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    await phone.merge([made('__abcdefgh__'), made('plain')]);
+    const sync = start(phone);
+    await sync.now();
+    expect(sync.problem()).toBeNull();
+    await start(laptop).now();
+    expect(ids(laptop)).toEqual(['__abcdefgh__', 'plain']);
+  });
+
+  it('never sends an event the rules can\'t take, and sends the rest with nothing to say', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    const unfit = [made('has a space'), made('a/b'), made('line\nbreak'), made('x'.repeat(49)), made('too-big', { text: 'x'.repeat(TEXT_LIMIT) }), { ...made('long-course'), course: 'c'.repeat(65) }];
+    await phone.merge([...unfit, made('fine'), made('big-enough', { text: 'é'.repeat(TEXT_LIMIT - 100) })]);
+    const sync = start(phone);
+    await sync.now();
+    expect(sync.problem()).toBeNull();
+    await start(laptop).now();
+    expect(ids(laptop)).toEqual(['big-enough', 'fine']);
+  });
+
+  it('keeps an event dated far ahead on the device that made it, and sends the rest', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    for (let index = 0; index < 5; index++) phone.record('theory', answer(index));
+    await phone.merge([made('next-year', { day: '2031-01-01' })]);
+    const sync = start(phone);
+    await sync.now();
+    expect(sync.problem()).toBe('refused');
+    const onLaptop = start(laptop);
+    await onLaptop.now();
+    expect(ids(laptop)).toHaveLength(5);
+    expect(ids(laptop)).not.toContain('next-year');
+    // The phone that holds it is held to its day. The laptop is not.
+    expect(phone.today()).toBe('2031-01-01');
+    expect(laptop.today()).not.toBe('2031-01-01');
+  });
+
+  it('reads a place it can\'t make sense of as the start', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    for (let index = 0; index < 3; index++) phone.record('theory', answer(index));
+    await start(phone).now();
+    for (const settled of ['[1798000000,9999999999,"eabc"]', '[9999999999999,0,"eabc"]', '[1,2]', 'nonsense', '']) {
+      const sync = start(laptop, { memory: memory(JSON.stringify({ version: 1, settled, seen: null, sent: [] })) });
+      await sync.now();
+      expect(sync.problem(), settled).toBeNull();
+    }
+    expect(ids(laptop)).toEqual(ids(phone));
+  });
+
+  it('passes by a document the app didn\'t write, and pulls what comes after it', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore() as unknown as import('firebase/firestore').Firestore;
+      const put = (id: string, data: Record<string, unknown>) => setDoc(doc(db, 'learners', 'alice', 'events', id), { c: 'theory', d: 20261223, t: serverTimestamp(), ...data });
+      await put('enot-json', { e: 'not json' });
+      await put('eother-id', { e: JSON.stringify(made('mine').event) });
+      await put('ewrong-day', { e: JSON.stringify(made('wrong-day', { day: '2031-01-01' }).event) });
+      await put('eno-course', { c: '', e: JSON.stringify(made('no-course').event) });
+    });
+    for (let index = 0; index < 3; index++) phone.record('theory', answer(index));
+    await start(phone).now();
+    const sync = start(laptop, { pullPage: 2 });
+    await sync.now();
+    expect(sync.problem()).toBeNull();
+    expect(ids(laptop)).toEqual(ids(phone));
+    expect(ids(laptop)).toHaveLength(3);
   });
 });

@@ -1,5 +1,5 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { importsIn } from '../support/imports';
 
@@ -22,10 +22,31 @@ describe('the sync folder', () => {
     }
   });
 
-  it('is the only code that imports Firebase, so the site holds none of it until sync starts', () => {
+  it('is the only code that imports Firebase', () => {
     for (const file of sources()) {
       if (file.startsWith(FOLDER)) continue;
       for (const path of importsIn(readFileSync(file, 'utf8'))) expect(path.startsWith('firebase') || path.startsWith('@firebase'), `${file} imports ${path}`).toBe(false);
     }
+  });
+
+  it('keeps Firebase out of what the page loads first: nothing the entry imports outright leads to firestore.ts', () => {
+    // An import written out is loaded with the page. Only `import()` waits until it runs, so that is the one way to firestore.ts.
+    const outright = [/\b(?:import|export)\b[^;'"`()]*?\bfrom\s*(['"])([^'"]+)\1/g, /\bimport\s*(['"])([^'"]+)\1/g];
+    const importedBy = (code: string) => outright.flatMap((pattern) => [...code.matchAll(pattern)].map((match) => match[2] as string));
+    expect(importedBy("import { a,\n  b } from './a';\nexport type { C } from \"./c\";\nimport './d';\nconst e = () => import('./e');")).toEqual(['./a', './c', './d']);
+    const reached = new Set<string>();
+    const walk = (file: string) => {
+      if (reached.has(file)) return;
+      reached.add(file);
+      for (const path of importedBy(readFileSync(file, 'utf8'))) {
+        expect(path.startsWith('firebase') || path.startsWith('@firebase'), `${file} imports ${path}`).toBe(false);
+        if (!path.startsWith('.')) continue;
+        const next = [`${join(dirname(file), path)}.ts`, join(dirname(file), path, 'index.ts')].find((candidate) => existsSync(candidate));
+        if (next) walk(next);
+      }
+    };
+    walk(join('src', 'main.ts'));
+    expect(reached.size).toBeGreaterThan(20);
+    expect([...reached]).not.toContain(join(FOLDER, 'firestore.ts'));
   });
 });

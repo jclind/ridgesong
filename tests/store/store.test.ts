@@ -679,6 +679,21 @@ describe('what sync sees and hands back', () => {
     expect(await idsIn(home.texts.get(STORAGE_KEY))).toHaveLength(2);
   });
 
+  it('tries the save again when handed events it holds only in the page, after a write that failed', async () => {
+    const elsewhere = await open(origin().tab(), '2026-12-07T15:00:00Z');
+    elsewhere.store.record('theory', miss);
+    const home = origin();
+    const tab = home.tab();
+    const { store } = await open(tab, '2026-12-08T15:00:00Z');
+    tab.failWrites = true;
+    expect(await store.merge(elsewhere.store.carried())).toBe(1);
+    expect(store.problem()).toBe('write-failed');
+    tab.failWrites = false;
+    expect(await store.merge(elsewhere.store.carried())).toBe(0);
+    expect(store.problem()).toBeNull();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toHaveLength(1);
+  });
+
   it('leaves out an entry with no ID or no course, and never rejects', async () => {
     const { store } = await open(origin().tab(), '2026-12-07T15:00:00Z');
     const junk = [null, 7, { course: '', event: { id: 'a' } }, { course: 'theory', event: { type: 'answer' } }, { course: 'theory' }, { event: { id: 'b' } }] as unknown as Parameters<Store['merge']>[0];

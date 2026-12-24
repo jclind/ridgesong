@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Ridgesong's saved progress, one document for each event: learners/{uid}/events/{id}.
+// Ridgesong's saved progress, one document for each event: learners/{uid}/events/e{id}.
 // A learner reads and adds only their own. An event never changes, so a document is never
 // changed either: sending one the server already holds may only send the same event again.
 // src/sync/firestore.ts writes them, and tests/sync/rules.emulator.ts holds these rules.
@@ -10,18 +10,27 @@ service cloud.firestore {
       function owner() {
         return request.auth != null && request.auth.uid == uid;
       }
-      // The course, the event as JSON text, and the server's time, and nothing else.
+      // A day as a number, 20261223, in UTC.
+      function dayNumber(time) {
+        return time.year() * 10000 + time.month() * 100 + time.day();
+      }
+      // The course, the event's day, the event as JSON text, and the server's time, and
+      // nothing else. The day is at most two past the server's: a device with its clock set
+      // ahead would hold every other device to its day. No time zone is a day past UTC's, and
+      // the second day is room for a clock that is a little off.
       function wellFormed() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['c', 'e', 't']) && data.keys().hasAll(['c', 'e', 't'])
+        return data.keys().hasOnly(['c', 'd', 'e', 't']) && data.keys().hasAll(['c', 'd', 'e', 't'])
           && data.c is string && data.c.size() > 0 && data.c.size() <= 64
+          && data.d is int && data.d >= 0 && data.d <= dayNumber(request.time + duration.value(2, 'd'))
           && data.e is string && data.e.size() > 0 && data.e.size() <= 65536
           && data.t == request.time
-          && id.size() <= 64;
+          && id.matches('^e[A-Za-z0-9_-]{1,48}$');
       }
       allow read: if owner();
       allow create: if owner() && wellFormed();
-      allow update: if owner() && wellFormed() && request.resource.data.c == resource.data.c && request.resource.data.e == resource.data.e;
+      allow update: if owner() && wellFormed()
+        && request.resource.data.c == resource.data.c && request.resource.data.d == resource.data.d && request.resource.data.e == resource.data.e;
     }
   }
 }

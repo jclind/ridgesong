@@ -194,7 +194,7 @@ A subscriber that throws stops nothing. The other subscribers are still called, 
 
 The code is in `src/store`: `createStore` takes the backend, the clock, and the locks, and `openWebStore` wires the browser's own. `openWebStore` takes another clock in place of the device's, for a scripted run that moves the date.
 
-`carried` and `merge` are for sync. `carried` hands over every stored event of every course as it was stored, the ones this build can't read among them, so a newer build's events reach the learner's other devices. `merge` takes events from elsewhere by ID, the way `restore` takes a code: it reads them as a stored document is read, leaves out an entry with no ID or no course, saves the rest, and says how many were new.
+`carried` and `merge` are for sync. `carried` hands over every stored event of every course as it was stored, the ones this build can't read among them, so a newer build's events reach the learner's other devices. `merge` takes events from elsewhere by ID, the way `restore` takes a code: it reads them as a stored document is read, leaves out an entry with no ID or no course, saves the rest, and says how many were new. Called while a write has failed, it tries the write again, so events it was handed before and holds only in the page get saved.
 
 The store is the only code that writes saved progress, with one exception outside the shipped app: the state seeder in `src/dev` replaces it with text the store itself wrote to memory. A production build does not hold the seeder.
 
@@ -204,17 +204,45 @@ The host mounts no screen until the store has loaded.
 
 Files: `src/sync`, and `firestore.rules` at the root of the repo.
 
-Sync puts a learner's events on a server, so every device signed in to one account holds the same log. Events never change and two logs merge by event ID, so sync is that merge with the server as the other side, and adds no kind of data.
+Sync puts a learner's events on a server, so every device signed in to one account holds the same log. Events never change and two logs merge by event ID, so sync is that merge with the server as the other side, and adds no kind of data. Nothing is sent until a learner signs in.
 
-- Each event is one document, `learners/{uid}/events/{id}`, holding its course as `c`, the event as JSON text as `e`, and the moment the server took it in as `t`. The event goes as text because Firestore holds no list inside a list, and an answer's `keys` is one. Text keeps every event as it was, one this build can't read included.
-- The rules let a signed-in learner read and add only their own events. Nothing is changed in place: sending an event the server already holds is let through only when it sends the same course and the same text, so a device that lost track of what it sent can send it again. Nothing is deleted yet. The web config is public, and the rules are what protect the data.
-- A sync pulls first, then pushes. A pull asks for what the server took in after the last pull, in the server's order, and merges it through `Store.merge`. A push sends what `Store.carried` holds that the server doesn't, in batches of `PUSH_BATCH`. The store stays the only code that writes saved progress.
-- Sync pulls and pushes when it starts and when the entry asks it to, and pushes after every change to the store.
-- Sync keeps the last pull's place and the ID of every event it knows the server holds, under `ridgesong.sync.` and the account's ID in `localStorage`. That is no saved progress. Lost or unreadable, the next sync pulls everything and sends only what the server lacks.
-- A pull after the first starts `OVERLAP_SECONDS` before the last one stopped, since two events the server takes in at nearly the same moment can arrive out of order. Anything it brings back twice merges to nothing. A page that started early and holds only events pulled before is followed by the next page, not taken for the end.
-- A pull keeps its place only after the store has saved what it brought. When the store says `write-failed` or `newer-build`, the events are only in the page's memory, so sync keeps its old place, says `failed`, and the pull comes again after a reload.
-- A failed pull or push changes nothing on the device. `Sync.problem()` says `offline` when the server didn't answer, `refused` when it said no, as for an account signed out, and `failed` for anything else, and the next sync tries again. A pull's failure stands until a pull goes through, whatever a push does in between.
-- `firebase/*` is imported only by `src/sync/firestore.ts`, so the site holds none of Firebase until sync starts. `tests/sync/boundaries.test.ts` holds that.
+What is on the server:
+
+- Each event is one document, `learners/{uid}/events/e{id}`, holding its course as `c`, its day as a number as `d`, the event as JSON text as `e`, and the moment the server took it in as `t`. The event goes as text because Firestore holds no list inside a list, and an answer's `keys` is one. Text keeps every event as it was, one this build can't read included. The `e` before the ID is there because Firestore keeps IDs of the shape `__x__` for itself, and an event's ID can have that shape.
+- The rules let a signed-in learner read and add only their own events. Nothing is changed in place: sending an event the server already holds is let through only when it sends the same course, day, and text, so a device that lost track of what it sent can send it again. Nothing is deleted yet. The web config is public, and the rules are what protect the data.
+- The rules refuse a day more than two past the server's own. A device with its clock set ahead holds itself to that day, as the days rule says, and without this every other device would be held to it too. Its events stay on it until the day comes.
+- The rules take only an ID made of the characters `newId` uses, up to 48 of them, a course of up to 64 characters, and a text of up to 65,536. `Remote.weigh` says the same of an event before it is sent, and an event that can't go is never sent, so it can't stand in the way of the rest. Only a restored code or another build makes one.
+- A document the app didn't write, whose ID or day is not its event's, is read as no event.
+
+How a sync goes:
+
+- A sync pulls first, then pushes. A pull merges what it reads through `Store.merge`. A push sends what `Store.carried` holds that the server doesn't, in batches of at most `PUSH_BATCH` events and `PUSH_WEIGHT` characters. The store stays the only code that writes saved progress.
+- Sync pulls and pushes when it starts and when the entry asks it to, and pushes after every change to the store. One runs at a time, and with `locks` one at a time across the account's tabs, so a second tab starts after the first has written down what it pulled and sent.
+- The remote is Firestore Lite, which asks the server each time and keeps no queue. The full client holds a write until the network is back and never says it failed. The device's own log is the queue. A request that takes longer than `TIME_LIMIT` counts as offline.
+- When the server refuses a push, sync pulls, to see that the account itself is not what is refused. Then it halves the batch until each refused event stands alone, sends the rest, leaves the refused ones out until the next visit, and says `refused`. It looks into at most `REFUSALS` refusals in one push.
+
+What sync keeps, under `ridgesong.sync.` and the account's ID in `localStorage`. None of it is saved progress:
+
+- `sent`, the ID of every event it knows the server holds: pulled and saved, or pushed and confirmed.
+- `settled`, a place in the server's order. Every entry up to it is in the store, and the server will show nothing before it that it hasn't shown. A pull starts just after it.
+- `seen`, the newest stamp any pull has read, with the device's time when it read it.
+- An entry is settled once it was read `SETTLE_MS` or more after its stamp, since two events the server takes in at nearly the same moment can show up out of order. Sync can't read the server's clock. It knows the least that clock can be: the newest stamp it has read, plus the time gone by on the device since. So a new entry is read on the next pull too, and after a minute never again, and a pull with nothing new reads nothing. Each page is judged by what was known when it was read.
+- A pull moves `settled` only past entries the store has saved. When the store says `write-failed` or `newer-build`, the pull says `failed`, the push still runs, and what was pulled is neither sent back nor written down as held.
+- Lost or unreadable, what sync keeps is nothing known: the next sync pulls everything and sends only what the server lacks. When it names an event the store doesn't hold, the store lost its progress, and the next pull starts from the beginning.
+- Sync trusts `sent`. If an account's events are removed on the server, the devices don't send them again. Signing out and deleting an account clear the account's key.
+
+One device, one account:
+
+- `ridgesong.sync` in `localStorage` names the account this device's progress has joined. It joins the first account that syncs it. For any other account sync does nothing and says `other-account`, since a merge into a second account can't be undone. The entry asks the learner, writes the account there, and starts sync again.
+
+What sync says:
+
+- A failed pull or push changes nothing on the device. `Sync.problem()` says `offline` when the server didn't answer, `refused` when it said no, as for an account signed out or an event the rules won't take, and `failed` for anything else, and the next sync tries again. A pull's failure stands until a pull goes through, whatever a push does in between.
+- `stop` ends sync where it stands. A request on its way finishes, and nothing is merged, sent, or kept after it.
+
+Tests:
+
+- `firebase/*` is imported only by `src/sync/firestore.ts`, and nothing the entry imports outright leads to that file, so the site loads none of Firebase until sync starts. `tests/sync/boundaries.test.ts` holds both.
 - `tests/sync/sync.test.ts` runs the loop against a server in memory, in `npm run check`. `npm run check:sync` runs the rules and the Firestore side against Firebase's emulator, which needs Java. It is not part of `npm run check`.
 
 ## Controllers
