@@ -178,11 +178,11 @@ export function standInServer(page: StandInPage): Server {
  * The server a dev build loads: the stand-in, or Firebase's emulators when the address says
  * `?server=emulator`. `?account=` and a name from `STAND_IN_STATES` puts the stand-in in that
  * state first, as a preview's try link does. Takes `server`, `apple`, and `account` out of
- * `search` and keeps the first two for the tab. Returns what is left of `search` and a
- * function that loads the server.
+ * the address and keeps the first two for the tab. Returns a function that loads the server.
  */
-export function devServer(page: ResetPage, search: string, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server> }>): { readonly search: string; readonly server: () => Promise<Server> } {
-  const params = new URLSearchParams(search);
+export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server> }>): () => Promise<Server> {
+  const page: ResetPage = win;
+  const params = new URLSearchParams(win.location.search);
   const asked = params.get('server');
   const apple = params.get('apple');
   const state = params.get('account');
@@ -198,12 +198,11 @@ export function devServer(page: ResetPage, search: string, emulator: () => Promi
   if (apple !== null) page.sessionStorage.setItem(APPLE_KEY, apple);
   for (const used of ['server', 'apple', 'account']) params.delete(used);
   const rest = params.toString();
+  const search = rest ? `?${rest}` : '';
+  if (search !== win.location.search) win.history.replaceState(win.history.state, '', `${win.location.pathname}${search}${win.location.hash}`);
   const who = () => page.sessionStorage.getItem(APPLE_KEY) ?? 'first';
   const onEmulator = page.sessionStorage.getItem(EMULATOR_KEY) === '1';
-  return {
-    search: rest ? `?${rest}` : '',
-    server: onEmulator ? async () => (await emulator()).emulatorServer(who) : () => Promise.resolve(standInServer(page)),
-  };
+  return onEmulator ? async () => (await emulator()).emulatorServer(who) : () => Promise.resolve(standInServer(page));
 }
 
 /** What a try link sets up: who is signed in as the page opens, which account the device joined before, and what goes wrong. */

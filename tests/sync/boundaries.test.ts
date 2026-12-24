@@ -22,9 +22,10 @@ describe('the sync folder', () => {
     }
   });
 
-  it('is the only code that imports Firebase', () => {
+  it('is the only code that imports Firebase, with the two files of the account that sign a learner in', () => {
+    const account = [join('src', 'account', 'firebase.ts'), join('src', 'account', 'emulator.ts')];
     for (const file of sources()) {
-      if (file.startsWith(FOLDER)) continue;
+      if (file.startsWith(FOLDER) || account.includes(file)) continue;
       for (const path of importsIn(readFileSync(file, 'utf8'))) expect(path.startsWith('firebase') || path.startsWith('@firebase'), `${file} imports ${path}`).toBe(false);
     }
   });

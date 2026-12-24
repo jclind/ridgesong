@@ -118,9 +118,7 @@ let screens: Screens = {
 if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
   const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
   // The stand-in, or Firebase's emulators when the address says `?server=emulator`.
-  const accounts = devServer(window, window.location.search, () => import('./account/emulator'));
-  if (accounts.search !== window.location.search) window.history.replaceState(window.history.state, '', `${window.location.pathname}${accounts.search}${window.location.hash}`);
-  server = accounts.server;
+  server = devServer(window, () => import('./account/emulator'));
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
   started = (shell, store) => installFinish(window, store, course.id, finished, shell.nav);
