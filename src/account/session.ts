@@ -15,6 +15,12 @@ import type { Server } from './server';
 export interface SyncKit {
   /** Starts sync for one account on this device's store. */
   start(account: string, remote: Remote): Sync;
+  /**
+   * Runs `work` while no step of sync runs on this device, in this tab or another: it waits
+   * for a step on its way to end, and holds the rest off until `work` is over. Left out,
+   * `work` runs at once.
+   */
+  alone?<Value>(work: () => Promise<Value>): Promise<Value>;
 }
 
 export interface AccountOptions {
@@ -150,6 +156,17 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     run = null;
   };
 
+  /**
+   * Ends the sync that is running, and waits for a request it had on its way. A push that
+   * lands after its account's events were deleted would put them back.
+   */
+  const quitAndWait = async () => {
+    // Asked before the stop: after it, sync answers at once. This one answers when the step under way is over.
+    const settled = run ? run.sync.now() : Promise.resolve();
+    quit();
+    await settled;
+  };
+
   const start = ({ server, kit }: Loaded, account: string) => {
     quit();
     const sync = kit.start(account, server.remote(account));
@@ -158,11 +175,14 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     waiting = null;
     const changed = () => {
       if (run !== mine) return;
-      // A device with nothing saved has nothing to add to the wrong account, so there is nothing to ask.
-      if (sync.problem() === 'other-account' && !joined.has(account) && options.store.carried().length === 0) {
-        joined.add(account);
-        void inTurn(() => join());
-      } else tell();
+      if (sync.problem() !== 'other-account' || joined.has(account)) return tell();
+      // A device with nothing saved has nothing to add to the wrong account, so there is nothing to ask. Looked at
+      // in its turn, and once: by then the learner may have played something, or signed out.
+      joined.add(account);
+      void inTurn(async () => {
+        if (run === mine && who === account && options.store.carried().length === 0) await join();
+        else tell();
+      });
     };
     mine.off = sync.subscribe(changed);
     void sync.now().then(() => {
@@ -320,12 +340,18 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         // Nothing has changed, and sync never stopped.
         return { ok: false, why: whyOf(error) };
       }
-      quit();
+      // This tab's sync stops, and a push it had on its way is waited for. Another tab's stops when it sees the hint gone.
+      await quitAndWait();
+      keep(null);
       // Forgotten first: if the delete is left half done, the next sync puts back on the server whatever was taken off it.
       await options.forget(was).catch(() => {});
       try {
-        await got.server.erase(was);
-        await got.server.identity.remove();
+        // No step of sync runs on this device meanwhile, so nothing another tab was sending lands after the events are gone.
+        const erase = async () => {
+          await got.server.erase(was);
+          await got.server.identity.remove();
+        };
+        await (got.kit.alone ? got.kit.alone(erase) : erase());
       } catch (error) {
         // The answer to a delete can be lost on its way back. Only the server knows whether the account is still there.
         let there: boolean | null = null;
@@ -336,6 +362,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         }
         if (there !== false) {
           // The account stands, so things go back to as they were. When that isn't known, sync waits until it is.
+          keep(was);
           if (there) start(got, was);
           else waiting = 'offline';
           tell();
@@ -363,7 +390,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     checking = true;
     void (async () => {
       try {
-        if (identity && !(await identity.confirm())) return void inTurn(() => heard('gone'));
+        // An answer about a session that has ended since, by a sign-out or another sign-in, says nothing of the one there now.
+        if (identity && !(await identity.confirm())) return void (mine === turn && inTurn(() => heard('gone')));
       } catch {
         // It can't be asked. Sync will find the same.
       } finally {

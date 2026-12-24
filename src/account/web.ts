@@ -20,6 +20,32 @@ export interface WebAccountOptions {
   readonly server: () => Promise<Server>;
 }
 
+/**
+ * Runs `work` holding the lock `name`, which every step of sync on this device holds while it
+ * runs. So `work` starts once a step on its way is over, in this tab or another, and no step
+ * starts until it ends. A lock that isn't given within `wait` ms, or can't be asked for, is
+ * gone without. With no lock manager `work` runs at once.
+ */
+export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: number, work: () => Promise<Value>): Promise<Value> {
+  if (!locks) return work();
+  return new Promise<Value>((resolve, reject) => {
+    let waiting = true;
+    const go = (): Promise<void> => {
+      if (!waiting) return Promise.resolve();
+      waiting = false;
+      clearTimeout(timer);
+      return work().then(resolve, reject);
+    };
+    const timer = setTimeout(() => void go(), wait);
+    try {
+      // Held until the work is over.
+      locks.request(name, go).catch(() => void go());
+    } catch {
+      void go();
+    }
+  });
+}
+
 export function webAccount({ win, store, server }: WebAccountOptions): Account {
   // Reading `localStorage` itself can throw, in a browser that blocks it.
   const storage = () => win.localStorage;
@@ -28,12 +54,15 @@ export function webAccount({ win, store, server }: WebAccountOptions): Account {
     store,
     server,
     sync: async () => {
-      const { startSync } = await import('../sync/sync');
+      const { startSync, LOCK_WAIT, SYNC_LOCK } = await import('../sync/sync');
       const manager = win.navigator.locks as LockManager | undefined;
       const locks: SyncLocks | null = manager ? { request: (name, run) => manager.request(name, run) } : null;
       // A clock a changed device clock can't move while the page is open.
       const now = () => win.performance.timeOrigin + win.performance.now();
-      return { start: (account, remote) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks }) };
+      return {
+        start: (account, remote) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks }),
+        alone: (work) => heldAlone(locks, SYNC_LOCK, LOCK_WAIT, work),
+      };
     },
     forget: (account) => forgetSyncMemory(storage, account),
     device: { ...device, clear: () => forgetSyncDevice(storage) },

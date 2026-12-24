@@ -21,6 +21,12 @@ export interface FakeServer extends Server {
     erase: RemoteFailure | null;
     signOut: boolean;
   };
+  /**
+   * What waits. `push`: a push that reached the server commits only once this resolves, as a
+   * request on a slow network does. `confirm`: the next answer to "does the account stand" is
+   * this one, when it resolves.
+   */
+  readonly hold: { push: Promise<void> | null; confirm: Promise<boolean> | null };
   /** How many times each was called. */
   readonly calls: { signIn: number; confirm: number; again: number };
   /** Signs this device in or out with no call from the account, as another tab on the same session does. */
@@ -57,6 +63,7 @@ export function world() {
     const watchers = new Set<(account: string | null) => void>();
     const fail: FakeServer['fail'] = { signIn: null, confirm: null, again: null, remove: null, removeLate: false, erase: null, signOut: false };
     const calls = { signIn: 0, confirm: 0, again: 0 };
+    const hold: FakeServer['hold'] = { push: null, confirm: null };
     const set = (next: string | null) => {
       if (next === current) return;
       current = next;
@@ -70,13 +77,20 @@ export function world() {
       };
       return {
         weigh: (event) => remote.weigh(event),
-        push: async (list) => (check(), remote.push(list)),
+        async push(list) {
+          check();
+          // Past the rules and on its way: it lands when the network lets it, whatever has happened to the session since.
+          if (hold.push) await hold.push;
+          await remote.push(list);
+          log.push(`pushed ${list.length}`);
+        },
         pull: async (after, page) => (check(), remote.pull(after, page)),
         latest: async () => (check(), remote.latest()),
       };
     };
     return {
       fail,
+      hold,
       calls,
       set,
       identity: {
@@ -105,6 +119,11 @@ export function world() {
         async confirm() {
           calls.confirm += 1;
           if (fail.confirm) throw new AccountError(fail.confirm);
+          if (hold.confirm) {
+            const answer = hold.confirm;
+            hold.confirm = null;
+            return answer;
+          }
           if (current !== null && gone.has(current)) set(null);
           return current !== null;
         },

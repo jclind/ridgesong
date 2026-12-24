@@ -68,6 +68,14 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
             },
           };
         },
+        async alone(work) {
+          w.log.push('alone');
+          try {
+            return await work();
+          } finally {
+            w.log.push('together');
+          }
+        },
       });
     },
     forget(uid) {
@@ -373,6 +381,26 @@ describe('while signed in', () => {
     expect(phone.keys.has(memoryKey('uid-alice'))).toBe(true);
   });
 
+  it('sets aside an answer about a session that has ended since: a late "gone" does not sign out whoever signed in after', async () => {
+    const w = world();
+    const phone = await device(w);
+    await phone.account.signIn();
+    await phone.synced();
+    let answer: (there: boolean) => void = () => {};
+    phone.server.hold.confirm = new Promise<boolean>((resolve) => (answer = resolve));
+    // The page comes back and asks. Before the answer, the learner signs out, and somebody else signs in.
+    phone.wake();
+    await rest();
+    await phone.account.signOut();
+    phone.learner.name = 'bob';
+    await phone.account.signIn();
+    await until(() => phone.sync() !== 'starting');
+    answer(false);
+    await rest();
+    expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-bob' });
+    expect(phone.keys.get(HINT)).toBe('uid-bob');
+  });
+
   it('follows another tab that signs out, and one that signs in', async () => {
     const w = world();
     const phone = await device(w);
@@ -505,7 +533,8 @@ describe('deleting an account', () => {
     // Inside the tap, as signing in is.
     expect(phone.server.calls.again).toBe(1);
     expect(await removing).toEqual({ ok: true });
-    expect(w.log).toEqual(['again', 'stop uid-alice', 'forget uid-alice', 'erase uid-alice', 'remove', 'clear device', 'forget uid-alice']);
+    // The erase and the delete run with every step of sync on the device held off.
+    expect(w.log).toEqual(['again', 'stop uid-alice', 'forget uid-alice', 'alone', 'erase uid-alice', 'remove', 'together', 'clear device', 'forget uid-alice']);
     expect(phone.account.state()).toEqual({ status: 'signed-out' });
     expect(w.held('uid-alice')).toEqual([]);
     // Progress stays on the device.
@@ -540,7 +569,9 @@ describe('deleting an account', () => {
     const { w, phone } = await signedIn();
     phone.server.fail.erase = 'offline';
     expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    expect(w.log).toEqual(['again', 'stop uid-alice', 'forget uid-alice', 'erase uid-alice', 'start uid-alice']);
+    expect(w.log).toEqual(['again', 'stop uid-alice', 'forget uid-alice', 'alone', 'erase uid-alice', 'together', 'start uid-alice']);
+    // The hint is back, so another tab takes the account up again.
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
     await phone.synced();
     expect(w.held('uid-alice')).toEqual(phone.ids());
     expect(phone.keys.get(DEVICE)).toBe('uid-alice');
@@ -595,6 +626,43 @@ describe('deleting an account', () => {
       }
       expect(phone.ids()).toHaveLength(3);
     }
+  });
+
+  it('waits for a push on its way before it erases, so nothing lands on the server after the delete', async () => {
+    const { w, phone } = await signedIn();
+    let land = () => {};
+    phone.server.hold.push = new Promise<void>((resolve) => (land = resolve));
+    phone.store.record('theory', answer);
+    // The push has reached the server and not landed.
+    await until(() => w.held('uid-alice').length === 2 && phone.ids().length === 3);
+    await rest();
+    const removing = phone.account.remove();
+    await rest();
+    expect(w.log).not.toContain('erase uid-alice');
+    land();
+    expect(await removing).toEqual({ ok: true });
+    expect(w.log.indexOf('pushed 1')).toBeLessThan(w.log.indexOf('erase uid-alice'));
+    await rest();
+    expect(w.held('uid-alice')).toEqual([]);
+    expect(phone.ids()).toHaveLength(3);
+  });
+
+  it('takes the hint away while it deletes, so another tab stops sending, and puts it back when the delete fails', async () => {
+    const { phone } = await signedIn();
+    const during: (string | undefined)[] = [];
+    const erase = phone.server.erase.bind(phone.server);
+    phone.server.erase = (uid) => {
+      during.push(phone.keys.get(HINT));
+      return erase(uid);
+    };
+    phone.server.fail.erase = 'offline';
+    await phone.account.remove();
+    expect(during).toEqual([undefined]);
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    // And when the server can't say whether the account stands, the hint is back too: the next visit finds out.
+    phone.server.fail.confirm = 'offline';
+    await phone.account.remove();
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
   });
 
   it('signs a second device out when that device next asks, with its progress left on it', async () => {

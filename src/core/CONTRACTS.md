@@ -267,7 +267,7 @@ What loads, and when:
 Signing in and syncing:
 
 - Signing in starts sync for that account, and the first sync sends what was played before it. Sync is started once for an account, whoever else reports the sign-in: a second tap, the server's own news of it, another tab, or the page coming back.
-- Before sync starts in a page, the server is asked whether the account still stands. It is asked again each time the page comes back to the front or the network returns, and then sync is asked for what is new. An account that is gone signs this device out, and progress stays on the device. When the server can't be asked before the first sync, sync waits and the state says `offline`.
+- Before sync starts in a page, the server is asked whether the account still stands. It is asked again each time the page comes back to the front or the network returns, and then sync is asked for what is new. An account that is gone signs this device out, and progress stays on the device. When the server can't be asked before the first sync, sync waits and the state says `offline`. An answer that comes after the session it was asked about has ended, by a sign-out or another sign-in, is set aside.
 - A device's token is good for up to an hour after its account is deleted somewhere else. A page left open and in front through that hour can still send what is played in it, to a place nobody can read. Asking first, and at every return, is what keeps that to one open page.
 - What a screen sees of sync is one word. `starting`: the first pull and push of this visit are under way. `ok`: the last sync went through. `offline`: sync said `offline`. `trouble`: sync said `refused` or `failed`. `asking`: sync said `other-account`.
 - Only About says any of it. A lesson never shows a sync problem, and never waits on one.
@@ -285,7 +285,8 @@ Signing out:
 
 Deleting an account:
 
-- `remove` has the learner sign in again, then stops sync, forgets what sync kept, deletes the account's events on the server, deletes the account, and clears `ridgesong.sync`, in that order. Progress stays on the device. Firebase deletes an account only after a recent sign-in, so the sign-in comes first, before anything is taken away. A learner who backs out of it has changed nothing, and sync never stopped.
+- `remove` has the learner sign in again, then stops sync, forgets what sync kept, deletes the account's events on the server, deletes the account, and clears `ridgesong.sync`, in that order. Progress stays on the device.
+- Nothing may land on the server after the events are deleted. So `remove` waits for a push this tab had on its way before it deletes anything. It takes the hint away first, so another tab stops its own sync, and it deletes holding the lock every step of sync on the device holds, so a step another tab had on its way is over first and none starts meanwhile. `heldAlone` in `web.ts` is that hold. When the delete fails the hint is put back. Firebase deletes an account only after a recent sign-in, so the sign-in comes first, before anything is taken away. A learner who backs out of it has changed nothing, and sync never stopped.
 - With both keys cleared, the next account to sign in on the device joins without a question.
 - A delete that fails partway leaves an account that still stands. Then sync starts again, and since what it kept was forgotten, it puts back on the server whatever the delete took off.
 - The answer to a delete can be lost on its way back. After any failure the server is asked whether the account still stands. Gone, the delete counts as done. When the server can't be asked, nothing is sent until it can.
@@ -299,7 +300,7 @@ The server's side:
 
 Tests:
 
-- `tests/account/session.test.ts` runs the account against a stand-in server, in `npm run check`, with the real sync loop and a real store. `tests/account/boundaries.test.ts` holds what the folder imports, that nothing loaded with the page leads to the server, the sync loop, or Firebase, and that only a preview and a dev build are handed a server. `tests/pipeline.test.ts` holds the same of every built site.
+- `tests/account/session.test.ts` runs the account against a stand-in server, in `npm run check`, with the real sync loop and a real store. `tests/account/web.test.ts` holds `heldAlone`. `tests/account/boundaries.test.ts` holds what the folder imports, that nothing loaded with the page leads to the server, the sync loop, or Firebase, and that only a preview and a dev build are handed a server. `tests/pipeline.test.ts` holds the same of every built site.
 - `tests/sync/auth.emulator.ts` runs the account on Firebase against the Auth and Firestore emulators with the real rules. `npm run check:accounts` drives it in two real browsers. Neither is part of `npm run check`.
 
 ## Controllers
