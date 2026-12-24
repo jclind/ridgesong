@@ -174,6 +174,17 @@ export function sectionProblems(section: SectionSpec): string[] {
     else if (!section.ideasOf(question)?.length) problems.push(`${where}'s test asks ${question.id}, which isn't about any idea in the section.`);
     else if (!isTested(question)) problems.push(`${where}'s test asks ${question.id}, which only teaches.`);
   }
+  if (section.testKeeps) {
+    const { pool, bySight } = section.testKeeps;
+    const asked = new Set(sectionPool(section).map((question) => question.id));
+    if (!(Number.isInteger(bySight) && bySight > 0)) problems.push(`${where}'s test keeps no whole number of places.`);
+    for (const spec of pool) {
+      const question = built(spec);
+      if (!question) problems.push(`${where}'s test keeps a place for a ${spec.kind} question that can't be built.`);
+      else if (isListening(question)) problems.push(`${where}'s test keeps a place by sight for ${question.id}, which is by ear.`);
+      else if (!asked.has(question.id)) problems.push(`${where}'s test keeps a place for ${question.id}, which no lesson of the section asks.`);
+    }
+  }
   if (!problems.length && !sectionPool(section).length) problems.push(`${where} has no questions at all.`);
   return problems;
 }

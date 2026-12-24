@@ -351,6 +351,8 @@ export const SECTION_4: SectionSpec = {
   before: ['earlier'],
   after: ['tune'],
   lessons: LESSONS,
+  // Three of the test's six places by sight are questions that have F# or C# played, so the card can't be mastered without D's black keys.
+  testKeeps: { pool: [...BLACK, ...build(KEY, '1', '5', '6m'), ...BLACK_KEY_MOVES, ...CHANGES], bySight: 3 },
   testOnly: [false, true].flatMap((second) => TEST_WORDS.map((stop): QuestionSpec => ({ kind: 'tuneChord', key: KEY, tune: TUNE, stop, ...(second ? { second: true } : {}) }))),
   ideasOf,
 };

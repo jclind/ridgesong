@@ -57,8 +57,8 @@ describe('the chord under a word over the second set', () => {
     expect(second.prompt).toBe(own.prompt);
     expect(isListening(second)).toBe(true);
     expect(skillOfQuestion(second)).toBe('tune');
-    // Each is reviewed as itself.
-    expect(reviewKey(second.id)).toBe(second.id);
+    // The two are one thing to review, in the family the own-set question's ID names, so a due one can come back over the other set.
+    expect(reviewKey(second.id)).toBe(own.id);
     expect(reviewKey(own.id)).toBe(own.id);
   });
 

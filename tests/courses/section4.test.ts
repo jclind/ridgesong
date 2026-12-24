@@ -211,6 +211,28 @@ describe('section 4 as data', () => {
     expect([...keys].sort()).toEqual(['C', 'D', 'G']);
   });
 
+  it('keeps three of its mastery test\'s six places by sight for questions that have F# or C# played, so the card can\'t be mastered without them', () => {
+    const kept = new Set((SECTION_4.testKeeps?.pool ?? []).map((spec) => createQuestion(spec).id));
+    expect(SECTION_4.testKeeps?.bySight).toBe(3);
+    const black = (question: Question): boolean => {
+      if (question.kind === 'findNote') return question.key === 'D' && (question.degree === 3 || question.degree === 7);
+      if (question.kind === 'spellChord') return question.key === 'D' && question.chord !== '4';
+      if (question.kind === 'followChange') return question.key === 'D' && question.steps.some((step) => step !== '4');
+      if (question.kind === 'transposeChord') return [question.sourceKey, question.targetKey].includes('D') && question.degree !== 4;
+      return false;
+    };
+    for (const spec of SECTION_4.testKeeps?.pool ?? []) expect(black(createQuestion(spec)), createQuestion(spec).id).toBe(true);
+    for (const seed of Array.from({ length: 200 }, (_, index) => `kept-${index}`)) {
+      const test = buildTest(SECTION_4, seed, POLICY.test.questions, POLICY.test.byEar);
+      const bySight = test.filter(({ question }) => !isListening(question));
+      expect(bySight).toHaveLength(6);
+      expect(bySight.filter(({ question }) => kept.has(question.id)).length, seed).toBeGreaterThanOrEqual(3);
+      // A pass allows two misses, and these are three.
+      expect(bySight.filter(({ question }) => black(question)).length, seed).toBeGreaterThanOrEqual(3);
+      expect(new Set(test.map(({ question }) => question.id)).size).toBe(12);
+    }
+  });
+
   it('keeps the two tiles section 3 gave a phrase with its ending to name, so a due one has them in every lesson here and in the review', () => {
     const endings = sectionPool(SECTION_3).filter((question) => SECTION_3.tilesOf?.has(question.id));
     expect(endings).toHaveLength(12);

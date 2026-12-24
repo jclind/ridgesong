@@ -516,6 +516,19 @@ export function questionById(id: string): Question | null {
 export const HEARD_CHORD = 'hear';
 export const HEARD_NOTE = 'hearNote';
 export const HEARD_BASS = 'hearBass';
+/** A key's four-chord changes named whole, and its changes with two chords to name. */
+export const NAMED_CHANGE = 'change';
+export const NAMED_PART = 'changeGiven';
+/**
+ * The keys whose four-chord changes shipped each as a family of its own, before a key's
+ * changes were one family. Their saved answers keep the due days they have.
+ */
+const CHANGE_ALONE: readonly Key[] = ['C', 'G'];
+
+/** True for a family that can't be listed from its name: its questions are the ones a course's sections ask that are in it. */
+export function isPooledFamily(family: string): boolean {
+  return family.startsWith(`${NAMED_CHANGE}:`) || family.startsWith(`${NAMED_PART}:`);
+}
 
 /**
  * The family a question is reviewed in. A chord heard is `hear:4`, in any key and any
@@ -534,7 +547,11 @@ export function reviewKey(id: string): string {
   const family = question.kind === 'nameChord' && question.presentation === 'hear'
     ? `${HEARD_CHORD}:${question.chord}`
     : question.kind === 'hearNote' && question.presentation !== 'compare' ? `${HEARD_NOTE}:${question.degree}`
-      : question.kind === 'hearBass' ? `${HEARD_BASS}:${question.chord}` : id;
+      : question.kind === 'hearBass' ? `${HEARD_BASS}:${question.chord}`
+        // A key's four-chord changes are one family named whole and one with places given, in every key but the two whose changes shipped alone.
+        : question.kind === 'pickChange' && !CHANGE_ALONE.includes(question.key) ? `${question.given ? NAMED_PART : NAMED_CHANGE}:${question.key}`
+          // A word of a tune over its second set of chords is in the family of the same word over its own, which is named by that question's ID.
+          : question.kind === 'tuneChord' && question.second ? questionId(question.kind, question.key, question.tune, question.stop) : id;
   FAMILY_OF.set(id, family);
   return family;
 }
@@ -550,6 +567,8 @@ const FAMILY_OF = new Map<string, string>();
  * only where it has none. A version 1 ID in a saved log still names the family.
  */
 export function familyMembers(family: string): readonly Question[] | null {
+  const word = tuneWord(family);
+  if (word) return word;
   const [what, which, ...more] = family.split(':');
   if (more.length || !which || (what !== HEARD_CHORD && what !== HEARD_NOTE && what !== HEARD_BASS)) return null;
   const known = FAMILIES.get(family);
@@ -571,6 +590,23 @@ export function familyMembers(family: string): readonly Question[] | null {
   FAMILIES.set(family, members);
   return members;
 }
+/** Both questions about a word of a tune that has a second set of chords, for the family its own-set ID names. `null` for any other family. */
+function tuneWord(family: string): readonly Question[] | null {
+  if (!family.includes(':tuneChord:')) return null;
+  const known = FAMILIES.get(family);
+  if (known) return known;
+  const own = questionById(family);
+  if (own?.kind !== 'tuneChord' || own.second) return null;
+  try {
+    const members = [own, createQuestion({ kind: 'tuneChord', key: own.key, tune: own.tune, stop: own.stop, second: true })];
+    FAMILIES.set(family, members);
+    return members;
+  } catch {
+    // The tune has one set of chords, or this word has none under it in the second.
+    return null;
+  }
+}
+
 /**
  * A chord heard in one key: in each named spacing, and as version 1 where that has its own
  * number as its low note too, or where the chord has no spacing.

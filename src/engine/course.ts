@@ -131,6 +131,12 @@ export interface SectionSpec {
   readonly lessons: readonly LessonSpec[];
   /** Questions only the mastery test asks. */
   readonly testOnly: readonly QuestionSpec[];
+  /**
+   * Questions the mastery test keeps places for, so a pass can't go around them: `bySight` of
+   * its places by sight are drawn from `pool`, whose questions the section's lessons ask too.
+   * Left out, a test shares its places out by skill alone.
+   */
+  readonly testKeeps?: { readonly pool: readonly QuestionSpec[]; readonly bySight: number };
   /** The ideas a question is about, or `null` when it isn't part of this section. */
   readonly ideasOf: (question: Question) => readonly IdeaId[] | null;
   /** Sections this one was rewritten from, which the course no longer holds. Their finished lessons count here. CONTRACTS.md, "Course changes", has the rules. */

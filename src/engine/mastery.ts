@@ -57,13 +57,13 @@ function dealer(section: SectionSpec, random: Random) {
   return {
     skills: [...decks.keys()],
     use: mark,
-    /** A fresh question of a skill, one that `first` likes if there is one, or `undefined` when the skill has none left. */
-    draw(skill: Skill, first: (question: Question) => boolean = () => false): Question | undefined {
+    /** A fresh question of a skill, one that `first` likes if there is one, or `undefined` when the skill has none left. With `only`, one that `first` likes or none. */
+    draw(skill: Skill, first: (question: Question) => boolean = () => false, only = false): Question | undefined {
       const unused = (decks.get(skill) ?? []).filter(fresh);
       // One change named whole is enough for a test or a practice lesson: four chords right at once, where one miss by ear is all a pass allows.
       const light = whole ? unused.filter((question) => !isWhole(question)) : unused;
       const left = light.length ? light : unused;
-      const found = left.find(first) ?? left[0];
+      const found = left.find(first) ?? (only ? undefined : left[0]);
       // By ear, the answer is drawn first and the spacing or the word second, so each chord is as likely as the others.
       const drawn = found && evenAnswer(found, left, random, (list) => list[0] as Question, askedAs);
       if (drawn && isWhole(drawn)) whole = true;
@@ -93,13 +93,22 @@ function spread(section: SectionSpec, count: number, tune: number, random: Rando
   const last = draw('tune', Math.min(tune, count));
   const groups = new Map<Skill, Question[]>(SHARING.map((skill) => [skill, []]));
   let wanted = count - last.length;
+  // The questions the section's test keeps places for, and how many of its places by sight are still owed to them.
+  const kept = new Set((section.testKeeps?.pool ?? []).map((spec) => createQuestion(spec).id));
+  let owed = byEar === undefined ? 0 : (section.testKeeps?.bySight ?? 0);
+  /** A question of a skill: one the test keeps a place for while any is owed and the skill has one, or any. */
+  const next = (skill: Skill): Question | undefined => {
+    const question = (owed > 0 ? deal.draw(skill, ({ id }) => kept.has(id), true) : undefined) ?? draw(skill, 1)[0];
+    if (question && kept.has(question.id)) owed -= 1;
+    return question;
+  };
   /** Takes up to `most` questions from `skills`, one from each in turn. */
   const share = (skills: readonly Skill[], most: number) => {
     let left = Math.min(most, wanted);
     for (let took = true; took && left > 0; ) {
       took = false;
       for (const skill of skills) {
-        const [question] = left > 0 ? draw(skill, 1) : [];
+        const question = left > 0 ? next(skill) : undefined;
         if (!question) continue;
         groups.get(skill)?.push(question);
         left -= 1;

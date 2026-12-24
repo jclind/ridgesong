@@ -9,7 +9,7 @@ import { chordByNumber } from './chords';
 import type { ChordNumber } from './chords';
 import { LESSON_LENGTH, LESSON_REVIEWS, delayOf, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOnce, isGuided, isListening, isTested, questionById, reviewKey } from './questions';
+import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOnce, isGuided, isListening, isPooledFamily, isTested, questionById, reviewKey } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -173,10 +173,18 @@ interface Due {
   readonly at: number;
 }
 
-/** The questions a family that is due can come back as: every member this build can build, or the one question it is. */
-function membersOf(entry: ReviewItem): readonly Question[] {
+/**
+ * The questions a family that is due can come back as: every member this build can build, or
+ * the one question it is. A family that can't be listed from its name, such as a key's
+ * four-chord changes, is the questions of `sections` that are in it.
+ */
+function membersOf(entry: ReviewItem, sections: readonly SectionSpec[]): readonly Question[] {
   const members = familyMembers(entry.family);
   if (members) return members;
+  if (isPooledFamily(entry.family)) {
+    const pooled = [...new Map(sections.flatMap((section) => sectionPool(section)).filter((question) => reviewKey(question.id) === entry.family).map((question) => [question.id, question])).values()];
+    if (pooled.length) return pooled;
+  }
   const question = questionById(entry.questionId);
   return question ? [question] : [];
 }
@@ -208,7 +216,7 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
   for (const entry of reviewSchedule(answers, today)) {
     if (entry.dueDay > today) continue;
     // A question that only teaches never comes back: a phrase tried with each ending, or a chord or note compared with its answers.
-    const members = membersOf(entry).filter(asksAgain);
+    const members = membersOf(entry, [section, ...earlier]).filter(asksAgain);
     const own = members.flatMap((question) => {
       const ideas = section.ideasOf(question) ?? [];
       return ideas.length && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, question) ? [{ question, ideas }] : [];
@@ -297,7 +305,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const turned = (question: Question): Question => {
     const entry = lesson.review ? dueNow.get(familyOf(question)) : undefined;
     if (!entry) return question;
-    const allowed = membersOf(entry).filter((member) => {
+    const allowed = membersOf(entry, [section, ...earlier]).filter((member) => {
       const ideas = section.ideasOf(member) ?? [];
       return ideas.length > 0 && ideas.every((idea) => lesson.reviews.includes(idea)) && mayAsk(section, at, member);
     });
@@ -370,8 +378,15 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const isDue = (question: Question) => (stands(question)?.dueDay ?? '9') <= today;
 
   // Which finished section's tune the review ends on, and what it asks about it.
-  const tunes = shuffled([section, ...earlier].flatMap((from) => from.testOnly.map((spec) => ({ from, question: createQuestion(spec) })).filter(({ question }) => question.kind === 'tuneChord')), random)
-    .sort((a, b) => Number(isDue(b.question)) - Number(isDue(a.question)) || bySeen(a.question, b.question));
+  const cards = [section, ...earlier].flatMap((from) => from.testOnly.map((spec) => ({ from, question: createQuestion(spec) })).filter(({ question }) => question.kind === 'tuneChord'));
+  // A due word of a tune this section's own lesson asked can end it too, since no lesson is left to bring it back.
+  const words = schedule.filter((entry) => entry.dueDay <= today).flatMap((entry) => membersOf(entry, [section])
+    .filter((question) => question.kind === 'tuneChord' && asksAgain(question) && Boolean(section.ideasOf(question)?.length) && !cards.some((card) => card.question.id === question.id))
+    .map((question) => ({ from: section, question })));
+  /** True for the question of its family that was asked last. A due family comes back as another of its questions where it has one, such as a word over the tune's other set of chords. */
+  const askedLast = (question: Question) => stands(question)?.questionId === question.id;
+  const tunes = shuffled([...cards, ...words], random)
+    .sort((a, b) => Number(isDue(b.question)) - Number(isDue(a.question)) || (isDue(a.question) ? Number(askedLast(a.question)) - Number(askedLast(b.question)) : 0) || bySeen(a.question, b.question));
   const [tune] = tunes;
   const length = LESSON_LENGTH - (tune ? 1 : 0);
 
@@ -379,7 +394,7 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   for (const entry of schedule) {
     if (chosen.size >= length || entry.dueDay > today) continue;
     // A due family comes back as a member some finished section taught, and not the one asked last where there is another.
-    const back = freshOf(membersOf(entry).filter(asksAgain).flatMap((question) => {
+    const back = freshOf(membersOf(entry, [section, ...earlier]).filter(asksAgain).flatMap((question) => {
       if (question.kind === 'tuneChord') return [];
       const from = section.ideasOf(question)?.length ? section : taughtBy(earlier, question);
       return from ? [{ question, from }] : [];
