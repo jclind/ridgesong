@@ -24,8 +24,8 @@ export interface SyncKit {
 }
 
 export interface AccountOptions {
-  /** Saved progress. The account only asks whether there is any. */
-  readonly store: Pick<Store, 'carried'>;
+  /** Saved progress. The account only asks whether there is any, and whether the store could read what is there. */
+  readonly store: Pick<Store, 'carried' | 'problem'>;
   /** Loads the server's side. Asked for only when a learner signs in, or signed in on an earlier visit. */
   readonly server: () => Promise<Server>;
   /** Loads the sync loop, the same way. */
@@ -72,13 +72,38 @@ const OK: AccountResult = { ok: true };
 
 export function createAccount(options: AccountOptions): Account & { stop(): void } {
   const { hint, device } = options;
+
+  /**
+   * The hint, as this tab reads it. When a write to it fails, as with storage full or blocked, the tab goes by what it
+   * meant to write, so a sign-in still holds for the visit.
+   */
+  let unwritten: { readonly value: string | null } | null = null;
+  const readHint = (): string | null => {
+    if (unwritten) return unwritten.value;
+    try {
+      return hint.read();
+    } catch {
+      return null;
+    }
+  };
+  const keep = (account: string | null) => {
+    try {
+      hint.write(account);
+      unwritten = null;
+    } catch {
+      // Not kept, the next visit starts signed out.
+      unwritten = { value: account };
+    }
+  };
+  /** Clears the hint only while it still names `account`. Another tab may have signed somebody in since, and then the hint is theirs. */
+  const unkeep = (account: string) => {
+    if (readHint() === account) keep(null);
+  };
+
+  /** Who the hint named when this page opened. A hint from before the page is the one that can be stale. */
+  const startupHint = readHint();
   /** The account signed in, as far as this page knows. */
-  let who: string | null = null;
-  try {
-    who = hint.read();
-  } catch {
-    // A browser that blocks storage keeps no hint. The learner signs in again.
-  }
+  let who: string | null = startupHint;
   let signing = false;
   let run: Run | null = null;
   /** Why sync hasn't started for `who`, when it has a reason: the server couldn't be loaded or asked. */
@@ -90,9 +115,15 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const beginning = () => begun === turn;
   /** Accounts a bare device was joined to since the last sign-in, so one that can't be joined is tried once. */
   const joined = new Set<string>();
-  /** True while an account is being deleted. Nothing starts sync for it meanwhile: what a sync sent then would land after the erase. */
-  let deleting = false;
+  /**
+   * True while a sign-out or a delete is under way. Nothing starts sync meanwhile: what it sent would land after
+   * the erase, or for a learner on their way out. A second delete does nothing.
+   */
+  let ending = false;
   let stopped = false;
+
+  /** True when the device has nothing saved, and the store could read what is there. A store that couldn't may hold progress it can't show. */
+  const bare = () => options.store.carried().length === 0 && options.store.problem() === null;
 
   const syncOf = (): AccountSync => {
     if (!run) return waiting ?? 'starting';
@@ -117,15 +148,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       }
     }
   };
-  const keep = (account: string | null) => {
-    try {
-      hint.write(account);
-    } catch {
-      // Not kept, the next visit starts signed out.
-    }
-  };
 
-  /** One change at a time: a sign-in, a sign-out, a join, a delete, or news from the server. Each waits for the one before. */
+  /** One change at a time: a sign-in, a sign-out, a join, a delete, or news from outside. Each waits for the one before. */
   let last: Promise<unknown> = Promise.resolve();
   const inTurn = <Value>(work: () => Promise<Value>): Promise<Value> => {
     const next = last.then(work, work);
@@ -140,8 +164,6 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   let loaded: Loaded | null = null;
   let loading: Promise<Loaded> | null = null;
   let unwatch: () => void = () => {};
-  /** True from when the server's side loads until it is first looked at. What it holds then is what it kept from before, not news of a change under way. */
-  let fresh = false;
   /** Each half is loaded once. A half that arrived is kept when the other didn't: a second server's side would not see the session the first one holds. */
   const once = <Value>(ask: () => Promise<Value>): (() => Promise<Value>) => {
     let asked: Promise<Value> | null = null;
@@ -156,9 +178,12 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     loading ??= Promise.all([serverOnce(), syncOnce()]).then(
       ([server, kit]) => {
         loaded = { server, kit };
-        fresh = true;
-        // What it says is read when the news is acted on, since more may have happened by then.
-        if (!stopped) unwatch = server.identity.watch(() => void inTurn(() => settle()));
+        if (!stopped) {
+          // What it says is read when the news is acted on, since more may have happened by then.
+          unwatch = server.identity.watch(() => void inTurn(() => settle()));
+          // The first look, whether or not the server's side says anything by itself as it loads.
+          void inTurn(() => settle('loaded'));
+        }
         return loaded;
       },
       (error: unknown) => {
@@ -205,7 +230,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       mine.deciding = true;
       void inTurn(async () => {
         // Joining starts sync again, and this run with it. Until then it stays undecided, so the question never shows for a moment.
-        if (run === mine && who === account && options.store.carried().length === 0) return join();
+        if (run === mine && who === account && bare()) return join();
         mine.deciding = false;
         tell();
       });
@@ -224,7 +249,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
    * events to an account nobody can reach.
    */
   const begin = async () => {
-    if (who === null || stopped || deleting) return;
+    if (who === null || stopped || ending) return;
+    const account = who;
     turn += 1;
     const mine = turn;
     begun = mine;
@@ -237,9 +263,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         return;
       }
       if (mine !== turn) return;
-      // The hint was written by an earlier visit. The server's own word is newer.
-      const current = got.server.identity.current();
-      if (current !== who) return void inTurn(() => settle());
+      // The hint and the session disagree. `settle` says which of them stands.
+      if (got.server.identity.current() !== account) return void inTurn(() => settle());
       let there: boolean;
       try {
         there = await got.server.identity.confirm();
@@ -248,8 +273,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         return;
       }
       if (mine !== turn) return;
-      if (!there) return void inTurn(() => settle('gone'));
-      start(got, who);
+      if (!there) return void inTurn(() => settle('gone', account));
+      if (!stopped && !ending) start(got, account);
     } finally {
       if (begun === mine) begun = -1;
       tell();
@@ -262,22 +287,13 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     joined.clear();
     who = account;
     waiting = null;
-    keep(account);
     tell();
     void begin();
   };
 
-  const readHint = (): string | null => {
-    try {
-      return hint.read();
-    } catch {
-      return null;
-    }
-  };
-
   /**
    * Nobody is signed in here any more: sync stops, and what it kept for the account is forgotten. Progress stays.
-   * With `clear` the hint goes too, while it still names them: another tab may have signed somebody in since, and then the hint is theirs.
+   * With `clear` the hint goes too, while it still names them.
    */
   const leave = async (clear: boolean) => {
     const was = who;
@@ -285,42 +301,49 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     joined.clear();
     who = null;
     waiting = null;
-    if (clear && was !== null && readHint() === was) keep(null);
+    if (clear && was !== null) unkeep(was);
     tell();
     if (was !== null) await options.forget(was).catch(() => {});
   };
 
   /**
-   * Looks at who is signed in after news of it from outside: from the server's side, or from another tab's hint. `gone` is
-   * the news that the account signed in is no more.
+   * Looks at who is signed in after news of it from outside: from the server's side, or from another tab's hint.
+   * `loaded` is the first look after the server's side loads. `gone` is the server's word that `about` is no more.
    *
-   * There are two records, the hint and the session the server's side keeps, and another tab changes both, one a moment
-   * before the other. So a learner is signed in here only while both name them. Either one saying otherwise ends it,
-   * and nobody new is taken up until both agree.
+   * There are two records, the hint and the session the server's side keeps, and another tab changes both, one a
+   * moment before the other. So a learner is signed in here only while both name them. Either one saying otherwise
+   * stops sync for them, and nobody new is taken up until both agree.
+   *
+   * The hint is written only by the tab that acted: a sign-in writes it, and a sign-out or a delete clears it. A tab
+   * that only hears news never writes it, since it can't tell which record is behind. The one hint a tab clears on its
+   * own is the one it opened with, when the server's side loads and has no such session: a hint left by a visit long over.
    */
-  const settle = async (news?: 'gone') => {
+  const settle = async (news?: 'loaded' | 'gone', about?: string) => {
     if (stopped) return;
-    const current = news === 'gone' ? null : loaded ? loaded.server.identity.current() : undefined;
-    const first = fresh && loaded !== null;
-    if (loaded) fresh = false;
+    if (news === 'gone') {
+      // Said of one account. If somebody else is signed in by now, it says nothing of them.
+      if (who !== null && who === about) await leave(true);
+      return;
+    }
+    const current = loaded ? loaded.server.identity.current() : undefined;
     if (who !== null) {
       if (readHint() === who && (current === undefined || current === who)) {
         if (!run && !beginning()) void begin();
         return;
       }
-      // Ended by the server's side, and then the hint goes with it. Or by another tab, which has written the hint already.
-      await leave(current === null);
+      await leave(news === 'loaded' && who === startupHint && current !== who);
     }
     // A sign-in under way in this tab takes it from here.
     if (signing) return;
     const hinted = readHint();
-    // With the server's side not loaded yet, the hint is taken at its word. `begin` loads it and looks.
-    if (hinted !== null && (current === undefined || current === hinted)) return adopt(hinted);
-    if (!first || current === undefined || current === hinted) return;
-    // Found as the server's side loads: a hint with no session behind it, or a session with no hint, which a sign-out
-    // couldn't reach. Neither is a learner signed in, and both end here.
-    if (hinted !== null) keep(null);
-    if (current !== null) await loaded?.server.identity.signOut().catch(() => {});
+    if (hinted !== null) {
+      if (current === hinted) return adopt(hinted);
+      // Somebody signed in from another tab, and this one has none of the server's side yet. It loads, and looks again when it has.
+      if (current === undefined) void load().catch(() => {});
+      return;
+    }
+    // A session with no hint, found as the server's side loads: one a sign-out couldn't reach. It ends here, and is never taken up.
+    if (news === 'loaded' && current) await loaded?.server.identity.signOut().catch(() => {});
   };
 
   const join = async () => {
@@ -335,7 +358,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
 
   const signIn = (): Promise<AccountResult> => {
     if (who !== null) return Promise.resolve(OK);
-    if (signing) return Promise.resolve({ ok: false, why: 'failed' });
+    if (signing || stopped) return Promise.resolve({ ok: false, why: 'failed' });
     signing = true;
     tell();
     // With the code already here, the way in opens inside this tap. A browser opens a sign-in window from nowhere else.
@@ -345,6 +368,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       try {
         const account = await entering;
         signing = false;
+        if (stopped) return { ok: false, why: 'failed' };
+        // The tab that signs somebody in is the one that writes the hint.
+        keep(account);
         adopt(account);
         return OK;
       } catch (error) {
@@ -361,43 +387,70 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     inTurn(async () => {
       const was = who;
       if (was === null) return;
-      // Sync stops first, then what it kept goes, then the session.
-      await leave(true);
+      ending = true;
       try {
-        const { identity } = (await load()).server;
-        // Only their session is ended. If somebody signed in the moment the state changed, the session is already theirs.
-        if (identity.current() === was) await identity.signOut();
-      } catch {
-        // The session's code couldn't be loaded or wouldn't end it. With no hint, the next visit loads none of it, and the next sign-in ends it.
+        // Sync stops first, then what it kept goes, then the session.
+        quit();
+        await options.forget(was).catch(() => {});
+        unkeep(was);
+        try {
+          const { identity } = (await load()).server;
+          if (identity.current() === was) await identity.signOut();
+        } catch {
+          // The session's code couldn't be loaded or wouldn't end it. With no hint, the next visit loads none of it, and its first look ends it.
+        }
+        // The state changes last. Whatever hears of it, a tap on Sign in among them, starts after everything here is over.
+        joined.clear();
+        who = null;
+        waiting = null;
+      } finally {
+        ending = false;
+        tell();
       }
     });
 
   const remove = (): Promise<AccountResult> => {
-    if (who === null) return Promise.resolve({ ok: false, why: 'failed' });
+    // One delete at a time, and none while a sign-out is ending.
+    if (who === null || ending || stopped) return Promise.resolve({ ok: false, why: 'failed' });
+    const was = who;
+    ending = true;
     // As with signing in: inside the tap when the code is here.
-    const asked = who;
-    const proving = loaded ? loaded.server.identity.again(asked) : load().then(({ server }) => server.identity.again(asked));
+    const proving = loaded ? loaded.server.identity.again(was) : load().then(({ server }) => server.identity.again(was));
     proving.catch(() => {});
     return inTurn(async (): Promise<AccountResult> => {
-      const was = who;
-      // Somebody else signed in between the tap and its turn. Their account is not the one the learner asked to delete.
-      if (was === null || was !== asked) return { ok: false, why: 'failed' };
-      let got: Loaded;
       try {
-        await proving;
-        got = await load();
-      } catch (error) {
-        // Nothing has changed, and sync never stopped.
-        return { ok: false, why: whyOf(error) };
-      }
-      deleting = true;
-      try {
-        // One last sync, so this device holds everything the server does. If the delete fails partway, this device is what puts it back.
-        if (run) await run.sync.now();
-        // With the server out of reach that sync brought nothing, and the delete would not get through either.
-        if (run ? run.sync.problem() === 'offline' : waiting === 'offline') return { ok: false, why: 'offline' };
-        // Then this tab's sync stops, and a request it had on its way is waited for. Another tab's stops when it sees the hint gone.
+        // Somebody else signed in between the tap and its turn. Their account is not the one the learner asked to delete.
+        if (who !== was) return { ok: false, why: 'failed' };
+        let got: Loaded;
+        try {
+          await proving;
+          got = await load();
+        } catch (error) {
+          // Nothing has changed, and sync never stopped.
+          return { ok: false, why: whyOf(error) };
+        }
+        const { identity } = got.server;
+        /** True while the account is still this tab's to delete: no other tab has signed it out, or signed somebody else in. */
+        const theirs = (hinted: string | null) => !stopped && identity.current() === was && readHint() === hinted;
+        // No sync has started for them in this page, so this device may not hold what the server does. Nothing is deleted until one has.
+        if (!run) return { ok: false, why: waiting === 'trouble' ? 'failed' : 'offline' };
+        if (run.sync.problem() !== 'other-account') {
+          // One last sync, so this device holds everything the server does. If the delete fails partway, this device is what puts it back.
+          await run.sync.now();
+          // With the server out of reach that sync brought nothing, and the delete would not get through either.
+          if (run.sync.problem() === 'offline') return { ok: false, why: 'offline' };
+        }
+        if (!theirs(was)) {
+          await settle();
+          return { ok: false, why: 'failed' };
+        }
+        // This tab's sync stops, and a request it had on its way is waited for.
         await quitAndWait();
+        if (!theirs(was)) {
+          await settle();
+          return { ok: false, why: 'failed' };
+        }
+        // The hint goes, so another tab stops its own sync. From here it reads nothing, unless another tab signs somebody in.
         keep(null);
         try {
           // No step of sync runs on this device meanwhile, so nothing another tab was sending lands after the events are gone,
@@ -406,7 +459,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
             // Forgotten first: if the delete is left half done, the next sync puts back on the server whatever was taken off it.
             await options.forget(was).catch(() => {});
             await got.server.erase(was);
-            await got.server.identity.remove(was);
+            await identity.remove(was);
           };
           await (got.kit.alone ? got.kit.alone(erase) : erase());
         } catch (error) {
@@ -414,23 +467,27 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
           // A delete the server was slow to answer was given up on and may still land. Nothing goes on until it has, or sync would count as held what it is about to take.
           await settledOf(error);
           // Signed out, or somebody else signed in, from another tab while this ran. The account was not deleted, and this is no longer its device.
-          if (got.server.identity.current() !== was) {
+          if (!theirs(null)) {
             await settle();
             return { ok: false, why };
           }
           // The answer to a delete can be lost on its way back. Only the server knows whether the account is still there.
           let there: boolean | null = null;
           try {
-            there = await got.server.identity.confirm();
+            there = await identity.confirm();
           } catch {
             // It can't be asked now.
           }
           if (there !== false) {
+            // Asked again: the answer took a moment, and another tab may have signed somebody in meanwhile. The hint is then theirs.
+            if (!theirs(null)) {
+              await settle();
+              return { ok: false, why };
+            }
             // The account stands, so things go back to as they were. When that isn't known, sync waits until it is.
             keep(was);
             if (there) start(got, was);
             else waiting = 'offline';
-            tell();
             return { ok: false, why };
           }
         }
@@ -440,31 +497,42 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         await leave(true);
         return OK;
       } finally {
-        deleting = false;
+        ending = false;
+        tell();
+        // A start toward sync that came due while this ran was held off. With the account still here, it goes ahead now.
+        if (who !== null && !run && !beginning() && !stopped) void begin();
       }
     });
   };
 
   /** The page is back in front, or the network is. The server is asked whether the account still stands, then for what is new. */
-  let checking = false;
+  let checking = -1;
   const woke = () => {
-    if (who === null || stopped || checking || deleting) return;
+    if (stopped || ending) return;
+    if (who === null) {
+      // Another tab signed somebody in while this one couldn't load the server's side. It tries again.
+      if (!loaded && readHint() !== null) void load().catch(() => {});
+      return;
+    }
     if (!run) {
       if (!beginning()) void begin();
       return;
     }
+    // One question at a time for a session. One still out for a session that has ended holds nobody up.
+    if (checking === turn) return;
     const mine = turn;
+    const account = who;
     const { sync } = run;
     const identity = loaded?.server.identity;
-    checking = true;
+    checking = mine;
     void (async () => {
       try {
         // An answer about a session that has ended since, by a sign-out or another sign-in, says nothing of the one there now.
-        if (identity && !(await identity.confirm())) return void (mine === turn && inTurn(() => settle('gone')));
+        if (identity && !(await identity.confirm())) return void (mine === turn && inTurn(() => settle('gone', account)));
       } catch {
         // It can't be asked. Sync will find the same.
       } finally {
-        checking = false;
+        if (checking === mine) checking = -1;
       }
       if (mine === turn) void sync.now();
     })();

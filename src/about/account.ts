@@ -199,6 +199,13 @@ export function deletePage(body: HTMLElement, ctx: AboutCtx, { ridge, words }: A
   let failed: string | null = null;
   let busy = false;
   let deleted = false;
+  /** The account the page opened on. If another tab signs somebody else in, the button here is not for them. */
+  const opened = ctx.account.state();
+  const account = opened.status === 'signed-in' ? opened.id : null;
+  const stillTheirs = () => {
+    const now = ctx.account.state();
+    return now.status === 'signed-in' && now.id === account;
+  };
 
   function draw() {
     if (deleted) {
@@ -225,8 +232,8 @@ export function deletePage(body: HTMLElement, ctx: AboutCtx, { ridge, words }: A
       deleted = result.ok;
       failed = result.ok ? null : removeSaid(result.why);
       if (ctx.signal.aborted) return;
-      // Signed out from another tab while the delete ran: there is no account here to try again on.
-      if (!deleted && ctx.account.state().status !== 'signed-in') return ctx.nav.go({ name: 'about', params: { page: 'account' } }, { replace: true });
+      // Signed out, or somebody else signed in, from another tab while the delete ran: there is no account here to try again on.
+      if (!deleted && !stillTheirs()) return ctx.nav.go({ name: 'about', params: { page: 'account' } }, { replace: true });
       draw();
       if (deleted) ctx.live.say(`Account deleted. Your progress is still ${kept}.`);
       else if (failed) ctx.live.say(failed, 'assertive');
@@ -238,7 +245,7 @@ export function deletePage(body: HTMLElement, ctx: AboutCtx, { ridge, words }: A
   draw();
   // Signed out from under the page, in another tab or by the server: there is no account here to delete, so the account's page takes over.
   const stop = ctx.account.subscribe(() => {
-    if (!deleted && !busy && ctx.account.state().status !== 'signed-in') ctx.nav.go({ name: 'about', params: { page: 'account' } }, { replace: true });
+    if (!deleted && !busy && !stillTheirs()) ctx.nav.go({ name: 'about', params: { page: 'account' } }, { replace: true });
   });
   return { draw, stop };
 }

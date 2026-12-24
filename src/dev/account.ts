@@ -149,8 +149,8 @@ export function standInServer(page: StandInPage): Server {
         if (account !== null && json<string[]>(page.localStorage.getItem(GONE_KEY), []).includes(account)) set(null);
         return Promise.resolve(current() !== null);
       },
-      again() {
-        return Promise.resolve();
+      again(asked) {
+        return current() === asked ? Promise.resolve() : Promise.reject(new AccountError('failed'));
       },
       remove(asked) {
         const fault = faults().remove;
