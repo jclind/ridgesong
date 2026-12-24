@@ -1,9 +1,16 @@
 /**
- * What sync keeps in the page's `localStorage`: what it knows of the server, under one key
- * for each account, and which account this device's progress has joined. Neither is saved
- * progress. Losing the first costs one full pull, so it needs none of the store's care, and
- * in the app a copy in a file would buy nothing.
+ * What sync keeps: what it knows of the server, under one key for each account, and which
+ * account this device's progress has joined. Neither is saved progress.
+ *
+ * Losing the first costs one full pull, so it sits in the page's `localStorage` with none of
+ * the store's care, and in the app a copy in a file would buy nothing.
+ *
+ * Losing the second while the progress is kept is worse: the device would join the next
+ * account to sign in, with no question asked. On the web both are in `localStorage` and go
+ * together. In the app iOS can clear `localStorage` and keep the app's files, where saved
+ * progress is. So there the entry keeps the device's account with it: `backendSyncDevice`.
  */
+import type { StorageBackend } from '../core/storage';
 import type { SyncDevice, SyncMemory } from './sync';
 
 /** The prefix of sync's keys. The store's are under `ridgesong.progress`, and none starts with this. */
@@ -26,4 +33,13 @@ export function webSyncDevice(storage: () => Storage): SyncDevice {
     read: () => Promise.resolve().then(() => storage().getItem(SYNC_DEVICE_KEY)),
     write: (account) => Promise.resolve().then(() => storage().setItem(SYNC_DEVICE_KEY, account)),
   };
+}
+
+/**
+ * The device's account kept where saved progress is kept, under the same key: on the store's
+ * own backend. In the app that is `localStorage` with a copy in a file, and a key that
+ * `localStorage` has lost is read back from its file. On the web it is the same as `webSyncDevice`.
+ */
+export function backendSyncDevice(backend: Pick<StorageBackend, 'read' | 'write'>): SyncDevice {
+  return { read: () => backend.read(SYNC_DEVICE_KEY), write: (account) => backend.write(SYNC_DEVICE_KEY, account) };
 }

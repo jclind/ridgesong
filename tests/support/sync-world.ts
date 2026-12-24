@@ -781,6 +781,8 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
         device.home.texts.clear();
         device.mine.clear();
         stale.add(device);
+        // A save a tab had not heard of yet is gone with the rest.
+        for (const tab of device.tabs) tab.unheard.length = 0;
       }
       say(`  device ${device.index} loses ${['what sync kept', 'its account', 'all of localStorage', 'its saved progress', 'everything'][kind] as string}${between ? ' between two visits' : ''}`);
       if (between && signedIn.length > 0) openTab(device, signedIn[0] ?? null);
@@ -875,10 +877,20 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       void tab.store.merge(events);
       for (const { event } of events) if (!had.has(event.id)) born(tab.device, event.id, false);
     },
-    /** The device's clock is set back. A tab opened from now on has the new one. */
+    /**
+     * The device's clock is set back between two visits: every tab is opened again with the
+     * new one. A tab left open would keep the old clock, ahead of a newer tab's, which is the
+     * known limit of a clock that jumps forward.
+     */
     back(d = 0, which = 0) {
       const device = devices[d % devices.length] as Device;
       device.offset -= [1000, 60_000, 3_600_000][which % 3] as number;
+      say(`  device ${device.index}'s clock is set back, and its tabs are opened again`);
+      for (const tab of [...device.tabs]) {
+        const wants = tab.run && !tab.run.stopped ? tab.run.account : tab.wants;
+        kill(tab);
+        openTab(device, wants);
+      }
     },
   };
 

@@ -46,7 +46,7 @@ Six rounds are enough to come to rest: everything unsent goes up in the first or
 
 Each of these is a known limit of sync or of the model. A seed that broke a rule for one of these reasons was not made to pass by loosening the rule: the model was changed to not do the thing, and it is written here.
 
-- A device clock set forward between two visits. A tab's clock stands still or goes back against the world's and never jumps ahead. `CONTRACTS.md` names this limit.
+- A device clock that jumps ahead of the clock that wrote what sync kept. That is a clock set forward between two visits, and also a clock set back while one tab stays open and another opens after: the older tab's clock is then ahead of the newer one's. Seed 145744 of the first wide run found the second, where a tab settled an entry a minute early and never read one the server showed late. In the model a clock is only set back, and every tab of the device is opened again when it is. `CONTRACTS.md` names this limit.
 - `localStorage` answers at once, as a browser's does, so one tab's read and write of the device's account have nothing between them. With no lock, two accounts that start in the same instant on a new device both write, the later one wins, and the earlier one's next check finds it. A device store that took its time between the two could let both in.
 - Saved progress lost under an open tab. The tab still holds every event in the page and saves them all at its next change. The model starts a new visit on such a device before it checks the world at rest, which is when sync finds the loss.
 - A store that couldn't save tries again at its next change. At rest the model hands an empty merge to a tab whose sync brings it none, as the learner's next answer would.
