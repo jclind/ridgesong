@@ -40,9 +40,12 @@ export interface EventDocument {
  * A Firestore error by its code, read from the error itself. Lite names a request that got
  * no answer `unknown`, and any answer of 400 `failed-precondition`, as for an ID the server won't take.
  */
-const failureOf = (error: unknown): RemoteFailure => {
+export const failureOf = (error: unknown): RemoteFailure => {
   const code: unknown = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
   if (code === 'unknown' || code === 'unavailable' || code === 'deadline-exceeded') return 'offline';
+  // Lite asks Firebase Auth for the learner's token before each request, and hands on Auth's own error when it has none to give.
+  if (code === 'auth/network-request-failed') return 'offline';
+  if (typeof code === 'string' && code.startsWith('auth/')) return 'refused';
   if (code === 'permission-denied' || code === 'unauthenticated' || code === 'failed-precondition' || code === 'invalid-argument' || code === 'out-of-range') return 'refused';
   return 'failed';
 };
@@ -151,4 +154,27 @@ export function firestoreRemote(db: Firestore, uid: string, timeLimit = TIME_LIM
       return time ? time.toMillis() : null;
     },
   };
+}
+
+/** How many documents one pass of `eraseEvents` deletes. A batch holds 500 at most. */
+export const ERASE_BATCH = 400;
+
+/**
+ * Deletes every event the server holds for the account `uid`, a batch at a time, until a
+ * read finds none. Only Delete account calls it, and the rules let only the owner. Rejects
+ * with a `RemoteError`, having deleted the batches before the one that failed.
+ */
+export async function eraseEvents(db: Firestore, uid: string, timeLimit = TIME_LIMIT, size = ERASE_BATCH): Promise<void> {
+  const events = collection(db, 'learners', uid, 'events');
+  for (;;) {
+    try {
+      const snapshot = await limited(getDocs(query(events, limit(size))), timeLimit);
+      if (snapshot.empty) return;
+      const batch = writeBatch(db);
+      for (const document of snapshot.docs) batch.delete(document.ref);
+      await limited(batch.commit(), timeLimit);
+    } catch (error) {
+      throw new RemoteError(failureOf(error), error);
+    }
+  }
 }

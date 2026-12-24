@@ -7,9 +7,10 @@
  * element. The host stamps the route's name on it as `data-screen`, which is how a rule
  * in the stylesheet is kept to one screen.
  */
+import type { Account } from '../core/account';
 import type { Clock, Haptics, Mount, Navigation, Reminders, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
-import { webHaptics, webReminders } from '../core/web';
+import { noAccount, webHaptics, webReminders } from '../core/web';
 import { createHost } from './host';
 import { mountLive } from './live';
 import { mountPress } from './press';
@@ -38,6 +39,8 @@ export interface ShellOptions {
   readonly haptics?: Haptics;
   /** The daily reminder. Left out, the web's, which says reminders are unavailable. */
   readonly reminders?: Reminders;
+  /** The learner's account. Left out, none: this build has no accounts. */
+  readonly account?: Account;
 }
 
 export interface Shell {
@@ -48,7 +51,7 @@ export interface Shell {
   stop(): void;
 }
 
-export function startShell({ win, app, sound, store, clock, screens, haptics = webHaptics, reminders = webReminders }: ShellOptions): Shell {
+export function startShell({ win, app, sound, store, clock, screens, haptics = webHaptics, reminders = webReminders, account = noAccount }: ShellOptions): Shell {
   const doc = win.document;
   const screen = doc.createElement('div');
   screen.className = 'screen';
@@ -76,6 +79,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     live,
     haptics,
     reminders,
+    account,
     problem: (what, error) => console.error(`ridgesong: a screen threw in ${what}`, error),
   });
   // Where each tab was scrolled to when it was last left. The browser's own guess, made before

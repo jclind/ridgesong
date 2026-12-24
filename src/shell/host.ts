@@ -7,6 +7,7 @@
  * it makes through `ctx` to move, speak, sound, or buzz does nothing. The one call that
  * still works is `store.record`, because dropping an answer is worse than saving it late.
  */
+import type { Account } from '../core/account';
 import type { Clock, Ctx, Dispose, Haptics, Mount, Navigation, Reminders, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
 import { screenClock } from './clock';
@@ -28,6 +29,7 @@ export interface HostDeps<Any extends Route> {
   readonly live: Live;
   readonly haptics: Haptics;
   readonly reminders: Reminders;
+  readonly account: Account;
   /** Told when a screen throws from `mount` or `dispose`. The host carries on either way. */
   readonly problem?: (what: 'mount' | 'dispose', error: unknown) => void;
 }
@@ -90,6 +92,7 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         live: untilGone(deps.live, isGone),
         haptics: untilGone(deps.haptics, isGone),
         reminders: deps.reminders,
+        account: deps.account,
         signal: abort.signal,
       };
       haptics = ctx.haptics;

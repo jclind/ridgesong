@@ -20,6 +20,12 @@ export function webSyncMemory(storage: () => Storage, uid: string): SyncMemory {
   };
 }
 
+/** Forgets what sync kept of the server for one account. Signing out and deleting an account do this. */
+export const forgetSyncMemory = (storage: () => Storage, uid: string): Promise<void> => Promise.resolve().then(() => storage().removeItem(SYNC_PREFIX + uid));
+
+/** Forgets which account this device joined, so the next one to sign in joins unasked. Deleting an account does this. */
+export const forgetSyncDevice = (storage: () => Storage): Promise<void> => Promise.resolve().then(() => storage().removeItem(SYNC_DEVICE_KEY));
+
 /** The entry writes an account here itself, after the learner has said this device's progress may go to it. */
 export function webSyncDevice(storage: () => Storage): SyncDevice {
   return {

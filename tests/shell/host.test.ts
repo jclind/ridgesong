@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Ctx, Haptics, Mount, Navigation, Sound } from '../../src/core/controller';
 import type { Store } from '../../src/core/storage';
-import { webReminders } from '../../src/core/web';
+import { noAccount, webReminders } from '../../src/core/web';
 import { createFakeClock } from '../../src/dev/clocks';
 import { createHost } from '../../src/shell/host';
 import { createLive } from '../../src/shell/live';
@@ -38,7 +38,7 @@ function rig() {
   const recorded: string[] = [];
   const store = { record: (course: string) => (recorded.push(course), {}) } as unknown as Store;
   const problems: string[] = [];
-  const host = createHost<AppRoute>({ el, nav, store, clock, sound, live, haptics, reminders: webReminders, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
+  const host = createHost<AppRoute>({ el, nav, store, clock, sound, live, haptics, reminders: webReminders, account: noAccount, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
   return { host, log, clock, el, lines, recorded, problems };
 }
 

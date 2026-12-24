@@ -15,7 +15,7 @@
 import type { Ctx, Dispose, Mount, Route } from '../core/controller';
 import type { ProgressEvent } from '../core/events';
 import type { Store } from '../core/storage';
-import { webReminders } from '../core/web';
+import { noAccount, webReminders } from '../core/web';
 import { CUE_TIMES } from '../sound/cues';
 import { createStore } from '../store/store';
 import { FRAME_MS, createFakeClock } from './clocks';
@@ -339,6 +339,7 @@ export async function checkRemount<Here extends Route, Any extends Route>(option
         stop: () => note(felt, 'stop'),
       },
       reminders: webReminders,
+      account: noAccount,
       signal: abort.signal,
     };
 

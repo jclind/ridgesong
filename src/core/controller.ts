@@ -2,6 +2,7 @@
  * The contract every screen follows. A screen is a module that exports `mount`.
  * CONTRACTS.md says what a controller may and may not do.
  */
+import type { Account } from './account';
 import type { LocalDate } from './day';
 import type { Store } from './storage';
 
@@ -220,6 +221,8 @@ export interface Ctx<Here extends Route = Route, Any extends Route = Route> {
   readonly live: LiveRegion;
   readonly haptics: Haptics;
   readonly reminders: Reminders;
+  /** The learner's account, and how its sync stands. In a build with no accounts the state is `unavailable`. */
+  readonly account: Account;
   /**
    * Aborts when the screen is disposed. Pass it to any listener on `window` or `document`,
    * and check it after any `await`, so nothing outlives the screen.
