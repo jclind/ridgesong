@@ -30,4 +30,8 @@ export const SHIPPED: readonly ShippedSection[] = [
     section: 'six-minor',
     lessons: ['six-minor', 'six-minor-in-g', 'loops', 'which-is-home', 's3-practice', 'loops-in-g', 'under-a-tune', 's3-checkpoint'],
   },
+  {
+    section: 'key-of-d',
+    lessons: ['hear-d', 'spell-d', 'charts-in-d', 'loops-in-d', 's4-practice', 'three-keys', 'tunes-in-d', 's4-checkpoint'],
+  },
 ];

@@ -11,7 +11,7 @@ const kinds = (items: readonly LessonItem[]) => items.map(({ question }) => ques
 
 describe('sections 2 and 3 as data', () => {
   it('are in the theory course after section 1, each with its lessons in order', () => {
-    expect(THEORY.sections.slice(1)).toEqual([SECTION_2, SECTION_3]);
+    expect(THEORY.sections.slice(1, 3)).toEqual([SECTION_2, SECTION_3]);
     expect(SECTION_2.lessons.map((lesson) => lesson.id)).toEqual(['hear-g', 'spell-g', 'move-a-chart', 'four-chords', 's2-practice', 'four-chords-in-g', 'tune-you-earned', 's2-checkpoint']);
     expect(SECTION_3.lessons.map((lesson) => lesson.id)).toEqual(['six-minor', 'six-minor-in-g', 'loops', 'which-is-home', 's3-practice', 'loops-in-g', 'under-a-tune', 's3-checkpoint']);
     for (const section of [SECTION_2, SECTION_3]) {

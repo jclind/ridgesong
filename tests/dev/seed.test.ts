@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
 import { STORAGE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
-import { SECTION_1, SECTION_2, SECTION_3 } from '../../src/courses/theory';
+import { SECTION_1, SECTION_2, SECTION_3, SECTION_4 } from '../../src/courses/theory';
 import { buildTest, dueQuestionIds } from '../../src/engine';
 import { nextUp } from '../../src/lesson/next';
 import { openRun } from '../../src/lesson/run';
@@ -148,12 +148,12 @@ describe('the seeded states', () => {
     expect(streak(seeded)).toMatchObject({ current: lessons.length + 1, todayDone: true });
   });
 
-  it('section-2-partway, and each lesson of sections 2 and 3 as the next one', async () => {
+  it('section-2-partway, and each lesson of sections 2 to 4 as the next one', async () => {
     const partway = await make('section-2-partway');
     expect(nextLesson(partway.events, SECTION_1)).toBeNull();
     expect(nextLesson(partway.events, SECTION_2)).toBe(SECTION_2.lessons[3]?.id);
     expect(streak(partway)).toMatchObject({ todayDone: true });
-    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3]] as const) {
+    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3], [4, SECTION_4]] as const) {
       for (const lesson of [1, 4, 7]) {
         const seeded = await make(`section-${number}-lesson-${lesson}`);
         expect(nextLesson(seeded.events, section), `${number} ${lesson}`).toBe(section.lessons[lesson - 1]?.id);
@@ -205,8 +205,8 @@ describe('the seeded states', () => {
     expect([home.answered, home.kinds[0]]).toEqual([0, 'findHomeChord']);
   });
 
-  it('section-2-checkpoint-next, section-2-last, section-2-done, and the same for section 3', async () => {
-    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3]] as const) {
+  it('section-2-checkpoint-next, section-2-last, section-2-done, and the same for sections 3 and 4', async () => {
+    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3], [4, SECTION_4]] as const) {
       const atCheckpoint = await make(`section-${number}-checkpoint-next`);
       expect(nextLesson(atCheckpoint.events, section)).toBe(section.lessons.at(-1)?.id);
       expect(streak(atCheckpoint)).toMatchObject({ todayDone: false });
@@ -292,6 +292,15 @@ describe('the seeded states', () => {
     expect(mastered(seeded.events, SECTION_1.id, seeded.today)).toBe(true);
   });
 
+  it('section-4-test-ready: section 4 is finished and its mastery test opens today, with the streak whole', async () => {
+    const ready = await make('section-4-test-ready');
+    expect(nextLesson(ready.events, SECTION_4)).toBeNull();
+    expect(testStatus(ready.events, SECTION_4.id, ready.today)).toEqual({ state: 'ready' });
+    expect(testWaits(ready.events, SECTION_4, ready.today)).toBe(0);
+    expect(testWaits(ready.events, SECTION_4, day(-1))).toBe(1);
+    expect(streak(ready)).toMatchObject({ current: COURSE_DAYS + POLICY.test.opensAfterDays - 1, freezes: 2, todayDone: false });
+  });
+
   it('year: a review lesson on each of 365 days after the section', async () => {
     const seeded = await make('year');
     expect(streak(seeded)).toMatchObject({ current: COURSE_DAYS + 365, todayDone: true, freezes: 2 });
@@ -300,7 +309,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3, 4].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3, 4].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'section-4-test-ready', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

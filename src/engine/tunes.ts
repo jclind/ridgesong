@@ -104,6 +104,25 @@ export const TUNES = {
     ],
     lines: [0, 7, 13],
   },
+  /**
+   * The first line of "Come, Thou Fount of Every Blessing" (melody "Nettleton", first printed
+   * in 1813; words Robert Robinson, 1758). Two short pickup notes, then three bars of three
+   * and the long note home: a bar of the 1, the 5 with the 6m on its last beat, a bar of 4,
+   * 1, and 5, and home.
+   */
+  'come-thou-fount': {
+    title: 'Come, Thou Fount',
+    stops: [
+      stop(2, 0.5, 'Come'), stop(1, 0.5, 'thou'), stop(0, 1, 'Fount'), stop(0, 1, 'of'), stop(2, 0.5, 'ev'), stop(4, 0.5, '-ery'),
+      stop(1, 1, 'bless'), stop(1, 1, '-ing'), stop(2, 0.5, 'tune'), stop(4, 0.5, 'my'),
+      stop(5, 1, 'heart'), stop(4, 1, 'to'), stop(2, 0.5, 'sing'), stop(1, 0.5, 'thy'), stop(0, 2, 'grace'),
+    ],
+    chords: [
+      { beat: 1, chord: '1' }, { beat: 4, chord: '5' }, { beat: 6, chord: '6m' },
+      { beat: 7, chord: '4' }, { beat: 8, chord: '1' }, { beat: 9, chord: '5' }, { beat: 10, chord: '1' },
+    ],
+    lines: [0, 8],
+  },
 } as const satisfies Record<string, Tune>;
 
 export type TuneId = keyof typeof TUNES;
