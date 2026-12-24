@@ -316,6 +316,15 @@ describe('a later visit', () => {
     await phone.synced();
   });
 
+  it('ends both when the hint names one account and the session it finds is another', async () => {
+    const w = world();
+    const keys = new Map([[HINT, 'uid-alice']]);
+    const phone = await device(w, 'alice', { keys, session: 'uid-bob' });
+    await until(() => phone.account.state().status === 'signed-out' && phone.server.identity.current() === null);
+    expect(phone.keys.has(HINT)).toBe(false);
+    expect(phone.starts).toEqual([]);
+  });
+
   it('ends a session the device has no hint of, which a sign-out left behind, instead of taking it up', async () => {
     const w = world();
     const phone = await device(w, 'alice', { session: 'uid-alice' });
@@ -414,6 +423,50 @@ describe('while signed in', () => {
     expect(phone.keys.get(HINT)).toBe('uid-bob');
   });
 
+  it("takes nobody up on another tab's hint alone, and never undoes that tab's sign-in while its own session is a moment behind", async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.account.prepare();
+    await rest();
+    // The other tab signed alice in and wrote the hint. This tab's copy of the session has not heard yet.
+    phone.keys.set(HINT, 'uid-alice');
+    phone.hinted();
+    await rest();
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    expect(w.log).not.toContain('signOut');
+    // Now it hears.
+    phone.server.set('uid-alice');
+    await phone.synced();
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    expect(phone.starts).toEqual(['uid-alice']);
+  });
+
+  it('stops for an account another tab signed out, and leaves the hint to whoever that tab signed in next', async () => {
+    for (const order of ['hint first', 'session first'] as const) {
+      const w = world();
+      const phone = await device(w);
+      phone.store.record('theory', answer);
+      await phone.account.signIn();
+      await phone.synced();
+      // The other tab signed alice out and bob in. Its hint says bob.
+      phone.keys.set(HINT, 'uid-bob');
+      if (order === 'hint first') phone.hinted();
+      // This tab's session hears of alice's sign-out first, then of bob.
+      else phone.server.set(null);
+      await until(() => phone.account.state().status === 'signed-out', order);
+      await rest();
+      expect(phone.keys.get(HINT), order).toBe('uid-bob');
+      expect(phone.starts, order).toEqual(['uid-alice']);
+      phone.server.set('uid-bob');
+      // The device is alice's and has her progress on it, so bob is asked.
+      await until(() => phone.sync() === 'asking', order);
+      expect(phone.account.state(), order).toMatchObject({ id: 'uid-bob' });
+      expect(phone.keys.get(HINT), order).toBe('uid-bob');
+      expect(w.held('uid-bob'), order).toEqual([]);
+    }
+  });
+
   it('follows another tab that signs out, and one that signs in', async () => {
     const w = world();
     const phone = await device(w);
@@ -453,6 +506,25 @@ describe('signing out', () => {
     phone.wake();
     await rest();
     expect(w.held('uid-alice')).toHaveLength(1);
+  });
+
+  it("ends only their own session: a sign-in that starts the moment the state changes is not signed out by it", async () => {
+    const w = world();
+    const phone = await device(w);
+    await phone.account.signIn();
+    await phone.synced();
+    phone.learner.name = 'bob';
+    let signing: Promise<unknown> | null = null;
+    const off = phone.account.subscribe(() => {
+      if (signing || phone.account.state().status !== 'signed-out') return;
+      off();
+      signing = phone.account.signIn();
+    });
+    await phone.account.signOut();
+    await signing;
+    await phone.synced();
+    expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-bob' });
+    expect(phone.server.identity.current()).toBe('uid-bob');
   });
 
   it('signs out on this device even when the session itself won\'t end', async () => {
@@ -751,7 +823,9 @@ describe('deleting an account', () => {
     phone.server.hold.erase = new Promise<void>((resolve) => (go = resolve));
     const removing = phone.account.remove();
     await until(() => w.log.includes('erase uid-alice'));
+    // The other tab signed bob in: the session is his, and so is the hint.
     phone.server.set('uid-bob');
+    phone.keys.set(HINT, 'uid-bob');
     go();
     expect(await removing).toMatchObject({ ok: false });
     expect(w.log).not.toContain('remove');

@@ -262,7 +262,8 @@ What loads, and when:
 - The account in the page is `createAccount` in `session.ts`. It names no server. It is handed one to load, and the sync loop to load, and both come by `import()`.
 - It keeps one key in `localStorage`, `ridgesong.account`, the ID of the account signed in on this device. With no such key nothing is loaded, until the page that offers signing in opens and calls `prepare`. With one, the state is `signed-in` from the first moment, and the server's side loads behind the page.
 - A browser opens a sign-in window only from a tap that waited for nothing. So the page that offers the button calls `prepare` as it opens, and `signIn` and `remove` call the way in inside the tap when the code is there.
-- A session the server's side holds with no key on the device is one a sign-out couldn't reach. It is ended when the server's side loads, and never taken up.
+- There are two records of who is signed in: the key, and the session the server's side keeps. Another tab changes both, one a moment before the other, and this tab hears of each on its own. So a learner is signed in here only while both name them. Either one saying otherwise stops sync for them, and nobody new is taken up from outside news until both agree. A tab that stops this way leaves the key alone, unless its own session ended with the key still naming them: the key may already be the next learner's.
+- What the server's side holds as it loads is what it kept from before, not news in passing. A session with no key for it then is one a sign-out couldn't reach, and a key with another session behind it is no sign-in either. Both are ended there, and never taken up.
 
 Signing in and syncing:
 
@@ -279,9 +280,9 @@ One device, one account:
 
 Signing out:
 
-- `signOut` stops sync, then forgets what sync kept for the account, then ends the session, in that order. The hint goes too. Progress stays on the device and in the account, and `ridgesong.sync` stays, so another account that signs in here is asked first.
+- `signOut` stops sync, then forgets what sync kept for the account, then ends the session, in that order. The hint goes too. Progress stays on the device and in the account, and `ridgesong.sync` stays, so another account that signs in here is asked first. It ends only the session of the learner who signed out: a sign-in that starts the moment the state changes is not ended by it.
 - It signs out on this device even when the session's code can't be loaded or won't end the session.
-- Another tab follows: it hears the key change, stops its own sync, and takes up whoever signs in next.
+- Another tab follows: it hears the key change, stops its own sync, and takes up whoever signs in next once its own session says the same.
 
 Deleting an account:
 
