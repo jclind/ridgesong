@@ -75,8 +75,9 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
       throw accountError(error);
     }
   };
-  const signedIn = (): User => {
-    if (!auth.currentUser) throw new AccountError('failed');
+  /** The learner signed in, who has to be `account` when one is named: another tab can sign somebody else in on the same session. */
+  const signedIn = (account?: string): User => {
+    if (!auth.currentUser || (account !== undefined && auth.currentUser.uid !== account)) throw new AccountError('failed');
     return auth.currentUser;
   };
   return {
@@ -102,10 +103,10 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
           return false;
         }
       },
-      again: () => ask(async () => void (await way.again(signedIn()))),
-      remove: () =>
+      again: (account) => ask(async () => void (await way.again(signedIn(account)))),
+      remove: (account) =>
         ask(async () => {
-          const user = signedIn();
+          const user = signedIn(account);
           await way.revoke?.(auth);
           await deleteUser(user);
         }),

@@ -56,7 +56,9 @@ describe('the stand-in for the server', () => {
     const tab = page();
     const server = standInServer(tab);
     const uid = await server.identity.signIn();
-    await server.identity.remove();
+    // Only the account signed in can be deleted.
+    await expect(server.identity.remove('stand-in-somebody')).rejects.toMatchObject({ why: 'failed' });
+    await server.identity.remove(uid);
     expect(server.identity.current()).toBeNull();
     expect(standInUid(tab, 'first')).toBe('stand-in-first-2');
     expect(await server.identity.signIn()).not.toBe(uid);
@@ -70,7 +72,7 @@ describe('the stand-in for the server', () => {
     const server = standInServer(tab);
     const uid = await server.identity.signIn();
     await expect(server.remote(uid).pull(null, 1)).rejects.toMatchObject({ failure: 'refused' });
-    await expect(server.identity.remove()).rejects.toMatchObject({ why: 'offline' });
+    await expect(server.identity.remove(uid)).rejects.toMatchObject({ why: 'offline' });
     expect(server.identity.current()).toBe(uid);
   });
 });

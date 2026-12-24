@@ -21,10 +21,13 @@ export interface Identity {
    * server can't be asked.
    */
   confirm(): Promise<boolean>;
-  /** Has the learner prove once more who they are, which deleting an account asks for. Called inside a tap. */
-  again(): Promise<void>;
-  /** Deletes the account signed in, after `again`. */
-  remove(): Promise<void>;
+  /**
+   * Has the learner prove once more that they are `account`, which deleting an account asks
+   * for. Called inside a tap. Rejects when somebody else is signed in by then.
+   */
+  again(account: string): Promise<void>;
+  /** Deletes `account`, after `again`. Rejects, having deleted nothing, when it is not the account signed in: another tab may have signed somebody else in. */
+  remove(account: string): Promise<void>;
 }
 
 export interface Server {

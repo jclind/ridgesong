@@ -225,6 +225,8 @@ export function deletePage(body: HTMLElement, ctx: AboutCtx, { ridge, words }: A
       deleted = result.ok;
       failed = result.ok ? null : removeSaid(result.why);
       if (ctx.signal.aborted) return;
+      // Signed out from another tab while the delete ran: there is no account here to try again on.
+      if (!deleted && ctx.account.state().status !== 'signed-in') return ctx.nav.go({ name: 'about', params: { page: 'account' } }, { replace: true });
       draw();
       if (deleted) ctx.live.say(`Account deleted. Your progress is still ${kept}.`);
       else if (failed) ctx.live.say(failed, 'assertive');

@@ -152,11 +152,11 @@ export function standInServer(page: StandInPage): Server {
       again() {
         return Promise.resolve();
       },
-      remove() {
+      remove(asked) {
         const fault = faults().remove;
         if (fault) return Promise.reject(new AccountError(fault));
         const account = current();
-        if (account === null) return Promise.reject(new AccountError('failed'));
+        if (account === null || account !== asked) return Promise.reject(new AccountError('failed'));
         page.localStorage.setItem(GONE_KEY, JSON.stringify([...json<string[]>(page.localStorage.getItem(GONE_KEY), []), account]));
         set(null);
         return Promise.resolve();

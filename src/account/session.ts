@@ -50,6 +50,8 @@ interface Run {
   readonly sync: Sync;
   /** True once this run's first pull and push are over. */
   synced: boolean;
+  /** True while it is being worked out whether the device has anything to ask about. Until then nothing is asked. */
+  deciding: boolean;
   off: () => void;
 }
 
@@ -80,14 +82,16 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   /** The turn a start toward sync was made in. It is still under way while that is the turn now. */
   let begun = -1;
   const beginning = () => begun === turn;
-  /** Accounts this page has already joined a bare device to, so one that can't be joined is tried once. */
+  /** Accounts a bare device was joined to since the last sign-in, so one that can't be joined is tried once. */
   const joined = new Set<string>();
+  /** True while an account is being deleted. Nothing starts sync for it meanwhile: what a sync sent then would land after the erase. */
+  let deleting = false;
   let stopped = false;
 
   const syncOf = (): AccountSync => {
     if (!run) return waiting ?? 'starting';
     const problem = run.sync.problem();
-    if (problem === 'other-account') return 'asking';
+    if (problem === 'other-account') return run.deciding ? 'starting' : 'asking';
     if (problem === 'offline') return 'offline';
     if (problem !== null) return 'trouble';
     return run.synced ? 'ok' : 'starting';
@@ -180,7 +184,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const start = ({ server, kit }: Loaded, account: string) => {
     quit();
     const sync = kit.start(account, server.remote(account));
-    const mine: Run = { account, sync, synced: false, off: () => {} };
+    const mine: Run = { account, sync, synced: false, deciding: false, off: () => {} };
     run = mine;
     waiting = null;
     const changed = () => {
@@ -189,7 +193,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       // A device with nothing saved has nothing to add to the wrong account, so there is nothing to ask. Looked at
       // in its turn, and once: by then the learner may have played something, or signed out.
       joined.add(account);
+      mine.deciding = true;
       void inTurn(async () => {
+        mine.deciding = false;
         if (run === mine && who === account && options.store.carried().length === 0) await join();
         else tell();
       });
@@ -208,7 +214,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
    * events to an account nobody can reach.
    */
   const begin = async () => {
-    if (who === null || stopped) return;
+    if (who === null || stopped || deleting) return;
     turn += 1;
     const mine = turn;
     begun = mine;
@@ -243,6 +249,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   /** Someone else is signed in than a moment ago. Sync for anyone before them ends, and sync for them is on its way. */
   const adopt = (account: string) => {
     quit();
+    joined.clear();
     who = account;
     waiting = null;
     keep(account);
@@ -254,6 +261,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const leave = async () => {
     const was = who;
     quit();
+    joined.clear();
     who = null;
     waiting = null;
     keep(null);
@@ -295,7 +303,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     } catch {
       // Sync reads the same key before every step, and says it failed.
     }
-    start(loaded, who);
+    if (!stopped) start(loaded, who);
   };
 
   const signIn = (): Promise<AccountResult> => {
@@ -337,11 +345,13 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const remove = (): Promise<AccountResult> => {
     if (who === null) return Promise.resolve({ ok: false, why: 'failed' });
     // As with signing in: inside the tap when the code is here.
-    const proving = loaded ? loaded.server.identity.again() : load().then(({ server }) => server.identity.again());
+    const asked = who;
+    const proving = loaded ? loaded.server.identity.again(asked) : load().then(({ server }) => server.identity.again(asked));
     proving.catch(() => {});
     return inTurn(async (): Promise<AccountResult> => {
       const was = who;
-      if (was === null) return { ok: false, why: 'failed' };
+      // Somebody else signed in between the tap and its turn. Their account is not the one the learner asked to delete.
+      if (was === null || was !== asked) return { ok: false, why: 'failed' };
       let got: Loaded;
       try {
         await proving;
@@ -350,46 +360,61 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         // Nothing has changed, and sync never stopped.
         return { ok: false, why: whyOf(error) };
       }
-      // This tab's sync stops, and a push it had on its way is waited for. Another tab's stops when it sees the hint gone.
-      await quitAndWait();
-      keep(null);
-      // Forgotten first: if the delete is left half done, the next sync puts back on the server whatever was taken off it.
-      await options.forget(was).catch(() => {});
+      deleting = true;
       try {
-        // No step of sync runs on this device meanwhile, so nothing another tab was sending lands after the events are gone.
-        const erase = async () => {
-          await got.server.erase(was);
-          await got.server.identity.remove();
-        };
-        await (got.kit.alone ? got.kit.alone(erase) : erase());
-      } catch (error) {
-        // The answer to a delete can be lost on its way back. Only the server knows whether the account is still there.
-        let there: boolean | null = null;
+        // One last sync, so this device holds everything the server does. If the delete fails partway, this device is what puts it back.
+        if (run) await run.sync.now();
+        // Then this tab's sync stops, and a request it had on its way is waited for. Another tab's stops when it sees the hint gone.
+        await quitAndWait();
+        keep(null);
         try {
-          there = await got.server.identity.confirm();
-        } catch {
-          // It can't be asked now.
+          // No step of sync runs on this device meanwhile, so nothing another tab was sending lands after the events are gone,
+          // and nothing it writes down comes after the forgetting.
+          const erase = async () => {
+            // Forgotten first: if the delete is left half done, the next sync puts back on the server whatever was taken off it.
+            await options.forget(was).catch(() => {});
+            await got.server.erase(was);
+            await got.server.identity.remove(was);
+          };
+          await (got.kit.alone ? got.kit.alone(erase) : erase());
+        } catch (error) {
+          const why = whyOf(error);
+          // Signed out, or somebody else signed in, from another tab while this ran. The account was not deleted, and this is no longer its device.
+          if (got.server.identity.current() !== was) {
+            await heard();
+            return { ok: false, why };
+          }
+          // The answer to a delete can be lost on its way back. Only the server knows whether the account is still there.
+          let there: boolean | null = null;
+          try {
+            there = await got.server.identity.confirm();
+          } catch {
+            // It can't be asked now.
+          }
+          if (there !== false) {
+            // The account stands, so things go back to as they were. When that isn't known, sync waits until it is.
+            keep(was);
+            if (there) start(got, was);
+            else waiting = 'offline';
+            tell();
+            return { ok: false, why };
+          }
         }
-        if (there !== false) {
-          // The account stands, so things go back to as they were. When that isn't known, sync waits until it is.
-          keep(was);
-          if (there) start(got, was);
-          else waiting = 'offline';
-          tell();
-          return { ok: false, why: whyOf(error) };
-        }
+        // The next account to sign in here meets a device that has joined nobody. A device that had joined some other account still has.
+        const holder = await device.read().catch(() => null);
+        if (holder === was) await device.clear().catch(() => {});
+        await leave();
+        return OK;
+      } finally {
+        deleting = false;
       }
-      // The next account to sign in here meets a device that has joined nobody.
-      await device.clear().catch(() => {});
-      await leave();
-      return OK;
     });
   };
 
   /** The page is back in front, or the network is. The server is asked whether the account still stands, then for what is new. */
   let checking = false;
   const woke = () => {
-    if (who === null || stopped || checking) return;
+    if (who === null || stopped || checking || deleting) return;
     if (!run) {
       if (!beginning()) void begin();
       return;
@@ -438,7 +463,11 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     prepare: () => void load().catch(() => {}),
     signIn,
     signOut,
-    join: () => inTurn(join),
+    join() {
+      // The yes is to the account asking now. If somebody else is signed in by its turn, it is no yes to them.
+      const asked = who;
+      return inTurn(() => (asked !== null && asked === who ? join() : Promise.resolve()));
+    },
     remove,
     subscribe(changed) {
       listeners.add(changed);

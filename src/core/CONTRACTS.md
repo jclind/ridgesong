@@ -274,8 +274,8 @@ Signing in and syncing:
 
 One device, one account:
 
-- When sync says `other-account`, the state is `asking`, and nothing goes up or comes down until the learner answers. `join` is yes: it writes the account to `ridgesong.sync` and starts sync again. `signOut` is no.
-- A device with nothing saved is never asked. It has nothing to add to the wrong account, so it joins.
+- When sync says `other-account`, the state is `asking`, and nothing goes up or comes down until the learner answers. `join` is yes: it writes the account to `ridgesong.sync` and starts sync again. `signOut` is no. A yes is to the account that asked. If somebody else is signed in by the time it is acted on, it does nothing.
+- A device with nothing saved is never asked, however often an account comes back to it. It has nothing to add to the wrong account, so it joins. Whether it has anything is looked at once it is known who asks, and until then the state is `starting`, not `asking`.
 
 Signing out:
 
@@ -285,9 +285,13 @@ Signing out:
 
 Deleting an account:
 
-- `remove` has the learner sign in again, then stops sync, forgets what sync kept, deletes the account's events on the server, deletes the account, and clears `ridgesong.sync`, in that order. Progress stays on the device.
-- Nothing may land on the server after the events are deleted. So `remove` waits for a push this tab had on its way before it deletes anything. It takes the hint away first, so another tab stops its own sync, and it deletes holding the lock every step of sync on the device holds, so a step another tab had on its way is over first and none starts meanwhile. `heldAlone` in `web.ts` is that hold. When the delete fails the hint is put back. Firebase deletes an account only after a recent sign-in, so the sign-in comes first, before anything is taken away. A learner who backs out of it has changed nothing, and sync never stopped.
+- `remove` has the learner sign in again, syncs once more, then stops sync, forgets what sync kept, deletes the account's events on the server, deletes the account, and clears `ridgesong.sync`, in that order. Progress stays on the device.
+- The last sync is so this device holds everything the server does. Another device counts what it sent as held by the server and never sends it again, so if the delete fails partway, this device is what puts it back.
+- Nothing may land on the server after the events are deleted. So `remove` waits for a request this tab had on its way before it deletes anything, and nothing starts sync in this tab until it is over. It takes the hint away first, so another tab stops its own sync, and it forgets and deletes holding the lock every step of sync on the device holds, so a step another tab had on its way is over first and none starts meanwhile. `heldAlone` in `web.ts` is that hold. When the delete fails the hint is put back.
+- Only the account the learner asked to delete is deleted. `Identity.again` and `Identity.remove` are handed its ID and refuse when somebody else is signed in, as after a sign-in in another tab. A sign-out or a sign-in from another tab partway through fails the delete, and is never taken for one that went through.
+- `ridgesong.sync` is cleared only when it names the account deleted. An account that was only asking leaves the device with the account it joined. Firebase deletes an account only after a recent sign-in, so the sign-in comes first, before anything is taken away. A learner who backs out of it has changed nothing, and sync never stopped.
 - With both keys cleared, the next account to sign in on the device joins without a question.
+- Each half of what is loaded, the server's side and the sync loop, is loaded once. A second copy of the server's side would not hold the session the first one does.
 - A delete that fails partway leaves an account that still stands. Then sync starts again, and since what it kept was forgotten, it puts back on the server whatever the delete took off.
 - The answer to a delete can be lost on its way back. After any failure the server is asked whether the account still stands. Gone, the delete counts as done. When the server can't be asked, nothing is sent until it can.
 - A second device signed in to the account is signed out the next time it asks, and keeps its progress. It still names the deleted account in `ridgesong.sync`, so the next account to sign in on it is asked first.

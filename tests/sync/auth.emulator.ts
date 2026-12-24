@@ -126,11 +126,15 @@ describe('an account on Firebase', () => {
     const alice = await phone.identity.signIn();
     // Signing in again as somebody else proves nothing.
     who = 'mallory';
-    await expect(phone.identity.again()).rejects.toMatchObject({ why: 'failed' });
+    await expect(phone.identity.again(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(phone.identity.current()).toBe(alice);
     who = 'alice';
-    await phone.identity.again();
-    await phone.identity.remove();
+    // And only the account signed in is proved or deleted: another tab may have signed somebody else in on the same session.
+    await expect(phone.identity.again('somebody-else')).rejects.toMatchObject({ why: 'failed' });
+    await expect(phone.identity.remove('somebody-else')).rejects.toMatchObject({ why: 'failed' });
+    expect(phone.identity.current()).toBe(alice);
+    await phone.identity.again(alice);
+    await phone.identity.remove(alice);
     expect(phone.identity.current()).toBeNull();
     expect(await phone.identity.confirm()).toBe(false);
     const again = await phone.identity.signIn();
@@ -142,9 +146,9 @@ describe('an account on Firebase', () => {
     const alice = await phone.identity.signIn();
     await laptop.identity.signIn();
     expect(await laptop.identity.confirm()).toBe(true);
-    await phone.identity.again();
+    await phone.identity.again(alice);
     await phone.erase(alice);
-    await phone.identity.remove();
+    await phone.identity.remove(alice);
     // The laptop's token is still good for up to an hour, which is why sync asks before it starts and each time the page comes back.
     expect(laptop.identity.current()).toBe(alice);
     const seen: (string | null)[] = [];
