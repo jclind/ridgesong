@@ -257,7 +257,8 @@ const LESSONS: readonly LessonSpec[] = [
     id: 'spell-d', title: 'Spell it in D', kind: 'lesson', teaches: ['scale', 'spelled'],
     teach: {
       title: 'Spell it in D', text: 'Count up from D. The 3 is F# and the 7 is C#. The 6m is B, D, F#. On these keys its F# goes under the B, and it is still Bm.',
-      parts: [{ label: '1 to 7', notes: [62, 64, 66, 67, 69, 71, 73] }, part('1'), part('5'), part('6m')],
+      // Three parts, since four with a label as long as the first wrap on the narrowest phone.
+      parts: [{ label: '1 to 7', notes: [62, 64, 66, 67, 69, 71, 73] }, part('5'), part('6m')],
     },
     // A black key is asked for by name or by key, whatever else is drawn. The 6m and the 5 are always built, since each has one of the two black keys, and so is the 1 or the 4. One chord is heard between the ones built.
     slots: [ask(BLACK), ask(nameNote), ask(build(KEY, '1', '4')), ask(build(KEY, '6m')), ask(SEE), ask(build(KEY, '5')), ask(HEAR), ask(find), orReview(SEE), orReview(HEAR)],
