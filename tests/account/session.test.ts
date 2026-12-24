@@ -474,6 +474,25 @@ describe('while signed in', () => {
     }
   });
 
+  it('sets aside a late "gone" about an earlier session of the same account, once the learner has signed in again', async () => {
+    const w = world();
+    const phone = await device(w);
+    await phone.account.signIn();
+    await phone.synced();
+    let answer: (there: boolean) => void = () => {};
+    phone.server.hold.confirm = new Promise<boolean>((resolve) => (answer = resolve));
+    phone.wake();
+    await rest();
+    await phone.account.signOut();
+    await phone.account.signIn();
+    await phone.synced();
+    answer(false);
+    await rest();
+    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    expect(phone.starts).toEqual(['uid-alice', 'uid-alice']);
+  });
+
   it('follows another tab that signs out, and one that signs in', async () => {
     const w = world();
     const phone = await device(w);
@@ -771,7 +790,7 @@ describe('deleting an account', () => {
     expect(phone.ids()).toHaveLength(3);
   });
 
-  it('takes the hint away while it deletes, so another tab stops sending, and puts it back when the delete fails', async () => {
+  it('marks the hint while it deletes, so another tab stops sending and ends no session, and puts it back when the delete fails', async () => {
     const { phone } = await signedIn();
     const during: (string | undefined)[] = [];
     const erase = phone.server.erase.bind(phone.server);
@@ -781,7 +800,8 @@ describe('deleting an account', () => {
     };
     phone.server.fail.erase = 'offline';
     await phone.account.remove();
-    expect(during).toEqual([undefined]);
+    // While it deletes the hint names nobody, and says a change is under way.
+    expect(during).toEqual(['~']);
     expect(phone.keys.get(HINT)).toBe('uid-alice');
     // And when the server can't say whether the account stands, the hint is back too: the next visit finds out.
     phone.server.fail.confirm = 'offline';

@@ -99,7 +99,8 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
         } catch (error) {
           if (!ENDED.includes(codeOf(error))) throw accountError(error);
           // Firebase signs out by itself for most of these. This covers the rest.
-          if (auth.currentUser?.uid === user.uid) await signOut(auth).catch(() => {});
+          // Only the session that was asked about. The same learner may have signed in again since, and that session is another.
+          if (auth.currentUser === user) await signOut(auth).catch(() => {});
           return false;
         }
       },
