@@ -25,8 +25,8 @@ export interface SyncLocks {
   request<Result>(name: string, run: () => Promise<Result>): Promise<Result>;
 }
 
-/** The start of the lock's name. The account's ID follows, so only one tab on an account pulls and pushes at a time. */
-export const SYNC_LOCK = 'ridgesong.sync.';
+/** The lock's name: one for the device, whatever the account, since every account's sync reads and writes the one store. */
+export const SYNC_LOCK = 'ridgesong.sync';
 
 /** The layout of what `SyncMemory` holds. A text in any other layout is read as nothing known. */
 const MEMORY_VERSION = 1;
@@ -125,6 +125,13 @@ const memoryText = (known: Known) => JSON.stringify({ version: MEMORY_VERSION, s
 /** Thrown inside a run that `stop` ended, to leave it where it stands. */
 class Stopped extends Error {}
 
+/** Thrown inside a step when the device is found to be another account's, or can't say whose it is. */
+class Away extends Error {
+  constructor(readonly other: boolean) {
+    super('The device is not this account\'s');
+  }
+}
+
 const failureOf = (error: unknown): RemoteFailure => (error instanceof RemoteError ? error.failure : 'failed');
 
 /** Starts sync for one account: a pull and a push now, and a push after every change to the store. */
@@ -141,13 +148,15 @@ export function startSync(options: SyncOptions): Sync {
   /** Why the last pull, and the last push, didn't go through. A push that worked says nothing about a pull that didn't. */
   const failed: { join: RemoteFailure | null; pull: RemoteFailure | null; push: RemoteFailure | null } = { join: null, pull: null, push: null };
   let other = false;
+  let stopped = false;
   let failure: SyncProblem | null = null;
   const listeners = new Set<() => void>();
   const tell = () => {
     const next = other ? 'other-account' : (failed.join ?? failed.pull ?? failed.push);
-    if (next === failure) return;
+    if (stopped || next === failure) return;
     failure = next;
     for (const changed of [...listeners]) {
+      if (stopped) return;
       try {
         changed();
       } catch {
@@ -160,12 +169,12 @@ export function startSync(options: SyncOptions): Sync {
     tell();
   };
 
-  let stopped = false;
   const live = () => {
     if (stopped) throw new Stopped();
   };
 
   const remember = async () => {
+    if (stopped) return;
     try {
       await memory.write(memoryText(known));
     } catch {
@@ -195,6 +204,22 @@ export function startSync(options: SyncOptions): Sync {
       return 'unknown';
     }
     return 'joined';
+  };
+
+  /**
+   * Checks, in the middle of a step, that the device is still this account's. Another tab can
+   * hand it to another account while a request is on its way, and what that account pulled
+   * into the store must not go up to this one.
+   */
+  const guard = async () => {
+    let holder: string | null;
+    try {
+      holder = await device.read();
+    } catch {
+      throw new Away(false);
+    }
+    live();
+    if (holder !== account) throw new Away(holder !== null);
   };
 
   /**
@@ -228,6 +253,9 @@ export function startSync(options: SyncOptions): Sync {
   };
   const holds = () => new Set(store.carried().map(({ event }) => event.id));
 
+  /** True while a pull's own merge is in the store. The change it tells of asks for no push: the step's own follows. */
+  let merging = false;
+
   /**
    * Pulls from the settled place to the end. Resolves to whether the store saved everything it brought.
    *
@@ -256,12 +284,21 @@ export function startSync(options: SyncOptions): Sync {
       const entries = await remote.pull(after, pullPage);
       live();
       const events = entries.flatMap(({ event }) => (event ? [event] : []));
-      await store.merge(events);
+      await guard();
+      merging = true;
+      try {
+        await store.merge(events);
+      } finally {
+        merging = false;
+      }
       live();
       // Held only in this page's memory, the events would be gone after a reload, and a place kept past them would never pull them again.
       const kept = store.problem();
       if (kept === 'write-failed' || kept === 'newer-build') saved = false;
-      for (const { event } of events) (saved ? known.sent : unsaved).add(event.id);
+      for (const { event } of events) {
+        (saved ? known.sent : unsaved).add(event.id);
+        known.refused.delete(event.id);
+      }
       for (const { at } of entries) newest = Math.max(newest, at);
       // Each page is judged by what was known when it was read. A later page's stamps say nothing of what this one could have missed.
       const floor = Math.max(sure, newest) - SETTLE_MS;
@@ -310,13 +347,28 @@ export function startSync(options: SyncOptions): Sync {
    * Sends what the server lacks. With `split`, a batch the server refuses is halved until the
    * refused events stand alone, and the rest go. Without it the refusal is thrown, since it
    * may be the account that is refused and not an event.
+   *
+   * Once a visit, after the new events, the ones refused before are sent the same way: the
+   * day one was held back for may have come, or the rules may have changed.
    */
   let retried = false;
   const push = async (split: boolean) => {
     const carried = store.carried();
+    const waiting = carried.filter(({ event: { id } }) => !known.sent.has(id) && !unsaved.has(id));
+    const fresh = waiting.filter(({ event: { id } }) => !known.refused.has(id));
+    const again = split && !retried ? waiting.filter((item) => known.refused.has(item.event.id) && remote.weigh(item) !== null) : null;
+    if (again) {
+      // What is left of the list: the events the device still holds, the server lacks, and could be sent.
+      const before = known.refused.size;
+      known.refused.clear();
+      for (const { event } of again) known.refused.add(event.id);
+      if (known.refused.size !== before) await remember();
+    }
+    /** Refused alone in this push, and not written down until a read has shown the account is not what was refused. */
+    const found: string[] = [];
     let refusals = 0;
     const send = async (list: readonly CarriedEvent[]): Promise<void> => {
-      live();
+      await guard();
       try {
         await remote.push(list);
       } catch (error) {
@@ -326,9 +378,7 @@ export function startSync(options: SyncOptions): Sync {
         if (refusals > REFUSALS) throw error;
         const [only] = list;
         if (list.length === 1 && only) {
-          // Written down, so the next visit starts past it and each visit finds more of them, however many there are.
-          known.refused.add(only.event.id);
-          await remember();
+          if (!known.refused.has(only.event.id)) found.push(only.event.id);
           return;
         }
         const half = Math.ceil(list.length / 2);
@@ -337,42 +387,57 @@ export function startSync(options: SyncOptions): Sync {
         return;
       }
       live();
-      for (const { event } of list) known.sent.add(event.id);
+      for (const { event } of list) {
+        known.sent.add(event.id);
+        known.refused.delete(event.id);
+      }
       await remember();
     };
-    for (const list of batchesOf(carried.filter(({ event: { id } }) => !known.sent.has(id) && !unsaved.has(id) && !known.refused.has(id)))) await send(list);
-    if (!split || retried || known.refused.size === 0) return;
-    // Once a visit, the refused ones go again, together: the day one was held back for may have come, or the rules may have changed.
-    retried = true;
-    const again = carried.filter(({ event: { id } }) => known.refused.has(id) && !known.sent.has(id));
-    known.refused.clear();
-    for (const { event } of again) known.refused.add(event.id);
-    for (const list of batchesOf(again)) {
-      live();
-      try {
-        await remote.push(list);
-      } catch (error) {
-        live();
-        if (failureOf(error) !== 'refused') throw error;
-        continue;
+    let thrown: unknown = null;
+    try {
+      for (const list of batchesOf(fresh)) await send(list);
+      if (again) {
+        try {
+          for (const list of batchesOf(again)) await send(list);
+          retried = true;
+        } catch (error) {
+          // Refused past what one push looks into: enough for this visit. Anything else, and the next step tries them again.
+          if (failureOf(error) === 'refused') retried = true;
+          throw error;
+        }
       }
-      live();
-      for (const { event } of list) {
-        known.refused.delete(event.id);
-        known.sent.add(event.id);
-      }
+    } catch (error) {
+      if (error instanceof Stopped || error instanceof Away) throw error;
+      thrown = error;
     }
-    await remember();
+    if (found.length > 0 && (thrown === null || failureOf(thrown) === 'refused')) {
+      // A sign-in can end between the pull and here, and then every event is refused. A read tells: it throws, and nothing is held against the events.
+      await remote.latest();
+      live();
+      // Written down, so the next visit starts past them and each visit finds more, however many there are.
+      for (const id of found) known.refused.add(id);
+      await remember();
+    }
+    if (thrown !== null) throw thrown;
   };
 
+  /** A pull that was asked for and couldn't start, since the device couldn't say whose it is. The next step that can makes it. */
+  let owed = false;
+
   /** One pull, a push, or both. Resolves to false when sync has ended or may not go on. */
-  const step = async (pulling: boolean): Promise<boolean> => {
+  const step = async (asked: boolean): Promise<boolean> => {
+    const pulling = asked || owed;
     try {
+      live();
       const place = await join();
       live();
       other = place === 'other';
       fail('join', place === 'unknown' ? 'failed' : null);
-      if (place !== 'joined') return place === 'unknown';
+      if (place !== 'joined') {
+        owed = pulling;
+        return place === 'unknown';
+      }
+      owed = false;
       await recall();
       live();
       if (pulling) {
@@ -380,6 +445,7 @@ export function startSync(options: SyncOptions): Sync {
           fail('pull', (await pull()) ? null : 'failed');
         } catch (error) {
           live();
+          if (error instanceof Away) throw error;
           fail('pull', failureOf(error));
           // With the pull refused or offline, the push would be too: not this step's, and not the one a page it merged asked for.
           if (wanted && !wanted.pull) wanted = null;
@@ -391,13 +457,17 @@ export function startSync(options: SyncOptions): Sync {
         fail('push', known.refused.size > 0 ? 'refused' : null);
       } catch (error) {
         live();
+        if (error instanceof Away) throw error;
         // The server refuses a signed-out account and a bad event alike. A pull tells them apart: it reads, and sends nothing.
         if (failureOf(error) === 'refused' && !pulling) wanted = { pull: true };
         else fail('push', failureOf(error));
       }
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      if (!(error instanceof Away) || stopped) return false;
+      other = error.other;
+      fail('join', error.other ? null : 'failed');
+      return !error.other;
     }
   };
 
@@ -408,6 +478,8 @@ export function startSync(options: SyncOptions): Sync {
    */
   let running: Promise<void> | null = null;
   let wanted: { pull: boolean } | null = null;
+  /** Ends a wait for the lock, so `stop` isn't followed by a step that was still waiting its turn. */
+  let halt: (() => void) | null = null;
   /** `work` inside the lock, or without it when there is none, it is refused, or it doesn't come within `lockWait`. */
   const turn = (work: () => Promise<boolean>): Promise<boolean> => {
     if (!locks) return work();
@@ -418,15 +490,18 @@ export function startSync(options: SyncOptions): Sync {
         if (state !== 'waiting') return;
         state = 'gave-up';
         clearTimeout(timer);
+        halt = null;
         void work().then(resolve);
       };
       const timer = setTimeout(alone, lockWait);
+      halt = alone;
       try {
         held
-          .request(SYNC_LOCK + account, async () => {
+          .request(SYNC_LOCK, async () => {
             if (state !== 'waiting') return;
             state = 'running';
             clearTimeout(timer);
+            halt = null;
             // Held until the step is over.
             resolve(await work());
           })
@@ -456,7 +531,9 @@ export function startSync(options: SyncOptions): Sync {
     return running;
   };
 
-  const unsubscribe = store.subscribe(() => void run(false));
+  const unsubscribe = store.subscribe(() => {
+    if (!merging) void run(false);
+  });
   void run(true);
   return {
     now: () => run(true),
@@ -469,6 +546,7 @@ export function startSync(options: SyncOptions): Sync {
       stopped = true;
       wanted = null;
       unsubscribe();
+      halt?.();
     },
   };
 }

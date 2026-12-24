@@ -202,6 +202,16 @@ describe('sync on Firestore', () => {
     expect(ids(laptop)).toEqual(ids(phone));
   });
 
+  it('says failed for a document with no time of the server\'s on it, which has no place in the order', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore() as unknown as import('firebase/firestore').Firestore;
+      await setDoc(doc(db, 'learners', 'alice', 'events', 'eabc'), { c: 'theory', d: 20261223, e: JSON.stringify(made('abc').event), t: 'yesterday' });
+    });
+    const sync = start(await openStore());
+    await sync.now();
+    expect(sync.problem()).toBe('failed');
+  });
+
   it('passes by a document the app didn\'t write, and pulls what comes after it', async () => {
     const [phone, laptop] = [await openStore(), await openStore()];
     await env.withSecurityRulesDisabled(async (context) => {
@@ -212,6 +222,7 @@ describe('sync on Firestore', () => {
       await put('ewrong-day', { e: JSON.stringify(made('wrong-day', { day: '2031-01-01' }).event) });
       await put('eno-course', { c: '', e: JSON.stringify(made('no-course').event) });
       await put('e', { e: JSON.stringify({ ...made('x').event, id: '' }) });
+      await put('ehas a space', { e: JSON.stringify(made('has a space').event) });
     });
     for (let index = 0; index < 3; index++) phone.record('theory', answer(index));
     await start(phone).now();
