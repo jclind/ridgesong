@@ -58,6 +58,22 @@ function limited<Value>(request: Promise<Value>, ms: number): Promise<Value> {
   });
 }
 
+/**
+ * The requests on their way to each database. One that takes too long is given up on, and is
+ * still on its way: nothing can call it back. Deleting an account waits for all of them.
+ */
+const onTheirWay = new WeakMap<Firestore, Set<Promise<unknown>>>();
+function tracked<Value>(db: Firestore, request: Promise<Value>): Promise<Value> {
+  const set = onTheirWay.get(db) ?? new Set<Promise<unknown>>();
+  onTheirWay.set(db, set);
+  set.add(request);
+  const done = () => void set.delete(request);
+  request.then(done, done);
+  return request;
+}
+/** Resolves once every request on its way to `db` has ended, one way or the other. */
+export const requestsSettled = (db: Firestore): Promise<void> => Promise.allSettled([...(onTheirWay.get(db) ?? [])]).then(() => {});
+
 /** An event's day as the rules read it. Only a real date counts, as in the store, which takes no day from anything else. */
 export const dayNumber = (event: CarriedEvent['event']): number => (isLocalDate(event.day) ? Number(event.day.replaceAll('-', '')) : 0);
 
@@ -113,7 +129,7 @@ export function firestoreRemote(db: Firestore, uid: string, timeLimit = TIME_LIM
   const events = collection(db, 'learners', uid, 'events');
   const ask = async <Value>(request: () => Promise<Value>): Promise<Value> => {
     try {
-      return await limited(request(), timeLimit);
+      return await limited(tracked(db, request()), timeLimit);
     } catch (error) {
       throw new RemoteError(failureOf(error), error);
     }
@@ -162,19 +178,23 @@ export const ERASE_BATCH = 400;
 /**
  * Deletes every event the server holds for the account `uid`, a batch at a time, until a
  * read finds none. Only Delete account calls it, and the rules let only the owner. Rejects
- * with a `RemoteError`, having deleted the batches before the one that failed.
+ * with a `RemoteError`, having deleted the batches before the one that failed. A request that
+ * took too long may still land, and the error's `settled` says when none is left on its way.
  */
 export async function eraseEvents(db: Firestore, uid: string, timeLimit = TIME_LIMIT, size = ERASE_BATCH): Promise<void> {
   const events = collection(db, 'learners', uid, 'events');
+  // A push that was given up on may still be on its way. It lands first, so it can't land after.
+  await requestsSettled(db);
   for (;;) {
     try {
-      const snapshot = await limited(getDocs(query(events, limit(size))), timeLimit);
+      const snapshot = await limited(tracked(db, getDocs(query(events, limit(size)))), timeLimit);
       if (snapshot.empty) return;
       const batch = writeBatch(db);
       for (const document of snapshot.docs) batch.delete(document.ref);
-      await limited(batch.commit(), timeLimit);
+      await limited(tracked(db, batch.commit()), timeLimit);
     } catch (error) {
-      throw new RemoteError(failureOf(error), error);
+      // A delete given up on may still land. Whoever goes on from here waits for `settled` first.
+      throw new RemoteError(failureOf(error), error, requestsSettled(db));
     }
   }
 }

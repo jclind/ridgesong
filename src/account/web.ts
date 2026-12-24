@@ -3,6 +3,7 @@
  * are in `localStorage`, the sync loop comes by `import()`, its clock is the page's steady
  * one, and it is woken when the page comes back to the front or the network returns.
  */
+import { AccountError } from '../core/account';
 import type { Account } from '../core/account';
 import type { Store } from '../core/storage';
 import { forgetSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
@@ -23,8 +24,10 @@ export interface WebAccountOptions {
 /**
  * Runs `work` holding the lock `name`, which every step of sync on this device holds while it
  * runs. So `work` starts once a step on its way is over, in this tab or another, and no step
- * starts until it ends. A lock that isn't given within `wait` ms, or can't be asked for, is
- * gone without. With no lock manager `work` runs at once.
+ * starts until it ends. When the lock isn't given within `wait` ms another tab's step is still
+ * running, and `work` is not run: it rejects with an `AccountError`, since what that step
+ * sends could land after a delete. With no lock manager, or one that can't be asked, there
+ * is nothing to wait for and `work` runs at once.
  */
 export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: number, work: () => Promise<Value>): Promise<Value> {
   if (!locks) return work();
@@ -36,7 +39,11 @@ export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: nu
       clearTimeout(timer);
       return work().then(resolve, reject);
     };
-    const timer = setTimeout(() => void go(), wait);
+    const timer = setTimeout(() => {
+      if (!waiting) return;
+      waiting = false;
+      reject(new AccountError('failed'));
+    }, wait);
     try {
       // Held until the work is over.
       locks.request(name, go).catch(() => void go());

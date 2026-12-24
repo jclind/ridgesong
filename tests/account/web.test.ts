@@ -38,27 +38,31 @@ describe('work that runs alone on the device', () => {
     expect(log).toEqual(['step over', 'work', 'next step']);
   });
 
-  it('goes ahead without the lock when it is not given in time, can\'t be asked for, or there is none, and runs once', async () => {
+  it("does not run when the lock is not given in time: another tab's step is still running, and what it sends could land after", async () => {
     let runs = 0;
     const work = () => Promise.resolve(++runs);
-    const never: SyncLocks = { request: () => new Promise(() => {}) };
-    expect(await heldAlone(never, 'x', 10, work)).toBe(1);
+    let give: (() => void) | null = null;
+    const late: SyncLocks = { request: (_name, run) => new Promise((resolve) => (give = () => resolve(run()))) };
+    await expect(heldAlone(late, 'x', 10, work)).rejects.toMatchObject({ why: 'failed' });
+    expect(runs).toBe(0);
+    // Given late, after the wait was over: still not run.
+    (give as (() => void) | null)?.();
+    await tick();
+    expect(runs).toBe(0);
+  });
+
+  it('runs at once where there is no lock to wait for: none in the browser, or one that can\'t be asked', async () => {
+    let runs = 0;
+    const work = () => Promise.resolve(++runs);
     const throws: SyncLocks = {
       request() {
         throw new Error('no locks here');
       },
     };
-    expect(await heldAlone(throws, 'x', 10_000, work)).toBe(2);
+    expect(await heldAlone(throws, 'x', 10_000, work)).toBe(1);
     const refuses: SyncLocks = { request: () => Promise.reject(new Error('refused')) };
-    expect(await heldAlone(refuses, 'x', 10_000, work)).toBe(3);
-    expect(await heldAlone(null, 'x', 10_000, work)).toBe(4);
-    // Given late, after the work went ahead without it: not run again.
-    let give: (() => void) | null = null;
-    const late: SyncLocks = { request: (_name, run) => new Promise((resolve) => (give = () => resolve(run()))) };
-    expect(await heldAlone(late, 'x', 10, work)).toBe(5);
-    (give as (() => void) | null)?.();
-    await tick();
-    expect(runs).toBe(5);
+    expect(await heldAlone(refuses, 'x', 10_000, work)).toBe(2);
+    expect(await heldAlone(null, 'x', 10_000, work)).toBe(3);
   });
 
   it('hands on what the work rejects with', async () => {

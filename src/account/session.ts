@@ -62,6 +62,12 @@ const whyOf = (error: unknown): AccountFailure => {
   return failure === 'offline' ? 'offline' : 'failed';
 };
 
+/** When the requests an erase gave up waiting for have ended, if the error says. */
+const settledOf = (error: unknown): Promise<void> => {
+  const settled: unknown = typeof error === 'object' && error !== null && 'settled' in error ? error.settled : null;
+  return settled instanceof Promise ? settled.then(() => {}, () => {}) : Promise.resolve();
+};
+
 const OK: AccountResult = { ok: true };
 
 export function createAccount(options: AccountOptions): Account & { stop(): void } {
@@ -388,6 +394,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       try {
         // One last sync, so this device holds everything the server does. If the delete fails partway, this device is what puts it back.
         if (run) await run.sync.now();
+        // With the server out of reach that sync brought nothing, and the delete would not get through either.
+        if (run ? run.sync.problem() === 'offline' : waiting === 'offline') return { ok: false, why: 'offline' };
         // Then this tab's sync stops, and a request it had on its way is waited for. Another tab's stops when it sees the hint gone.
         await quitAndWait();
         keep(null);
@@ -403,6 +411,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
           await (got.kit.alone ? got.kit.alone(erase) : erase());
         } catch (error) {
           const why = whyOf(error);
+          // A delete the server was slow to answer was given up on and may still land. Nothing goes on until it has, or sync would count as held what it is about to take.
+          await settledOf(error);
           // Signed out, or somebody else signed in, from another tab while this ran. The account was not deleted, and this is no longer its device.
           if (got.server.identity.current() !== was) {
             await settle();

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createAccount } from '../../src/account/session';
+import { AccountError } from '../../src/core/account';
 import type { Account, AccountSync } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
@@ -36,6 +37,8 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
   if (kept.session) server.set(kept.session);
   const learner = { name: who };
   const loads = { server: 0, sync: 0, fail: kept.unloaded === true, failSync: false };
+  /** Set when another tab's step of sync never lets go of the device's lock. */
+  const lock = { stuck: false };
   const starts: string[] = [];
   const hooks = { wake: () => {}, hint: () => {} };
   const joined = {
@@ -70,6 +73,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
           };
         },
         async alone(work) {
+          if (lock.stuck) throw new AccountError('failed');
           w.log.push('alone');
           try {
             return await work();
@@ -108,6 +112,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
     server,
     learner,
     loads,
+    lock,
     starts,
     account,
     sync,
@@ -780,6 +785,51 @@ describe('deleting an account', () => {
     phone.server.fail.confirm = 'offline';
     await phone.account.remove();
     expect(phone.keys.get(HINT)).toBe('uid-alice');
+  });
+
+  it('deletes nothing while the server is out of reach: the last sync brought nothing, so nothing could be put back', async () => {
+    const { w, phone } = await signedIn();
+    w.events('uid-alice').fail('offline');
+    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
+    // Nothing was stopped, forgotten, or erased.
+    expect(w.log).toEqual(['again']);
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    expect(w.held('uid-alice')).toHaveLength(2);
+    w.events('uid-alice').fail(null);
+    phone.wake();
+    await phone.synced();
+    expect(await phone.account.remove()).toEqual({ ok: true });
+  });
+
+  it('waits out a delete the server was slow to answer before sync starts again, so sync counts nothing as held that is about to go', async () => {
+    const { w, phone } = await signedIn();
+    let landed = () => {};
+    phone.server.hold.settled = new Promise<void>((resolve) => (landed = resolve));
+    phone.server.fail.erase = 'offline';
+    const removing = phone.account.remove();
+    await until(() => w.log.includes('erase uid-alice'));
+    await rest();
+    // The erase was given up on, and its requests are still on their way.
+    expect(w.log).not.toContain('start uid-alice');
+    expect(phone.starts).toHaveLength(1);
+    landed();
+    expect(await removing).toEqual({ ok: false, why: 'offline' });
+    await phone.synced();
+    expect(phone.starts).toHaveLength(2);
+    expect(w.held('uid-alice')).toEqual(phone.ids());
+  });
+
+  it("deletes nothing when another tab's step of sync never lets go of the device, and leaves the account as it was", async () => {
+    const { w, phone } = await signedIn();
+    phone.lock.stuck = true;
+    expect(await phone.account.remove()).toEqual({ ok: false, why: 'failed' });
+    expect(w.log).not.toContain('erase uid-alice');
+    expect(w.log).not.toContain('remove');
+    expect(w.held('uid-alice')).toHaveLength(2);
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    await phone.synced();
+    phone.lock.stuck = false;
+    expect(await phone.account.remove()).toEqual({ ok: true });
   });
 
   it('starts no sync while it deletes, whatever wakes the page: nothing is sent back to an account on its way out', async () => {

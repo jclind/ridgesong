@@ -15,7 +15,7 @@ import type { CarriedEvent, Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import type { SyncDevice, SyncMemory, SyncOptions } from '../../src/sync';
-import { eraseEvents, firestoreRemote, TEXT_LIMIT, TIME_LIMIT } from '../../src/sync/firestore';
+import { eraseEvents, firestoreRemote, requestsSettled, TEXT_LIMIT, TIME_LIMIT } from '../../src/sync/firestore';
 import type { Remote } from '../../src/sync/remote';
 import { PUSH_BATCH, SETTLE_MS } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
@@ -246,5 +246,28 @@ describe('sync on Firestore', () => {
     expect(await bob.pull(null, 50)).toHaveLength(1);
     // With the server out of reach it says so, and deletes nothing.
     await expect(eraseEvents(as('bob', 9), 'bob', 2_000)).rejects.toMatchObject({ failure: 'offline' });
+  });
+
+  it('lets nothing it gave up waiting for land after: a slow push lands before the erase, and a slow delete is waited out', async () => {
+    const db = as('alice');
+    // A push given one millisecond is counted as offline, and is still on its way.
+    await expect(firestoreRemote(db, 'alice', 1).push([made('late')])).rejects.toMatchObject({ failure: 'offline' });
+    // The erase waits for it, so it deletes what the push brought, and nothing lands behind it.
+    await eraseEvents(db, 'alice');
+    await requestsSettled(db);
+    expect(await firestoreRemote(db, 'alice').pull(null, 50)).toEqual([]);
+
+    // An erase given one millisecond gives up, and says when what it sent has ended.
+    await firestoreRemote(db, 'alice').push([made('a'), made('b')]);
+    const error: unknown = await eraseEvents(db, 'alice', 1).then(
+      () => null,
+      (thrown: unknown) => thrown,
+    );
+    expect(error).toMatchObject({ failure: 'offline' });
+    expect((error as { settled?: unknown }).settled).toBeInstanceOf(Promise);
+    await (error as { settled: Promise<void> }).settled;
+    // Whatever it deleted, it deleted before then: the next erase finds the rest, and sync counts nothing wrongly.
+    await eraseEvents(db, 'alice');
+    expect(await firestoreRemote(db, 'alice').pull(null, 50)).toEqual([]);
   });
 });

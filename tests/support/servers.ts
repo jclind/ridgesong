@@ -24,9 +24,9 @@ export interface FakeServer extends Server {
   /**
    * What waits. `push`: a push that reached the server commits only once this resolves, as a
    * request on a slow network does. `confirm`: the next answer to "does the account stand" is
-   * this one, when it resolves. `erase`: an erase that reached the server waits for this before it deletes anything.
+   * this one, when it resolves. `erase`: an erase that reached the server waits for this before it deletes anything. `settled`: an erase that fails says its requests are still on their way until this resolves.
    */
-  readonly hold: { push: Promise<void> | null; confirm: Promise<boolean> | null; erase: Promise<void> | null };
+  readonly hold: { push: Promise<void> | null; confirm: Promise<boolean> | null; erase: Promise<void> | null; settled: Promise<void> | null };
   /** How many times each was called. */
   readonly calls: { signIn: number; confirm: number; again: number };
   /** Signs this device in or out with no call from the account, as another tab on the same session does. */
@@ -63,7 +63,7 @@ export function world() {
     const watchers = new Set<(account: string | null) => void>();
     const fail: FakeServer['fail'] = { signIn: null, confirm: null, again: null, remove: null, removeLate: false, erase: null, signOut: false };
     const calls = { signIn: 0, confirm: 0, again: 0 };
-    const hold: FakeServer['hold'] = { push: null, confirm: null, erase: null };
+    const hold: FakeServer['hold'] = { push: null, confirm: null, erase: null, settled: null };
     const set = (next: string | null) => {
       if (next === current) return;
       current = next;
@@ -156,7 +156,7 @@ export function world() {
         if (fail.erase) {
           // A batch went through before the one that failed: the newer half is gone.
           held.splice(Math.floor(held.length / 2));
-          throw new RemoteError(fail.erase);
+          throw new RemoteError(fail.erase, undefined, hold.settled ?? undefined);
         }
         held.length = 0;
       },

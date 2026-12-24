@@ -28,7 +28,12 @@ export type RemoteFailure =
 
 /** Thrown by a remote, so the loop can tell the three apart. */
 export class RemoteError extends Error {
-  constructor(readonly failure: RemoteFailure, cause?: unknown) {
+  /**
+   * `settled` resolves once every request the remote had given up waiting for has ended, one
+   * way or the other. A request that took too long is counted as offline and may still land.
+   * Only deleting an account waits for it: a delete that lands late would take events sync has since counted as held.
+   */
+  constructor(readonly failure: RemoteFailure, cause?: unknown, readonly settled?: Promise<void>) {
     super(`Sync ${failure}`, { cause });
   }
 }
