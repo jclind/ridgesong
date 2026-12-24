@@ -209,7 +209,7 @@ Sync puts a learner's events on a server, so every device signed in to one accou
 What is on the server:
 
 - Each event is one document, `learners/{uid}/events/e{id}`, holding its course as `c`, its day as a number as `d`, the event as JSON text as `e`, and the moment the server took it in as `t`. The event goes as text because Firestore holds no list inside a list, and an answer's `keys` is one. Text keeps every event as it was, one this build can't read included. The `e` before the ID is there because Firestore keeps IDs of the shape `__x__` for itself, and an event's ID can have that shape.
-- The rules let a signed-in learner read and add only their own events. Nothing is changed in place: sending an event the server already holds is let through only when it sends the same course, day, and text, so a device that lost track of what it sent can send it again. Nothing is deleted yet. The web config is public, and the rules are what protect the data.
+- The rules let a signed-in learner read and add only their own events. Nothing is changed in place: sending an event the server already holds is let through only when it sends the same course, day, and text, so a device that lost track of what it sent can send it again. A learner may delete their own events, which only Delete account does, through `eraseEvents`. The web config is public, and the rules are what protect the data.
 - The rules refuse a day more than two past the server's own. A device with its clock set ahead holds itself to that day, as the days rule says, and without this every other device would be held to it too. Its events stay on it until the day comes.
 - The rules take only an ID made of the characters `newId` uses, up to 48 of them, a course of up to 64 characters, and a text of up to 65,536. `Remote.weigh` says the same of an event before it is sent, and an event that can't go is never sent, so it can't stand in the way of the rest. Only a restored code or another build makes one.
 - A document the app didn't write, whose ID or day is not its event's, is read as no event.
@@ -230,11 +230,11 @@ What sync keeps, under `ridgesong.sync.` and the account's ID in `localStorage`.
 - An entry is settled once it was read `SETTLE_MS` or more after its stamp, since two events the server takes in at nearly the same moment can show up out of order. Sync can't read the server's clock. It knows the least that clock can be: the newest stamp it has read, plus the time gone by on the device since. So a new entry is read on the next pull too, and after a minute never again, and a pull with nothing new reads nothing. Each page is judged by what was known when it was read. The entry hands sync `performance.timeOrigin + performance.now()` for its clock, which a changed device clock can't move while the page is open. A device clock set forward between two visits less than a minute apart can still settle an entry early.
 - A pull moves `settled` only past entries the store has saved. When the store says `write-failed` or `newer-build`, the pull says `failed`, the push still runs, and what was pulled is neither sent back nor written down as held.
 - Lost or unreadable, what sync keeps is nothing known: the next sync pulls everything and sends only what the server lacks. When it names an event the store doesn't hold, the store lost its progress, and the next pull starts from the beginning. An ID still on neither side after that pull is forgotten.
-- Sync trusts `sent`. If an account's events are removed on the server, the devices don't send them again. Signing out and deleting an account clear the account's key.
+- Sync trusts `sent`. If an account's events are removed on the server, the devices don't send them again. Signing out and deleting an account clear the account's key, with `forgetSyncMemory`.
 
 One device, one account:
 
-- `ridgesong.sync` in `localStorage` names the account this device's progress has joined. It joins the first account that syncs it. For any other account sync does nothing and says `other-account`, since a merge into a second account can't be undone. The entry asks the learner, writes the account there, and starts sync again. Sync reads the key before every step, and again before it merges a page or sends a batch, since another tab can hand the device to another account while a request is on its way. When the key can't be read or written, sync says `failed` and waits, and the pull it couldn't start is made by the next step that can.
+- `ridgesong.sync` in `localStorage` names the account this device's progress has joined. It joins the first account that syncs it. For any other account sync does nothing and says `other-account`, since a merge into a second account can't be undone. The account asks the learner, writes the account there, and starts sync again, as Accounts below says. Sync reads the key before every step, and again before it merges a page or sends a batch, since another tab can hand the device to another account while a request is on its way. When the key can't be read or written, sync says `failed` and waits, and the pull it couldn't start is made by the next step that can. Deleting an account clears the key, with `forgetSyncDevice`.
 
 What sync says:
 
@@ -243,8 +243,64 @@ What sync says:
 
 Tests:
 
-- `firebase/*` is imported only by `src/sync/firestore.ts`, and nothing the entry imports outright leads to that file, so the site loads none of Firebase until sync starts. `tests/sync/boundaries.test.ts` holds both.
-- `tests/sync/sync.test.ts` runs the loop against a server in memory, in `npm run check`. `npm run check:sync` runs the rules and the Firestore side against Firebase's emulator, which needs Java. It is not part of `npm run check`.
+- `firebase/*` is imported only by `src/sync/firestore.ts` and the two files of `src/account` that sign a learner in, and nothing the entry imports outright leads to any of them, so the site loads none of Firebase until a learner signs in. `tests/sync/boundaries.test.ts` and `tests/account/boundaries.test.ts` hold both.
+- `tests/sync/sync.test.ts` runs the loop against a server in memory, in `npm run check`. `npm run check:sync` runs the rules, the Firestore side, and the account on Firebase against Firebase's emulators, which need Java. It is not part of `npm run check`.
+
+## Accounts
+
+Files: `account.ts`, `src/account`, and `src/about/account.ts`.
+
+An account is what starts sync. A learner signs in from About, and from then on their events go to the server and come back to every device signed in to the same account. Signing in is the only thing that sends anything: a learner who never does sends nothing anywhere, and the site loads none of the code that would.
+
+Which builds have accounts:
+
+- A build has accounts when the entry hands the shell one. A production build gets one when it has a Firebase config, read from `VITE_FIREBASE_CONFIG` as JSON, and a way to sign in. Sign in with Apple is the one way, and it is not written yet, so a production build has no accounts whatever its config. A deploy preview and a dev build are handed a stand-in, below.
+- A screen reaches the account through `ctx.account` and nothing else. In a build with none the state is `unavailable`, every method does nothing, and About draws no row and no page for it.
+
+What loads, and when:
+
+- The account in the page is `createAccount` in `session.ts`. It names no server. It is handed one to load, and the sync loop to load, and both come by `import()`.
+- It keeps one key in `localStorage`, `ridgesong.account`, the ID of the account signed in on this device. With no such key nothing is loaded, until the page that offers signing in opens and calls `prepare`. With one, the state is `signed-in` from the first moment, and the server's side loads behind the page.
+- A browser opens a sign-in window only from a tap that waited for nothing. So the page that offers the button calls `prepare` as it opens, and `signIn` and `remove` call the way in inside the tap when the code is there.
+- A session the server's side holds with no key on the device is one a sign-out couldn't reach. It is ended when the server's side loads, and never taken up.
+
+Signing in and syncing:
+
+- Signing in starts sync for that account, and the first sync sends what was played before it. Sync is started once for an account, whoever else reports the sign-in: a second tap, the server's own news of it, another tab, or the page coming back.
+- Before sync starts in a page, the server is asked whether the account still stands. It is asked again each time the page comes back to the front or the network returns, and then sync is asked for what is new. An account that is gone signs this device out, and progress stays on the device. When the server can't be asked before the first sync, sync waits and the state says `offline`.
+- A device's token is good for up to an hour after its account is deleted somewhere else. A page left open and in front through that hour can still send what is played in it, to a place nobody can read. Asking first, and at every return, is what keeps that to one open page.
+- What a screen sees of sync is one word. `starting`: the first pull and push of this visit are under way. `ok`: the last sync went through. `offline`: sync said `offline`. `trouble`: sync said `refused` or `failed`. `asking`: sync said `other-account`.
+- Only About says any of it. A lesson never shows a sync problem, and never waits on one.
+
+One device, one account:
+
+- When sync says `other-account`, the state is `asking`, and nothing goes up or comes down until the learner answers. `join` is yes: it writes the account to `ridgesong.sync` and starts sync again. `signOut` is no.
+- A device with nothing saved is never asked. It has nothing to add to the wrong account, so it joins.
+
+Signing out:
+
+- `signOut` stops sync, then forgets what sync kept for the account, then ends the session, in that order. The hint goes too. Progress stays on the device and in the account, and `ridgesong.sync` stays, so another account that signs in here is asked first.
+- It signs out on this device even when the session's code can't be loaded or won't end the session.
+- Another tab follows: it hears the key change, stops its own sync, and takes up whoever signs in next.
+
+Deleting an account:
+
+- `remove` has the learner sign in again, then stops sync, forgets what sync kept, deletes the account's events on the server, deletes the account, and clears `ridgesong.sync`, in that order. Progress stays on the device. Firebase deletes an account only after a recent sign-in, so the sign-in comes first, before anything is taken away. A learner who backs out of it has changed nothing, and sync never stopped.
+- With both keys cleared, the next account to sign in on the device joins without a question.
+- A delete that fails partway leaves an account that still stands. Then sync starts again, and since what it kept was forgotten, it puts back on the server whatever the delete took off.
+- The answer to a delete can be lost on its way back. After any failure the server is asked whether the account still stands. Gone, the delete counts as done. When the server can't be asked, nothing is sent until it can.
+- A second device signed in to the account is signed out the next time it asks, and keeps its progress. It still names the deleted account in `ridgesong.sync`, so the next account to sign in on it is asked first.
+
+The server's side:
+
+- `Server` in `src/account/server.ts` is what the account needs of one: `identity`, which says who is signed in, signs in and out, confirms, and deletes, a `remote` for one account's events, and `erase`. `firebase.ts` is the app's, on Firebase Auth and Firestore Lite. Lite asks Auth, on the same app, for the learner's token before every request, so the remote is handed only the account's ID.
+- How a learner gets in is a `Way`, handed to `firebaseServer`: `signIn`, `again` for the sign-in a delete needs, and `revoke`, which tells Apple the app's access is over before the account goes. `emulator.ts` has the one for Firebase's emulators, which takes an Apple sign-in whose token is plain JSON.
+- `src/dev/account.ts` is a stand-in with no server behind it. It keeps who is signed in and each account's events in the page's own `localStorage`, so a deploy preview and a dev build can show every state and send nothing. A dev build runs on the emulators when its address says `?server=emulator`.
+
+Tests:
+
+- `tests/account/session.test.ts` runs the account against a stand-in server, in `npm run check`, with the real sync loop and a real store. `tests/account/boundaries.test.ts` holds what the folder imports, that nothing loaded with the page leads to the server, the sync loop, or Firebase, and that only a preview and a dev build are handed a server. `tests/pipeline.test.ts` holds the same of every built site.
+- `tests/sync/auth.emulator.ts` runs the account on Firebase against the Auth and Firestore emulators with the real rules. `npm run check:accounts` drives it in two real browsers. Neither is part of `npm run check`.
 
 ## Controllers
 
@@ -263,6 +319,7 @@ A screen is a module with one export, `mount(el, ctx)`. It builds the screen ins
 | `sound` | The piano, the cues, `wake`, `awake`, `now`, `hush`, and `latency`. See Sound below. |
 | `live` | The page's one live region. |
 | `haptics` | Touch feedback: `tap`, `notify`, a pattern by name with `play`, and `stop`. Does nothing on the web. |
+| `account` | The learner's account: `state`, `prepare`, `signIn`, `signOut`, `join`, `remove`, and `subscribe`. In a build with no accounts the state is `unavailable`. See Accounts above. |
 | `reminders` | The daily reminder: `state` (the system's permission and the learner's choice), `request` from a tap, `save`, `openSettings`, and `subscribe`. On the web the permission is `unavailable` and nothing is sent. See The daily reminder below. |
 | `signal` | Aborts when the screen is disposed. |
 
@@ -441,6 +498,7 @@ Saved events name a section and a lesson by ID and are never changed. So when a 
 - The lesson in `src/lesson` imports core, the engine, the progress rules, and `parts.ts` and `routes.ts` from the shell. It never imports the store or the sound engine. `tests/lesson/boundaries.test.ts` holds this.
 - Home, the course, the songbook, the pages after a lesson, and the streak page keep to the same list, and each names the few modules it reads from another screen. `tests/screens/boundaries.test.ts` holds this.
 - Sync in `src/sync` imports only core, and only its `firestore.ts` imports Firebase. `tests/sync/boundaries.test.ts` holds this.
+- The account in `src/account` imports core and sync. Its `session.ts` takes sync's types alone and names no page, and only `firebase.ts` and `emulator.ts` import Firebase. No screen imports the folder: a screen has `ctx.account`. `tests/account/boundaries.test.ts` holds this.
 - The shell in `src/shell` imports core and the credits. The entry hands it the store, the clock, and the sound, so it names none of them. `tests/shell/boundaries.test.ts` holds this, and that only `router.ts` touches an address.
 
 ## Choices made here
@@ -472,3 +530,6 @@ Saved events name a section and a lesson by ID and are never changed. So when a 
 23. **A rewritten section maps the old IDs at read time**, in place of a one-time migration that writes new events. Written events would go into every backup code, and an old tab and a new one could each write them. The cost is a lookup each time the path is worked out.
 24. **An answer keeps what was given and how long it took**, before anything reads them. The cost is a few characters an answer, which compression takes most of.
 25. **Review goes by family, not by question ID**, so that a chord heard in a new key or a new spacing is the same thing to review, and a due one can come back as a question the learner can't have memorized. The cost is that what counts as one family is a rule in the engine, and changing it later moves when saved answers come due. Nothing saved changes.
+26. **The account's ID is kept in a key of its own, `ridgesong.account`**, beside the session Firebase keeps. Reading the session takes Firebase's code, and a learner who never signed in must load none of it. The cost is two records of who is signed in. The server's side wins where they differ, and a session with no key is ended.
+27. **A sync that is refused and one that failed are one word to a screen, `trouble`.** A learner can do the same about both, which is nothing, and the next sync tries again. The cost is that the page can't say an event was refused for a clock set ahead.
+28. **A failed delete puts the account back as it was.** The other choice was to leave it half emptied and say so. The cost is that events a learner asked to delete are sent again until the next try goes through.

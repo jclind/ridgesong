@@ -43,6 +43,13 @@ describe('the built site', () => {
     expect(readFileSync(path.join(out, 'licenses', 'Onest-OFL.txt'), 'utf8')).toContain('SIL Open Font License');
   });
 
+  it('ships the licenses of the code a signed-in learner is sent, and NOTICE names each', () => {
+    expect(readFileSync(path.join(out, 'licenses', 'Firebase-Apache-2.0.txt'), 'utf8')).toContain('Apache License');
+    expect(readFileSync(path.join(out, 'licenses', 'idb-ISC.txt'), 'utf8')).toContain('ISC License');
+    const notice = readFileSync(path.join(root, 'NOTICE'), 'utf8');
+    for (const fact of ['Firebase JavaScript SDK', 'Copyright Google LLC', 'Apache License, Version 2.0', 'licenses/Firebase-Apache-2.0.txt', 'idb', 'ISC License', 'licenses/idb-ISC.txt']) expect(notice, fact).toContain(fact);
+  });
+
   it('carries the 17 piano samples itself, by relative path', () => {
     const samples = assets.filter((name) => name.endsWith('.mp3'));
     expect(samples).toHaveLength(17);

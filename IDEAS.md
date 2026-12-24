@@ -26,7 +26,11 @@ Things that are not decided. A line here is a maybe. When one is decided it move
 
 ## Accounts
 
-- Sign-in and sync between devices. Firebase is the likely home. A silent account from the first launch could become a real sign-in later, so progress made before signing up carries over.
+- The look of the account's pages on About. Three were drawn: a row and a page of words, a strip under the progress card with sheets, and a drawing of two places with a line between them. The last is built, and none is picked yet.
+- The opening page's link for a learner who has played before. With accounts it reads "I've played before" and leads to About, where an account and a backup code are both offered. Without them it is "I have a backup code", as before.
+- A device left open after its account is deleted somewhere else can still send what is played in it for up to an hour. A mark the rules read would close that, at the cost of keeping a record of every deleted account's ID.
+- Saying on the account's page that an event was refused for a clock set ahead, apart from every other sync trouble.
+- A second way to sign in, such as Google.
 
 ## The iOS app
 

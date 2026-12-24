@@ -129,6 +129,21 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 
 `preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links ways in. Among them: `fresh` and `first-tune`, which open the first visit at its start and at its three dotted keys, `first-home`, which opens home as the first visit leaves it, `warmed-up`, `lesson-3-next`, `lesson-3-open`, and `lesson-3-done`, which open home with a different word on its button, `streak-page`, which plays the streak page after `lesson-3-done`'s last lesson, `stats-home` and `stats-streak`, which play the stats page after that lesson, with Continue going home or to the streak page, and the states `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, `section-2-last`, `test-ready`, `test-last`, `test-edge`, `mastered`, and `test-failed`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. The ones for `test-ready` and `mastered` open the songbook on that card, and the one for `test-failed` opens the practice lesson. `review-question` opens a lesson on a question with the review label, `two-keys` opens one on a question in two keys, `heard-change` opens one on a change heard with one chord left out, with four chords to name after it, `review-lesson-next` opens home on a section's review lesson, and `course-done` opens it with only the review left. Each is an address, `?try=` and its name, that works in a fresh browser. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
 
+## The stand-in for accounts
+
+`account.ts` stands in for the server's side of accounts: who is signed in, and each account's events. It keeps both in the page's own `localStorage`, under `ridgesong.standin.`, so every state of the account's pages can be tried and nothing is sent anywhere. There is no Apple button to press yet, so Sign in with Apple on these builds signs in a made-up learner at once.
+
+A deploy preview always has it. Its try links, at the end of the course, open the account's pages in each state: `account` signed out, `account-in` signed in and synced, `account-offline` and `account-trouble` with sync not going through, `account-ask` on a device another account synced before, `account-signin-fails`, `account-new` on a device with nothing saved, and `account-delete` and `account-delete-fails` on the page that deletes one. Every try link, these or any other, first puts the stand-in back to nobody signed in and nothing on its server, since sync would bring the last link's progress into the next.
+
+A dev build has it too, and the address sets it up before the app starts:
+
+- `?account=` and one of `out`, `in`, `offline`, `trouble`, `ask`, `signin-fails`, `delete-fails` puts the stand-in in that state. With `?seed=`, it does so over that saved progress.
+- `?server=emulator` runs on Firebase's Auth and Firestore emulators in place of the stand-in. That is the real account and sync code, with only the way in made up. `?apple=` and a name says which learner signs in, so two browsers that name the same one are one account. Both are kept for the tab. Start the emulators first: `npx firebase-tools emulators:start --only auth,firestore --project demo-ridgesong`.
+
+`npm run check:accounts` is that second way, driven: it starts the emulators, builds the app, and takes two browsers through signing in, an answer syncing, signing out, deleting the account, and a second account on the same device.
+
+A seeded event's ID is made of the letters the server takes, so a seeded log syncs like a played one.
+
 ## The haptics log
 
 `haptics.ts` gives the shell touch feedback that logs each pattern's name and the page clock, on `window.__haptics`, in the shape the designs' own log has. The web has no motor, so this is how the parity checks compare which pattern a screen asks for, and when.

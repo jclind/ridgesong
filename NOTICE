@@ -25,3 +25,20 @@ Capacitor (the iOS app's native shell)
   and is served with the site at licenses/Capacitor-MIT.txt.
   The iOS app links @capacitor/ios, and the page loads @capacitor/core inside the app,
   both unchanged.
+
+Firebase JavaScript SDK (accounts and sync)
+  Copyright Google LLC.
+  Source: https://github.com/firebase/firebase-js-sdk
+  Licensed under the Apache License, Version 2.0. The license text is in
+  public/licenses/Firebase-Apache-2.0.txt and is served with the site at
+  licenses/Firebase-Apache-2.0.txt.
+  The app loads firebase/app, firebase/auth, and firebase/firestore/lite from the firebase
+  package, unchanged, and only once a learner signs in. A learner who never signs in is sent
+  none of it.
+
+idb (a small wrapper for IndexedDB, which the Firebase SDK brings with it)
+  Copyright (c) 2016, Jake Archibald.
+  Source: https://github.com/jakearchibald/idb
+  Licensed under the ISC License. The license text is in public/licenses/idb-ISC.txt and is
+  served with the site at licenses/idb-ISC.txt.
+  It ships inside the same code as the Firebase SDK, unchanged.
