@@ -53,6 +53,22 @@ describe('the account folder', () => {
     for (const late of [join(FOLDER, 'firebase.ts'), join(FOLDER, 'emulator.ts'), join('src', 'sync', 'firestore.ts'), join('src', 'sync', 'sync.ts'), join('src', 'sync', 'index.ts')]) expect([...reached], late).not.toContain(late);
   });
 
+  it('is given a server only by a preview and a dev build: a production build has no way to sign in yet, so it has no accounts', () => {
+    const main = readFileSync(join('src', 'main.ts'), 'utf8');
+    const block = (opens: string): [number, number] => {
+      const from = main.indexOf(opens);
+      expect(from, opens).toBeGreaterThan(-1);
+      return [from, main.indexOf('\n}', from)];
+    };
+    const blocks = [block("if (import.meta.env.MODE === 'preview' && onPreview) {"), block("if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {")];
+    const given = [...main.matchAll(/\bserver = /g)].map((match) => match.index);
+    expect(given).toHaveLength(2);
+    for (const at of given) expect(blocks.some(([from, to]) => at > from && at < to), main.slice(at, at + 60)).toBe(true);
+    // With none, the shell is handed no account, and every screen sees `unavailable`.
+    expect(main).toContain('const account = server ? webAccount({ win: window, store, server }) : undefined;');
+    expect(main).toContain("const firebase = firebaseConfig(import.meta.env['VITE_FIREBASE_CONFIG']);");
+  });
+
   it("is reached from a screen only through ctx: no screen imports the account's folder", () => {
     const screens = ['about', 'cards', 'checkpoint', 'course-page', 'first', 'home', 'lesson', 'lesson-end', 'mastery', 'songbook', 'streak', 'tabs', 'shell'];
     for (const screen of screens) {

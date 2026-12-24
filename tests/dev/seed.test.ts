@@ -326,7 +326,16 @@ describe('the seeder', () => {
     const ids = new Set(one.events.map((event) => event.id));
     expect(ids.size).toBe(one.events.length);
     expect(other.events.some((event) => ids.has(event.id))).toBe(false);
-    expect(one.events[0]?.id.startsWith(`seed:lesson-3-done:${TODAY}:`)).toBe(true);
+    expect(one.events[0]?.id.startsWith(`seed-lesson-3-done-${TODAY}-`)).toBe(true);
+  });
+
+  it('gives every event an ID the server takes, so a seeded log syncs like a played one', async () => {
+    // The longest state's name, and one with many events. `firestore.rules` takes these letters, up to 48 of them.
+    const longest = [...SEED_STATES].sort((a, b) => b.name.length - a.name.length)[0]?.name ?? '';
+    for (const name of [longest, 'section-3-done', 'lesson-3-next']) {
+      const seeded = await make(name);
+      for (const event of seeded.events) expect(event.id, name).toMatch(/^[A-Za-z0-9_-]{1,48}$/);
+    }
   });
 
   it('never dates an event after the moment it was asked for', async () => {

@@ -13,6 +13,7 @@
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "check:browser": "node tools/browser/run.mjs",
     "check:sync": "npx --yes firebase-tools@15.38.1 emulators:exec --only auth,firestore --project demo-ridgesong 'vitest run --config vitest.emulator.config.ts'",
+    "check:accounts": "npx --yes firebase-tools@15.38.1 emulators:exec --only auth,firestore --project demo-ridgesong 'node tools/browser/accounts.mjs'",
     "build:check": "vite build --mode check --outDir dist-check",
     "build:preview": "vite build --mode preview",
     "ios": "vite build && cap copy ios"
