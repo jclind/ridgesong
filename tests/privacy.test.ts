@@ -41,7 +41,7 @@ describe('the privacy policy', () => {
   it('says there are no accounts until the app offers signing in, and then says what signing in sends', () => {
     expect(off).toContain('Ridgesong has no accounts.');
     for (const word of ['Google', 'Firebase', 'Apple', 'Delete account', 'sync']) expect(off.includes(word), word).toBe(false);
-    for (const fact of ['unless you sign in', 'nothing is sent until you sign in', 'Sign in with Apple', 'no name and no email address', "Google's Firebase", 'in the United States', 'Signing out stops the syncing', 'Delete account, on the About page, removes your account and every entry stored under it']) expect(on, fact).toContain(fact);
+    for (const fact of ['unless you sign in', 'your progress is sent nowhere until you sign in', 'Sign in with Apple', 'no name and no email address', "Google's Firebase", 'in the United States', 'Signing out stops the syncing', 'Delete account, on the About page, removes your account and every entry stored under it']) expect(on, fact).toContain(fact);
     expect(on).not.toContain('no accounts');
   });
 
