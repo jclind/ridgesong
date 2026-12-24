@@ -91,21 +91,47 @@ describe('section 4 as data', () => {
     }
   });
 
-  it('asks about two tunes the learner has, moved to D, and about its own only in its mastery test', () => {
+  it('asks about two tunes the learner has, moved to D: a word of each over the chords it is known by, then a word of each that may be over its second set', () => {
     const answers = Array.from({ length: 10 }, () => new Set<string>());
     for (const seed of SEEDS) {
       const items = built('tunes-in-d', seed);
       const tunes = items.flatMap(({ question }) => (question.kind === 'tuneChord' ? [question] : []));
       expect(tunes.map(({ tune, key }) => `${tune} ${key}`)).toEqual(['auld-lang-syne D', 'loch-lomond D', 'auld-lang-syne D', 'loch-lomond D']);
+      expect(tunes.slice(0, 2).some(({ second }) => second)).toBe(false);
       expect(new Set(tunes.map(({ tune, stop }) => `${tune} ${stop}`)).size).toBe(4);
       items.forEach(({ question }, place) => { if (question.kind === 'tuneChord') answers[place]?.add(question.answer); });
     }
-    // No place holds a fixed chord: each has a word over every chord its tune has there.
-    expect(answers.filter((seen) => seen.size > 0).map((seen) => [...seen].sort().join())).toEqual(['1,4,5,6m', '1,4,5,6m', '1,5,6m', '1,4,5,6m']);
+    // No place holds a fixed chord, and a place's tiles are the chords it can hold.
+    expect(answers.filter((seen) => seen.size > 0).map((seen) => [...seen].sort().join())).toEqual(['1,4,5,6m', '1,4,5,6m', '1,4,5,6m', '1,5,6m']);
+    // In the places that may be over the second set, every word has one chord under it in one set and another in the other.
+    for (const place of [4, 6]) {
+      const byWord = new Map<number, Set<string>>();
+      const pool = SECTION_4.lessons.find(({ id }) => id === 'tunes-in-d')?.slots[place]?.pool.map(createQuestion) ?? [];
+      for (const question of pool) if (question.kind === 'tuneChord') byWord.set(question.stop, (byWord.get(question.stop) ?? new Set()).add(`${question.second ? 'second' : 'own'} ${question.answer}`));
+      expect(byWord.size).toBeGreaterThanOrEqual(3);
+      for (const [stop, seen] of byWord) {
+        expect([...seen].map((one) => one.split(' ')[0]).sort(), `place ${place + 1}, stop ${stop}`).toEqual(['own', 'second']);
+        expect(new Set([...seen].map((one) => one.split(' ')[1])).size, `place ${place + 1}, stop ${stop}`).toBe(2);
+      }
+    }
+  });
+
+  it('asks about its own tune only in its mastery test, over its own chords or its second set, so six of its words have two answers', () => {
     expect(SECTION_4.testOnly.every((spec) => spec.kind === 'tuneChord' && spec.tune === SECTION_4.tune.id && spec.key === 'D')).toBe(true);
     expect(SECTION_4.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)).some((spec) => spec.kind === 'tuneChord' && spec.tune === SECTION_4.tune.id)).toBe(false);
+    const byWord = new Map<string, Set<string>>();
+    for (const question of SECTION_4.testOnly.map(createQuestion)) if (question.kind === 'tuneChord') byWord.set(question.syllable, (byWord.get(question.syllable) ?? new Set()).add(question.answer));
+    expect(byWord.size).toBe(13);
+    expect([...byWord].filter(([, chords]) => chords.size === 2).map(([word, chords]) => `${word} ${[...chords].sort().join('/')}`)).toEqual(['of 1/4', 'ev 1/6m', 'ery 1/6m', 'tune 1/6m', 'my 1/6m', 'heart 4/6m']);
     // The tune has all four chords, so its mastery test's last question has four tiles.
     expect([...new Set(SECTION_4.testOnly.map((spec) => createQuestion(spec).answer as string))].sort()).toEqual(['1', '4', '5', '6m']);
+    // Its last question is over the second set some of the time, and a word with two answers is asked with each.
+    const last = Array.from({ length: 400 }, (_, index) => buildTest(SECTION_4, `tune-${index}`, POLICY.test.questions, POLICY.test.byEar).at(-1)?.question);
+    const sets = last.filter((question) => question?.kind === 'tuneChord' && question.second).length / last.length;
+    expect(sets).toBeGreaterThan(0.3);
+    expect(sets).toBeLessThan(0.7);
+    const heart = new Set(last.flatMap((question) => (question?.kind === 'tuneChord' && question.syllable === 'heart' ? [question.answer] : [])));
+    expect([...heart].sort()).toEqual(['4', '6m']);
   });
 
   it('every tune question has its tune to play, on notes a piano has', () => {

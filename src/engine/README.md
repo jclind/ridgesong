@@ -51,6 +51,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `moveChart` | `v1:moveChart:C:G:1-4-5-1` | sees a chart in one key and writes it again in another, a chord's name for each bar | a label per bar |
 | `transposeChord` | `v1:transposeChord:C:G:5` | builds a chord in one key, then in another | three taps each |
 | `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
+| `tuneChord` | `v1:tuneChord:D:come-thou-fount:10:second` | hears the tune over its second set of chords and names the chord under one word there | a label |
 | `findHomeChord` | `v1:findHomeChord:C:6m-4-5:1` | hears three chords stop short, tries the phrase ending on the 1 and on the 6m, and picks the ending that sounds like home | a label |
 
 - A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.
@@ -106,6 +107,8 @@ A course may have a `warmup`: the first visit's questions, each with the words i
 ## A section's card
 
 A section's `tune` is its melody, note by note, with an `id` that saved answers know it by. Its ridge has a stop for each of its lessons, each on a note of the tune. A section whose tune has more notes than it has lessons lists the notes that are stops in `ridge`, by their place in the tune, and `ridgeOf` gives the list either way. A `tuneChord` ID names a note by its place in the tune, so the tune's notes stay as they are when a section's lessons change, and only `ridge` does. Its `card` is what its checkpoint earns: the line under the tune's title, how long a beat lasts, the plain chords under the tune, and the names to pick from. `check.ts` checks it. The guess is saved as `v1:nameTune:TUNE` on the run that passed, and no build asks it again.
+
+A tune may have a second set of chords, `second` in `TUNES`, which the same melody goes over as well. A `tuneChord` question with `second` plays the tune over that set and is right for the chord under the word there, so a word met before doesn't give its chord. It is a question of its own, with `second` at the end of its ID, and is reviewed as itself. A card or a lesson tune of such a tune holds the set as notes, in `second` beside `chords`, and `check.ts` holds it to the same rule as the first. A card always plays its first set. A mastery test draws its word of the tune from both sets, by chord first. Section 4 is the first to ask over a second set.
 
 A section's `testOnly` is the questions its mastery test may ask and no lesson does, such as the chord under a word of its tune. `card.mastered` is the arrangement a mastered card plays: timed notes, each with its MIDI number, when it starts and how long it lasts in seconds, and its level, with its fade if it has one of its own. A note that is one of the tune's says which, by its place in the tune, and the ridge's stop on that note lights with it. Without one the card plays its own tune. Adding one changes data only.
 

@@ -2,6 +2,7 @@
  * Tunes the course is built around, as scale positions so a tune can be played in any key.
  * Each is a public-domain melody with the plain chords under it. Arrangements are not kept
  * here: this file holds one melody line and one chord number per change, nothing voiced.
+ * Some tunes have a second set of chord numbers, which the same melody goes over as well.
  */
 import type { ChordNumber } from './chords';
 
@@ -24,6 +25,11 @@ export interface Tune {
   readonly chords: readonly { readonly beat: number; readonly chord: ChordNumber }[];
   /** The stops that start a line of its words, the first among them. Left out, the words are one line. */
   readonly lines?: readonly number[];
+  /**
+   * A second set of chords the same melody goes over, laid out as `chords` is. A question can
+   * ask about a word over either set, so the word alone doesn't say which chord is under it.
+   */
+  readonly second?: readonly { readonly beat: number; readonly chord: ChordNumber }[];
 }
 
 const stop = (position: number, beats: number, syllable: string): TuneStop => ({ position, beats, syllable });
@@ -84,6 +90,8 @@ export const TUNES = {
     ],
     chords: [{ beat: 1, chord: '1' }, { beat: 5, chord: '5' }, { beat: 9, chord: '6m' }, { beat: 11, chord: '4' }, { beat: 12, chord: '5' }, { beat: 13, chord: '1' }],
     lines: [0, 8],
+    // The 6m comes two beats in, home comes back before "days", and "days" is over the 4.
+    second: [{ beat: 1, chord: '1' }, { beat: 3, chord: '6m' }, { beat: 5, chord: '5' }, { beat: 8, chord: '1' }, { beat: 9, chord: '4' }, { beat: 12, chord: '5' }, { beat: 13, chord: '1' }],
   },
   /**
    * The first half of the chorus of "The Bonnie Banks o' Loch Lomond", a Scots song first
@@ -103,12 +111,14 @@ export const TUNES = {
       { beat: 9, chord: '1' }, { beat: 11, chord: '6m' }, { beat: 13, chord: '4' }, { beat: 15, chord: '1' },
     ],
     lines: [0, 7, 13],
+    // A bar of home, the 4 and home, a bar of 6m, and the 4 to the 5, which leaves the line in the air.
+    second: [{ beat: 1, chord: '1' }, { beat: 5, chord: '4' }, { beat: 7, chord: '1' }, { beat: 9, chord: '6m' }, { beat: 13, chord: '4' }, { beat: 15, chord: '5' }],
   },
   /**
    * The first line of "Come, Thou Fount of Every Blessing" (melody "Nettleton", first printed
    * in 1813; words Robert Robinson, 1758). Two short pickup notes, then three bars of three
-   * and the long note home: a bar of the 1, the 5 with the 6m on its last beat, a bar of 4,
-   * 1, and 5, and home.
+   * and the long note home: a bar of the 1, the 5 with the 6m on its last beat, the 4 and
+   * two beats of the 5, and home.
    */
   'come-thou-fount': {
     title: 'Come, Thou Fount',
@@ -117,11 +127,13 @@ export const TUNES = {
       stop(1, 1, 'bless'), stop(1, 1, '-ing'), stop(2, 0.5, 'tune'), stop(4, 0.5, 'my'),
       stop(5, 1, 'heart'), stop(4, 1, 'to'), stop(2, 0.5, 'sing'), stop(1, 0.5, 'thy'), stop(0, 2, 'grace'),
     ],
-    chords: [
-      { beat: 1, chord: '1' }, { beat: 4, chord: '5' }, { beat: 6, chord: '6m' },
-      { beat: 7, chord: '4' }, { beat: 8, chord: '1' }, { beat: 9, chord: '5' }, { beat: 10, chord: '1' },
-    ],
+    chords: [{ beat: 1, chord: '1' }, { beat: 4, chord: '5' }, { beat: 6, chord: '6m' }, { beat: 7, chord: '4' }, { beat: 8, chord: '5' }, { beat: 10, chord: '1' }],
     lines: [0, 8],
+    // The first bar goes 1, 4, 6m, home is under "tune my", and the 6m is under "heart".
+    second: [
+      { beat: 1, chord: '1' }, { beat: 2, chord: '4' }, { beat: 3, chord: '6m' }, { beat: 4, chord: '5' },
+      { beat: 6, chord: '1' }, { beat: 7, chord: '6m' }, { beat: 8, chord: '5' }, { beat: 10, chord: '1' },
+    ],
   },
 } as const satisfies Record<string, Tune>;
 
@@ -146,16 +158,16 @@ export function stopBeats(tune: Tune): readonly number[] {
   });
 }
 
-/** The chord sounding when a stop starts, or `null` before the first chord. */
-export function chordUnder(tune: Tune, stopIndex: number): ChordNumber | null {
+/** The chord sounding when a stop starts, or `null` before the first chord. With `second`, in the tune's second set of chords, where it has one. */
+export function chordUnder(tune: Tune, stopIndex: number, second = false): ChordNumber | null {
   const starts = stopBeats(tune)[stopIndex];
   if (starts === undefined) return null;
   let under: ChordNumber | null = null;
-  for (const change of tune.chords) if (change.beat <= starts) under = change.chord;
+  for (const change of (second ? tune.second : tune.chords) ?? []) if (change.beat <= starts) under = change.chord;
   return under;
 }
 
 /** The stops a question can ask about: those with a word of their own and a chord under them. */
-export function askableStops(tune: Tune): readonly number[] {
-  return tune.stops.flatMap((item, index) => (item.syllable && chordUnder(tune, index) ? [index] : []));
+export function askableStops(tune: Tune, second = false): readonly number[] {
+  return tune.stops.flatMap((item, index) => (item.syllable && chordUnder(tune, index, second) ? [index] : []));
 }

@@ -12,7 +12,7 @@ import { isMidi, noteName, pitchClass } from './pitch';
 import { VOICINGS, cadence, isVoicing, voiceChord, voiceRooted } from './progressions';
 import type { VoicedChord, Voicing } from './progressions';
 import { TUNES, askableStops, chordUnder, isTuneId, spoken } from './tunes';
-import type { TuneId } from './tunes';
+import type { Tune, TuneId } from './tunes';
 import { nth } from './nth';
 
 export type QuestionSpec =
@@ -29,7 +29,7 @@ export type QuestionSpec =
   | { readonly kind: 'pickChange'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly given?: readonly number[] }
   | { readonly kind: 'readChart'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly bar: number }
   | { readonly kind: 'moveChart'; readonly sourceKey: Key; readonly targetKey: Key; readonly steps: readonly ChordNumber[] }
-  | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number }
+  | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number; readonly second?: true }
   | { readonly kind: 'findHomeChord'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly home: ChordNumber };
 
 /**
@@ -186,6 +186,8 @@ export interface TuneChordQuestion extends QuestionBase {
   readonly key: Key;
   readonly tune: TuneId;
   readonly stop: number;
+  /** True when the tune plays over its second set of chords, and the answer is the chord under the word there. */
+  readonly second?: true;
   readonly syllable: string;
   readonly answer: ChordNumber;
 }
@@ -226,6 +228,9 @@ const isBassVoicing = (value: unknown): value is BassVoicing => (BASS_VOICINGS a
 const isNoteOctave = (value: unknown): value is NoteOctave => (NOTE_OCTAVES as readonly unknown[]).includes(value);
 /** The spacing of a chord that is compared with its answers. */
 export const COMPARED: Voicing = 'mid';
+
+/** How an ID says a tune plays over its second set of chords. */
+const SECOND_SET = 'second';
 
 /** The lesson keyboard's lowest and highest notes, which a version 1 chord sounds on. */
 const KEYS_FROM = 60;
@@ -426,12 +431,19 @@ export function createQuestion(spec: QuestionSpec): Question {
     }
     case 'tuneChord': {
       if (!isTuneId(spec.tune)) throw new Error(`Unknown tune: ${String(spec.tune)}`);
-      const tune = TUNES[spec.tune];
-      const under = chordUnder(tune, spec.stop);
-      if (!askableStops(tune).includes(spec.stop) || !under) throw new Error(`Stop ${spec.stop} of ${spec.tune} can't be asked about`);
+      const tune: Tune = TUNES[spec.tune];
+      // Over the tune's second set of chords, the same word is another question with an ID of its own.
+      if (spec.second !== undefined && spec.second !== true) throw new Error('A tune plays over its own chords or its second set');
+      const second = spec.second === true;
+      if (second && !tune.second) throw new Error(`${spec.tune} has one set of chords`);
+      const under = chordUnder(tune, spec.stop, second);
+      if (!askableStops(tune, second).includes(spec.stop) || !under) throw new Error(`Stop ${spec.stop} of ${spec.tune} can't be asked about`);
       const syllable = spoken(nth(tune.stops, spec.stop).syllable);
       triad(spec.key, under);
-      return { kind: spec.kind, key: spec.key, tune: spec.tune, stop: spec.stop, id: questionId(spec.kind, spec.key, spec.tune, spec.stop), prompt: `Which chord is under "${syllable}"?`, syllable, answer: under };
+      return {
+        kind: spec.kind, key: spec.key, tune: spec.tune, stop: spec.stop, ...(second ? { second: true as const } : {}),
+        id: second ? questionId(spec.kind, spec.key, spec.tune, spec.stop, SECOND_SET) : questionId(spec.kind, spec.key, spec.tune, spec.stop), prompt: `Which chord is under "${syllable}"?`, syllable, answer: under,
+      };
     }
     case 'findHomeChord': {
       // A minor key has no 6m, and its home is not in question.
@@ -476,7 +488,7 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
     case 'pickChange': return only(2) && second ? { kind, key, steps: second.split('-') as ChordNumber[] } : only(3) && second && third ? { kind, key, steps: second.split('-') as ChordNumber[], given: third.split('.').map(Number) } : null;
     case 'readChart': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], bar: Number(third) } : null;
     case 'moveChart': return only(3) && second && isKey(second) && third ? { kind, sourceKey: key, targetKey: second, steps: third.split('-') as ChordNumber[] } : null;
-    case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
+    case 'tuneChord': return second && isTuneId(second) && (only(3) || (only(4) && fourth === SECOND_SET)) ? { kind, key, tune: second, stop: Number(third), ...(only(4) ? { second: true as const } : {}) } : null;
     case 'findHomeChord': return only(3) && second && third ? { kind, key, steps: second.split('-') as ChordNumber[], home: third as ChordNumber } : null;
     default: return null;
   }

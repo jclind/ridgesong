@@ -122,6 +122,8 @@ const moved = (from: Key, to: Key, ...steps: Taught[][]) => all(steps, (list) =>
 /** A chord built in one key and then in another. */
 const moveChord = (from: Key, to: Key) => all([1, 4, 5, 6] as const, (degree) => ({ kind: 'transposeChord', sourceKey: from, targetKey: to, degree }));
 const words = (tune: typeof SYNE | typeof LOMOND, ...stops: number[]) => all(stops, (stop) => ({ kind: 'tuneChord', key: KEY, tune, stop }));
+/** A word of a tune over its own chords and over its second set, where another chord is under it. */
+const bothSets = (tune: typeof SYNE | typeof LOMOND, ...stops: number[]) => all(stops.flatMap((stop) => [false, true].map((second) => ({ stop, second }))), ({ stop, second }): QuestionSpec => ({ kind: 'tuneChord', key: KEY, tune, stop, ...(second ? { second: true } : {}) }));
 
 /**
  * The loops of section 3, and four more that begin on each chord in turn. So the first chord
@@ -202,16 +204,22 @@ const EVERY_CHART = inKeys(KEYS, (key) => read(key, ...CHARTS));
 const EVERY_TWO = inKeys(KEYS, (key) => twoToName(key, ...TWO));
 
 /**
- * The chord under a word of two tunes the learner knows, each moved to D. A place holds one
- * word over each chord its tune has there, so no place holds a fixed chord and no word
- * comes twice. Auld Lang Syne: "-quain", "be", "days", and its second "auld", then "syne",
- * "-got", and "of". Loch Lomond: "ye'll", "high", the first "I'll", and "low", then "be",
- * "Scot", "-fore", and the second "road".
+ * The chord under a word of two tunes the learner knows, each moved to D. The first place
+ * for each tune has it over the chords the learner has heard under it, one word over each
+ * of the four: "-quain", "be", "days", and the second "auld" of Auld Lang Syne, and "ye'll",
+ * "high", the first "I'll", and "low" of Loch Lomond.
  */
-const SYNE_A = words(SYNE, 3, 5, 9, 11);
-const SYNE_B = words(SYNE, 13, 7, 10);
-const LOMOND_A = words(LOMOND, 1, 4, 7, 10);
-const LOMOND_B = words(LOMOND, 14, 16, 19, 11);
+const SYNE_OWN = words(SYNE, 3, 5, 9, 11);
+const LOMOND_OWN = words(LOMOND, 1, 4, 7, 10);
+/**
+ * The second place for each tune holds words whose chord is another one in the tune's second
+ * set, each over both sets. So the word never says which chord is under it, and the ear has
+ * to. Auld Lang Syne: "-tance" is the 1 or the 6m, "and" the 5 or the 1, and "of" the 6m or
+ * the 4. Loch Lomond: the first "road" is the 6m or the 1, the second the 5 or the 1, "be"
+ * the 1 or the 6m, and "ye" the 1 or the 5.
+ */
+const SYNE_EITHER = bothSets(SYNE, 4, 8, 10);
+const LOMOND_EITHER = bothSets(LOMOND, 5, 11, 14, 20);
 
 // ---- Teaching screens. Notes are on the lesson keyboard, middle C (60) up to E (76).
 
@@ -274,9 +282,9 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'tunes-in-d', title: 'Tunes in D', kind: 'lesson', teaches: ['tunes'],
-    teach: { title: 'Tunes in D', text: `${TUNES[SYNE].title} and ${TUNES[LOMOND].title}, moved to D. Hear each over its chords and name the chord under a word.`, parts: [part('1'), part('4'), part('5'), part('6m')] },
-    // Two words of each tune. Between them, a change with a chord left out, a loop to name, and a low note in any key.
-    slots: [ask(SYNE_A), ask(MISSING_IN_D), ask(LOMOND_A), ask(LOOPS), ask(SYNE_B), ask(EVERY_LOW), ask(LOMOND_B), orReview(EVERY_BUILD), orReview(MOVED_FROM_D), orReview(EVERY_CHART)],
+    teach: { title: 'Tunes in D', text: `${TUNES[SYNE].title} and ${TUNES[LOMOND].title}, moved to D. A tune can go over more than one set of chords, so listen each time.`, parts: [part('1'), part('4'), part('5'), part('6m')] },
+    // A word of each tune over the chords the learner knows it by, then a word of each that may be over the tune's second set. Between them, a change with a chord left out, a loop to name, and a low note in any key.
+    slots: [ask(SYNE_OWN), ask(MISSING_IN_D), ask(LOMOND_OWN), ask(LOOPS), ask(SYNE_EITHER), ask(EVERY_LOW), ask(LOMOND_EITHER), orReview(EVERY_BUILD), orReview(MOVED_FROM_D), orReview(EVERY_CHART)],
     reviews: ['three-keys', 'loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
@@ -303,10 +311,15 @@ export const SECTION_4: SectionSpec = {
   card: {
     words: 'Come, thou Fount of ev-ery bless-ing, tune my heart to sing thy grace',
     beat: 0.6,
-    // 1, 5, 6m, 4, 1, 5, 1, each from its root.
+    // 1, 5, 6m, 4, 5, 1, each from its root.
     chords: [
       { beat: 1, notes: [50, 54, 57, 62] }, { beat: 4, notes: [45, 52, 57, 61] }, { beat: 6, notes: [47, 54, 59, 62] },
-      { beat: 7, notes: [43, 50, 55, 59] }, { beat: 8, notes: [50, 54, 57, 62] }, { beat: 9, notes: [45, 52, 57, 61] }, { beat: 10, notes: [50, 54, 57, 62] },
+      { beat: 7, notes: [43, 50, 55, 59] }, { beat: 8, notes: [45, 52, 57, 61] }, { beat: 10, notes: [50, 54, 57, 62] },
+    ],
+    // The tune's second set of chords, which only a question plays: 1, 4, 6m, 5, 1, 6m, 5, 1.
+    second: [
+      { beat: 1, notes: [50, 54, 57, 62] }, { beat: 2, notes: [43, 50, 55, 59] }, { beat: 3, notes: [47, 54, 59, 62] }, { beat: 4, notes: [45, 52, 57, 61] },
+      { beat: 6, notes: [50, 54, 57, 62] }, { beat: 7, notes: [47, 54, 59, 62] }, { beat: 8, notes: [45, 52, 57, 61] }, { beat: 10, notes: [50, 54, 57, 62] },
     ],
     names: ['Shenandoah', 'Come, Thou Fount', 'Holy, Holy, Holy'],
   },
@@ -316,6 +329,7 @@ export const SECTION_4: SectionSpec = {
   before: ['earlier'],
   after: ['tune'],
   lessons: LESSONS,
-  testOnly: askableStops(TUNES[TUNE]).map((stop) => ({ kind: 'tuneChord', key: KEY, tune: TUNE, stop })),
+  // A word of the tune over its own chords, or over its second set, where "of", "ev-ery", "tune", "my", and "heart" have another chord under them.
+  testOnly: [false, true].flatMap((second) => askableStops(TUNES[TUNE], second).map((stop): QuestionSpec => ({ kind: 'tuneChord', key: KEY, tune: TUNE, stop, ...(second ? { second: true } : {}) }))),
   ideasOf,
 };

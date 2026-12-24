@@ -93,6 +93,8 @@ export interface SectionCard {
   readonly beat: number;
   /** The chords under the tune, each from its beat, as MIDI notes low to high. */
   readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+  /** The tune's second set of chords, laid out the same way, for a tune that has one. Only a question plays it. The card plays `chords`. */
+  readonly second?: readonly { readonly beat: number; readonly notes: readonly number[] }[];
   /** The names to pick from, the tune's own title among them, in the order shown. */
   readonly names: readonly string[];
   /** The tune as a mastered card plays it, in the order the notes start. Left out, it plays as the card always has. */
@@ -186,6 +188,8 @@ export interface LessonTune {
   readonly beat: number;
   /** The chords under it, each from its beat, as MIDI notes low to high. */
   readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+  /** Its second set of chords, laid out the same way, for a tune that has one. */
+  readonly second?: readonly { readonly beat: number; readonly notes: readonly number[] }[];
 }
 
 /** A section nobody has written yet. The course lists it, and the songbook keeps its slot. */
