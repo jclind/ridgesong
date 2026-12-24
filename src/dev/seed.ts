@@ -577,6 +577,16 @@ export const SEED_STATES: readonly SeedState[] = [
     },
   },
   {
+    name: 'miss-comes-first',
+    about: 'Six lessons done, one a day: the first five with nothing missed, and the sixth yesterday with its sixth question missed, a chord heard alone. Lesson 7 is open today on its sixth question, the first of its places for a review. It is yesterday\'s miss, the same chord spaced another way, ahead of everything that has waited longer.',
+    play: (learner) => {
+      learner.warmup();
+      learner.lessonADay(5, []);
+      learner.lessonADay(1, [5]);
+      learner.lessonOpen(5);
+    },
+  },
+  {
     name: 'year',
     about: 'Every section, then a review lesson every day for a year, one question missed each day. For checking that a long log stays quick.',
     play: (learner) => {

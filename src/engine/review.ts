@@ -130,7 +130,24 @@ export function reviewSchedule(answers: readonly ReviewAnswer[], today: LocalDat
   return items.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.family < b.family ? -1 : a.family > b.family ? 1 : 0));
 }
 
-/** The questions due on `today`, most overdue first, one for each family that is due: the one answered last. A question never met is never due. */
+/** True for a family whose last day with an answer had a miss in it. It sits in the first box, due the day after. */
+export function missedLast(item: ReviewItem): boolean {
+  return item.box === 0;
+}
+
+/**
+ * What is due on `today`, in the order to take it. A family whose last answer was a miss comes
+ * first, the newest miss first, so a question missed yesterday is asked again today and not
+ * after everything that has waited longer. The rest follow, the longest overdue first.
+ * `schedule` is `reviewSchedule`'s, and families due the same day keep its order.
+ */
+export function dueInTurn(schedule: readonly ReviewItem[], today: LocalDate): readonly ReviewItem[] {
+  const due = schedule.filter((item) => item.dueDay <= today);
+  const missed = due.filter(missedLast).sort((a, b) => (a.dueDay > b.dueDay ? -1 : a.dueDay < b.dueDay ? 1 : 0));
+  return [...missed, ...due.filter((item) => !missedLast(item))];
+}
+
+/** The questions due on `today`, in the order `dueInTurn` takes them, one for each family that is due: the one answered last. A question never met is never due. */
 export function dueQuestionIds(answers: readonly ReviewAnswer[], today: LocalDate): readonly string[] {
-  return reviewSchedule(answers, today).filter((item) => item.dueDay <= today).map((item) => item.questionId);
+  return dueInTurn(reviewSchedule(answers, today), today).map((item) => item.questionId);
 }
