@@ -597,18 +597,22 @@ export const SEED_STATES: readonly SeedState[] = [
   },
   {
     name: 'section-4-loop-back',
-    about: 'Everything up to section 4\'s fifth lesson was played yesterday, in one day, with two loops in D missed in its fourth: one with two chords to name, and one named whole. So today they are all that is due. Its sixth lesson is open on its eighth question, the first of its places for a review, where each comes back as another loop.',
+    about: 'Section 3 finished and five lessons of section 4 done, one a day with a miss in each. Two loops in D were missed in its fifth lesson, yesterday: one with two chords to name, and one named whole. Its sixth lesson is open today on its eighth question, the first of its places for a review. The two loops come first, ahead of everything that has waited longer, and each comes back as another loop.',
+    play: (learner) => {
+      sectionsDoneYesterday(learner, 3);
+      learner.lessonADay(4, 1);
+      learner.lessonADay(1, [1, 6]);
+      learner.lessonOpen(7);
+    },
+  },
+  {
+    name: 'miss-comes-first',
+    about: 'Six lessons done, one a day: the first five with nothing missed, and the sixth yesterday with its sixth question missed, a chord heard alone. Lesson 7 is open today on its sixth question, the first of its places for a review. It is yesterday\'s miss, the same chord spaced another way, ahead of everything that has waited longer.',
     play: (learner) => {
       learner.warmup();
-      for (let done = 0; done < 3; done++) {
-        for (let lessons = lessonCount(learner); lessons > 0; lessons--) learner.lesson();
-        learner.checkpoint(true);
-      }
-      for (let lessons = 0; lessons < 3; lessons++) learner.lesson();
-      learner.lesson([0, 2]);
-      learner.lesson();
-      learner.sleep();
-      learner.lessonOpen(7);
+      learner.lessonADay(5, []);
+      learner.lessonADay(1, [5]);
+      learner.lessonOpen(5);
     },
   },
   {

@@ -52,6 +52,7 @@ The store that saves the log is in `src/store`. The contracts both follow are in
 | A won card's open mastery test is said on the first day without a lesson since it opened, and on no other. | `reminderDays` | `tests/progress/reminder.test.ts` |
 | The first visit is over once any run is finished. | `firstVisitOver` | `tests/progress/path.test.ts` |
 | The daily review is offered once the course has no lesson left. | `reviewOffered` | `tests/progress/path.test.ts` |
+| What is due is taken with the last-missed first, the newest miss first, then the longest overdue. The order is the engine's, and the rules here only hand it the answers, through `eventsForReview`. It has no number to set. | the engine's `dueInTurn` | `tests/engine/review-order.test.ts` |
 
 `tests/progress/flow.test.ts` runs one learner through all of it with the real store and the real engine.
 

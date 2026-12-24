@@ -3,7 +3,7 @@ import { addDays } from '../../src/core/day';
 import { STORAGE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { SECTION_1, SECTION_2, SECTION_3, SECTION_4 } from '../../src/courses/theory';
-import { buildTest, dueQuestionIds } from '../../src/engine';
+import { buildTest, dueQuestionIds, reviewKey } from '../../src/engine';
 import { nextUp } from '../../src/lesson/next';
 import { openRun } from '../../src/lesson/run';
 import { POLICY, checkpointScore, checkpointVerdict, mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, testWaits, firstVisitOver, lessonsDone } from '../../src/progress';
@@ -318,15 +318,38 @@ describe('the seeded states', () => {
     const back = await opened('section-4-loop-back');
     expect(back.run).toMatchObject({ kind: 'lesson', section: SECTION_4.id, lesson: 'three-keys' });
     expect(back.answered).toBe(7);
-    // The two loops missed in lesson 4, and what the review places hold: a loop of each kind, and neither the one that was missed.
-    const missed = back.seeded.events.flatMap((event) => (event.type === 'answer' && !event.correct ? [event.questionId] : []));
+    // The two loops missed in lesson 5, and what the review places hold: a loop of each kind, and neither the one that was missed.
+    const missed = back.seeded.events.flatMap((event) => (event.type === 'answer' && !event.correct && event.day === day(-1) ? [event.questionId] : []));
     expect(missed.map((id) => id.split(':').slice(0, 3).join(':'))).toEqual(['v1:pickChange:D', 'v1:pickChange:D']);
+    // Far more is due than a lesson has places for, and the two loops are the newest misses, so they come first.
+    expect(dueQuestionIds(back.seeded.events.flatMap((event) => (event.type === 'answer' && event.run.id !== back.run?.id ? [event] : [])), back.seeded.today).length).toBeGreaterThan(50);
     expect(back.reviews.slice(7, 9)).toEqual([true, true]);
     const [whole, given] = [back.ids[7] ?? '', back.ids[8] ?? ''];
     expect(whole).toMatch(/^v1:pickChange:D:[0-9m-]+$/);
     expect(given).toMatch(/^v1:pickChange:D:[0-9m-]+:\d\.\d$/);
     expect(missed).not.toContain(whole);
     expect(missed).not.toContain(given);
+  });
+
+  it('miss-comes-first: lesson 7 is open on its first review place, which holds yesterday\'s miss ahead of what has waited longer', async () => {
+    const seeded = await make('miss-comes-first');
+    const start = seeded.events.filter((event) => event.type === 'start').at(-1);
+    const list = start?.type === 'start' ? start.questions : [];
+    const answered = seeded.events.filter((event) => event.type === 'answer' && event.run.id === start?.run.id).length;
+    const misses = seeded.events.flatMap((event) => (event.type === 'answer' && !event.correct ? [{ id: event.questionId, day: event.day }] : []));
+    expect(start?.run).toMatchObject({ kind: 'lesson', section: SECTION_1.id, lesson: 'charts-and-tunes' });
+    expect(misses).toEqual([{ id: misses[0]?.id, day: day(-1) }]);
+    expect(answered).toBe(5);
+    // A chord heard is one thing to review, so it comes back as the same chord in another spacing.
+    expect(misses[0]?.id).toMatch(/^v2:nameChord:C:(1|4|5):hear:/);
+    expect(list[5]?.review).toBe(true);
+    expect(reviewKey(list[5]?.id ?? '')).toBe(reviewKey(misses[0]?.id ?? ''));
+    expect(list[5]?.id).not.toBe(misses[0]?.id);
+    // More was due than a lesson has places for, and all of it had waited longer.
+    const answers = seeded.events.flatMap((event) => (event.type === 'answer' && event.run.id !== start?.run.id ? [event] : []));
+    const due = dueQuestionIds(answers, seeded.today);
+    expect(due.length).toBeGreaterThan(3);
+    expect(reviewKey(due[0] ?? '')).toBe(reviewKey(misses[0]?.id ?? ''));
   });
 
   it('year: a review lesson on each of 365 days after the section', async () => {
@@ -337,7 +360,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3, 4].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3, 4].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'section-4-test-ready', 'chord-by-sight', 'section-4-chord-by-sight', 'section-4-loop-back', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3, 4].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3, 4].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'section-4-test-ready', 'chord-by-sight', 'section-4-chord-by-sight', 'section-4-loop-back', 'miss-comes-first', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

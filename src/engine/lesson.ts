@@ -13,7 +13,7 @@ import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOn
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
-import { lastMissed, reviewSchedule } from './review';
+import { dueInTurn, endedOnMiss, lastMissed, reviewSchedule } from './review';
 import type { ReviewAnswer, ReviewItem } from './review';
 import { nth } from './nth';
 
@@ -219,15 +219,16 @@ const missedOf = (misses: ReadonlyMap<string, ReadonlySet<string>>, family: stri
 const taughtBy = (earlier: readonly SectionSpec[], question: Question) => earlier.find((section) => mayAsk(section, section.lessons.length, question));
 
 /**
- * The due questions a lesson may take, the ones to take first listed first. A due family of
+ * The due questions a lesson may take, the ones to take first listed first: what was missed
+ * last, the newest miss first, and then the rest, the longest overdue first. A due family of
  * more than one question comes back as a member the lesson may ask, and not the one asked
  * last where it has another. `random` picks among those, and is used for nothing else.
  */
 function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, earlier: readonly SectionSpec[], random: Random): (Due & { readonly family: string })[] {
-  const due: (Due & { readonly family: string; readonly dueDay: LocalDate; readonly rank: number })[] = [];
+  const due: (Due & { readonly family: string; readonly dueDay: LocalDate; readonly rank: number; readonly missed: boolean })[] = [];
   const misses = lastMissed(answers, today);
-  for (const entry of reviewSchedule(answers, today)) {
-    if (entry.dueDay > today) continue;
+  for (const entry of dueInTurn(reviewSchedule(answers, today), today)) {
+    const missed = endedOnMiss(entry);
     // A question that only teaches never comes back: a phrase tried with each ending, or a chord or note compared with its answers.
     const members = membersOf(entry, [section, ...earlier]).filter(asksAgain);
     const own = members.flatMap((question) => {
@@ -236,7 +237,7 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
     });
     const here = freshOf(own, entry, random, missedOf(misses, entry.family));
     if (here) {
-      due.push({ question: here.question, section, at, family: entry.family, dueDay: entry.dueDay, rank: Math.min(...here.ideas.map((idea) => lesson.reviews.indexOf(idea))) });
+      due.push({ question: here.question, section, at, family: entry.family, dueDay: entry.dueDay, missed, rank: Math.min(...here.ideas.map((idea) => lesson.reviews.indexOf(idea))) });
       continue;
     }
     // The lesson's own ideas come first, then whatever a finished section taught.
@@ -244,10 +245,10 @@ function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
       const taught = taughtBy(earlier, question);
       return taught ? [{ question, taught }] : [];
     }), entry, random, missedOf(misses, entry.family));
-    if (before) due.push({ question: before.question, section: before.taught, at: Infinity, family: entry.family, dueDay: entry.dueDay, rank: lesson.reviews.length });
+    if (before) due.push({ question: before.question, section: before.taught, at: Infinity, family: entry.family, dueDay: entry.dueDay, missed, rank: lesson.reviews.length });
   }
-  // The schedule is already ordered by due day, then ID, and this sort keeps that order inside a rank.
-  return due.sort((a, b) => (a.dueDay < b.dueDay ? -1 : a.dueDay > b.dueDay ? 1 : a.rank - b.rank));
+  // What was missed last comes first, the newest miss first, and then the rest, the longest overdue first. Those due the same day go by rank, and this sort keeps the schedule's order inside a rank.
+  return due.sort((a, b) => Number(b.missed) - Number(a.missed) || (a.dueDay === b.dueDay ? 0 : (a.dueDay < b.dueDay) === a.missed ? 1 : -1) || a.rank - b.rank);
 }
 
 /** What a review lesson may ask once nothing else is due: the questions already met, the ones to take first listed first. */
@@ -407,8 +408,9 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const length = LESSON_LENGTH - (tune ? 1 : 0);
 
   const chosen = new Map<string, { question: Question; review: boolean; section: SectionSpec }>();
-  for (const entry of schedule) {
-    if (chosen.size >= length || entry.dueDay > today) continue;
+  // What was missed last first, the newest miss first, then the longest overdue, as a lesson takes them.
+  for (const entry of dueInTurn(schedule, today)) {
+    if (chosen.size >= length) continue;
     // A due family comes back as a member some finished section taught, and not the one asked last where there is another.
     const back = freshOf(membersOf(entry, [section, ...earlier]).filter(asksAgain).flatMap((question) => {
       if (question.kind === 'tuneChord') return [];
