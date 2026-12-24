@@ -135,7 +135,7 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 
 A deploy preview always has it. Its try links, at the end of the course, open the account's pages in each state: `account` signed out, `account-in` signed in and synced, `account-offline` and `account-trouble` with sync not going through, `account-ask` on a device another account synced before, `account-signin-fails`, `account-new` on a device with nothing saved, and `account-delete` and `account-delete-fails` on the page that deletes one. Every try link, these or any other, first puts the stand-in back to nobody signed in and nothing on its server, since sync would bring the last link's progress into the next.
 
-A dev build has it too, and the address sets it up before the app starts:
+A dev build has no accounts until its address asks, since the browser checks run a dev build and check the app as a production build has it. Any of the words below turns accounts on for the tab, and `?account=off` turns them off:
 
 - `?account=` and one of `out`, `in`, `offline`, `trouble`, `ask`, `signin-fails`, `delete-fails` puts the stand-in in that state. With `?seed=`, it does so over that saved progress.
 - `?server=emulator` runs on Firebase's Auth and Firestore emulators in place of the stand-in. That is the real account and sync code, with only the way in made up. `?apple=` and a name says which learner signs in, so two browsers that name the same one are one account. Both are kept for the tab. Start the emulators first: `npx firebase-tools emulators:start --only auth,firestore --project demo-ridgesong`.

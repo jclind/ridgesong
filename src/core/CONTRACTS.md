@@ -254,7 +254,7 @@ An account is what starts sync. A learner signs in from About, and from then on 
 
 Which builds have accounts:
 
-- A build has accounts when the entry hands the shell one. A production build gets one when it has a Firebase config, read from `VITE_FIREBASE_CONFIG` as JSON, and a way to sign in. Sign in with Apple is the one way, and it is not written yet, so a production build has no accounts whatever its config. A deploy preview and a dev build are handed a stand-in, below.
+- A build has accounts when the entry hands the shell one. A production build gets one when it has a Firebase config, read from `VITE_FIREBASE_CONFIG` as JSON, and a way to sign in. Sign in with Apple is the one way, and it is not written yet, so a production build has no accounts whatever its config. A deploy preview is handed a stand-in, below, and so is a dev build once its address asks for one. Until it does a dev build has none, so the browser checks see the app as a production build has it.
 - A screen reaches the account through `ctx.account` and nothing else. In a build with none the state is `unavailable`, every method does nothing, and About draws no row and no page for it.
 
 What loads, and when:

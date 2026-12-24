@@ -39,6 +39,6 @@ Firebase JavaScript SDK (accounts and sync)
 idb (a small wrapper for IndexedDB, which the Firebase SDK brings with it)
   Copyright (c) 2016, Jake Archibald.
   Source: https://github.com/jakearchibald/idb
-  Licensed under the ISC License. The license text is in public/licenses/idb-ISC.txt and is
-  served with the site at licenses/idb-ISC.txt.
+  Licensed under the ISC License. The license text is in public/licenses/idb-ISC.txt, as its
+  author wrote it, and is served with the site at licenses/idb-ISC.txt.
   It ships inside the same code as the Firebase SDK, unchanged.

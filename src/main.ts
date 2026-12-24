@@ -117,8 +117,8 @@ let screens: Screens = {
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
 if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
   const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
-  // The stand-in, or Firebase's emulators when the address says `?server=emulator`.
-  server = devServer(window, () => import('./account/emulator'));
+  // No accounts unless the address asks: the stand-in with `?account=`, or Firebase's emulators with `?server=emulator`.
+  server = devServer(window, () => import('./account/emulator')) ?? undefined;
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
   started = (shell, store) => installFinish(window, store, course.id, finished, shell.nav);

@@ -69,6 +69,11 @@ describe('the account folder', () => {
     expect(main).toContain("const firebase = firebaseConfig(import.meta.env['VITE_FIREBASE_CONFIG']);");
   });
 
+  it('asks whoever signs a learner in for no name and no email: no file here adds a scope', () => {
+    // Sign in with Apple hands over a name and an email only when asked. The account needs neither, so nothing asks.
+    for (const file of readdirSync(FOLDER)) expect(readFileSync(join(FOLDER, file), 'utf8'), file).not.toMatch(/addScope|\bscopes?\s*[:=(]/);
+  });
+
   it("is reached from a screen only through ctx: no screen imports the account's folder", () => {
     const screens = ['about', 'cards', 'checkpoint', 'course-page', 'first', 'home', 'lesson', 'lesson-end', 'mastery', 'songbook', 'streak', 'tabs', 'shell'];
     for (const screen of screens) {

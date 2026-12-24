@@ -4,8 +4,9 @@
  * keeps who is signed in, and each account's events, in the page's own `localStorage`, so
  * every state of the account's screens can be tried and nothing is sent anywhere.
  *
- * A dev build can also run on Firebase's emulators, which is the real code with a made-up
- * way in: `?server=emulator`, and `?apple=` and a name to say which learner signs in.
+ * A dev build has it only once its address asks, with `?account=` and a state. It can also
+ * run on Firebase's emulators, which is the real code with a made-up way in:
+ * `?server=emulator`, and `?apple=` and a name to say which learner signs in.
  */
 import { AccountError } from '../core/account';
 import type { AccountFailure } from '../core/account';
@@ -26,6 +27,8 @@ export const GONE_KEY = 'ridgesong.standin.gone';
 export const FAULTS_KEY = 'ridgesong.standin.faults';
 /** Which learner the made-up way in signs in, kept for the tab. Left out, `first`. */
 export const APPLE_KEY = 'ridgesong.standin.apple';
+/** Set for the tab once its address has asked for accounts. Until then a dev build has none, as a production build has none. */
+export const ON_KEY = 'ridgesong.standin.on';
 /** Set for the tab when the dev build runs on Firebase's emulators. */
 export const EMULATOR_KEY = 'ridgesong.standin.emulator';
 
@@ -175,22 +178,30 @@ export function standInServer(page: StandInPage): Server {
 }
 
 /**
- * The server a dev build loads: the stand-in, or Firebase's emulators when the address says
- * `?server=emulator`. `?account=` and a name from `STAND_IN_STATES` puts the stand-in in that
- * state first, as a preview's try link does. Takes `server`, `apple`, and `account` out of
- * the address and keeps the first two for the tab. Returns a function that loads the server.
+ * The server a dev build loads, or `null` for a tab whose address never asked for accounts.
+ * A dev build is what the browser checks run, and they check the app as a production build
+ * has it, which is with no accounts. So accounts are off until the address says `?account=`,
+ * `?server=`, or `?apple=`, and then on for the tab. `?account=off` turns them off again.
+ *
+ * `?account=` and a name from `STAND_IN_STATES` puts the stand-in in that state first, as a
+ * preview's try link does. `?server=emulator` runs on Firebase's emulators in its place.
+ * All three words are taken out of the address.
  */
-export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server> }>): () => Promise<Server> {
+export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server> }>): (() => Promise<Server>) | null {
   const page: ResetPage = win;
   const params = new URLSearchParams(win.location.search);
   const asked = params.get('server');
   const apple = params.get('apple');
   const state = params.get('account');
-  if (state !== null) {
+  if (state === 'off') {
+    resetStandIn(page);
+    page.sessionStorage.removeItem(ON_KEY);
+  } else if (state !== null) {
     const setup = STAND_IN_STATES[state];
-    if (!setup) throw new Error(`ridgesong: no account state named "${state}". There is ${Object.keys(STAND_IN_STATES).join(', ')}`);
+    if (!setup) throw new Error(`ridgesong: no account state named "${state}". There is ${Object.keys(STAND_IN_STATES).join(', ')}, and off`);
     resetStandIn(page, setup);
   }
+  if ((state !== null && state !== 'off') || asked !== null || apple !== null) page.sessionStorage.setItem(ON_KEY, '1');
   if (asked !== null) {
     if (asked === 'emulator') page.sessionStorage.setItem(EMULATOR_KEY, '1');
     else page.sessionStorage.removeItem(EMULATOR_KEY);
@@ -200,6 +211,7 @@ export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(
   const rest = params.toString();
   const search = rest ? `?${rest}` : '';
   if (search !== win.location.search) win.history.replaceState(win.history.state, '', `${win.location.pathname}${search}${win.location.hash}`);
+  if (page.sessionStorage.getItem(ON_KEY) !== '1') return null;
   const who = () => page.sessionStorage.getItem(APPLE_KEY) ?? 'first';
   const onEmulator = page.sessionStorage.getItem(EMULATOR_KEY) === '1';
   return onEmulator ? async () => (await emulator()).emulatorServer(who) : () => Promise.resolve(standInServer(page));

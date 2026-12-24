@@ -6,7 +6,7 @@ A music theory course in short lessons. `DESIGN.md` records what is decided and 
 
 Treat every commit, branch name, and pull request text as public.
 
-- No email addresses other than apps@jesselind.com.
+- No email addresses other than apps@jesselind.com. The one exception is `public/licenses/idb-ISC.txt`, which keeps its author's notice exactly as written.
 - No machine names, private network names or addresses, or home folder paths.
 - No names of people, and no quotes from conversations.
 - The README does not say how the app was built.

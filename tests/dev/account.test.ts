@@ -111,21 +111,34 @@ describe("a dev build's server", () => {
     return { asked, load: () => Promise.resolve({ emulatorServer: (who: () => string) => Promise.resolve(void asked.push(who()) as never) }) };
   };
 
-  it('is the stand-in unless the address asks for the emulators, and takes its own words out of the address', async () => {
+  it('is none until the address asks for accounts, so a check of the app sees it as a production build has it', () => {
     const plain = win('?seed=fresh');
-    const none = emulators();
-    const server = await devServer(plain.win, none.load)();
-    expect(await server.identity.signIn()).toBe('stand-in-first');
-    expect(none.asked).toEqual([]);
+    expect(devServer(plain.win, emulators().load)).toBeNull();
     expect(plain.at()).toBeUndefined();
+    // Asked once, it is on for the tab, and off again when the address says so.
+    const asked = win('?account=out');
+    expect(devServer(asked.win, emulators().load)).not.toBeNull();
+    const later = { ...asked.win, location: { search: '', pathname: '/', hash: '' } } as unknown as Window;
+    expect(devServer(later, emulators().load)).not.toBeNull();
+    expect(devServer({ ...asked.win, location: { search: '?account=off', pathname: '/', hash: '' } } as unknown as Window, emulators().load)).toBeNull();
+    expect(devServer(later, emulators().load)).toBeNull();
+  });
+
+  it('is the stand-in unless the address asks for the emulators, and takes its own words out of the address', async () => {
+    const plain = win('?seed=fresh&account=out');
+    const none = emulators();
+    const server = await devServer(plain.win, none.load)?.();
+    expect(await server?.identity.signIn()).toBe('stand-in-first');
+    expect(none.asked).toEqual([]);
+    expect(plain.at()).toBe('/?seed=fresh#/about');
 
     const emulated = win('?server=emulator&apple=alice&seed=fresh');
     const some = emulators();
-    await devServer(emulated.win, some.load)();
+    await devServer(emulated.win, some.load)?.();
     expect(some.asked).toEqual(['alice']);
     expect(emulated.at()).toBe('/?seed=fresh#/about');
     // Kept for the tab, so a reload is still on the emulators as the same learner.
-    await devServer({ ...emulated.win, location: { search: '', pathname: '/', hash: '' } } as unknown as Window, some.load)();
+    await devServer({ ...emulated.win, location: { search: '', pathname: '/', hash: '' } } as unknown as Window, some.load)?.();
     expect(some.asked).toEqual(['alice', 'alice']);
   });
 
