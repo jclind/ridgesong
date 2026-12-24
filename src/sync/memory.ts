@@ -8,7 +8,7 @@
  * Losing the second while the progress is kept is worse: the device would join the next
  * account to sign in, with no question asked. On the web both are in `localStorage` and go
  * together. In the app iOS can clear `localStorage` and keep the app's files, where saved
- * progress is. So there the entry keeps the device's account with it: `backendSyncDevice`.
+ * progress is. So there the entry keeps the device's account in those files: `backendSyncDevice`.
  */
 import type { StorageBackend } from '../core/storage';
 import type { SyncDevice, SyncMemory } from './sync';
@@ -36,10 +36,13 @@ export function webSyncDevice(storage: () => Storage): SyncDevice {
 }
 
 /**
- * The device's account kept where saved progress is kept, under the same key: on the store's
- * own backend. In the app that is `localStorage` with a copy in a file, and a key that
- * `localStorage` has lost is read back from its file. On the web it is the same as `webSyncDevice`.
+ * The device's account in a place that outlasts `localStorage`, under the same key. In the
+ * app the entry hands this the app's own files, `AppFiles`, and never the store's mirrored
+ * backend. That backend answers from `localStorage` first and writes there before the file,
+ * so a file write that failed, or a `localStorage` that iOS rolled back, would leave the two
+ * naming different accounts, and the wrong one could be read. A file is written whole or not
+ * at all, and one that can't be read or written makes sync say `failed` and wait.
  */
-export function backendSyncDevice(backend: Pick<StorageBackend, 'read' | 'write'>): SyncDevice {
-  return { read: () => backend.read(SYNC_DEVICE_KEY), write: (account) => backend.write(SYNC_DEVICE_KEY, account) };
+export function backendSyncDevice(files: Pick<StorageBackend, 'read' | 'write'>): SyncDevice {
+  return { read: () => files.read(SYNC_DEVICE_KEY), write: (account) => files.write(SYNC_DEVICE_KEY, account) };
 }

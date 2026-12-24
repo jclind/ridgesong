@@ -1311,13 +1311,14 @@ describe('what sync keeps in the page\'s storage', () => {
     for (const key of box.texts.keys()) expect(key.startsWith(STORAGE_KEY)).toBe(false);
   });
 
-  it('keeps the device\'s account with saved progress in the app, so a phone that cleared localStorage still knows whose it is', async () => {
+  it('keeps the device\'s account in the app\'s files, so a phone that cleared localStorage still knows whose it is', async () => {
     const items = new Map<string, string>();
     const local = { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, text: string) => void items.set(key, text), removeItem: (key: string) => void items.delete(key), key: (index: number) => [...items.keys()][index] ?? null, length: 0 };
     const files = new Map<string, string>();
+    const disk = { full: false };
     const app: AppFiles = {
       read: (key) => Promise.resolve(files.get(key) ?? null),
-      write: (key, text) => Promise.resolve(void files.set(key, text)),
+      write: (key, text) => (disk.full ? Promise.reject(new Error('disk full')) : Promise.resolve(void files.set(key, text))),
       keys: (prefix) => Promise.resolve([...files.keys()].filter((key) => key.startsWith(prefix))),
       remove: (key) => Promise.resolve(void files.delete(key)),
     };
@@ -1325,19 +1326,31 @@ describe('what sync keeps in the page\'s storage', () => {
     const server = { alice: account(), bob: account() };
     const phone = await createStore({ backend, now: () => Date.parse('2026-12-23T15:00:00Z'), timeZone: 'America/New_York', locks: fakeLocks() });
     phone.record('theory', answer());
-    const alice = start(server.alice, phone, { device: backendSyncDevice(backend) });
+    await phone.settled();
+    // The file can't be written: the device joins no account, in the file or anywhere else, and nothing is sent.
+    disk.full = true;
+    const alice = start(server.alice, phone, { device: backendSyncDevice(app) });
+    await alice.now();
+    expect(alice.problem()).toBe('failed');
+    expect(server.alice.held).toEqual([]);
+    expect(items.has('ridgesong.sync')).toBe(false);
+    disk.full = false;
     await alice.now();
     alice.stop();
     expect(server.alice.held).toHaveLength(1);
-    // iOS clears the web view's localStorage and keeps the app's files. Saved progress comes back from its file, and so does the account.
+    expect(files.get('ridgesong.sync')).toBe('alice');
+    // iOS clears the web view's localStorage and keeps the app's files. Saved progress comes back from its file, and the account is still in its own.
     items.clear();
-    const bob = start(server.bob, phone, { account: 'bob', device: backendSyncDevice(backend) });
+    const bob = start(server.bob, phone, { account: 'bob', device: backendSyncDevice(app) });
     await bob.now();
     expect(bob.problem()).toBe('other-account');
     expect(server.bob.held).toEqual([]);
-    // Kept only in localStorage, the account is gone and the next one to sign in takes the device.
-    items.clear();
-    expect(await webSyncDevice(() => local as unknown as Storage).read()).toBeNull();
+    bob.stop();
+    // Handed the mirrored backend, the same failed write leaves the account in localStorage alone, where the next read finds it and iOS can clear it.
+    files.delete('ridgesong.sync');
+    disk.full = true;
+    await backendSyncDevice(backend).write('alice').catch(() => undefined);
+    expect([items.get('ridgesong.sync'), files.get('ridgesong.sync')]).toEqual(['alice', undefined]);
   });
 
   it('rejects, and never throws, in a browser that blocks storage', async () => {
