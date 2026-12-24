@@ -903,7 +903,7 @@ try {
 
     await open('fresh', '#/about', '.saved79');
     const bare = await a.evaluate(`return { none: document.querySelector('.saved79 .none80')?.textContent, stats: document.querySelectorAll('.saved79 .stat').length, rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join() };`);
-    note(bare.none === 'Nothing is saved in this browser yet' && bare.stats === 0 && bare.rows === 'Restore from a code,Credits,Contact', 'with nothing saved, About says so where the numbers go and has no backup row', JSON.stringify(bare));
+    note(bare.none === 'Nothing is saved in this browser yet' && bare.stats === 0 && bare.rows === 'Restore from a code,Credits,Privacy,Contact', 'with nothing saved, About says so where the numbers go and has no backup row', JSON.stringify(bare));
     await a.evaluate(`document.querySelector('.row79').click();`);
     await until(() => a.evaluate('return Boolean(document.querySelector("#code"))'), 'the box for a code');
     const paste = (text) => a.evaluate(`
