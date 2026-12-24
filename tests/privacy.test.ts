@@ -9,6 +9,7 @@ import { ACCOUNTS_ON, CONTACT, UPDATED, policy, policyHtml, policyText } from '.
 import { reportBody } from '../src/report';
 import { addressOf } from '../src/shell/router';
 import { appRoute } from '../src/shell/routes';
+import { importsIn } from './support/imports';
 
 const root = path.resolve(import.meta.dirname, '..');
 const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
@@ -46,8 +47,11 @@ describe('the privacy policy', () => {
   });
 
   it('is switched to the signing-in words by the same change that starts sync', () => {
-    // The entry starts sync with an import of its own. Until it has one, nothing is sent and the policy says so.
-    expect(/['"]\.\/sync['"/]/.test(code('src/main.ts'))).toBe(ACCOUNTS_ON);
+    // Sync is started by an import of the sync folder, or of Firebase, from outside that folder. Until one is there, no progress is sent and the policy says so.
+    const starts = walk('src')
+      .filter((file) => !file.startsWith(path.join('src', 'sync')))
+      .filter((file) => importsIn(read(file)).some((from) => /(^|\/)sync(\/|$)/.test(from) || /^(firebase|@firebase|@capacitor-firebase)(\/|$)/.test(from)));
+    expect(starts.length > 0, starts.join(', ')).toBe(ACCOUNTS_ON);
     expect(policyText()).toBe(ACCOUNTS_ON ? on : off);
   });
 
@@ -60,7 +64,7 @@ describe('the privacy policy', () => {
     const files = walk('src').filter((file) => !file.startsWith(path.join('src', 'dev')));
     expect(files.length).toBeGreaterThan(25);
     for (const file of files) {
-      for (const word of ['document.cookie', 'cookieStore', 'indexedDB', 'sessionStorage', 'sendBeacon', 'XMLHttpRequest', 'WebSocket', 'EventSource']) expect(code(file).includes(word), `${file} uses ${word}`).toBe(false);
+      for (const word of ['document.cookie', 'cookieStore', 'indexedDB', 'sessionStorage', 'serviceWorker', 'caches.', 'navigator.storage', 'window.name', 'sendBeacon', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'RTCPeerConnection', 'new Image(']) expect(code(file).includes(word), `${file} uses ${word}`).toBe(false);
     }
     // Only the store's two backends name the browser's storage.
     expect(files.filter((file) => code(file).includes('localStorage')).sort()).toEqual([path.join('src', 'store', 'native-backend.ts'), path.join('src', 'store', 'web-backend.ts')]);
@@ -77,13 +81,24 @@ describe('the privacy policy', () => {
   it('is right that the daily reminder is set on the phone, with no push from a server', () => {
     const swift = readdirSync(path.join(root, 'ios', 'App', 'App')).filter((name) => name.endsWith('.swift')).map((name) => read(path.join('ios', 'App', 'App', name))).join('\n');
     expect(swift).toContain('UNCalendarNotificationTrigger');
-    for (const word of ['registerForRemoteNotifications', 'didRegisterForRemoteNotificationsWithDeviceToken', 'URLSession']) expect(swift.includes(word), word).toBe(false);
+    for (const word of ['registerForRemoteNotifications', 'didRegisterForRemoteNotificationsWithDeviceToken', 'URLSession', 'NWConnection', 'os_log', 'Logger(']) expect(swift.includes(word), word).toBe(false);
+    // A reminder's words name the streak and the next lesson. The one line that logs them is for the simulator's check, and a phone's build leaves it out.
+    const lines = swift.split('\n');
+    const logs = lines.flatMap((line, at) => (/\b(NSLog|print)\(/.test(line) ? [at] : []));
+    expect(logs).toHaveLength(1);
+    for (const at of logs) expect([lines[at - 1]?.trim(), lines[at + 1]?.trim()]).toEqual(['#if targetEnvironment(simulator)', '#endif']);
+    // No package but Capacitor's own is in the app.
+    expect(read(path.join('ios', 'App', 'CapApp-SPM', 'Package.swift')).match(/\.package\(/g)).toHaveLength(1);
   });
 
   it('has a page inside the app, which About links to', () => {
     expect(appRoute({ name: 'privacy' })).toEqual({ name: 'privacy' });
     expect(addressOf({ name: 'privacy' })).toBe('#/privacy');
     expect(read('src/main.ts')).toContain('privacy: plainPage(() => ({ el: privacyPage() })),');
+    // It is made of the same text as the page of its own, so the two can't differ.
+    expect(read('src/privacy.ts')).toContain('page.innerHTML = `<a class="back" href="#">Back</a>${policyHtml(from)}`;');
+    // And About's address to write to is the policy's.
+    expect(read('src/main.ts')).toContain('contact: CONTACT,');
     expect(read('src/about/index.ts')).toContain("row('Privacy', { name: 'privacy' })");
   });
 
@@ -95,9 +110,10 @@ describe('the privacy policy', () => {
       expect(words).toContain(`Updated ${UPDATED}`);
       expect(html).toContain(`<a href="mailto:${CONTACT}">${CONTACT}</a>`);
       // A link to another company's own policy says where it leads and hands that site nothing about this one.
-      for (const link of html.match(/<a href="https:[^>]*>/g) ?? []) expect(link, link).toMatch(/^<a href="https:\/\/(www\.netlify\.com\/privacy\/|akismet\.com\/privacy\/|firebase\.google\.com\/support\/privacy)" rel="noopener noreferrer">$/);
+      for (const link of html.match(/<a href="https:[^>]*>/g) ?? []) expect(link, link).toMatch(/^<a href="https:\/\/(www\.netlify\.com\/privacy\/|akismet\.com\/privacy\/|firebase\.google\.com\/support\/privacy)" target="_blank" rel="noopener noreferrer">$/);
       expect(html.match(/<a href="https:/g)).toHaveLength(html.includes("Firebase") ? 3 : 2);
-      expect(html).not.toMatch(/<script|javascript:|style=/);
+      expect(html).not.toMatch(/<script|javascript:|style=|href="http:/);
+      for (const address of html.match(/mailto:[^"]+/g) ?? []) expect(address).toBe(`mailto:${CONTACT}`);
     }
   });
 });

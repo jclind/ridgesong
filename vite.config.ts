@@ -8,7 +8,7 @@ const policyPage = (): Plugin => ({
   name: 'ridgesong-policy',
   transformIndexHtml: {
     order: 'pre',
-    handler: (html, ctx) => (path.basename(ctx.filename) === 'privacy.html' ? html.replace('<!--policy-->', policyHtml()) : html),
+    handler: (html, ctx) => (path.basename(ctx.filename) === 'privacy.html' ? html.replace('<!--policy-->', () => policyHtml()) : html),
   },
 });
 

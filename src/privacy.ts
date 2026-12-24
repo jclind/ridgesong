@@ -68,13 +68,13 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
   return {
     updated: UPDATED,
     lead: accounts
-      ? 'Ridgesong has no ads, no analytics, and no trackers. Your progress is saved on your device, and it stays there unless you sign in.'
-      : 'Ridgesong has no ads, no analytics, no trackers, and no accounts. Your progress is saved on your device and is sent nowhere.',
+      ? 'Ridgesong has no ads, no analytics, and no trackers. Your progress is saved on your device, and Ridgesong sends it nowhere unless you sign in.'
+      : 'Ridgesong has no ads, no analytics, no trackers, and no accounts. Your progress is saved on your device, and Ridgesong sends it nowhere.',
     leaves: [
-      { what: 'A report about a question', when: "When you send one. It goes to Netlify, the site's host, and then to me." },
+      { what: 'A report about a question', when: "When you send one. It goes to Netlify, the site's host, to Akismet for a spam check, and then to me." },
       ...(accounts ? [{ what: 'Your progress', when: "Only after you sign in. It goes to Google's Firebase, so your devices hold the same progress." }] : []),
       { what: 'A backup code', when: 'When you copy one. It goes to your clipboard, and from there wherever you paste it.' },
-      { what: 'Your IP address and browser type', when: 'Whenever a browser opens the site, as with any website. Netlify, the host, sees them.' },
+      { what: 'Your IP address and browser type', when: 'Whenever a browser opens the site, as with any website, and whenever a report is sent. Netlify, the host, sees them.' },
     ],
     sections: [
       {
@@ -92,7 +92,7 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
         title: 'Reports about a question',
         paragraphs: [
           'The flag on an answer lets you report a question. A report holds what you wrote, which question it was, and which build of Ridgesong you were using. It holds nothing about your progress or who you are.',
-          'The report goes to Netlify, which hosts the site. Netlify adds the time, your IP address, what kind of browser or phone sent it, and the address of the page it came from. It checks each report for spam with a service named Akismet, keeps it, and emails me a copy. I read reports to fix questions.',
+          'The report goes to Netlify, which hosts the site. Netlify adds the time, your IP address, what kind of browser or phone sent it, and, from a browser, the address of the page it came from. It checks each report for spam with a service named Akismet, keeps it, and emails me a copy. I read reports to fix questions.',
           ['A report is kept until I delete it. To have yours deleted, write to ', mail, ' with roughly when you sent it and what it said.'],
         ],
       },
@@ -111,7 +111,7 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
       },
       {
         title: 'The daily reminder',
-        paragraphs: ['The iPhone app can remind you once a day, if you turn that on. The app works out each reminder from your progress and sets it on the phone itself. No server sends it, and nothing about it leaves the phone.'],
+        paragraphs: ['The iPhone app can remind you once a day, if you turn that on. The app works out each reminder from your progress and sets it on the phone itself. No server sends it, and Ridgesong sends nothing about it anywhere.'],
       },
       accounts
         ? {
@@ -136,8 +136,8 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
         title: 'Deleting what is saved',
         paragraphs: [],
         list: [
-          "In a browser, close every Ridgesong tab, then clear this site's data in the browser's settings. A tab left open saves your progress again.",
-          'For the iPhone app, delete the app.',
+          "In a browser, close every Ridgesong tab, then clear this site's data in the browser's settings. A tab left open saves your progress again. The browser's history still lists the pages you opened, until you clear that too.",
+          'For the iPhone app, delete the app. A backup of the phone made before that still holds it.',
           ...(accounts ? ['Delete account, on the About page, removes your account and every entry stored under it. Google clears them from its backups within about six months. Progress already on your devices stays until you remove it there.'] : []),
           ['For a report, write to ', mail, '.'],
         ],
@@ -146,7 +146,7 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
         title: 'Children',
         paragraphs: [
           accounts
-            ? ['Ridgesong is written for anyone learning music. It is not aimed at children under 13, and it never asks for a name, an age, or an email address. If you are a parent and think your child has an account, write to ', mail, ' and I will delete it.']
+            ? ['Ridgesong is written for anyone learning music. It is not aimed at children under 13, and it never asks for a name, an age, or an email address. If you are a parent and think your child has an account, write to ', mail, ' and I will help you delete it.']
             : 'Ridgesong is written for anyone learning music. It is not aimed at children under 13, and it never asks for a name, an age, or an email address.',
         ],
       },
@@ -175,65 +175,17 @@ export function policyText(from: Policy = policy()): string {
 
 const outside = (href: string) => /^https?:/.test(href);
 
-/** Fills `into` with the policy: the date, the lead, what leaves the device, then each section. */
-function draw(doc: Document, into: HTMLElement, from: Policy): void {
-  const make = <K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] => {
-    const made = doc.createElement(tag);
-    if (className) made.className = className;
-    if (text !== undefined) made.textContent = text;
-    return made;
-  };
-  const fill = (el: HTMLElement, words: Words) => {
-    for (const piece of pieces(words)) {
-      if (typeof piece === 'string') {
-        el.append(piece);
-        continue;
-      }
-      const a = make('a', '', piece.text);
-      a.href = piece.href;
-      if (outside(piece.href)) {
-        a.target = '_blank';
-        a.rel = 'noopener noreferrer';
-      }
-      el.append(a);
-    }
-    return el;
-  };
-  const leaves = make('dl', 'leaves');
-  for (const row of from.leaves) leaves.append(make('dt', '', row.what), make('dd', '', row.when));
-  const box = make('section', 'leavesbox');
-  box.append(make('h2', '', 'What leaves your device'), leaves);
-  into.append(make('h1', '', 'Privacy'), make('p', 'updated', `Updated ${from.updated}`), make('p', 'lead', from.lead), box);
-  for (const section of from.sections) {
-    into.append(make('h2', '', section.title), ...section.paragraphs.map((words) => fill(make('p'), words)));
-    if (section.list) {
-      const list = make('ul');
-      list.append(...section.list.map((words) => fill(make('li'), words)));
-      into.append(list);
-    }
-  }
-}
-
-/** The Privacy page inside the app. */
-export function privacyPage(from: Policy = policy()): HTMLElement {
-  const page = document.createElement('div');
-  page.className = 'page policy';
-  const back = document.createElement('a');
-  back.href = '#';
-  back.textContent = 'Back';
-  back.className = 'back';
-  page.append(back);
-  draw(document, page, from);
-  return page;
-}
-
 const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-/** The policy as HTML text, for `privacy.html`. The build puts it where that page says `<!--policy-->`. */
+/**
+ * The policy as HTML text. The build puts it in `privacy.html`, where that page says
+ * `<!--policy-->`, and the page inside the app is made of the same text. A link to another
+ * site opens outside the app.
+ */
 export function policyHtml(from: Policy = policy()): string {
   const fill = (words: Words) =>
     pieces(words)
-      .map((piece) => (typeof piece === 'string' ? esc(piece) : `<a href="${esc(piece.href)}"${outside(piece.href) ? ' rel="noopener noreferrer"' : ''}>${esc(piece.text)}</a>`))
+      .map((piece) => (typeof piece === 'string' ? esc(piece) : `<a href="${esc(piece.href)}"${outside(piece.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(piece.text)}</a>`))
       .join('');
   const leaves = from.leaves.map((row) => `<dt>${esc(row.what)}</dt><dd>${esc(row.when)}</dd>`).join('');
   const sections = from.sections.map((section) => {
@@ -248,4 +200,12 @@ export function policyHtml(from: Policy = policy()): string {
     `<section class="leavesbox"><h2>What leaves your device</h2><dl class="leaves">${leaves}</dl></section>`,
     ...sections,
   ].join('\n      ');
+}
+
+/** The Privacy page inside the app: the same text, under a Back link. */
+export function privacyPage(from: Policy = policy()): HTMLElement {
+  const page = document.createElement('div');
+  page.className = 'page policy';
+  page.innerHTML = `<a class="back" href="#">Back</a>${policyHtml(from)}`;
+  return page;
 }

@@ -67,7 +67,7 @@ describe('the built site', () => {
     const page = readFileSync(path.join(out, 'privacy.html'), 'utf8');
     expect(page).not.toContain('<!--policy-->');
     expect(page).not.toMatch(/<script/);
-    for (const line of policyText().split('\n')) expect(page.replace(/<[^>]+>/g, ''), line).toContain(line.replace(/&/g, '&amp;'));
+    for (const line of policyText().split('\n')) expect(page.replace(/<[^>]+>/g, ''), line).toContain(line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
     const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? '').filter((ref) => !ref.startsWith('mailto:') && !ref.startsWith('https://'));
     // Every link off the site is one a person follows. The page loads nothing from any of them.
     expect(page).not.toMatch(/<(?:link|img|script|iframe)[^>]+(?:src|href)="https?:/);

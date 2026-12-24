@@ -22,7 +22,7 @@ import type { Finished, TryEnded } from './lesson/next';
 import { lessonEndMount } from './lesson-end';
 import { practiceMount, testEndMount, testMount } from './mastery';
 import type { TestEnded } from './mastery';
-import { privacyPage } from './privacy';
+import { CONTACT, privacyPage } from './privacy';
 import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
 import type { Screens, Shell } from './shell';
@@ -92,7 +92,7 @@ let screens: Screens = {
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   privacy: plainPage(() => ({ el: privacyPage() })),
-  about: aboutMount({ course, build: BUILD, contact: 'apps@jesselind.com', copy: webCopy(window), place: inApp ? 'phone' : 'browser' }),
+  about: aboutMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser' }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
