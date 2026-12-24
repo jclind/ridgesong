@@ -232,5 +232,9 @@ export function deletePage(body: HTMLElement, ctx: AboutCtx, { ridge, words }: A
   }, { signal: ctx.signal });
 
   draw();
-  return { draw, stop() {} };
+  // Signed out from under the page, in another tab or by the server: there is no account here to delete, so the account's page takes over.
+  const stop = ctx.account.subscribe(() => {
+    if (!deleted && !busy && ctx.account.state().status !== 'signed-in') ctx.nav.go({ name: 'about', params: { page: 'account' } }, { replace: true });
+  });
+  return { draw, stop };
 }

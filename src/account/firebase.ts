@@ -38,7 +38,7 @@ export interface FirebaseOptions {
   readonly way: Way;
   /** Points Auth and Firestore somewhere else before either is used, as at the emulators. */
   readonly connect?: (auth: Auth, db: Firestore) => void;
-  /** The app's name in Firebase's own list. Left out, the usual one. A test that holds two devices names each. */
+  /** The app's name in Firebase's own list. Left out, the usual one, which is the one a page uses. A test that holds two devices names each. */
   readonly name?: string;
 }
 
@@ -59,11 +59,10 @@ export function accountError(error: unknown): AccountError {
   return new AccountError(why, error);
 }
 
-let apps = 0;
-
 /** Resolves once Firebase Auth has read the session it kept, so `current` is right from the first call. */
 export async function firebaseServer({ config, way, connect, name }: FirebaseOptions): Promise<Server> {
-  const app = initializeApp(config, name ?? (apps++ === 0 ? '[DEFAULT]' : `ridgesong-${apps}`));
+  // One app for the page. The session Firebase keeps is under the app's name, so a second app would not see it.
+  const app = name === undefined ? initializeApp(config) : initializeApp(config, name);
   // `initializeAuth`, not `getAuth`: the session is kept in IndexedDB, and nothing of the popup is loaded unless a way in asks for it.
   const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
   const db = getFirestore(app);

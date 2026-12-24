@@ -35,7 +35,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
   // The session the server's side kept from the visit before.
   if (kept.session) server.set(kept.session);
   const learner = { name: who };
-  const loads = { server: 0, sync: 0, fail: kept.unloaded === true };
+  const loads = { server: 0, sync: 0, fail: kept.unloaded === true, failSync: false };
   const starts: string[] = [];
   const hooks = { wake: () => {}, hint: () => {} };
   const joined = {
@@ -55,6 +55,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
     },
     sync: () => {
       loads.sync += 1;
+      if (loads.failSync) return Promise.reject(new Error('the sync loop did not load'));
       return Promise.resolve({
         start(uid, remote) {
           starts.push(uid);
@@ -210,6 +211,18 @@ describe('signing in', () => {
     expect(phone.account.state()).toEqual({ status: 'signed-out' });
     phone.loads.fail = false;
     expect(await phone.account.signIn()).toEqual({ ok: true });
+  });
+
+  it("loads the server's side once, even when the sync loop arrives only on a second try", async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.loads.failSync = true;
+    expect(await phone.account.signIn()).toEqual({ ok: false, why: 'failed' });
+    phone.loads.failSync = false;
+    expect(await phone.account.signIn()).toEqual({ ok: true });
+    await phone.synced();
+    // A second copy of the server's side would not hold the session the first one does.
+    expect(phone.loads).toMatchObject({ server: 1, sync: 2 });
   });
 
   it('starts sync once, whoever else says the learner is in: a second tap, the server\'s own news, and the page coming back', async () => {

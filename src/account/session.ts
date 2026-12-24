@@ -130,8 +130,18 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   let loaded: Loaded | null = null;
   let loading: Promise<Loaded> | null = null;
   let unwatch: () => void = () => {};
+  /** Each half is loaded once. A half that arrived is kept when the other didn't: a second server's side would not see the session the first one holds. */
+  const once = <Value>(ask: () => Promise<Value>): (() => Promise<Value>) => {
+    let asked: Promise<Value> | null = null;
+    return () =>
+      (asked ??= ask().catch((error: unknown) => {
+        asked = null;
+        throw error;
+      }));
+  };
+  const [serverOnce, syncOnce] = [once(options.server), once(options.sync)];
   const load = (): Promise<Loaded> => {
-    loading ??= Promise.all([options.server(), options.sync()]).then(
+    loading ??= Promise.all([serverOnce(), syncOnce()]).then(
       ([server, kit]) => {
         loaded = { server, kit };
         // What it says is read when the news is acted on, since more may have happened by then.
