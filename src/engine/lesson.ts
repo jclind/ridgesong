@@ -13,7 +13,7 @@ import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOn
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
-import { dueInTurn, missedLast, reviewSchedule } from './review';
+import { dueInTurn, endedOnMiss, reviewSchedule } from './review';
 import type { ReviewAnswer, ReviewItem } from './review';
 import { nth } from './nth';
 
@@ -207,7 +207,7 @@ const taughtBy = (earlier: readonly SectionSpec[], question: Question) => earlie
 function dueFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: readonly ReviewAnswer[], today: LocalDate, earlier: readonly SectionSpec[], random: Random): (Due & { readonly family: string })[] {
   const due: (Due & { readonly family: string; readonly dueDay: LocalDate; readonly rank: number; readonly missed: boolean })[] = [];
   for (const entry of dueInTurn(reviewSchedule(answers, today), today)) {
-    const missed = missedLast(entry);
+    const missed = endedOnMiss(entry);
     // A question that only teaches never comes back: a phrase tried with each ending, or a chord or note compared with its answers.
     const members = membersOf(entry).filter(asksAgain);
     const own = members.flatMap((question) => {

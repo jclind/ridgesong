@@ -131,7 +131,7 @@ export function reviewSchedule(answers: readonly ReviewAnswer[], today: LocalDat
 }
 
 /** True for a family whose last day with an answer had a miss in it. It sits in the first box, due the day after. */
-export function missedLast(item: ReviewItem): boolean {
+export function endedOnMiss(item: ReviewItem): boolean {
   return item.box === 0;
 }
 
@@ -143,8 +143,8 @@ export function missedLast(item: ReviewItem): boolean {
  */
 export function dueInTurn(schedule: readonly ReviewItem[], today: LocalDate): readonly ReviewItem[] {
   const due = schedule.filter((item) => item.dueDay <= today);
-  const missed = due.filter(missedLast).sort((a, b) => (a.dueDay > b.dueDay ? -1 : a.dueDay < b.dueDay ? 1 : 0));
-  return [...missed, ...due.filter((item) => !missedLast(item))];
+  const missed = due.filter(endedOnMiss).sort((a, b) => (a.dueDay > b.dueDay ? -1 : a.dueDay < b.dueDay ? 1 : 0));
+  return [...missed, ...due.filter((item) => !endedOnMiss(item))];
 }
 
 /** The questions due on `today`, in the order `dueInTurn` takes them, one for each family that is due: the one answered last. A question never met is never due. */

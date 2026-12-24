@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
 import type { LocalDate } from '../../src/core/day';
 import { THEORY } from '../../src/courses';
-import { buildDailyReview, buildLesson, dueInTurn, dueQuestionIds, missedLast, reviewSchedule, sectionsBefore } from '../../src/engine';
+import { buildDailyReview, buildLesson, dueInTurn, dueQuestionIds, endedOnMiss, reviewSchedule, sectionsBefore } from '../../src/engine';
 import type { ReviewAnswer } from '../../src/engine';
 
 const TODAY: LocalDate = '2026-12-24';
@@ -35,14 +35,14 @@ describe('what is due, in the order to take it', () => {
 
   it('counts a question missed and then put right at the end of the same lesson as missed, since that day had a miss', () => {
     const schedule = reviewSchedule([miss('v1:spellChord:C:4', 1), right('v1:spellChord:C:4', 1)], TODAY);
-    expect(schedule.map(missedLast)).toEqual([true]);
+    expect(schedule.map(endedOnMiss)).toEqual([true]);
     expect(inTurn([...waiting, miss('v1:spellChord:C:4', 1), right('v1:spellChord:C:4', 1)])[0]).toBe('v1:spellChord:C:4');
   });
 
   it('no longer counts one that was answered right on a later day, which waits its turn by its due day', () => {
     // Missed three days ago, right two days ago when it was due: in the two-day box, due today, behind what has waited longer.
     const righted = [miss('v1:spellChord:C:4', 3), right('v1:spellChord:C:4', 2)];
-    expect(reviewSchedule(righted, TODAY).map(missedLast)).toEqual([false]);
+    expect(reviewSchedule(righted, TODAY).map(endedOnMiss)).toEqual([false]);
     expect(inTurn([...waiting, ...righted])).toEqual(['v1:spellChord:C:1', 'v1:findNote:C:2', 'v1:nameChord:C:5:see', 'v1:spellChord:C:4']);
   });
 
