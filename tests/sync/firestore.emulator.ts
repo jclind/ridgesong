@@ -194,8 +194,8 @@ describe('sync on Firestore', () => {
     const [phone, laptop] = [await openStore(), await openStore()];
     for (let index = 0; index < 3; index++) phone.record('theory', answer(index));
     await start(phone).now();
-    for (const settled of ['[1798000000,9999999999,"eabc"]', '[9999999999999,0,"eabc"]', '[1,2]', 'nonsense', '']) {
-      const sync = start(laptop, { memory: memory(JSON.stringify({ version: 1, settled, seen: null, sent: [] })) });
+    for (const settled of ['[1798000000,9999999999,"eabc"]', '[9999999999999,0,"eabc"]', '[1798000000,0,"a/b"]', '[1798000000.5,0,"eabc"]', '[1,2]', 'nonsense', '']) {
+      const sync = start(laptop, { memory: memory(JSON.stringify({ version: 1, settled, seen: null, sent: [], refused: [] })) });
       await sync.now();
       expect(sync.problem(), settled).toBeNull();
     }
@@ -211,6 +211,7 @@ describe('sync on Firestore', () => {
       await put('eother-id', { e: JSON.stringify(made('mine').event) });
       await put('ewrong-day', { e: JSON.stringify(made('wrong-day', { day: '2031-01-01' }).event) });
       await put('eno-course', { c: '', e: JSON.stringify(made('no-course').event) });
+      await put('e', { e: JSON.stringify({ ...made('x').event, id: '' }) });
     });
     for (let index = 0; index < 3; index++) phone.record('theory', answer(index));
     await start(phone).now();

@@ -217,28 +217,29 @@ What is on the server:
 How a sync goes:
 
 - A sync pulls first, then pushes. A pull merges what it reads through `Store.merge`. A push sends what `Store.carried` holds that the server doesn't, in batches of at most `PUSH_BATCH` events and `PUSH_WEIGHT` characters. The store stays the only code that writes saved progress.
-- Sync pulls and pushes when it starts and when the entry asks it to, and pushes after every change to the store. One runs at a time, and with `locks` one at a time across the account's tabs, so a second tab starts after the first has written down what it pulled and sent.
-- The remote is Firestore Lite, which asks the server each time and keeps no queue. The full client holds a write until the network is back and never says it failed. The device's own log is the queue. A request that takes longer than `TIME_LIMIT` counts as offline.
-- When the server refuses a push, sync pulls, to see that the account itself is not what is refused. Then it halves the batch until each refused event stands alone, sends the rest, leaves the refused ones out until the next visit, and says `refused`. It looks into at most `REFUSALS` refusals in one push.
+- Sync pulls and pushes when it starts and when the entry asks it to, and pushes after every change to the store. One runs at a time, and with `locks` one at a time across the account's tabs, so a second tab starts after the first has written down what it sent. A lock that isn't given within `LOCK_WAIT`, or can't be asked for, is gone without, at the cost of an event sent twice.
+- The remote is Firestore Lite, which asks the server each time and keeps no queue. The full client holds a write until the network is back and never says it failed. The device's own log is the queue. A request that takes longer than `TIME_LIMIT` counts as offline. Lite names a failure by its HTTP status alone: no answer and a 500 are both `offline` here, and every 400 it has no name for is `refused`.
+- When the server refuses a push, sync pulls, to see that the account itself is not what is refused. Then it halves the batch until each refused event stands alone, sends the rest, writes the refused ones down, and says `refused`. It looks into at most `REFUSALS` refusals in one push, so many refused events are found over a few visits, and the events behind them wait until then. Once a visit the refused ones are sent again, together: they go once the server takes all of them, as when their day has come.
 
 What sync keeps, under `ridgesong.sync.` and the account's ID in `localStorage`. None of it is saved progress:
 
-- `sent`, the ID of every event it knows the server holds: pulled and saved, or pushed and confirmed.
-- `settled`, a place in the server's order. Every entry up to it is in the store, and the server will show nothing before it that it hasn't shown. A pull starts just after it.
+- `sent`, the ID of every event it knows the server holds: pulled and saved, or pushed and confirmed. It is read again before every step, since another tab writes it too.
+- `refused`, the ID of every event the server refused alone.
+- `settled`, a place in the server's order. Every entry up to it is in the store, and the server will show nothing before it that it hasn't shown. A pull starts just after it. A page reads it once, when sync starts, and never takes another tab's: its own store may not have heard of that tab's events yet.
 - `seen`, the newest stamp any pull has read, with the device's time when it read it.
-- An entry is settled once it was read `SETTLE_MS` or more after its stamp, since two events the server takes in at nearly the same moment can show up out of order. Sync can't read the server's clock. It knows the least that clock can be: the newest stamp it has read, plus the time gone by on the device since. So a new entry is read on the next pull too, and after a minute never again, and a pull with nothing new reads nothing. Each page is judged by what was known when it was read.
+- An entry is settled once it was read `SETTLE_MS` or more after its stamp, since two events the server takes in at nearly the same moment can show up out of order. Sync can't read the server's clock. It knows the least that clock can be: the newest stamp it has read, plus the time gone by on the device since. So a new entry is read on the next pull too, and after a minute never again, and a pull with nothing new reads nothing. Each page is judged by what was known when it was read. The entry hands sync `performance.timeOrigin + performance.now()` for its clock, which a changed device clock can't move while the page is open. A device clock set forward between two visits less than a minute apart can still settle an entry early.
 - A pull moves `settled` only past entries the store has saved. When the store says `write-failed` or `newer-build`, the pull says `failed`, the push still runs, and what was pulled is neither sent back nor written down as held.
-- Lost or unreadable, what sync keeps is nothing known: the next sync pulls everything and sends only what the server lacks. When it names an event the store doesn't hold, the store lost its progress, and the next pull starts from the beginning.
+- Lost or unreadable, what sync keeps is nothing known: the next sync pulls everything and sends only what the server lacks. When it names an event the store doesn't hold, the store lost its progress, and the next pull starts from the beginning. An ID still on neither side after that pull is forgotten.
 - Sync trusts `sent`. If an account's events are removed on the server, the devices don't send them again. Signing out and deleting an account clear the account's key.
 
 One device, one account:
 
-- `ridgesong.sync` in `localStorage` names the account this device's progress has joined. It joins the first account that syncs it. For any other account sync does nothing and says `other-account`, since a merge into a second account can't be undone. The entry asks the learner, writes the account there, and starts sync again.
+- `ridgesong.sync` in `localStorage` names the account this device's progress has joined. It joins the first account that syncs it. For any other account sync does nothing and says `other-account`, since a merge into a second account can't be undone. The entry asks the learner, writes the account there, and starts sync again. Sync reads the key before every step. When it can't be read or written, sync says `failed` and waits.
 
 What sync says:
 
-- A failed pull or push changes nothing on the device. `Sync.problem()` says `offline` when the server didn't answer, `refused` when it said no, as for an account signed out or an event the rules won't take, and `failed` for anything else, and the next sync tries again. A pull's failure stands until a pull goes through, whatever a push does in between.
-- `stop` ends sync where it stands. A request on its way finishes, and nothing is merged, sent, or kept after it.
+- A failed pull or push loses nothing. What the pages before a failure brought stays merged, and the next pull goes on from there. `Sync.problem()` says `offline` when the server didn't answer, `refused` when it said no, as for an account signed out or an event the rules won't take, and `failed` for anything else, and the next sync tries again. A pull's failure stands until a pull goes through, whatever a push does in between.
+- `stop` ends sync where it stands. A request on its way finishes, and nothing is merged, sent, written down, or said after it.
 
 Tests:
 

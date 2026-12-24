@@ -79,8 +79,10 @@ function readCursor(cursor: Cursor): { time: Timestamp; id: string } | null {
     const value: unknown = JSON.parse(cursor);
     if (!Array.isArray(value) || value.length !== 3) return null;
     const [seconds, nanoseconds, id]: unknown[] = value;
+    // Firestore takes no ID with a slash in it, and a time that is no whole number is none it made.
+    if (!Number.isInteger(seconds) || !Number.isInteger(nanoseconds) || typeof id !== 'string' || id === '' || id.includes('/')) return null;
     const time = stampOf({ seconds, nanoseconds });
-    return time && typeof id === 'string' && id !== '' ? { time, id } : null;
+    return time ? { time, id } : null;
   } catch {
     return null;
   }
@@ -96,7 +98,7 @@ function eventOf(id: string, data: Record<string, unknown>): CarriedEvent | null
     const event: unknown = JSON.parse(data.e);
     if (typeof event !== 'object' || event === null || Array.isArray(event)) return null;
     const carried = event as CarriedEvent['event'];
-    if (typeof carried.id !== 'string' || ID_PREFIX + carried.id !== id || dayNumber(carried) !== data.d) return null;
+    if (typeof carried.id !== 'string' || !EVENT_ID.test(carried.id) || ID_PREFIX + carried.id !== id || dayNumber(carried) !== data.d) return null;
     return { course: data.c, event: carried };
   } catch {
     return null;
