@@ -14,7 +14,7 @@ import type { Key } from '../../engine/keys';
 import { VOICINGS } from '../../engine/progressions';
 import { BASS_VOICINGS, createQuestion } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
-import { TUNES, askableStops } from '../../engine/tunes';
+import { TUNES, askableStops, chordUnder } from '../../engine/tunes';
 
 const KEY = 'D';
 /** The keys of sections 1 to 3, which this section comes back to once D is spelled. */
@@ -108,8 +108,6 @@ const build = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind:
 const see = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'see' }));
 /** A chord heard, in each of the three spacings a heard chord has, all with its own number as the low note. A lesson can ask a chord twice, in another key or spacing. */
 const hear = (key: Key, ...chords: Taught[]): readonly QuestionSpec[] => VOICINGS.flatMap((voicing) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'hear', voicing })));
-/** A chord heard beside its answers, each of which can be played to compare. It is how D is first heard. */
-const compare = (key: Key, ...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key, chord, presentation: 'compare' }));
 /** A chord's low note, the chord in each of the three spacings a heard chord has. So a lesson can ask a low note twice, as it can a chord. */
 const lowNote = (key: Key, ...chords: Taught[]): readonly QuestionSpec[] => [undefined, ...BASS_VOICINGS].flatMap((voicing) => all(chords, (chord): QuestionSpec => ({ kind: 'hearBass', key, chord, ...(voicing ? { voicing } : {}) })));
 const change = (key: Key, ...steps: Taught[][]) => all(steps, (list) => ({ kind: 'followChange', key, steps: list }));
@@ -120,20 +118,24 @@ const named = (key: Key, ...steps: Taught[][]) => all(steps, (list) => ({ kind: 
 const twoToName = (key: Key, ...changes: [Taught[], number[]][]) => all(changes, ([steps, given]) => ({ kind: 'pickChange', key, steps, given }));
 const moved = (from: Key, to: Key, ...steps: Taught[][]) => all(steps, (list) => ({ kind: 'moveChart', sourceKey: from, targetKey: to, steps: list }));
 /** A chord built in one key and then in another. */
-const moveChord = (from: Key, to: Key) => all([1, 4, 5, 6] as const, (degree) => ({ kind: 'transposeChord', sourceKey: from, targetKey: to, degree }));
+const moveChord = (from: Key, to: Key, degrees: readonly (1 | 4 | 5 | 6)[] = [1, 4, 5, 6]) => all(degrees, (degree) => ({ kind: 'transposeChord', sourceKey: from, targetKey: to, degree }));
 const words = (tune: typeof SYNE | typeof LOMOND, ...stops: number[]) => all(stops, (stop) => ({ kind: 'tuneChord', key: KEY, tune, stop }));
 /** A word of a tune over its own chords and over its second set, where another chord is under it. */
 const bothSets = (tune: typeof SYNE | typeof LOMOND, ...stops: number[]) => all(stops.flatMap((stop) => [false, true].map((second) => ({ stop, second }))), ({ stop, second }): QuestionSpec => ({ kind: 'tuneChord', key: KEY, tune, stop, ...(second ? { second: true } : {}) }));
 
 /**
- * The loops of section 3, and four more that begin on each chord in turn. So the first chord
- * heard doesn't give the other three, in a key where none has been named before.
+ * The loops of section 3 and eight more, so every chord begins at least three. A loop that
+ * starts on the 6m can end on the 5 or at home, and most pairs that open more than one loop
+ * go on two ways, so the start of a loop doesn't give its end.
  */
 const OLD_LOOPS: Taught[][] = [
   ['1', '5', '6m', '4'], ['6m', '4', '1', '5'], ['1', '6m', '4', '5'], ['4', '1', '5', '6m'], ['5', '6m', '4', '1'],
   ['1', '4', '6m', '5'], ['6m', '5', '4', '5'], ['1', '6m', '1', '5'], ['1', '4', '5', '1'], ['1', '5', '4', '1'],
 ];
-const LOOP_STEPS: Taught[][] = [...OLD_LOOPS, ['4', '5', '1', '6m'], ['6m', '1', '4', '5'], ['5', '1', '6m', '4'], ['4', '6m', '5', '1']];
+const LOOP_STEPS: Taught[][] = [
+  ...OLD_LOOPS, ['4', '5', '1', '6m'], ['6m', '1', '4', '5'], ['5', '1', '6m', '4'], ['4', '6m', '5', '1'],
+  ['6m', '4', '5', '1'], ['6m', '1', '4', '1'], ['5', '4', '1', '6m'], ['4', '1', '4', '5'],
+];
 const LOOPS = named(KEY, ...LOOP_STEPS);
 /**
  * The step before a loop named whole: two numbers show and two are named. The screen shows
@@ -151,7 +153,8 @@ const TWO_IN_D = twoToName(KEY, ...TWO);
 const CHANGES = change(KEY, ['1', '4', '5'], ['4', '5', '1'], ['1', '6m', '4'], ['6m', '4', '5'], ['1', '5', '6m', '4']);
 /**
  * A chart with all four chords, one bar's number asked for. Each bar asks for each of the
- * four numbers once, so neither the one minor name nor which bar is asked gives the answer away.
+ * four numbers once, so which bar is asked says nothing. The one minor name is the 6m, and
+ * the key's own name is the 1, in any key with these four chords.
  */
 const CHARTS: [Taught[], number][] = [
   [['1', '5', '6m', '4'], 0], [['4', '1', '5', '6m'], 0], [['5', '6m', '4', '1'], 0], [['6m', '4', '1', '5'], 0],
@@ -189,37 +192,43 @@ const MOVED_FROM_D = inKeys(OLD, (to) => moved(KEY, to, ...TO_MOVE));
 const CHORD_TO_D = inKeys(OLD, (from) => moveChord(from, KEY));
 /** A chord built in D and then in C or G. */
 const CHORD_FROM_D = inKeys(OLD, (to) => moveChord(KEY, to));
+/** The same, for the three chords with a black key in D: the 1 and the 6m have F#, and the 5 has C#. */
+const BLACK_KEY_MOVES = inKeys(OLD, (other) => [...moveChord(other, KEY, [1, 5, 6]), ...moveChord(KEY, other, [1, 5, 6])]);
 
 const BUILD = build(KEY, ...FOUR);
 const SEE = see(KEY, ...FOUR);
 const HEAR = hear(KEY, ...FOUR);
 const LOW = lowNote(KEY, ...FOUR);
-/** What sections 1 to 3 taught, in the keys they taught it in. */
-const BUILD_OLD = inKeys(OLD, (key) => build(key, ...FOUR));
-const EVERY_BUILD = inKeys(KEYS, (key) => build(key, ...FOUR));
-const EVERY_SEE = inKeys(KEYS, (key) => see(key, ...FOUR));
+/**
+ * Chords to name by sight whose keys alone don't settle the number, so the key over the
+ * question has to be read. G, B, D is the 5 in C, the 1 in G, and the 4 in D. C, E, G is the
+ * 1 in C and the 4 in G. D, F#, A is the 5 in G and the 1 in D. Each key's 6m is with them,
+ * so the 6m stays an answer.
+ */
+const SAME_KEYS: readonly QuestionSpec[] = [...see('C', '5', '1', '6m'), ...see('G', '1', '4', '5', '6m'), ...see(KEY, '4', '1', '6m')];
 const EVERY_HEAR = inKeys(KEYS, (key) => hear(key, ...FOUR));
 const EVERY_LOW = inKeys(KEYS, (key) => lowNote(key, ...FOUR));
-const EVERY_CHART = inKeys(KEYS, (key) => read(key, ...CHARTS));
 const EVERY_TWO = inKeys(KEYS, (key) => twoToName(key, ...TWO));
 
 /**
  * The chord under a word of two tunes the learner knows, each moved to D. The first place
  * for each tune has it over the chords the learner has heard under it, one word over each
- * of the four: "-quain", "be", "days", and the second "auld" of Auld Lang Syne, and "ye'll",
- * "high", the first "I'll", and "low" of Loch Lomond.
+ * of the four. Auld Lang Syne's first "auld" is over the 1 and its second over the 4, with
+ * "-got" and "of" between them. Loch Lomond's two "take"s are over the 1 and the 4, and its
+ * two "road"s over the 6m and the 5. So a word said twice has two answers there too.
  */
-const SYNE_OWN = words(SYNE, 3, 5, 9, 11);
-const LOMOND_OWN = words(LOMOND, 1, 4, 7, 10);
+const SYNE_OWN = words(SYNE, 1, 7, 10, 11);
+const LOMOND_OWN = words(LOMOND, 2, 5, 8, 11);
 /**
- * The second place for each tune holds words whose chord is another one in the tune's second
+ * The other places for each tune hold words whose chord is another one in the tune's second
  * set, each over both sets. So the word never says which chord is under it, and the ear has
- * to. Auld Lang Syne: "-tance" is the 1 or the 6m, "and" the 5 or the 1, and "of" the 6m or
- * the 4. Loch Lomond: the first "road" is the 6m or the 1, the second the 5 or the 1, "be"
- * the 1 or the 6m, and "ye" the 1 or the 5.
+ * to. Every one is a beat long or more. Auld Lang Syne: "-quain" and "-tance" are the 1 or
+ * the 6m, "and" the 5 or the 1, and "days" the 6m or the 4. Loch Lomond: "high" and "Scot"
+ * are the 6m or the 1, the first "I'll" the 4 or the 6m, "low" the 5 or the 1, the second
+ * "I'll" the 1 or the 4, and "ye" the 1 or the 5.
  */
-const SYNE_EITHER = bothSets(SYNE, 4, 8, 10);
-const LOMOND_EITHER = bothSets(LOMOND, 5, 11, 14, 20);
+const SYNE_EITHER = bothSets(SYNE, 3, 4, 8, 9);
+const LOMOND_EITHER = bothSets(LOMOND, 4, 7, 10, 13, 16, 20);
 
 // ---- Teaching screens. Notes are on the lesson keyboard, middle C (60) up to E (76).
 
@@ -238,19 +247,20 @@ const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: t
 const LESSONS: readonly LessonSpec[] = [
   {
     id: 'hear-d', title: 'D by ear', kind: 'lesson', teaches: CHORDS,
-    teach: { title: 'D by ear', text: 'Make D home and the same four chords are there. The 1 rests, the 4 leans away, the 5 pulls back, and the 6m is dark.', parts: [part('1'), part('4'), part('5'), part('6m')] },
-    // Nothing is spelled yet. Two chords are heard beside their answers, then chords alone, a low note, and changes with a chord left out.
-    slots: [ask(compare(KEY, ...FOUR)), ask(compare(KEY, ...FOUR)), ask(HEAR), ask(HEAR), ask(MISSING_IN_D), ask(HEAR), ask(LOW), ask(MISSING_IN_D), orReview(LOW), orReview(HEAR)],
+    // The teaching screen plays the three major chords. The 6m doesn't fit these keys from its root, and the next lesson says how it sits on them, so here it is heard in the questions, from its root as every heard chord is.
+    teach: { title: 'D by ear', text: 'Make D home and the same four chords are there. The 1 rests, the 4 leans away, the 5 pulls back, and the 6m is dark.', parts: [part('1'), part('4'), part('5')] },
+    // Nothing is spelled yet, and nothing is heard beside its answers: the ear has named these four chords for two sections. Chords alone, low notes, and changes with a chord left out.
+    slots: [ask(HEAR), ask(LOW), ask(HEAR), ask(MISSING_IN_D), ask(HEAR), ask(LOW), ask(MISSING_IN_D), ask(HEAR), orReview(LOW), orReview(HEAR)],
     reviews: ['earlier'],
   },
   {
     id: 'spell-d', title: 'Spell it in D', kind: 'lesson', teaches: ['scale', 'spelled'],
     teach: {
-      title: 'Spell it in D', text: 'Count up from D. The 3 is F# and the 7 is C#, both black keys. The 6m is B, D, F#, with its F# under the B on these keys.',
+      title: 'Spell it in D', text: 'Count up from D. The 3 is F# and the 7 is C#. The 6m is B, D, F#. On these keys its F# goes under the B, and it is still Bm.',
       parts: [{ label: '1 to 7', notes: [62, 64, 66, 67, 69, 71, 73] }, part('1'), part('5'), part('6m')],
     },
-    // A black key is asked for by name or by key, whatever else is drawn, and the 6m is always built. One chord is heard between the ones built.
-    slots: [ask(BLACK), ask(nameNote), ask(build(KEY, '1', '4', '5')), ask(build(KEY, '6m')), ask(SEE), ask(build(KEY, '1', '4', '5')), ask(HEAR), ask(find), orReview(SEE), orReview(HEAR)],
+    // A black key is asked for by name or by key, whatever else is drawn. The 6m and the 5 are always built, since each has one of the two black keys, and so is the 1 or the 4. One chord is heard between the ones built.
+    slots: [ask(BLACK), ask(nameNote), ask(build(KEY, '1', '4')), ask(build(KEY, '6m')), ask(SEE), ask(build(KEY, '5')), ask(HEAR), ask(find), orReview(SEE), orReview(HEAR)],
     reviews: [...CHORDS, 'earlier'],
   },
   {
@@ -263,8 +273,8 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'loops-in-d', title: 'Loops in D', kind: 'lesson', teaches: ['loops'],
     teach: { title: 'Loops in D', text: 'The loops you know from C and G go around in D too. Name two chords of a loop first, then all four.', parts: [part('1'), part('5'), part('6m'), part('4')] },
-    // Two loops with two numbers given come first, and then two named whole, with a low note and a change with a chord left out between them.
-    slots: [ask(TWO_IN_D), ask(TWO_IN_D), ask(LOOPS), ask(LOW), ask(LOOPS), ask(MISSING_IN_D), ask(CHARTS_IN_D), orReview(CHANGES), orReview(HEAR), orReview(MOVED_TO_D)],
+    // Two loops with two numbers given come first, and then two named whole, with a low note and a change with a chord left out between them. Then a chart to read and a change to build on the keys.
+    slots: [ask(TWO_IN_D), ask(TWO_IN_D), ask(LOOPS), ask(LOW), ask(LOOPS), ask(MISSING_IN_D), ask(CHARTS_IN_D), ask(CHANGES), orReview(HEAR), orReview(MOVED_TO_D)],
     reviews: ['chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
@@ -276,25 +286,26 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'three-keys', title: 'Three keys', kind: 'lesson', teaches: ['three-keys'],
     teach: { title: 'Three keys', text: 'Three keys now. The 5 chord is G in C, D in G, and A in D. Read the key over each question before you answer.', parts: [called('G', [67, 71, 74]), called('D', [62, 66, 69]), called('A', D['5'])] },
-    // A chord in C or G and then one in D, a chord moved out of D, and a chart moved out of it. By ear, a chord and two chords of a loop, in any of the three keys.
-    slots: [ask(BUILD_OLD), ask(BUILD), ask(CHORD_FROM_D), ask(EVERY_HEAR), ask(EVERY_CHART), ask(MOVED_FROM_D), ask(EVERY_TWO), orReview(EVERY_SEE), orReview(EVERY_LOW), orReview(MOVED_TO_D)],
+    // Two chords to name by sight whose keys are another chord in another key, a chord built in D, a chord moved out of D, and a chart moved out of it. By ear, a chord and two chords of a loop, in any of the three keys.
+    slots: [ask(SAME_KEYS), ask(BUILD), ask(CHORD_FROM_D), ask(EVERY_HEAR), ask(SAME_KEYS), ask(MOVED_FROM_D), ask(EVERY_TWO), orReview(CHARTS_IN_D), orReview(EVERY_LOW), orReview(MOVED_TO_D)],
     reviews: ['loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
     id: 'tunes-in-d', title: 'Tunes in D', kind: 'lesson', teaches: ['tunes'],
     teach: { title: 'Tunes in D', text: `${TUNES[SYNE].title} and ${TUNES[LOMOND].title}, moved to D. A tune can go over more than one set of chords, so listen each time.`, parts: [part('1'), part('4'), part('5'), part('6m')] },
-    // A word of each tune over the chords the learner knows it by, then a word of each that may be over the tune's second set. Between them, a change with a chord left out, a loop to name, and a low note in any key.
-    slots: [ask(SYNE_OWN), ask(MISSING_IN_D), ask(LOMOND_OWN), ask(LOOPS), ask(SYNE_EITHER), ask(EVERY_LOW), ask(LOMOND_EITHER), orReview(EVERY_BUILD), orReview(MOVED_FROM_D), orReview(EVERY_CHART)],
+    // A word of each tune over the chords the learner knows it by, then four words that may be over a tune's second set, two of each tune. Between them, a chord with a black key to build and a change with a chord left out. No loop is named whole here: a due one can take either of the last two places.
+    slots: [ask(SYNE_OWN), ask(LOMOND_OWN), ask(SYNE_EITHER), ask(build(KEY, '1', '5', '6m')), ask(LOMOND_EITHER), ask(MISSING_IN_D), ask(SYNE_EITHER), ask(LOMOND_EITHER), orReview(BUILD), orReview(MOVED_FROM_D)],
     reviews: ['three-keys', 'loops', 'chart', 'move', 'spelled', ...CHORDS, 'scale', 'earlier'],
   },
   {
     // Half by ear: a chord in D, two chords of a loop, a change with a chord left out, a chord in any of the three keys, and a low note. No place says which chord it holds.
-    // The rest: a chord built in D, a chord built in one key and then in another, a chart read, a chart moved, and a chord named by sight.
+    // The rest: a chord built in D, one of D's black keys, a chord built in one key and then in another, a chart moved, and a chord named by sight in a key that has to be read.
+    // Three of those five need F# or C#, and a pass allows two misses, so the section can't be passed on C and G alone.
     id: 's4-checkpoint', title: 'Checkpoint', kind: 'checkpoint', teaches: [],
     slots: [
       // Two places of a loop to name, where a loop named whole would be one wrong place from spending the one miss by ear.
-      ask(HEAR), ask(BUILD), ask(TWO_IN_D), ask(EVERY_CHART), ask(MISSING_IN_D),
-      ask([...CHORD_TO_D, ...CHORD_FROM_D]), ask(EVERY_HEAR), ask([...MOVED_TO_D, ...MOVED_FROM_D]), ask(EVERY_LOW), ask(EVERY_SEE),
+      ask(HEAR), ask(build(KEY, '1', '5', '6m')), ask(TWO_IN_D), ask(BLACK), ask(MISSING_IN_D),
+      ask(BLACK_KEY_MOVES), ask(EVERY_HEAR), ask([...MOVED_TO_D, ...MOVED_FROM_D]), ask(EVERY_LOW), ask(SAME_KEYS),
     ],
     reviews: [],
   },
@@ -329,7 +340,7 @@ export const SECTION_4: SectionSpec = {
   before: ['earlier'],
   after: ['tune'],
   lessons: LESSONS,
-  // A word of the tune over its own chords, or over its second set, where "of", "ev-ery", "tune", "my", and "heart" have another chord under them.
-  testOnly: [false, true].flatMap((second) => askableStops(TUNES[TUNE], second).map((stop): QuestionSpec => ({ kind: 'tuneChord', key: KEY, tune: TUNE, stop, ...(second ? { second: true } : {}) }))),
+  // The words of the tune that have one chord under them in its own set and another in its second, each over both: "of", "ev-ery", "tune", "my", and "heart". A word with the same chord either way could be answered from memory, so none is asked.
+  testOnly: [false, true].flatMap((second) => askableStops(TUNES[TUNE]).filter((stop) => chordUnder(TUNES[TUNE], stop) !== chordUnder(TUNES[TUNE], stop, true)).map((stop): QuestionSpec => ({ kind: 'tuneChord', key: KEY, tune: TUNE, stop, ...(second ? { second: true } : {}) }))),
   ideasOf,
 };

@@ -119,13 +119,15 @@ describe('answers that are never right', () => {
     const fourth = THEORY.sections.find(({ id }) => id === 'key-of-d');
     if (!fourth) throw new Error('no section 4');
     const loops = [...new Map(specsOf(fourth).flatMap((spec) => (spec.kind === 'pickChange' && !spec.given && spec.key === 'D' ? [[spec.steps.join(' '), spec.steps] as const] : []))).values()];
-    expect(loops.length).toBeGreaterThanOrEqual(12);
+    expect(loops.length).toBeGreaterThanOrEqual(16);
     expect(loops.some((steps) => new Set(steps).size < 4)).toBe(true);
     expect(loops.some((steps) => !steps.includes('6m'))).toBe(true);
     const byFirst = new Map<string, number>();
     for (const steps of loops) byFirst.set(steps[0] ?? '', (byFirst.get(steps[0] ?? '') ?? 0) + 1);
     expect([...byFirst.keys()].sort()).toEqual(['1', '4', '5', '6m']);
-    for (const [first, count] of byFirst) expect(count, first).toBeGreaterThanOrEqual(2);
+    for (const [first, count] of byFirst) expect(count, first).toBeGreaterThanOrEqual(3);
+    // Nor does the first chord give the last: a loop that starts on any chord ends on more than one.
+    for (const first of byFirst.keys()) expect(new Set(loops.filter((steps) => steps[0] === first).map((steps) => steps[3])).size, first).toBeGreaterThanOrEqual(2);
   });
 });
 

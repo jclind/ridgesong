@@ -286,9 +286,9 @@ export const SECTION_3_TUNE: LessonTune = {
     { beat: 1, notes: [43, 50, 55, 59] }, { beat: 3, notes: [40, 47, 55, 59] }, { beat: 5, notes: [48, 52, 55, 60] }, { beat: 7, notes: [50, 54, 57, 62] },
     { beat: 9, notes: [43, 50, 55, 59] }, { beat: 11, notes: [40, 47, 55, 59] }, { beat: 13, notes: [48, 52, 55, 60] }, { beat: 15, notes: [43, 50, 55, 59] },
   ],
-  // Its second set of chords, which section 4 asks about and no lesson here does: 1, 4, 1, 6m, 4, 5.
+  // Its second set of chords, which section 4 asks about and no lesson here does: 1, 6m, 1, 4, 1, 4, 5.
   second: [
-    { beat: 1, notes: [43, 50, 55, 59] }, { beat: 5, notes: [48, 52, 55, 60] }, { beat: 7, notes: [43, 50, 55, 59] },
-    { beat: 9, notes: [40, 47, 55, 59] }, { beat: 13, notes: [48, 52, 55, 60] }, { beat: 15, notes: [50, 54, 57, 62] },
+    { beat: 1, notes: [43, 50, 55, 59] }, { beat: 5, notes: [40, 47, 55, 59] }, { beat: 7, notes: [43, 50, 55, 59] }, { beat: 9, notes: [48, 52, 55, 60] },
+    { beat: 11, notes: [43, 50, 55, 59] }, { beat: 13, notes: [48, 52, 55, 60] }, { beat: 15, notes: [50, 54, 57, 62] },
   ],
 };

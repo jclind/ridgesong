@@ -111,8 +111,8 @@ export const TUNES = {
       { beat: 9, chord: '1' }, { beat: 11, chord: '6m' }, { beat: 13, chord: '4' }, { beat: 15, chord: '1' },
     ],
     lines: [0, 7, 13],
-    // A bar of home, the 4 and home, a bar of 6m, and the 4 to the 5, which leaves the line in the air.
-    second: [{ beat: 1, chord: '1' }, { beat: 5, chord: '4' }, { beat: 7, chord: '1' }, { beat: 9, chord: '6m' }, { beat: 13, chord: '4' }, { beat: 15, chord: '5' }],
+    // A bar of home, the 6m and home, the 4 and home, and the 4 to the 5, which leaves the line in the air.
+    second: [{ beat: 1, chord: '1' }, { beat: 5, chord: '6m' }, { beat: 7, chord: '1' }, { beat: 9, chord: '4' }, { beat: 11, chord: '1' }, { beat: 13, chord: '4' }, { beat: 15, chord: '5' }],
   },
   /**
    * The first line of "Come, Thou Fount of Every Blessing" (melody "Nettleton", first printed

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
 import { SECTION_3, SECTION_4 } from '../../src/courses/theory';
-import { TUNES, askableStops, chordUnder, courseProblems, createQuestion, isListening, questionById, reviewKey, sectionProblems, skillOfQuestion, stopBeats } from '../../src/engine';
+import { TUNES, askableStops, chordUnder, courseProblems, createQuestion, isListening, questionById, reviewKey, sectionProblems, sheetWords, skillOfQuestion, stopBeats } from '../../src/engine';
 import type { QuestionSpec, Tune } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';
 
@@ -60,6 +60,11 @@ describe('the chord under a word over the second set', () => {
     // Each is reviewed as itself.
     expect(reviewKey(second.id)).toBe(second.id);
     expect(reviewKey(own.id)).toBe(own.id);
+  });
+
+  it('says on a miss that the tune was over its other chords, since the learner may have answered with the chord they know under the word', () => {
+    expect(sheetWords(second)).toEqual([{ right: 'B, D, F# is the 6m chord.', wrong: 'B, D, F# is the 6m chord. The tune was over its other chords this time.' }]);
+    expect(sheetWords(own)).toEqual([{ right: 'G, B, D is the 4 chord.', wrong: 'G, B, D is the 4 chord.' }]);
   });
 
   it('is built again from its ID, and an ID that names no such question is not', () => {
