@@ -8,7 +8,7 @@ import { webSyncDevice, webSyncMemory } from '../../src/sync';
 import type { SyncDevice, SyncMemory, SyncOptions } from '../../src/sync';
 import { RemoteError } from '../../src/sync/remote';
 import type { Remote } from '../../src/sync/remote';
-import { REFUSALS, SETTLE_MS } from '../../src/sync/sync';
+import { REFUSALS, RETRY_MS, SETTLE_MS } from '../../src/sync/sync';
 import { account } from '../support/account';
 import type { Account } from '../support/account';
 import { fakeLocks, origin } from '../support/origin';
@@ -269,8 +269,12 @@ describe('what a pull keeps', () => {
     const server = account();
     const phone = await openStore();
     for (const id of ['1', '4']) phone.record('theory', answer(`v1:spellChord:C:${id}`));
-    await start(server, phone).now();
+    const onPhone = start(server, phone);
+    await onPhone.now();
     server.world.now += 5 * MINUTE;
+    // A newer answer on the server, so the first two are old enough to settle the first time they are read.
+    phone.record('theory', answer('v1:spellChord:C:5'));
+    await onPhone.now();
     const laptop = origin();
     const tab = laptop.tab();
     const kept = memory();
@@ -279,6 +283,7 @@ describe('what a pull keeps', () => {
     const sync = start(server, before, { memory: kept });
     await sync.now();
     expect(sync.problem()).toBe('failed');
+    expect(JSON.parse(kept.text ?? '')).toMatchObject({ settled: null });
     sync.stop();
     // The page is reloaded once storage works again: the pull starts where it did, and brings the events back.
     const after = await openStore(laptop.tab());
@@ -566,6 +571,47 @@ describe('what a pull keeps', () => {
     expect(ids(tablet)).toEqual([...ids(phone), ...ids(laptop)].sort());
   });
 
+  it('still gets an event the server showed just under a minute late, though a pull in between found the newer one most of a minute old', async () => {
+    const server = account();
+    const [phone, laptop, tablet] = [await openStore(), await openStore(), await openStore()];
+    phone.record('theory', answer('v1:spellChord:C:1'));
+    server.limits.lag = SETTLE_MS - 1000;
+    await start(server, phone).now();
+    server.limits.lag = 0;
+    server.world.now += 1000;
+    laptop.record('theory', answer('v1:spellChord:C:4'));
+    await start(server, laptop).now();
+    server.world.now += 1000;
+    const onTablet = start(server, tablet);
+    await onTablet.now();
+    // The laptop's answer is 41 seconds old here, and the phone's, stamped before it, is still to come.
+    server.world.now += 40_000;
+    await onTablet.now();
+    expect(ids(tablet)).toEqual(ids(laptop));
+    server.world.now += 20_000;
+    await onTablet.now();
+    expect(ids(tablet)).toEqual([...ids(phone), ...ids(laptop)].sort());
+  });
+
+  it('settles all but the last minute of a long log on its first pull, though the log comes in pages', async () => {
+    const server = account();
+    const [phone, laptop] = [await openStore(), await openStore()];
+    const onPhone = start(server, phone);
+    for (let lesson = 0; lesson < 3; lesson++) {
+      for (const id of ['1', '4', '5']) phone.record('theory', answer(`v1:spellChord:C:${id}`));
+      await onPhone.now();
+      server.world.now += 5 * MINUTE;
+    }
+    const onLaptop = start(server, laptop, { pullPage: 2 });
+    await onLaptop.now();
+    expect(ids(laptop)).toEqual(ids(phone));
+    const before = server.calls.read;
+    server.world.now += SETTLE_MS;
+    await onLaptop.now();
+    // Each page was judged by the newest stamp on the server, read first, and not by its own. So only the last lesson is read again.
+    expect(server.calls.read - before).toBe(3);
+  });
+
   it('still gets a late event when the pull was frozen between two pages for longer than a minute', async () => {
     const server = account();
     const tablet = await openStore();
@@ -721,6 +767,44 @@ describe('what a push leaves out', () => {
     expect(server.held.map(({ id }) => id)).toEqual(['soon']);
     expect(JSON.parse(kept.text ?? '')).toMatchObject({ refused: ['never'] });
     expect(sync.problem()).toBe('refused');
+  });
+
+  it('sends the refused events again an hour into the same visit, so a good event refused while the sign-in was gone for one push goes up', async () => {
+    const server = account();
+    const phone = await openStore();
+    phone.record('theory', answer());
+    const remote = server.remote();
+    // The sign-in is gone for the one push, and back before sync reads to see whether it was the account that was refused.
+    let pushes = 0;
+    const gone: Remote = { ...remote, push: (list) => ((pushes += 1) === 1 ? Promise.reject(new RemoteError('refused')) : remote.push(list)) };
+    const sync = start(server, phone, { remote: gone });
+    await sync.now();
+    expect(sync.problem()).toBe('refused');
+    // Within the hour it is left alone, however often sync is asked.
+    server.world.now += RETRY_MS - 1;
+    await sync.now();
+    await sync.now();
+    expect(pushes).toBe(1);
+    server.world.now += 1;
+    await sync.now();
+    expect(server.held).toHaveLength(1);
+    expect(sync.problem()).toBeNull();
+  });
+
+  it('takes a clock set back for an hour gone by, and sends the refused events again', async () => {
+    const server = account();
+    const phone = await openStore();
+    await phone.merge([made('soon')]);
+    server.refuses.add('soon');
+    const clock = { now: server.world.now + 24 * 60 * MINUTE };
+    const sync = start(server, phone, { now: () => clock.now });
+    await sync.now();
+    expect(sync.problem()).toBe('refused');
+    server.refuses.clear();
+    clock.now = server.world.now;
+    await sync.now();
+    expect(server.held.map(({ id }) => id)).toEqual(['soon']);
+    expect(sync.problem()).toBeNull();
   });
 
   it('sends an event it has just found refused once, not again in the same push, and it stands in no older one\'s way', async () => {
@@ -936,6 +1020,32 @@ describe('one device, one account', () => {
     expect(server.held.map(({ id }) => id)).toEqual(['hers']);
   });
 
+  it('merges nothing once the device has forgotten whose it is, though a pull was on its way, and joins again at the next sync', async () => {
+    const server = account();
+    await server.remote().push([made('hers')]);
+    const laptop = await openStore();
+    const joined = device();
+    const remote = server.remote();
+    // The browser clears what the page kept while the page is still coming. Another account could join the device next.
+    const cleared: Remote = {
+      ...remote,
+      async pull(after, page) {
+        const entries = await remote.pull(after, page);
+        joined.account = null;
+        return entries;
+      },
+    };
+    const sync = start(server, laptop, { remote: cleared, device: joined });
+    await sync.now();
+    expect(sync.problem()).toBe('failed');
+    expect(laptop.carried()).toEqual([]);
+    cleared.pull = remote.pull;
+    await sync.now();
+    expect(joined.account).toBe('alice');
+    expect(ids(laptop)).toEqual(['hers']);
+    expect(sync.problem()).toBeNull();
+  });
+
   it('sends nothing more once the device is another account\'s, though a push was under way', async () => {
     const server = account();
     const laptop = await openStore();
@@ -966,6 +1076,59 @@ describe('one device, one account', () => {
     await until(() => sync.problem() === 'failed');
     joined.read = read;
     // An answer asks only for a push. The pull that was owed comes with it.
+    laptop.record('theory', answer());
+    await until(() => server.held.length === 2);
+    expect(ids(laptop)).toContain('on-server');
+    expect(sync.problem()).toBeNull();
+  });
+
+  it('makes the pull that was cut off between two pages, once the device can say whose it is again', async () => {
+    const server = account();
+    await server.remote().push([made('on-server')]);
+    const laptop = await openStore();
+    const joined = device();
+    const read = joined.read;
+    const remote = server.remote();
+    // The page comes, and by then the device's storage is blocked.
+    const blocked: Remote = {
+      ...remote,
+      async pull(after, page) {
+        const entries = await remote.pull(after, page);
+        joined.read = () => Promise.reject(new Error('storage blocked'));
+        return entries;
+      },
+    };
+    const sync = start(server, laptop, { remote: blocked, device: joined });
+    await until(() => sync.problem() === 'failed');
+    expect(laptop.carried()).toEqual([]);
+    joined.read = read;
+    blocked.pull = remote.pull;
+    // An answer asks only for a push. The pull that never reached its end comes with it.
+    laptop.record('theory', answer());
+    await until(() => server.held.length === 2);
+    expect(ids(laptop)).toContain('on-server');
+    expect(sync.problem()).toBeNull();
+  });
+
+  it('makes the pull that was cut off when the device went to another account, once it is this one\'s again', async () => {
+    const server = account();
+    await server.remote().push([made('on-server')]);
+    const laptop = await openStore();
+    const joined = device();
+    const remote = server.remote();
+    const switched: Remote = {
+      ...remote,
+      async pull(after, page) {
+        const entries = await remote.pull(after, page);
+        joined.account = 'bob';
+        return entries;
+      },
+    };
+    const sync = start(server, laptop, { remote: switched, device: joined });
+    await until(() => sync.problem() === 'other-account');
+    // Another tab asks the learner, who says the device is the first account's after all.
+    switched.pull = remote.pull;
+    joined.account = 'alice';
     laptop.record('theory', answer());
     await until(() => server.held.length === 2);
     expect(ids(laptop)).toContain('on-server');
@@ -1123,6 +1286,23 @@ describe('stop', () => {
     expect(writes).toBe(2);
     expect(told).toBe(0);
     expect(second.problem()).toBeNull();
+  });
+
+  it('writes nothing down once a listener has stopped it, though the step was on its way to a push', async () => {
+    const server = account();
+    await server.remote().push([made('from-server')]);
+    const tab = origin().tab();
+    const laptop = await openStore(tab);
+    tab.failWrites = true;
+    // What sync kept names a refused event the device no longer holds. The push would strike it from the list.
+    const kept = memory();
+    kept.text = JSON.stringify({ version: 1, settled: null, seen: null, sent: [], refused: ['gone'] });
+    const sync = start(server, laptop, { memory: kept });
+    // The pull couldn't save, and the entry signs out on hearing so.
+    sync.subscribe(() => sync.stop());
+    await sync.now();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(JSON.parse(kept.text ?? '')).toMatchObject({ refused: ['gone'] });
   });
 
   it('ends a wait for the lock: the sync asked for resolves, and the step never runs', async () => {
