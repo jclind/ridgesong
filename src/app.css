@@ -71,11 +71,11 @@ html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) {
   --screen-room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--top-band, 24px));
 }
 
-/* Home, the course, and the songbook start at the safe area, with no band: the space over
+/* Home, the course, the songbook, and You start at the safe area, with no band: the space over
    their top row is that row's own, 12 px of plain paper, so it can match the space under
    it. A 12 px bar still lies over it for iOS to find, below. `!important` is what beats the
    band src/shell/edge.ts writes on the root element. */
-html:has(#app > .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'])) {
+html:has(#app > .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'], [data-screen='you'])) {
   --top-band: 0px !important;
 }
 
@@ -159,11 +159,11 @@ html[data-top='cover'] #app::before {
   outline: none;
 }
 
-/* The top row of home, the course, and the songbook sticks to the top as the page scrolls. The screen clips what hangs off its
+/* The top row of home, the course, the songbook, and You sticks to the top as the page scrolls. The screen clips what hangs off its
    sides rather than hiding it, because a box that hides its overflow is the one a sticky
    row would stick to. It stops under the clock, and under the band from the Home
    Screen. In the frame the screen is the box that scrolls, and it starts below both. */
-#app .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook']) {
+#app .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'], [data-screen='you']) {
   overflow: clip;
 }
 
@@ -176,6 +176,12 @@ html:is([data-top='bar'], [data-top='cover']) #app .hdr60 {
 }
 
 html[data-top='frame'] #app .hdr60 {
+  top: 0;
+}
+
+/* The picture of a page that slides away is a box of its own, laid over the screen, with no
+   clock above it to stop under. Its top row stays where it was. */
+html #app .left62 > .hdr60 {
   top: 0;
 }
 

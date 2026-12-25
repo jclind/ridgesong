@@ -21,5 +21,7 @@ export function savedOf(ctx: Pick<Ctx, 'store'>, course: CourseSpec): Saved {
 }
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** A streak with its article: `a 12 day streak`, and `an 8`, `an 11`, or `an 18 day streak`, as it is said aloud. */
+export const aStreak = (days: number): string => `${/^(8|11(\d{3})*$|18(\d{3})*$)/.test(String(days)) ? 'an' : 'a'} ${days} day streak`;
 /** The three numbers as words, for the line after a restore and for a screen reader. */
-export const savedSaid = ({ lessons, cards, streak }: Saved): string => `${count(lessons, 'lesson')}, ${count(cards, 'card')}, a ${streak} day streak`;
+export const savedSaid = ({ lessons, cards, streak }: Saved): string => `${count(lessons, 'lesson')}, ${count(cards, 'card')}, ${aStreak(streak)}`;

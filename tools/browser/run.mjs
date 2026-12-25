@@ -13,7 +13,7 @@
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
  *    `--mode check`, and a production build ignores them.
  * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
- * 5. Three of the four tabs: home, the course, and the songbook, at five phone sizes, the space over
+ * 5. The four tabs: home, the course, the songbook, and You, at five phone sizes, the space over
  *    and under their top row, and the streak's icon.
  * 6. The checkpoint and the mastery test: their pages at each phone size, with the clock
  *    moved by hand, and each played through on the built app with real taps.
@@ -762,14 +762,14 @@ try {
     );
     // Every tab reloaded comes back to itself, in the build that ships.
     const reloads = [];
-    for (const address of ['#/', '#/course', '#/songbook']) {
+    for (const address of ['#/', '#/course', '#/songbook', '#/you']) {
       await open(`production/index.html${address}`);
       await a.send('Page.reload');
       await sleep(600);
       const now = await at();
       reloads.push(`${now.hash} ${now.stamp} ${now.tabs}`);
     }
-    note(same(reloads, ['#/ home true', '#/course course true', '#/songbook songbook true']), 'production build: each tab opens by its address and comes back to itself on a reload', JSON.stringify(reloads));
+    note(same(reloads, ['#/ home true', '#/course course true', '#/songbook songbook true', '#/you you true']), 'production build: each tab opens by its address and comes back to itself on a reload', JSON.stringify(reloads));
     const old = await open('check/index.html#sound');
     const older = await open('check/index.html#credits');
     note(old.hash === '#/sound' && old.stamp === 'sound' && old.h1 === 'Sound check' && older.hash === '#/credits' && older.stamp === 'credits', 'check build: the older addresses #sound and #credits still open their pages, and the address is rewritten in full', [JSON.stringify(old), JSON.stringify(older)]);
@@ -796,7 +796,7 @@ try {
       const rows = [];
       for (const inset of [0, 47, 54, 59]) {
         await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: inset } });
-        for (const place of ['#/', '#/course', '#/songbook']) {
+        for (const place of ['#/', '#/course', '#/songbook', '#/you']) {
           await a.goto('about:blank');
           await a.goto(`${site.url}/check/index.html?seed=lesson-3-done${place}`);
           await until(() => a.evaluate('return Boolean(document.querySelector(".hdr60"))'), `a top row at ${place}`);
@@ -805,7 +805,7 @@ try {
             const line = getComputedStyle(row, '::after');
             const spaces = () => {
               const foot = row.getBoundingClientRect().bottom - Number.parseFloat(line.bottom) - Number.parseFloat(line.height);
-              return [...row.querySelectorAll('.chip, .sec60')].map((chip) => { const box = chip.getBoundingClientRect(); return [box.top - args.inset, foot - box.bottom].join('+'); });
+              return [...row.querySelectorAll('.chip, .sec60, #gear')].map((chip) => { const box = chip.getBoundingClientRect(); return [box.top - args.inset, foot - box.bottom].join('+'); });
             };
             const topbar = document.querySelector('#topbar').getBoundingClientRect();
             const atTop = spaces();
@@ -815,7 +815,7 @@ try {
         }
       }
       if (script) await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier });
-      note(rows.every((row) => row.spaces === '12+12' && row.line === '1px' && (fromHome ? row.over === 12 : row.bar === 0)), `the top row at ${width} by ${height}, ${fromHome ? 'from the Home Screen' : 'in a browser tab'}: 12 px over the chips and 12 px under, on home, the course, and the songbook, with a safe area of 0, 47, 54, and 59 px`, rows.filter((row) => row.spaces !== '12+12').map((row) => JSON.stringify(row)));
+      note(rows.every((row) => row.spaces === '12+12' && row.line === '1px' && (fromHome ? row.over === 12 : row.bar === 0)), `the top row at ${width} by ${height}, ${fromHome ? 'from the Home Screen' : 'in a browser tab'}: 12 px over the chips and 12 px under, on home, the course, the songbook, and You with its gear, with a safe area of 0, 47, 54, and 59 px`, rows.filter((row) => row.spaces !== '12+12').map((row) => JSON.stringify(row)));
     }
   }
   await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });

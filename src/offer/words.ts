@@ -8,7 +8,7 @@
  * device in their hand.
  */
 import type { AccountFailure, AccountState, Lasting } from '../core/account';
-import { count } from './saved';
+import { aStreak, count } from './saved';
 import type { Saved } from './saved';
 
 /** Where progress is kept: a browser's storage, or the app on an iPhone. The app runs on no other device. */
@@ -31,9 +31,9 @@ export const pushHead = ({ streak }: Counted): string => (streak > 0 ? 'Create a
 /** What the learner has that an account would keep, counted, and where it is now. The row after a lesson says this, since nothing else on that page shows the numbers. */
 export function countedLine({ lessons, streak }: Counted, place: Place): string {
   const { on } = NAMES[place];
-  if (lessons > 0 && streak > 0) return `${count(lessons, 'lesson')} and a ${streak} day streak are saved only ${on}.`;
+  if (lessons > 0 && streak > 0) return `${count(lessons, 'lesson')} and ${aStreak(streak)} are saved only ${on}.`;
   if (lessons > 0) return `${count(lessons, 'lesson')} ${lessons === 1 ? 'is' : 'are'} saved only ${on}.`;
-  if (streak > 0) return `A ${streak} day streak is saved only ${on}.`;
+  if (streak > 0) return `${aStreak(streak).replace(/^a/, 'A')} is saved only ${on}.`;
   return onlyLine(place);
 }
 

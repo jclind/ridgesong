@@ -13,6 +13,13 @@ describe('the push to make an account', () => {
     expect(countedLine({ lessons: 11, streak: 12 }, 'browser')).toBe('11 lessons and a 12 day streak are saved only in this browser.');
   });
 
+  it('says an 8, an 11, and an 18 day streak, as they are said aloud', () => {
+    for (const [days, said] of [[8, 'an 8'], [11, 'an 11'], [18, 'an 18'], [80, 'an 80'], [800, 'an 800'], [1, 'a 1'], [10, 'a 10'], [12, 'a 12'], [81, 'an 81'], [110, 'a 110'], [118, 'a 118'], [180, 'a 180']] as const) {
+      expect(countedLine({ lessons: 3, streak: days }, 'phone'), String(days)).toBe(`3 lessons and ${said} day streak are saved only on this iPhone.`);
+    }
+    expect(countedLine({ lessons: 0, streak: 8 }, 'browser')).toBe('An 8 day streak is saved only in this browser.');
+  });
+
   it('counts one lesson and a one day streak in the singular', () => {
     expect(countedLine({ lessons: 1, streak: 1 }, 'phone')).toBe('1 lesson and a 1 day streak are saved only on this iPhone.');
     expect(countedLine({ lessons: 1, streak: 0 }, 'phone')).toBe('1 lesson is saved only on this iPhone.');

@@ -2037,7 +2037,7 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .go12.late:not(.ready) .keep99 { visibility: hidden; }
 }
 /* -- You: the page's own rules go between this line and the next. -- */
-.you99 { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.you99 { display: flex; flex-direction: column; gap: 12px; padding: 12px 0 16px; }
 .you99 > .push99, .you99 > .warn99, .you99 > .warn99 + * { margin-top: 0; }
 .block99 { display: block; padding: 16px 14px 14px; border-radius: 24px; background: var(--card); color: var(--ink); text-decoration: none; }
 .block99:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
