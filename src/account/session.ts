@@ -32,8 +32,8 @@ export interface AccountOptions {
   readonly sync: () => Promise<SyncKit>;
   /** Forgets what sync kept of the server for one account. */
   readonly forget: (account: string) => Promise<void>;
-  /** Which account this device's progress has joined, and a way to clear it. */
-  readonly device: SyncDevice & { clear(): Promise<void> };
+  /** Which account this device's progress has joined, and a way to forget it, which forgets only the account it is handed. */
+  readonly device: SyncDevice & { clear(account: string): Promise<void> };
   /**
    * The ID of the account signed in on this device, kept where reading it loads nothing. It
    * is how a visit knows to load the server's code, and how a visit by a learner who never
@@ -533,8 +533,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
           }
         }
         // The next account to sign in here meets a device that has joined nobody. A device that had joined some other account still has.
-        const holder = await device.read().catch(() => null);
-        if (holder === was) await device.clear().catch(() => {});
+        await device.clear(was).catch(() => {});
         if (readHint() === HINT_CHANGING) keep(null);
         await leave(true);
         return OK;

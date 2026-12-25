@@ -44,7 +44,8 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
   const joined = {
     read: () => Promise.resolve(keys.get(DEVICE) ?? null),
     write: (account: string) => Promise.resolve(void keys.set(DEVICE, account)),
-    clear: () => {
+    clear: (account: string) => {
+      if (keys.get(DEVICE) !== account) return Promise.resolve();
       w.log.push('clear device');
       keys.delete(DEVICE);
       return Promise.resolve();

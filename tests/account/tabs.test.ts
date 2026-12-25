@@ -110,7 +110,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const device = {
     read: opts.useWebDevice ? webDevice.read : () => Promise.resolve(storage().getItem('ridgesong.sync')),
     write: opts.wrapDeviceWrite ? opts.wrapDeviceWrite(rawWrite) : rawWrite,
-    clear: opts.useWebDevice ? webDevice.clear : () => Promise.resolve(void storage().removeItem('ridgesong.sync')),
+    clear: opts.useWebDevice ? webDevice.clear : (account: string) => Promise.resolve(void (storage().getItem('ridgesong.sync') === account && storage().removeItem('ridgesong.sync'))),
   };
   const starts: string[] = [];
   const hooks = { wake: () => {} };

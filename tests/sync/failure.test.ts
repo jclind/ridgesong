@@ -31,7 +31,10 @@ describe("forgetting what sync kept", () => {
     expect(kept.getItem(`${SYNC_PREFIX}alice`)).toBeNull();
     expect(kept.getItem(`${SYNC_PREFIX}bob`)).toBe('b');
     expect(kept.getItem(SYNC_DEVICE_KEY)).toBe('alice');
-    await webSyncDevice(() => kept).clear();
+    // Asked to forget an account the device isn't joined to, it forgets nothing.
+    await webSyncDevice(() => kept).clear('bob');
+    expect(await webSyncDevice(() => kept).read()).toBe('alice');
+    await webSyncDevice(() => kept).clear('alice');
     expect(await webSyncDevice(() => kept).read()).toBeNull();
     expect(kept.getItem(`${SYNC_PREFIX}bob`)).toBe('b');
   });
@@ -49,7 +52,7 @@ describe("forgetting what sync kept", () => {
     await mine.write('alice');
     expect(await theirs.read()).toBe('alice');
     // The account is deleted in this tab. The other tab hears the key written, with nothing in it.
-    await mine.clear();
+    await mine.clear('alice');
     const tell = (event: Partial<StorageEvent>) => heard.forEach((listener) => listener(event as StorageEvent));
     tell({ key: SYNC_DEVICE_KEY, newValue: texts.get(SYNC_DEVICE_KEY) ?? null });
     expect(await mine.read()).toBeNull();
@@ -65,7 +68,7 @@ describe("forgetting what sync kept", () => {
     texts.clear();
     tell({ key: null });
     expect(texts.get(SYNC_DEVICE_KEY)).toBe('carol');
-    await mine.clear();
+    await mine.clear('carol');
     tell({ key: SYNC_DEVICE_KEY, newValue: '' });
     texts.clear();
     // A tab that heard nothing forgets at its next read all the same.
@@ -73,7 +76,7 @@ describe("forgetting what sync kept", () => {
     const third = webSyncDevice(() => late);
     await mine.write('bob');
     expect(await third.read()).toBe('bob');
-    await mine.clear();
+    await mine.clear('bob');
     expect(await third.read()).toBeNull();
     texts.clear();
     expect(await third.read()).toBeNull();
@@ -90,10 +93,12 @@ describe("forgetting what sync kept", () => {
     const device = backendSyncDevice(app);
     await device.write('alice');
     disk.broken = true;
-    await expect(device.clear()).rejects.toThrow('disk');
+    await expect(device.clear('alice')).rejects.toThrow('disk');
     expect(await device.read()).toBe('alice');
     disk.broken = false;
-    await device.clear();
+    await device.clear('bob');
+    expect(await device.read()).toBe('alice');
+    await device.clear('alice');
     expect(await device.read()).toBeNull();
     expect(files.size).toBe(0);
   });
@@ -103,6 +108,6 @@ describe("forgetting what sync kept", () => {
       throw new Error('blocked');
     };
     await expect(forgetSyncMemory(blocked, 'alice')).rejects.toThrow('blocked');
-    await expect(webSyncDevice(blocked).clear()).rejects.toThrow('blocked');
+    await expect(webSyncDevice(blocked).clear('alice')).rejects.toThrow('blocked');
   });
 });

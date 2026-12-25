@@ -8,7 +8,7 @@
  * and the account itself read, write, and clear that one. On the web it is `webSyncDevice`
  * on the window, which puts the account back when `localStorage` is cleared under the page.
  * In the iOS app it is `backendSyncDevice` on the app's own files, and there sync is always
- * handed a lock, since a file answers later than `localStorage`.
+ * handed a lock, the page's own, since a file answers later than `localStorage`.
  */
 import { AccountError } from '../core/account';
 import type { Account } from '../core/account';
@@ -36,8 +36,9 @@ export interface WebAccountOptions {
 
 /**
  * A lock for a page that is the only one on its storage, as the app's web view is: one
- * holder at a time, in the order asked. The app hands sync this where the web view has no
- * lock manager, so sync never runs there without a lock.
+ * holder at a time, in the order asked. The app hands sync this one and not the web view's
+ * lock manager, which a web view may lack or refuse to answer, so sync never runs there
+ * without a lock.
  */
 export function pageLocks(): SyncLocks {
   const last = new Map<string, Promise<unknown>>();
@@ -89,13 +90,10 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
   const device = files ? backendSyncDevice(files) : webSyncDevice(storage, win);
   const own = files ? pageLocks() : null;
   if (!files) {
-    // The web's record remembers the account only once it has read it, and a page that opened signed out reads it at
-    // no other time. So it is read as the page opens, and again each time the store changes: a `localStorage` cleared
-    // under the page gets the account back by the time the store has saved its progress again, even when the try
-    // made at the clearing failed.
-    const look = () => void device.read().catch(() => {});
-    look();
-    store.subscribe(look);
+    // The web's record put the account back when it heard `localStorage` was cleared. A page can miss hearing it, and
+    // the try can fail. So the record is read again each time the store changes, and the account is back by the time
+    // the store has saved its progress again.
+    store.subscribe(() => void device.read().catch(() => {}));
   }
   return createAccount({
     store,
@@ -103,7 +101,7 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
     sync: async () => {
       const { startSync, LOCK_WAIT, SYNC_LOCK } = await import('../sync/sync');
       const manager = win.navigator.locks as LockManager | undefined;
-      const locks: SyncLocks | null = manager ? { request: (name, run) => manager.request(name, run) } : own;
+      const locks: SyncLocks | null = own ?? (manager ? { request: (name, run) => manager.request(name, run) } : null);
       // A clock a changed device clock can't move while the page is open.
       const now = () => win.performance.timeOrigin + win.performance.now();
       return {

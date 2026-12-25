@@ -200,34 +200,42 @@ describe("the device's account, as the page wires it", () => {
     expect(new Set(handed.map((options) => options.device)).size).toBe(1);
   });
 
-  it("in the app always hands sync a lock: the web view's, and one the page keeps where the web view has none", async () => {
+  it("in the app always hands sync a lock, one the page keeps, whether or not the web view has a lock manager or will answer one", async () => {
     const w = world();
-    const store = await openStore();
-    store.record('theory', answer);
-    const bare = page(new Map(), { locks: false });
-    const account = webAccount({ win: bare.win, store, server: () => Promise.resolve(w.server(() => 'alice')), files: appFiles() });
-    expect(await account.signIn()).toEqual({ ok: true });
-    await until(() => syncOf(account) === 'ok', 'it syncs');
-    const locks = handed[0]?.locks;
-    expect(locks).toBeTruthy();
-    // It is a lock: the second asker starts after the first is over.
-    const log: string[] = [];
-    let end = () => {};
-    void locks?.request('ridgesong.sync', () => new Promise<void>((resolve) => (end = () => resolve(void log.push('first over')))));
-    void locks?.request('ridgesong.sync', () => Promise.resolve(void log.push('second')));
-    await tick();
-    expect(log).toEqual([]);
-    end();
-    await tick();
-    expect(log).toEqual(['first over', 'second']);
-    await account.signOut();
-    // With a lock manager, every step asks it.
+    /** A web view whose lock manager refuses every request, as one that won't let the page have it does. */
+    const refusing = page();
+    Object.assign(refusing.win.navigator, { locks: { request: () => Promise.reject(new Error('SecurityError')) } });
+    for (const view of [page(new Map(), { locks: false }), page(), refusing]) {
+      handed.length = 0;
+      const store = await openStore();
+      store.record('theory', answer);
+      const account = webAccount({ win: view.win, store, server: () => Promise.resolve(w.server(() => 'alice')), files: appFiles() });
+      expect(await account.signIn()).toEqual({ ok: true });
+      await until(() => syncOf(account) === 'ok', 'it syncs');
+      const locks = handed[0]?.locks;
+      expect(locks).toBeTruthy();
+      // It is a lock: the second asker starts after the first is over.
+      const log: string[] = [];
+      let end = () => {};
+      void locks?.request('ridgesong.sync', () => new Promise<void>((resolve) => (end = () => resolve(void log.push('first over')))));
+      void locks?.request('ridgesong.sync', () => Promise.resolve(void log.push('second')));
+      await tick();
+      expect(log).toEqual([]);
+      end();
+      await tick();
+      expect(log).toEqual(['first over', 'second']);
+      // The web view's own manager is not what holds it.
+      expect(view.asked).toEqual([]);
+      await account.signOut();
+    }
+    // On the web the browser's lock manager is asked, and a browser with none goes without, as the contract says.
+    handed.length = 0;
     const full = page();
-    const next = webAccount({ win: full.win, store: await openStore(), server: () => Promise.resolve(w.server(() => 'alice')), files: appFiles() });
+    const next = webAccount({ win: full.win, store: await openStore(), server: () => Promise.resolve(w.server(() => 'alice')) });
     expect(await next.signIn()).toEqual({ ok: true });
     await until(() => syncOf(next) === 'ok', 'it syncs');
     expect(full.asked).toContain('ridgesong.sync');
-    // On the web a browser with no lock manager goes without, as the contract says.
+    await next.signOut();
     handed.length = 0;
     const old = page(new Map(), { locks: false });
     const web = webAccount({ win: old.win, store: await openStore(), server: () => Promise.resolve(w.server(() => 'alice')) });

@@ -32,8 +32,12 @@ export function webSyncMemory(storage: () => Storage, uid: string): SyncMemory {
 /** Forgets what sync kept of the server for one account. Signing out and deleting an account do this. */
 export const forgetSyncMemory = (storage: () => Storage, uid: string): Promise<void> => Promise.resolve().then(() => storage().removeItem(SYNC_PREFIX + uid));
 
-/** The device's account, with a way to forget it on purpose. Deleting an account does that, so the next one to sign in joins unasked. */
-export type KeptDevice = SyncDevice & { clear(): Promise<void> };
+/**
+ * The device's account, with a way to forget it on purpose. Deleting an account does that, so
+ * the next one to sign in joins unasked. `clear` is handed the account that was deleted and
+ * forgets only that one: a device handed to somebody else since stays theirs.
+ */
+export type KeptDevice = SyncDevice & { clear(account: string): Promise<void> };
 
 /**
  * What the key holds once the device's account was forgotten on purpose. A key that is gone
@@ -57,7 +61,9 @@ const remembered = new WeakMap<object, string>();
  * would take it with no question asked.
  *
  * `clear` forgets the account on purpose. It writes the key with nothing in it, which no
- * page puts an account back over, and every page that reads or hears of it forgets too.
+ * page puts an account back over, and every page that reads or hears of it forgets too. It
+ * looks at the key and writes it in one go, with nothing awaited between, so another tab
+ * can't hand the device to somebody else in the middle.
  */
 export function webSyncDevice(storage: () => Storage, events?: Pick<Window, 'addEventListener'>): KeptDevice {
   const read = (): string | null => {
@@ -76,6 +82,14 @@ export function webSyncDevice(storage: () => Storage, events?: Pick<Window, 'add
     box.setItem(SYNC_DEVICE_KEY, before);
     return before;
   };
+  if (events) {
+    // The page's own record looks once as it is made. A page that opens signed out reads it at no other time, and would have nothing to put back.
+    try {
+      read();
+    } catch {
+      // Blocked. The next read tries again.
+    }
+  }
   events?.addEventListener('storage', (event: StorageEvent) => {
     // A cleared store names no key, and another tab that removed this one names it with nothing new under it: the
     // account goes back. A tab that wrote the key, with an account or to forget one, is followed.
@@ -100,8 +114,9 @@ export function webSyncDevice(storage: () => Storage, events?: Pick<Window, 'add
         box.setItem(SYNC_DEVICE_KEY, account);
         remembered.set(box, account);
       }),
-    clear: () =>
+    clear: (account) =>
       Promise.resolve().then(() => {
+        if (read() !== account) return;
         const box = storage();
         box.setItem(SYNC_DEVICE_KEY, FORGOTTEN);
         remembered.delete(box);
@@ -116,8 +131,15 @@ export function webSyncDevice(storage: () => Storage, events?: Pick<Window, 'add
  * so a file write that failed, or a `localStorage` that iOS rolled back, would leave the two
  * naming different accounts, and the wrong one could be read. A file is written whole or not
  * at all, and one that can't be read or written makes sync say `failed` and wait. Nothing
- * clears a file under the app, so `clear` removes it.
+ * clears a file under the app, so `clear` removes it. The app has one page, and that page
+ * starts no sync while it deletes an account, so nothing writes between the look and the removal.
  */
 export function backendSyncDevice(files: Pick<StorageBackend, 'read' | 'write' | 'remove'>): KeptDevice {
-  return { read: () => files.read(SYNC_DEVICE_KEY), write: (account) => files.write(SYNC_DEVICE_KEY, account), clear: () => files.remove(SYNC_DEVICE_KEY) };
+  return {
+    read: () => files.read(SYNC_DEVICE_KEY),
+    write: (account) => files.write(SYNC_DEVICE_KEY, account),
+    clear: async (account) => {
+      if ((await files.read(SYNC_DEVICE_KEY)) === account) await files.remove(SYNC_DEVICE_KEY);
+    },
+  };
 }
