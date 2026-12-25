@@ -24,8 +24,8 @@ export interface SyncKit {
 }
 
 export interface AccountOptions {
-  /** Saved progress. The account only asks whether there is any, and whether the store could read what is there. */
-  readonly store: Pick<Store, 'carried' | 'problem'>;
+  /** Saved progress. The account only asks whether there is any, whether the store could read what is there, and whether it has finished reading. */
+  readonly store: Pick<Store, 'carried' | 'problem' | 'settled'>;
   /** Loads the server's side. Asked for only when a learner signs in, or signed in on an earlier visit. */
   readonly server: () => Promise<Server>;
   /** Loads the sync loop, the same way. */
@@ -239,6 +239,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       mine.deciding = true;
       void inTurn(async () => {
         // Joining starts sync again, and this run with it. Until then it stays undecided, so the question never shows for a moment.
+        // The store settles first: what another tab saved may still be on its way into this tab's store, which looks empty until it is in.
+        await options.store.settled();
         if (run === mine && who === account && bare()) return join();
         mine.deciding = false;
         tell();

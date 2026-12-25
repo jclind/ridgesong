@@ -4,8 +4,10 @@ import type { Account } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
+import type { Streams } from '../../src/store/codec';
 import type { SyncLocks, SyncOptions } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
+import type { Origin } from '../support/origin';
 import { world } from '../support/servers';
 
 /** What each sync the account started was handed, by the real `startSync`, which still runs. */
@@ -93,7 +95,8 @@ describe('work that runs alone on the device', () => {
 const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
 const answer: EventDraft = { type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: true };
 const NOW = Date.parse('2026-12-23T15:00:00Z');
-const openStore = (): Promise<Store> => createStore({ backend: origin().tab(), now: () => NOW, timeZone: 'America/New_York', locks: fakeLocks() });
+const storeOn = (saved: Origin, streams?: Streams): Promise<Store> => createStore({ backend: saved.tab(), now: () => NOW, timeZone: 'America/New_York', locks: fakeLocks(), ...(streams ? { streams } : {}) });
+const openStore = (): Promise<Store> => storeOn(origin());
 const until = async (done: () => boolean, what = 'it') => {
   for (let wait = 0; wait < 400 && !done(); wait++) await new Promise((resolve) => setTimeout(resolve, 1));
   expect(done(), what).toBe(true);
@@ -243,5 +246,123 @@ describe("the device's account, as the page wires it", () => {
     await after;
     await other;
     expect(log).toEqual(['other', 'after']);
+  });
+});
+
+describe("whose progress a device holds, when the page can't see it", () => {
+  /** Signs the second learner in, and says what they were shown once sync has settled on something. */
+  const second = async (bob: Account) => {
+    expect(await bob.signIn()).toEqual({ ok: true });
+    await until(() => ['ok', 'asking'].includes(syncOf(bob) ?? ''), 'the second account syncs or is asked');
+    return bob.state();
+  };
+
+  it('a page that opened signed out remembers the account all the same, so site data cleared under it leaves the next learner asked', async () => {
+    const w = world();
+    const saved = origin();
+    const store = await storeOn(saved);
+    store.record('theory', answer);
+    const first = page();
+    const alice = webAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')) });
+    expect(await alice.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(alice) === 'ok', 'the first account syncs');
+    await alice.signOut();
+    // A later visit, signed out: a new page on the same storage, with the saved progress.
+    const next = page(first.items);
+    const later = await storeOn(saved);
+    const bob = webAccount({ win: next.win, store: later, server: () => Promise.resolve(w.server(() => 'bob')) });
+    await tick();
+    // The browser clears the site's data under it. The page still holds the progress, and saves it again at the next answer.
+    next.items.clear();
+    saved.texts.clear();
+    next.tell({ key: null });
+    later.record('theory', answer);
+    await later.settled();
+    expect(await second(bob)).toEqual({ status: 'signed-in', id: 'uid-bob', sync: 'asking' });
+    expect(w.held('uid-bob')).toEqual([]);
+  });
+
+  it('puts the account back by the time progress is saved again, when the first try at it failed', async () => {
+    const w = world();
+    const saved = origin();
+    const first = page();
+    const store = await storeOn(saved);
+    store.record('theory', answer);
+    const alice = webAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')) });
+    expect(await alice.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(alice) === 'ok', 'the first account syncs');
+    await alice.signOut();
+    // Site data is cleared under the open page, and for that moment nothing can be written.
+    const storage = first.win.localStorage;
+    const setItem = storage.setItem;
+    storage.setItem = () => {
+      throw new Error('storage blocked');
+    };
+    first.items.clear();
+    saved.texts.clear();
+    first.tell({ key: null });
+    storage.setItem = setItem;
+    expect(first.items.has('ridgesong.sync')).toBe(false);
+    // Storage is back. The next answer saves all the progress again, and the account with it.
+    store.record('theory', answer);
+    await store.settled();
+    await tick();
+    expect(first.items.get('ridgesong.sync')).toBe('uid-alice');
+    // The next visit, and another learner.
+    const next = page(first.items);
+    const bob = webAccount({ win: next.win, store: await storeOn(saved), server: () => Promise.resolve(w.server(() => 'bob')) });
+    expect(await second(bob)).toEqual({ status: 'signed-in', id: 'uid-bob', sync: 'asking' });
+    expect(w.held('uid-bob')).toEqual([]);
+  });
+
+  it("asks while this tab is still reading what another tab saved: a store that hasn't finished is not a device with nothing on it", async () => {
+    let arrive = () => {};
+    let release = () => {};
+    const arrived = new Promise<void>((resolve) => (arrive = resolve));
+    const waiting = new Promise<void>((resolve) => (release = resolve));
+    /** Decompression that stops partway until it is let go, as a slow phone's does. */
+    class Slow {
+      readonly writable: WritableStream<Uint8Array>;
+      readonly readable: ReadableStream<Uint8Array>;
+      constructor(format: CompressionFormat) {
+        const real = new DecompressionStream(format);
+        this.writable = real.writable as WritableStream<Uint8Array>;
+        this.readable = (real.readable as ReadableStream<Uint8Array>).pipeThrough(
+          new TransformStream<Uint8Array, Uint8Array>({
+            async transform(chunk, out) {
+              arrive();
+              await waiting;
+              out.enqueue(chunk);
+            },
+          }),
+        );
+      }
+    }
+    const saved = origin();
+    const w = world();
+    // Two tabs open on a device with nothing saved.
+    const hers = await storeOn(saved);
+    const his = await storeOn(saved, { CompressionStream, DecompressionStream: Slow as unknown as typeof DecompressionStream });
+    const first = page();
+    const alice = webAccount({ win: first.win, store: hers, server: () => Promise.resolve(w.server(() => 'alice')) });
+    expect(await alice.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(alice) === 'ok', 'the first account syncs');
+    hers.record('theory', answer);
+    await hers.settled();
+    // The other tab has heard of the save and is still reading it when she signs out and he signs in there.
+    await arrived;
+    await alice.signOut();
+    expect(his.carried()).toEqual([]);
+    expect(his.problem()).toBeNull();
+    const next = page(first.items);
+    const bob = webAccount({ win: next.win, store: his, server: () => Promise.resolve(w.server(() => 'bob')) });
+    expect(await bob.signIn()).toEqual({ ok: true });
+    // Long enough for a device taken for bare to be joined.
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(next.items.get('ridgesong.sync')).toBe('uid-alice');
+    release();
+    await until(() => ['ok', 'asking'].includes(syncOf(bob) ?? ''), 'the second account syncs or is asked');
+    expect(bob.state()).toEqual({ status: 'signed-in', id: 'uid-bob', sync: 'asking' });
+    expect(w.held('uid-bob')).toEqual([]);
   });
 });

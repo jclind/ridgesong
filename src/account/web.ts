@@ -88,6 +88,15 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
   // One for the page. A second would not know what the first remembers of a cleared `localStorage`.
   const device = files ? backendSyncDevice(files) : webSyncDevice(storage, win);
   const own = files ? pageLocks() : null;
+  if (!files) {
+    // The web's record remembers the account only once it has read it, and a page that opened signed out reads it at
+    // no other time. So it is read as the page opens, and again each time the store changes: a `localStorage` cleared
+    // under the page gets the account back by the time the store has saved its progress again, even when the try
+    // made at the clearing failed.
+    const look = () => void device.read().catch(() => {});
+    look();
+    store.subscribe(look);
+  }
   return createAccount({
     store,
     server,
