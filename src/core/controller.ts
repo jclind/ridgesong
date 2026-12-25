@@ -24,8 +24,14 @@ export interface Route {
 export interface Navigation<Any extends Route = Route> {
   /** Shows another screen. `replace` swaps the current entry, so Back skips it. */
   go(to: Any, options?: { readonly replace?: boolean }): void;
-  /** Goes to the screen before this one, or to the app's first screen when there is none. */
-  back(): void;
+  /**
+   * Goes to the screen before this one, or to the app's first screen when there is none.
+   * Handed a route, it goes back to the nearest screen under this one that is that route, so
+   * the screens between are under it no more and Back from there never opens them. With no
+   * such screen under this one, the route takes the place of this screen and of the screens
+   * of the same name right under it, as Settings is under one of its own pages.
+   */
+  back(to?: Any): void;
   /** The address for a route, for the `href` of a real link. Treat it as opaque. */
   href(to: Any): string;
 }

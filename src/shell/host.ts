@@ -83,7 +83,7 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         route,
         nav: {
           go: (to, options) => void (gone || deps.nav.go(to, options)),
-          back: () => void (gone || deps.nav.back()),
+          back: (to) => void (gone || deps.nav.back(to)),
           href: (to) => deps.nav.href(to),
         },
         store: deps.store,

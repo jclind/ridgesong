@@ -200,7 +200,13 @@ await until(async () => (await laptop.tab.evaluate('return location.hash')) === 
   await until(async () => (await laptop.tab.evaluate('return location.hash')) === '#/you' && (await laptop.has('#apple')), 'You, signed out');
   const keys = await laptop.keys();
   const onServer = await held(alice);
-  note(rows.join('|') === 'Backup code|Sign outSigned in with Apple|Delete account' && asks === "Your progress stays in this browser, and what's saved to your account stays there." && same(keys, ['ridgesong.sync']) && (await laptop.stored('ridgesong.sync')) === alice && same(await ids(laptop), before) && same(onServer, before), 'signing out asks once, leaves progress on the device and on the server, and forgets all but which account the device joined', [`rows: ${rows.join(' | ')}`, `keys left: ${keys.join(', ')}`]);
+  // Back from You opens neither Settings nor the page that asked: both are behind it no more.
+  await laptop.tab.evaluate('history.back()');
+  await sleep(400);
+  const under = await laptop.tab.evaluate('return location.hash');
+  await laptop.go('#/you');
+  await until(() => laptop.has('#apple'), 'You again');
+  note(rows.join('|') === 'Backup code|Sign outSigned in with Apple|Delete account' && !under.startsWith('#/settings') && asks === "Your progress stays in this browser, and what's saved to your account stays there." && same(keys, ['ridgesong.sync']) && (await laptop.stored('ridgesong.sync')) === alice && same(await ids(laptop), before) && same(onServer, before), 'signing out asks once, leaves progress on the device and on the server, forgets all but which account the device joined, and leaves nothing of Settings under You', [`rows: ${rows.join(' | ')}`, `keys left: ${keys.join(', ')}`, `Back from You opens ${under}`]);
   // Back in as the same account: no question, since the device joined it before.
   await laptop.click('#apple');
   await laptop.signedIn();

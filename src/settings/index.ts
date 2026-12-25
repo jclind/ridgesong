@@ -301,14 +301,22 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       failed = null;
       draw();
       void work().finally(() => {
+        if (leaving) return;
         busy = false;
         if (!ctx.signal.aborted) draw();
       });
     };
-    /** Goes to You, which says `words` as it arrives. */
+    /** True once the page is on its way to You. The move takes a moment, and nothing is drawn or followed in it. */
+    let leaving = false;
+    /**
+     * Goes to You, which says `words` as it arrives. Back to the You this came from, where
+     * there is one, so Settings and this page are under it no more: Back from You must never
+     * open the page that asked, for an account that is gone.
+     */
     const toYou = (words: string) => {
+      leaving = true;
       arrival?.leave(words);
-      ctx.nav.go({ name: 'you' }, { replace: true });
+      ctx.nav.back({ name: 'you' });
     };
     const onSignOut = () => during(async () => {
       await ctx.account.signOut();
@@ -361,6 +369,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (!pasting && page !== 'reminder') draw();
     });
     const stopAccount = ctx.account.subscribe(() => {
+      if (leaving) return;
       const now = ctx.account.state();
       // Signed out from under a page that acts on the account, in another tab or by the server: there is no account here to act on.
       // Back, to Settings under it. Putting Settings in this page's place would leave two of it, and Back would seem to do nothing.

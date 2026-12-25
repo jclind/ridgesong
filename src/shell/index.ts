@@ -67,7 +67,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
   // The host and the router need each other: the host's screens navigate, and the router's changes mount screens.
   const nav: Navigation<AppRoute> = {
     go: (to, options) => router.nav.go(to, options),
-    back: () => router.nav.back(),
+    back: (to) => router.nav.back(to),
     href: (to) => router.nav.href(to),
   };
   const host = createHost<AppRoute>({

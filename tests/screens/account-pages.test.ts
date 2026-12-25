@@ -324,12 +324,19 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true), said });
       const you = youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', said });
 
+      /** How the page asked to leave. It must ask to go back to You, so the router leaves Settings and this page behind. */
+      const asked: string[] = [];
       const nav: Navigation<AppRoute> = {
         go(to) {
+          asked.push(`go ${to.name}`);
           if (to.name === 'you') host.show(you, to);
           else if (to.name === 'settings') host.show(settings, to);
         },
-        back: () => {},
+        // The router goes back to the You under Settings. Here there is no history, so You is shown in its place.
+        back(to) {
+          asked.push(`back ${to?.name ?? ''}`);
+          if (to?.name === 'you') host.show(you, to);
+        },
         href: (to) => `#/${to.name}`,
       };
       const host = createHost<AppRoute>({ el, nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
@@ -341,6 +348,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       clock.advance(LIVE_GAP + 10);
 
       expect(lines.polite.textContent, page).toContain(expected);
+      expect(asked, page).toEqual(['back you']);
       host.dispose();
     }
   });
