@@ -1,0 +1,376 @@
+/**
+ * Settings, behind You's gear: what a learner rarely needs. The daily reminder, in the app.
+ * The backup code, out and back in. With an account, Sign out and Delete account. At the
+ * foot, small: the credits, an address to write to, and the build.
+ *
+ * Each row opens a page with one job. Sign out and Delete account each open a page that
+ * says what the tap leaves and what it takes, and asks once. The page is plain rows, so
+ * nothing here needs explaining twice.
+ */
+import type { Cancel, Mount } from '../core/controller';
+import type { RestoreResult, StoreProblem } from '../core/storage';
+import type { CourseSpec } from '../engine/course';
+import { appleButton, watchApple } from '../offer/apple';
+import { savedOf, savedSaid } from '../offer/saved';
+import type { Saved } from '../offer/saved';
+import { SIGNED_IN, placeName, placeOn, removeLine, removeSaid, signOutLine } from '../offer/words';
+import type { Place } from '../offer/words';
+import { esc, pill, pillLink, round } from '../shell/parts';
+import { HOME } from '../shell/routes';
+import type { AppRoute, SettingsRoute } from '../shell/routes';
+import { reminderPage, reminderValue } from './reminder';
+
+export interface SettingsOptions {
+  readonly course: CourseSpec;
+  /** The short commit this build was made from. */
+  readonly build: string;
+  /** Where a learner writes to. */
+  readonly contact: string;
+  /** Puts text on the clipboard and says whether it got there. Called inside the tap, since a browser copies nowhere else. */
+  readonly copy: (text: string) => Promise<boolean>;
+  /** Where progress is kept: a browser's storage, or the app on an iPhone. Left out, a browser. */
+  readonly place?: Place;
+  /** True in a build that has the privacy page, which links to it from the foot. */
+  readonly privacy?: string;
+}
+
+/** How long the button says Copied, in ms. */
+export const COPIED_FOR = 2400;
+
+const TICK = '<svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"><path d="M5 11.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+/** What the backup code's page says over the Copy button. Where the code goes back in is the same page, lower down, so it is named. */
+export const KEEP = 'The button copies a code that holds your progress. Keep it in your notes. Pasted under Restore from a code, on any device, it brings your progress back.';
+/** What it says with nothing saved: there is nothing to copy, only a code to bring in. */
+export const bringSaid = (place: Place): string => `Paste a backup code to bring your progress to ${placeName(place)}.`;
+
+/** What the page says after a code is pasted. */
+export function restoreSaid(result: RestoreResult, saved: Saved, problem: StoreProblem | null = null, place: Place = 'browser'): { readonly text: string; readonly good: boolean } {
+  const here = placeName(place).replace(/^t/, 'T');
+  // The code was read, and nothing kept it. Saying Restored would be untrue after a reload.
+  if (result.ok && problem === 'write-failed') return { good: false, text: `${here} couldn't save it. Free some storage space, then paste the code again.` };
+  // A newer build's text is saved here, and this page leaves it alone. The newer build loads on a reload and keeps the code.
+  if (result.ok && problem === 'newer-build') return { good: false, text: 'A newer Ridgesong saved your progress here. Reload this page, then paste the code again.' };
+  if (!result.ok) {
+    return result.reason === 'newer-build'
+      ? { good: false, text: 'That code is from a newer Ridgesong. Reload this page, then paste it again.' }
+      : { good: false, text: "That isn't a backup code. Copy the whole code, then paste it again." };
+  }
+  if (result.added === 0) return { good: true, text: `Nothing new in that code. ${here} already has it.` };
+  return { good: true, text: `Restored: ${savedSaid(saved)}.` };
+}
+
+/** A row: its name, and at its end a value and the arrow. */
+export const rowMarkup = (label: string, href: string, value = ''): string =>
+  `<a class="row79" href="${esc(href)}"><span><b>${esc(label)}</b></span>${value ? `<span class="val96">${esc(value)}${CHEVRON}</span>` : CHEVRON}</a>`;
+
+/** The foot: the links a learner rarely needs, small, and the build. */
+export function footMarkup(links: readonly { readonly label: string; readonly href: string }[], build: string): string {
+  return `<p class="foot99">${links.map(({ label, href }) => `<a href="${esc(href)}">${esc(label)}</a>`).join('')}<span>Build ${esc(build)}</span></p>`;
+}
+
+/** A page that asks once before it acts: what the tap leaves and takes, the button, and Cancel. `said` is what went wrong the last time. */
+export function confirmMarkup({ title, line, said = '' }: { readonly title: string; readonly line: string; readonly said?: string }): string {
+  return `<h1 class="title79">${esc(title)}</h1><p class="lead79">${esc(line)}</p><div class="two99"></div>${said ? `<p class="said79 bad" id="said">${esc(said)}</p>` : ''}`;
+}
+
+export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, AppRoute> {
+  const { course, build, contact, place = 'browser', privacy } = options;
+  return (el, ctx) => {
+    const doc = el.ownerDocument;
+    const page = ctx.route.params?.page;
+    const signedIn = () => ctx.account.state().status === 'signed-in';
+    const toSettings: AppRoute = { name: 'settings' };
+    // Only a signed-in learner has an account to leave or delete.
+    if ((page === 'signout' || page === 'delete') && !signedIn()) {
+      ctx.nav.go(toSettings, { replace: true });
+      return () => {};
+    }
+    let timers: Cancel[] = [];
+    // The code is made ahead of the tap. A copy that waits on anything is refused by Safari.
+    let code: string | null = null;
+    const make = () => void ctx.store.backupCode().then((made) => {
+      if (!ctx.signal.aborted) code = made;
+    });
+    /** True on the page a code is pasted into, so a change to what is saved doesn't redraw the box being typed in. */
+    const pasting = page === 'backup';
+    /** True when the page opened with nothing saved. It keeps that layout after a restore, so nothing moves under the learner. */
+    const startedEmpty = ctx.store.events(course.id).length === 0;
+    let said: { readonly text: string; readonly good: boolean } | null = null;
+    let restored = false;
+    let restoring = false;
+    let copyFailed = false;
+    let stopReminder: (() => void) | null = null;
+    /** True while a sign-out or a delete is under way, and what the last one said went wrong. */
+    let busy = false;
+    let failed: string | null = null;
+    /** On the page for a learner who has played before: true once they are in and their progress is on its way. */
+    let arriving = false;
+    /** The account a page that acts on one opened for. If another tab signs somebody else in, the button is not for them. */
+    const opened = ctx.account.state();
+    const stillTheirs = () => {
+      const now = ctx.account.state();
+      return opened.status === 'signed-in' && now.status === 'signed-in' && now.id === opened.id;
+    };
+
+    const make$ = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] => {
+      const made = doc.createElement(tag);
+      if (className) made.className = className;
+      if (text !== undefined) made.textContent = text;
+      return made;
+    };
+
+    /** Copy. Where a copy is refused, the code itself, to select by hand. */
+    const backup = (): HTMLElement => {
+      const box = make$('div', 'save79');
+      box.append(pill(doc, { label: 'Copy backup code', wide: true, id: 'copy' }));
+      if (copyFailed && code !== null) {
+        const text = make$('textarea', 'code79');
+        text.id = 'code-out';
+        text.readOnly = true;
+        text.rows = 3;
+        text.value = code;
+        text.setAttribute('aria-label', 'Your backup code');
+        box.append(make$('p', 'note79', "Copying didn't work here. Select all of this and copy it."), text);
+      }
+      return box;
+    };
+
+    /**
+     * The box a code is pasted into, its button, and what came of it. A code that added
+     * something leaves its result where the box was, so the button under it stays put.
+     */
+    const restore = (): HTMLElement => {
+      const box = make$('div', 'load79');
+      if (restored && said) {
+        const done = make$('p', 'said79 good done79', said.text);
+        done.id = 'said';
+        box.append(done, pillLink(doc, { label: 'Go home', wide: true, id: 'home', href: ctx.nav.href(HOME) }));
+        return box;
+      }
+      const text = make$('textarea', 'code79');
+      text.id = 'code';
+      text.rows = 3;
+      // A code adds to what is here. With something saved, the box says so, since Restore can read as replace.
+      text.placeholder = startedEmpty ? 'Paste a backup code' : "Paste a backup code. It adds to what's saved here.";
+      text.setAttribute('aria-label', 'Backup code');
+      text.autocapitalize = 'off';
+      text.spellcheck = false;
+      text.setAttribute('autocomplete', 'off');
+      text.setAttribute('autocorrect', 'off');
+      box.append(text, pill(doc, { label: 'Restore', wide: true, id: 'restore', disabled: true }));
+      if (said) {
+        const line = make$('p', `said79${said.good ? ' good' : ' bad'}`, said.text);
+        line.id = 'said';
+        box.append(line);
+      }
+      return box;
+    };
+
+    const top = (): HTMLElement => {
+      const row = make$('div', 'ltop');
+      row.append(round(doc, { label: 'Back', icon: 'back', id: 'back' }));
+      return row;
+    };
+
+    /** The two buttons of a page that asks once. */
+    const two = (body: HTMLElement, act: HTMLButtonElement) => {
+      act.disabled = busy;
+      body.querySelector('.two99')?.append(act, pill(doc, { label: 'Cancel', wide: true, ghost: true, id: 'cancel', disabled: busy }));
+    };
+
+    /** A page with one job, opened from a row. */
+    function subpage(): HTMLElement[] | null {
+      const body = make$('div', 'about79');
+      if (page === 'backup') {
+        // With nothing saved there is nothing to copy, only a code to bring in.
+        if (startedEmpty) body.append(make$('h1', 'title79', 'Backup code'), make$('p', 'lead79', bringSaid(place)), restore());
+        else body.append(make$('h1', 'title79', 'Backup code'), make$('p', 'lead79', KEEP), backup(), make$('h2', 'h99', 'Restore from a code'), restore());
+        return [top(), body];
+      }
+      if (page === 'reminder' && ctx.reminders.state().permission !== 'unavailable') {
+        body.classList.add('rem96');
+        stopReminder?.();
+        stopReminder = reminderPage(body, ctx, () => ctx.store.events(course.id));
+        return [top(), body];
+      }
+      if (page === 'signout') {
+        body.innerHTML = confirmMarkup({ title: 'Sign out?', line: signOutLine(place) });
+        two(body, pill(doc, { label: busy ? 'Signing out' : 'Sign out', wide: true, id: 'signout' }));
+        return [top(), body];
+      }
+      if (page === 'delete') {
+        body.innerHTML = confirmMarkup({ title: 'Delete your account?', line: removeLine(place), said: failed ?? '' });
+        const act = pill(doc, { label: busy ? 'Deleting' : 'Delete account', wide: true, id: 'delete' });
+        act.classList.add('del99');
+        two(body, act);
+        return [top(), body];
+      }
+      // For a learner who has played before, from the app's first page: their account, or a backup code.
+      if (page === 'played' && ctx.account.state().status !== 'unavailable') {
+        const signing = ctx.account.state().status === 'signing-in';
+        body.innerHTML = `<h1 class="title79">Played before?</h1><p class="lead79">${arriving ? 'Bringing your progress back.' : 'Sign in to bring back what you saved to your account.'}</p><div class="two99">${arriving ? '' : appleButton(signing || busy)}</div>${failed ? `<p class="said79 bad" id="said">${esc(failed)}</p>` : ''}`;
+        if (!arriving) body.querySelector('.two99')?.append(pillLink(doc, { label: 'I have a backup code', wide: true, ghost: true, id: 'to-backup', href: ctx.nav.href({ name: 'settings', params: { page: 'backup' } }) }));
+        return [top(), body];
+      }
+      return null;
+    }
+
+    function settings(): HTMLElement[] {
+      const body = make$('div', 'about79');
+      const reminder = ctx.reminders.state();
+      const to = (name: string) => ctx.nav.href({ name: 'settings', params: { page: name } });
+      const rows = [
+        // The daily reminder is the app's. A browser has none to set.
+        ...(reminder.permission === 'unavailable' ? [] : [rowMarkup('Daily reminder', to('reminder'), reminderValue(reminder))]),
+        rowMarkup('Backup code', to('backup')),
+        ...(signedIn() ? [rowMarkup('Sign out', to('signout'), SIGNED_IN), rowMarkup('Delete account', to('delete'))] : []),
+      ];
+      const links = [...(privacy ? [{ label: 'Privacy', href: privacy }] : []), { label: 'Credits', href: ctx.nav.href({ name: 'credits' }) }, { label: 'Contact', href: `mailto:${contact}` }];
+      body.innerHTML = `<h1 class="title79">Settings</h1><nav class="rows79" aria-label="Settings">${rows.join('')}</nav>${footMarkup(links, build)}`;
+      return [top(), body];
+    }
+
+    function draw() {
+      const typed = el.querySelector<HTMLTextAreaElement>('#code')?.value ?? '';
+      el.replaceChildren(...(subpage() ?? settings()));
+      const text = el.querySelector<HTMLTextAreaElement>('#code');
+      if (text && typed && !restored) {
+        text.value = typed;
+        el.querySelector<HTMLButtonElement>('#restore')?.removeAttribute('disabled');
+      }
+    }
+
+    async function onCopy(button: HTMLButtonElement) {
+      // Made ahead in every case but a tap in the first instant, which waits and may then be refused.
+      const text = code ?? (await ctx.store.backupCode());
+      code = text;
+      const ok = await options.copy(text);
+      if (ctx.signal.aborted) return;
+      if (!ok) {
+        copyFailed = true;
+        draw();
+        el.querySelector<HTMLTextAreaElement>('#code-out')?.select();
+        ctx.live.say("Copying didn't work here. Select all of the code and copy it.");
+        return;
+      }
+      copyFailed = false;
+      button.classList.add('done79');
+      button.innerHTML = `${TICK}Copied`;
+      ctx.live.say(`Backup code copied. Keep it somewhere other than ${placeName(place)}, like in your notes.`);
+      timers.forEach((cancel) => cancel());
+      timers = [ctx.clock.after(COPIED_FOR, () => {
+        button.classList.remove('done79');
+        button.textContent = 'Copy backup code';
+      })];
+    }
+
+    async function onRestore() {
+      const text = el.querySelector<HTMLTextAreaElement>('#code')?.value.trim() ?? '';
+      const button = el.querySelector<HTMLButtonElement>('#restore');
+      // One at a time: a second tap while the first is still reading would answer Nothing new over it.
+      if (!text || restoring) return;
+      restoring = true;
+      if (button) button.disabled = true;
+      let result: RestoreResult;
+      try {
+        result = await ctx.store.restore(text);
+      } finally {
+        restoring = false;
+      }
+      if (ctx.signal.aborted) return;
+      const problem = ctx.store.problem();
+      said = restoreSaid(result, savedOf(ctx, course), problem, place);
+      restored = result.ok && result.added > 0 && problem !== 'write-failed' && problem !== 'newer-build';
+      draw();
+      ctx.live.say(said.text, result.ok ? 'polite' : 'assertive');
+      if (!restored) el.querySelector<HTMLTextAreaElement>('#code')?.focus({ preventScroll: true });
+    }
+
+    /** One tap at a time on a page that acts on the account. */
+    const during = (work: () => Promise<void>) => {
+      if (busy) return;
+      busy = true;
+      failed = null;
+      draw();
+      void work().finally(() => {
+        busy = false;
+        if (!ctx.signal.aborted) draw();
+      });
+    };
+    const toYou = () => ctx.nav.go({ name: 'you' }, { replace: true });
+    const onSignOut = () => during(async () => {
+      await ctx.account.signOut();
+      if (ctx.signal.aborted) return;
+      ctx.live.say(`Signed out. Your progress is still ${placeOn(place)}.`);
+      toYou();
+    });
+    const onDelete = () => during(async () => {
+      const result = await ctx.account.remove();
+      if (ctx.signal.aborted) return;
+      if (result.ok) {
+        ctx.live.say(`Account deleted. Your progress is still ${placeOn(place)}.`);
+        return toYou();
+      }
+      // Signed out, or somebody else signed in, from another tab while the delete ran: there is no account here to try again on.
+      if (!stillTheirs()) return ctx.nav.go(toSettings, { replace: true });
+      failed = removeSaid(result.why);
+      if (failed) ctx.live.say(failed, 'assertive');
+    });
+
+    el.addEventListener('click', (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('#back') || target?.closest('#cancel')) return ctx.nav.back();
+      const copy = target?.closest<HTMLButtonElement>('#copy');
+      if (copy) return void onCopy(copy);
+      if (target?.closest('#restore')) return void onRestore();
+      if (target?.closest('#signout')) return onSignOut();
+      if (target?.closest('#delete')) return onDelete();
+    }, { signal: ctx.signal });
+    el.addEventListener('input', (event) => {
+      if (!(event.target instanceof HTMLTextAreaElement) || event.target.id !== 'code') return;
+      const button = el.querySelector<HTMLButtonElement>('#restore');
+      if (button) button.disabled = event.target.value.trim() === '';
+    }, { signal: ctx.signal });
+    if (page === 'played') {
+      watchApple(el, ctx, (now) => {
+        busy = now;
+        if (now) failed = null;
+        draw();
+      }, (result, why) => {
+        failed = why;
+        arriving = result.ok;
+        draw();
+      });
+    }
+    // The tap that deletes opens the way in again, and must wait for nothing, so the code it needs is asked for as the page opens.
+    if (page === 'delete') ctx.account.prepare();
+
+    make();
+    draw();
+    const unsubscribe = ctx.store.subscribe(() => {
+      make();
+      // What is saved changed under the page, in another tab or by a restore. A box being typed in is left alone, and so is the reminder's page, which draws itself.
+      if (!pasting && page !== 'reminder') draw();
+    });
+    const stopAccount = ctx.account.subscribe(() => {
+      const now = ctx.account.state();
+      // Signed out from under a page that acts on the account, in another tab or by the server: there is no account here to act on.
+      if ((page === 'signout' || page === 'delete') && !busy && !stillTheirs()) return ctx.nav.go(toSettings, { replace: true });
+      // In, and what the account holds has come down, or there was nothing to bring: home shows how things stand.
+      if (page === 'played' && arriving && now.status === 'signed-in' && now.sync !== 'starting') return ctx.nav.go(HOME, { replace: true });
+      // The account's two rows follow the account.
+      if (page === undefined || page === 'played') draw();
+    });
+    // The row's value follows the reminder, when the system's settings changed it while the app was away.
+    const stopRow = page === undefined ? ctx.reminders.subscribe(draw) : () => {};
+    return () => {
+      unsubscribe();
+      stopRow();
+      stopAccount();
+      stopReminder?.();
+      timers.forEach((cancel) => cancel());
+    };
+  };
+}

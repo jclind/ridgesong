@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { APPLE, appleButton } from '../../src/offer/apple';
+import { ASK_NO, ASK_YES, SIGNED_IN, askLine, askTitle, countedLine, offerWords, offersAccount, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
+
+describe('the push to make an account', () => {
+  it("counts the learner's own lessons and streak, and says where they are", () => {
+    expect(countedLine({ lessons: 11, streak: 12 }, 'phone')).toBe('11 lessons and a 12 day streak are saved only on this iPhone.');
+    expect(countedLine({ lessons: 11, streak: 12 }, 'browser')).toBe('11 lessons and a 12 day streak are saved only in this browser.');
+  });
+
+  it('counts one lesson and a one day streak in the singular', () => {
+    expect(countedLine({ lessons: 1, streak: 1 }, 'phone')).toBe('1 lesson and a 1 day streak are saved only on this iPhone.');
+    expect(countedLine({ lessons: 1, streak: 0 }, 'phone')).toBe('1 lesson is saved only on this iPhone.');
+  });
+
+  it('counts only what there is: no streak, no lesson, or neither', () => {
+    expect(countedLine({ lessons: 4, streak: 0 }, 'browser')).toBe('4 lessons are saved only in this browser.');
+    expect(countedLine({ lessons: 0, streak: 1 }, 'browser')).toBe('A 1 day streak is saved only in this browser.');
+    expect(countedLine({ lessons: 0, streak: 0 }, 'phone')).toBe('Your progress is saved only on this iPhone.');
+  });
+
+  it('promises to save a streak only when there is one', () => {
+    expect(pushHead({ lessons: 3, streak: 2 })).toBe('Create an account to save your streak');
+    expect(pushHead({ lessons: 3, streak: 0 })).toBe('Create an account to save your progress');
+  });
+
+  it('names the card, the cards, or with none the progress, on the page after a lesson', () => {
+    expect(offerWords({ cards: 1 })).toEqual({ head: "Don't lose your card", line: 'Create an account to keep it.' });
+    expect(offerWords({ cards: 2 })).toEqual({ head: "Don't lose your cards", line: 'Create an account to keep them.' });
+    expect(offerWords({ cards: 0 })).toEqual({ head: "Don't lose your progress", line: 'Create an account to keep it.' });
+  });
+
+  it('is offered to a learner who is signed out, and to nobody in a build with no accounts', () => {
+    expect(offersAccount({ status: 'signed-out' })).toBe(true);
+    expect(offersAccount({ status: 'signing-in' })).toBe(true);
+    expect(offersAccount({ status: 'unavailable' })).toBe(false);
+    expect(offersAccount({ status: 'signed-in', id: 'a', sync: 'ok' })).toBe(false);
+  });
+
+  it('has one button, which says so while a sign-in is under way and takes no tap then', () => {
+    expect(appleButton()).toBe(`<button type="button" class="apple99" id="apple">${APPLE}</button>`);
+    expect(APPLE).toBe('Continue with Apple');
+    expect(appleButton(true)).toBe('<button type="button" class="apple99" id="apple" disabled>Signing in</button>');
+  });
+});
+
+describe('what the account pages say', () => {
+  it('asks a second account before it takes what the device holds, with the numbers when there are both', () => {
+    expect(askTitle('phone')).toBe("Add this iPhone's progress?");
+    expect(askTitle('browser')).toBe("Add this browser's progress?");
+    expect(askLine({ lessons: 11, streak: 12 }, 'phone')).toBe("This iPhone's 11 lessons and 12 day streak were saved to another account. Adding them copies them into the account you just signed in to. That can't be undone.");
+    expect(askLine({ lessons: 0, streak: 0 }, 'browser')).toBe("This browser's progress was saved to another account. Adding it copies it into the account you just signed in to. That can't be undone.");
+    expect([ASK_YES, ASK_NO]).toEqual(['Add it to this account', 'Sign out']);
+  });
+
+  it('says what signing out leaves, and what deleting takes and leaves', () => {
+    expect(signOutLine('phone')).toBe("Your progress stays on this iPhone, and what's saved to your account stays there.");
+    expect(removeLine('browser')).toBe("This deletes your account and the progress saved to it. Progress in this browser stays. Your other devices are signed out and keep what's on them. This can't be undone.");
+    expect(SIGNED_IN).toBe('Signed in with Apple');
+  });
+
+  it('says a save keeps going wrong in one line, and gives a report a code for how and for how long', () => {
+    expect(problemLine('phone')).toBe("New progress isn't being saved to your account. For now it's only on this iPhone.");
+    expect(problemCode({ kind: 'refused', days: 3 })).toBe('R3');
+    expect(problemCode({ kind: 'failed', days: 3 })).toBe('F3');
+    expect(reportHref('apps@jesselind.com', { kind: 'refused', days: 3 }, '4c1e9a7')).toBe('mailto:apps@jesselind.com?subject=Ridgesong%20R3-4c1e9a7');
+  });
+
+  it('says nothing when the learner closed the sheet, and what to do when the network or the sign-in failed', () => {
+    expect(signInSaid('cancelled')).toBeNull();
+    expect(signInSaid('offline')).toContain('Check your connection');
+    expect(signInSaid('failed')).toBe("Signing in didn't work. Try again.");
+    expect(removeSaid('cancelled')).toBeNull();
+    expect(removeSaid('offline')).toBe("Couldn't delete your account. Check your connection, then try again.");
+    expect(removeSaid('failed')).toBe("Couldn't delete your account. Try again.");
+  });
+
+  it('never says sync: a learner saves to an account, or has progress only on the device', () => {
+    const said = [
+      ...(['phone', 'browser'] as const).flatMap((place) => [placeName(place), placeOn(place), countedLine({ lessons: 2, streak: 2 }, place), askTitle(place), askLine({ lessons: 2, streak: 2 }, place), askLine({ lessons: 0, streak: 0 }, place), signOutLine(place), removeLine(place), problemLine(place)]),
+      pushHead({ lessons: 1, streak: 1 }),
+      pushHead({ lessons: 1, streak: 0 }),
+      ...[0, 1, 2].flatMap((cards) => Object.values(offerWords({ cards }))),
+      ...(['offline', 'failed'] as const).flatMap((why) => [signInSaid(why), removeSaid(why)]),
+      ASK_YES,
+      ASK_NO,
+      SIGNED_IN,
+      APPLE,
+    ];
+    for (const text of said) expect(text, String(text)).not.toMatch(/sync/i);
+  });
+});

@@ -5,17 +5,19 @@ import { importsIn } from '../support/imports';
 
 /** Each screen's folder, the files this test knows, and the other screens' modules it may read. */
 const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonly string[] }>> = {
-  about: { files: ['account.ts', 'index.ts', 'reminder.ts'], from: ['../cards/ridge', '../home/ridge', '../lesson/next', '../songbook/slots'] },
   cards: { files: ['face.ts', 'guess.ts', 'handle.ts', 'opens.ts', 'ridge.ts', 'section.ts', 'tune.ts'], from: ['../home/ridge', '../streak/weeks'] },
   checkpoint: { files: ['card.ts', 'climb.ts', 'draw.ts', 'index.ts', 'lanterns.ts', 'sparks.ts', 'topic.ts'], from: ['../cards/guess', '../cards/opens', '../cards/section', '../home/ridge', '../lesson/next'] },
   'course-page': { files: ['index.ts'], from: ['../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../tabs'] },
   first: { files: ['card.ts', 'hello.ts', 'index.ts', 'keys.ts', 'opening.ts', 'place.ts', 'tune.ts'], from: ['../cards/guess', '../lesson/asks', '../lesson/keys', '../lesson/next', '../lesson/screen', '../lesson/sitting'] },
   home: { files: ['index.ts', 'move.ts', 'range.ts', 'ridge.ts', 'slide.ts'], from: ['../lesson/next', '../tabs'] },
-  'lesson-end': { files: ['index.ts', 'notes.ts', 'remind.ts', 'stats.ts', 'tally.ts'], from: ['../cards/face', '../cards/opens', '../cards/section', '../lesson/next', '../streak/octave', '../streak/weeks'] },
+  'lesson-end': { files: ['index.ts', 'notes.ts', 'offer.ts', 'remind.ts', 'stats.ts', 'tally.ts'], from: ['../cards/face', '../cards/opens', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../offer/apple', '../offer/saved', '../offer/words', '../songbook/slots', '../streak/octave', '../streak/weeks'] },
   mastery: { files: ['blur.ts', 'index.ts', 'intro.ts', 'miss.ts', 'pass.ts', 'skills.ts'], from: ['../cards/face', '../cards/handle', '../cards/section', '../cards/tune', '../lesson/asks', '../lesson/next', '../lesson/run', '../lesson/screen'] },
+  offer: { files: ['apple.ts', 'saved.ts', 'words.ts'], from: ['../songbook/slots'] },
+  settings: { files: ['index.ts', 'reminder.ts'], from: ['../lesson/next', '../offer/apple', '../offer/saved', '../offer/words'] },
   songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/opens', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'rest.ts', 'weeks.ts'], from: ['../lesson/next'] },
   tabs: { files: ['index.ts'], from: [] },
+  you: { files: ['blocks.ts', 'index.ts'], from: ['../cards/ridge', '../cards/tune', '../home/ridge', '../offer/apple', '../offer/saved', '../offer/words', '../songbook/slots', '../streak/octave', '../streak/weeks', '../tabs'] },
 };
 const BANNED = ['setTimeout', 'setInterval', 'requestAnimationFrame', 'Date.now', 'new Date', 'performance.', 'location', 'history.', 'localStorage', 'sessionStorage', 'indexedDB', 'AudioContext', 'new Audio', 'navigator', 'window', 'document.'];
 

@@ -1,14 +1,15 @@
 /**
- * What home, the course, and the songbook have in common: the row across the top with the
- * streak, the tab bar, the first visit that comes before all three, and looking again when
- * what is saved or the date may have changed.
+ * What home, the course, the songbook, and You have in common: the row across the top with
+ * the streak, the tab bar, the first visit that comes before all four, and looking again
+ * when what is saved or the date may have changed.
  */
+import type { AccountState } from '../core/account';
 import type { Ctx, Dispose, Route } from '../core/controller';
 import type { CourseSpec } from '../engine/course';
 import { testFree } from '../progress/mastery';
 import { firstVisitOver, lessonsDone } from '../progress/path';
 import { firstDay, streakOn } from '../progress/streak';
-import { ICONS, tabbar } from '../shell/parts';
+import { ICONS, TAB_DOT, tabbar } from '../shell/parts';
 import type { TabKey } from '../shell/parts';
 import type { AppRoute } from '../shell/routes';
 
@@ -59,9 +60,24 @@ export function testWaiting(ctx: TabCtx, course: CourseSpec): boolean {
   return course.sections.some((section) => lessonsDone(events, section).size === section.lessons.length && testFree(events, section, today));
 }
 
-/** Puts the tab bar at the end of the screen. The Songbook tab wears the test button's star while a mastery test is there to take, which nothing else outside the songbook says. */
+/**
+ * What the You tab's dot stands for, or nothing when it wears none. It wears one while the
+ * device's progress is in no account, and while a save to the account has kept going wrong:
+ * the two things the You page has for a learner to see to. A build with no accounts has neither.
+ */
+export function youSays(state: AccountState): string {
+  if (state.status === 'signed-out' || state.status === 'signing-in') return 'No account yet';
+  if (state.status !== 'signed-in') return '';
+  if (state.sync === 'asking') return 'A question about your account';
+  return state.lasting ? 'A problem with your account' : '';
+}
+
+/**
+ * Puts the tab bar at the end of the screen. The Songbook tab wears the test button's star while a mastery test is there to take, which nothing else outside the songbook says.
+ * The You tab wears a dot for what `youSays` says.
+ */
 export function addTabs(el: HTMLElement, ctx: TabCtx, here: TabKey, course: CourseSpec): void {
-  const bar = tabbar(el.ownerDocument, here, (tab) => ctx.nav.href({ name: tab }));
+  const bar = tabbar(el.ownerDocument, here, (tab) => ctx.nav.href({ name: tab }), youSays(ctx.account.state()));
   if (testWaiting(ctx, course)) bar.querySelector('#tab-songbook')?.insertAdjacentHTML('beforeend', `${STAR}<span class="sr">, a mastery test is open</span>`);
   el.append(bar);
 }
@@ -81,5 +97,20 @@ export function watchTab(el: HTMLElement, ctx: TabCtx, refresh: () => void): Dis
   }, { signal: ctx.signal });
   ctx.clock.every(LOOK, refresh);
   el.ownerDocument.addEventListener('visibilitychange', refresh, { signal: ctx.signal });
-  return ctx.store.subscribe(refresh);
+  // The You tab's dot follows the account, on the bar as it stands: a screen is not drawn again for it.
+  const stopAccount = ctx.account.subscribe(() => {
+    const tab = el.querySelector('#tab-you');
+    if (!tab) return;
+    const says = youSays(ctx.account.state());
+    tab.querySelector('.dot99')?.remove();
+    if (says) {
+      tab.setAttribute('aria-label', `You. ${says}`);
+      tab.insertAdjacentHTML('beforeend', TAB_DOT);
+    } else tab.removeAttribute('aria-label');
+  });
+  const stopStore = ctx.store.subscribe(refresh);
+  return () => {
+    stopAccount();
+    stopStore();
+  };
 }

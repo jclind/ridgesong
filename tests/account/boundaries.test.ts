@@ -9,7 +9,7 @@ const FIREBASE = ['emulator.ts', 'firebase.ts'];
 
 describe('the account folder', () => {
   it('holds the files this test knows', () => {
-    expect(readdirSync(FOLDER).sort()).toEqual(['config.ts', 'emulator.ts', 'firebase.ts', 'server.ts', 'session.ts', 'web.ts']);
+    expect(readdirSync(FOLDER).sort()).toEqual(['config.ts', 'emulator.ts', 'firebase.ts', 'lasting.ts', 'server.ts', 'session.ts', 'web.ts']);
   });
 
   it('imports core, sync, and its own files, and only firebase.ts and emulator.ts import Firebase', () => {
@@ -75,7 +75,7 @@ describe('the account folder', () => {
   });
 
   it("is reached from a screen only through ctx: no screen imports the account's folder", () => {
-    const screens = ['about', 'cards', 'checkpoint', 'course-page', 'first', 'home', 'lesson', 'lesson-end', 'mastery', 'songbook', 'streak', 'tabs', 'shell'];
+    const screens = ['cards', 'checkpoint', 'course-page', 'first', 'home', 'lesson', 'lesson-end', 'mastery', 'offer', 'settings', 'songbook', 'streak', 'tabs', 'you', 'shell'];
     for (const screen of screens) {
       for (const file of readdirSync(join('src', screen)).filter((name) => name.endsWith('.ts'))) {
         for (const path of importsIn(readFileSync(join('src', screen, file), 'utf8'))) expect(/^\.\.\/(account|sync)(\/|$)/.test(path), `${screen}/${file} imports ${path}`).toBe(false);

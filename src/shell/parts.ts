@@ -28,6 +28,10 @@ export const ICONS = {
   course: '<svg width="24" height="22" viewBox="0 0 24 22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="4" cy="4" r="2.6"/><path d="M11 4h12"/><circle cx="4" cy="11" r="2.6"/><path d="M11 11h12"/><circle cx="4" cy="18" r="2.6"/><path d="M11 18h12"/></g></svg>',
   // The streak: three piano keys, gray until today has its lesson.
   streak: '<svg class="ic" width="25" height="24" viewBox="0 0 25 24" aria-hidden="true"><rect class="g" x="1" y="1" width="7.6" height="22" rx="2"/><rect class="g" x="8.6" y="1" width="7.6" height="22" rx="2"/><rect class="g" x="16.2" y="1" width="7.6" height="22" rx="2"/><rect class="d" x="5.8" y="1" width="5.6" height="13" rx="1.5"/><rect class="d" x="13.4" y="1" width="5.6" height="13" rx="1.5"/></svg>',
+  // A person. The app asks for no name and no picture, so there is nothing of the learner's own to draw.
+  you: '<svg width="22" height="22" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10" cy="6.6" r="3.5"/><path d="M3.2 18c.8-3.7 3.5-5.6 6.8-5.6s6 1.9 6.8 5.6"/></g></svg>',
+  // Settings, in the weight of the tab bar's drawings.
+  gear: '<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-linecap="round"><path d="M18.40 11.00L20.40 11.00M16.23 16.23L17.65 17.65M11.00 18.40L11.00 20.40M5.77 16.23L4.35 17.65M3.60 11.00L1.60 11.00M5.77 5.77L4.35 4.35M11.00 3.60L11.00 1.60M16.23 5.77L17.65 4.35" stroke-width="3.4"/><circle cx="11" cy="11" r="6.3" stroke-width="1.8" fill="var(--card)"/><circle cx="11" cy="11" r="2.4" stroke-width="1.8"/></g></svg>',
   songbook: '<svg width="20" height="24" viewBox="0 0 20 24" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="21" rx="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 17c2.2 0 2.6-6.5 5-6.5s2.4 3.5 5.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
 } as const;
 
@@ -99,14 +103,19 @@ export const TABS = [
   { key: 'home', label: 'Home' },
   { key: 'course', label: 'Course' },
   { key: 'songbook', label: 'Songbook' },
+  { key: 'you', label: 'You' },
 ] as const;
 export type TabKey = (typeof TABS)[number]['key'];
 
+/** The dot a tab wears when its page has something for the learner to see. */
+export const TAB_DOT = '<i class="dot99" aria-hidden="true"></i>';
+
 /**
- * The bar at the foot of home, the course map, and the songbook. `here` is the tab the
- * screen is on. `href` gives each tab's address, from `ctx.nav.href`.
+ * The bar at the foot of home, the course map, the songbook, and You. `here` is the tab the
+ * screen is on. `href` gives each tab's address, from `ctx.nav.href`. `youSays` is what the
+ * You tab's dot stands for, said after its name, when it wears one.
  */
-export function tabbar(doc: Document, here: TabKey, href: (tab: TabKey) => string): HTMLElement {
+export function tabbar(doc: Document, here: TabKey, href: (tab: TabKey) => string, youSays = ''): HTMLElement {
   const nav = doc.createElement('nav');
   nav.className = 'tabs57';
   nav.setAttribute('aria-label', 'Main');
@@ -120,6 +129,10 @@ export function tabbar(doc: Document, here: TabKey, href: (tab: TabKey) => strin
     const name = doc.createElement('span');
     name.textContent = label;
     tab.append(name);
+    if (key === 'you' && youSays) {
+      tab.setAttribute('aria-label', `${label}. ${youSays}`);
+      tab.insertAdjacentHTML('beforeend', TAB_DOT);
+    }
     nav.append(tab);
   }
   return nav;

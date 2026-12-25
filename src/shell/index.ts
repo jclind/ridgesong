@@ -16,9 +16,9 @@ import { mountLive } from './live';
 import { mountPress } from './press';
 import { TABS, stillness } from './parts';
 import { createRouter, webRouterPage } from './router';
-import { HOME, appRoute } from './routes';
+import { HOME, appRoute, slideBetween } from './routes';
 import type { AppRoute, RouteName } from './routes';
-import { endSlide } from './slide';
+import { endSlide, slideOn } from './slide';
 
 /** A screen for every route name. A name with no screen, such as `parts` in a production build, shows home. */
 export type Screens = { readonly [Name in RouteName]?: Mount<Extract<AppRoute, { name: Name }>, AppRoute> };
@@ -94,16 +94,26 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     screen.scrollTo({ top, behavior });
   };
   let shown: RouteName | null = null;
+  let shownRoute: AppRoute | null = null;
   let shownAt = 0;
   const show = (route: AppRoute, moved: boolean, sent = false) => {
     const mount = screens[route.name] as Mount<AppRoute, AppRoute> | undefined;
     if (!mount) return;
     if (shown && isTab(shown)) places.set(shown, scrolled());
+    // Settings slides in over You, and a page of Settings over Settings. Back slides the other way.
+    const way = shownRoute ? slideBetween(shownRoute, route) : null;
     shown = route.name;
+    shownRoute = route;
     shownAt = clock.elapsed();
-    endSlide(screen);
-    screen.dataset['screen'] = route.name;
-    host.show(mount, route);
+    const draw = () => {
+      screen.dataset['screen'] = route.name;
+      host.show(mount, route);
+    };
+    if (way) slideOn(screen, clock, draw, way === 'back');
+    else {
+      endSlide(screen);
+      draw();
+    }
     // The screen went straight on to another, which has had its turn here.
     if (shown !== route.name) return;
     // A tab keeps its place, unless the app itself led there, as a lesson leads home.

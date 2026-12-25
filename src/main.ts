@@ -3,7 +3,8 @@ import '@fontsource/onest/latin-500.css';
 import '@fontsource/onest/latin-700.css';
 import './screens.css';
 import './app.css';
-import { aboutMount } from './about';
+import { settingsMount } from './settings';
+import { youMount } from './you';
 import { firebaseConfig } from './account/config';
 import type { Server } from './account/server';
 import { webAccount } from './account/web';
@@ -65,6 +66,8 @@ const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
 const course = THEORY;
+/** Where a learner writes to. */
+const CONTACT = 'apps@jesselind.com';
 /** The site's one address. */
 const SITE = 'https://ridgesong.jesselind.com/';
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
@@ -100,12 +103,13 @@ let screens: Screens = {
   songbook: songbookMount({ course }),
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
-  about: aboutMount({ course, build: BUILD, contact: 'apps@jesselind.com', copy: webCopy(window), place: inApp ? 'phone' : 'browser' }),
+  you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser' }),
+  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser' }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
   'checkpoint-end': checkpointEndMount({ course, tried, finished }),
-  'lesson-end': lessonEndMount({ course, finished }),
+  'lesson-end': lessonEndMount({ course, finished, place: inApp ? 'phone' : 'browser' }),
   test: testMount(mastery),
   'test-end': testEndMount(mastery),
   practice: practiceMount(mastery),

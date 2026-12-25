@@ -9,6 +9,8 @@ import type { Account, AccountFailure, AccountResult, AccountState, AccountSync 
 import type { Store } from '../core/storage';
 import type { Remote } from '../sync/remote';
 import type { Sync, SyncDevice } from '../sync/sync';
+import { lastingOf, troubleFrom, troubled } from './lasting';
+import type { Trouble } from './lasting';
 import type { Server } from './server';
 
 /** The sync loop, once its code has loaded. */
@@ -42,6 +44,11 @@ export interface AccountOptions {
   readonly hint: { read(): string | null; write(account: string | null): void; watch?(changed: () => void): () => void };
   /** Calls `again` when the page comes back to the front and when the network returns. Returns a function that stops it. */
   readonly wake?: (again: () => void) => () => void;
+  /**
+   * Where the days a save went wrong are kept, and what day it is. Left out, no failure is
+   * ever said to have lasted. `lasting.ts` has the rule.
+   */
+  readonly trouble?: { read(): string | null; write(text: string | null): void; today(): string };
 }
 
 /** One run of sync, for one account. */
@@ -142,12 +149,42 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (problem !== null) return 'trouble';
     return run.synced ? 'ok' : 'starting';
   };
-  const stateNow = (): AccountState => (who !== null ? { status: 'signed-in', id: who, sync: syncOf() } : { status: signing ? 'signing-in' : 'signed-out' });
+  /** The days a save went wrong, as last read or written. Storage that can't be reached leaves it in the page alone. */
+  let trouble: Trouble | null = null;
+  try {
+    trouble = troubleFrom(options.trouble?.read() ?? null);
+  } catch {
+    // Blocked. Nothing is known of earlier days.
+  }
+  const keepTrouble = (next: Trouble | null) => {
+    trouble = next;
+    try {
+      options.trouble?.write(next === null ? null : JSON.stringify(next));
+    } catch {
+      // Blocked or full. The page still holds it.
+    }
+  };
+  /** Looks at how the run's sync stands, and keeps today as a day it went wrong, or forgets the days once something got through. */
+  const mark = () => {
+    if (!options.trouble || !run) return;
+    const problem = run.sync.problem();
+    if (problem === 'refused' || problem === 'failed') {
+      const next = troubled(trouble, run.account, problem, options.trouble.today());
+      if (next.days.length !== trouble?.days.length || next.kind !== trouble.kind || next.account !== trouble.account) keepTrouble(next);
+    } else if (problem === null && run.synced && trouble !== null) keepTrouble(null);
+  };
+  const stateNow = (): AccountState => {
+    if (who === null) return { status: signing ? 'signing-in' : 'signed-out' };
+    const sync = syncOf();
+    // Said only while sync still says so: the days stay kept through a day offline, and a screen is shown nothing then.
+    const lasting = sync === 'trouble' ? lastingOf(trouble, who) : null;
+    return { status: 'signed-in', id: who, sync, ...(lasting ? { lasting } : {}) };
+  };
   let state = stateNow();
   const listeners = new Set<() => void>();
   const tell = () => {
     const next = stateNow();
-    if (next.status === state.status && (next.status !== 'signed-in' || (state.status === 'signed-in' && next.id === state.id && next.sync === state.sync))) return;
+    if (next.status === state.status && (next.status !== 'signed-in' || (state.status === 'signed-in' && next.id === state.id && next.sync === state.sync && next.lasting?.days === state.lasting?.days && next.lasting?.kind === state.lasting?.kind))) return;
     state = next;
     for (const changed of [...listeners]) {
       try {
@@ -232,6 +269,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     waiting = null;
     const changed = () => {
       if (run !== mine) return;
+      mark();
       if (sync.problem() !== 'other-account' || joined.has(account)) return tell();
       // A device with nothing saved has nothing to add to the wrong account, so there is nothing to ask. Looked at
       // in its turn, and once: by then the learner may have played something, or signed out.
@@ -578,7 +616,14 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       } finally {
         if (checking === mine) checking = -1;
       }
-      if (mine === turn) void sync.now();
+      // A try that fails the way the last one did changes nothing sync says, so the day is marked here: a page left open over days counts each one.
+      if (mine === turn) {
+        void sync.now().then(() => {
+          if (run?.sync !== sync) return;
+          mark();
+          tell();
+        });
+      }
     })();
   };
 

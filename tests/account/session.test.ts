@@ -41,6 +41,8 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
   const lock = { stuck: false };
   const starts: string[] = [];
   const hooks = { wake: () => {}, hint: () => {} };
+  /** The day, as the store would say it. A test moves it. */
+  const day = { now: '2026-12-01' };
   const joined = {
     read: () => Promise.resolve(keys.get(DEVICE) ?? null),
     write: (account: string) => Promise.resolve(void keys.set(DEVICE, account)),
@@ -102,6 +104,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
       hooks.wake = again;
       return () => {};
     },
+    trouble: { read: () => keys.get('trouble') ?? null, write: (text) => void (text === null ? keys.delete('trouble') : keys.set('trouble', text)), today: () => day.now },
   });
   const sync = (): AccountSync | null => {
     const state = account.state();
@@ -110,6 +113,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
   return {
     store,
     keys,
+    day,
     server,
     learner,
     loads,
@@ -359,6 +363,51 @@ describe('while signed in', () => {
       await phone.synced();
     }
     expect(seen).toEqual(['signed-in offline', 'signed-in ok', 'signed-in trouble', 'signed-in ok', 'signed-in trouble', 'signed-in ok']);
+  });
+
+  it('says a failure has lasted on the third day in a row it went wrong, counts no day offline, and forgets the days once something gets through', async () => {
+    const w = world();
+    const phone = await device(w);
+    await phone.account.signIn();
+    await phone.synced();
+    const lasting = () => {
+      const state = phone.account.state();
+      return state.status === 'signed-in' ? (state.lasting ?? null) : null;
+    };
+    const told: (string | null)[] = [];
+    phone.account.subscribe(() => told.push(lasting()?.kind ?? null));
+    const opened = async (date: string, failure: 'offline' | 'refused' | 'failed' | null, said: string) => {
+      phone.day.now = date;
+      w.events('uid-alice').fail(failure);
+      phone.wake();
+      await until(() => phone.sync() === said, `${date} ${said}`);
+      await rest();
+    };
+    await opened('2026-12-02', 'refused', 'trouble');
+    expect(lasting()).toBeNull();
+    // Opened twice that day: one day all the same.
+    phone.wake();
+    await rest();
+    await opened('2026-12-03', 'failed', 'trouble');
+    expect(lasting()).toBeNull();
+    // A day offline is no day it went wrong, and a screen is shown nothing while offline.
+    await opened('2026-12-04', 'offline', 'offline');
+    expect(lasting()).toBeNull();
+    await opened('2026-12-05', 'refused', 'trouble');
+    expect(lasting()).toEqual({ kind: 'refused', days: 3 });
+    expect(told.at(-1)).toBe('refused');
+    // The next visit knows it from the first moment sync says so again.
+    expect(JSON.parse(phone.keys.get('trouble') ?? 'null')).toEqual({ account: 'uid-alice', kind: 'refused', days: ['2026-12-02', '2026-12-03', '2026-12-05'] });
+    // Offline again: nothing is shown, and nothing is forgotten.
+    await opened('2026-12-06', 'offline', 'offline');
+    expect(lasting()).toBeNull();
+    expect(phone.keys.has('trouble')).toBe(true);
+    // Something gets through. The count starts over.
+    await opened('2026-12-07', null, 'ok');
+    expect(lasting()).toBeNull();
+    expect(phone.keys.has('trouble')).toBe(false);
+    await opened('2026-12-08', 'refused', 'trouble');
+    expect(lasting()).toBeNull();
   });
 
   it('asks the server whether the account stands, then for what is new, each time the page comes back', async () => {

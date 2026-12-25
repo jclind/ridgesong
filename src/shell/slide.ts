@@ -11,12 +11,12 @@ export const SLIDE = 460;
 
 /** Ends whatever slide `el` is in, where it would have ended. */
 export function endSlide(el: HTMLElement): void {
-  el.classList.remove('came62');
+  el.classList.remove('came62', 'back99');
   for (const old of el.querySelectorAll(':scope > .left62')) old.remove();
 }
 
-/** Runs `change`, which draws the next page in `el`, and slides that page in. */
-export function slideOn(el: HTMLElement, clock: Pick<Clock, 'after'>, change: () => void): void {
+/** Runs `change`, which draws the next page in `el`, and slides that page in. With `back` it comes from the left, as a page gone back to does. */
+export function slideOn(el: HTMLElement, clock: Pick<Clock, 'after'>, change: () => void, back = false): void {
   endSlide(el);
   if (stillness(el.ownerDocument)()) return change();
   const old = el.cloneNode(true) as HTMLElement;
@@ -24,14 +24,16 @@ export function slideOn(el: HTMLElement, clock: Pick<Clock, 'after'>, change: ()
   for (const named of old.querySelectorAll('[id]')) named.removeAttribute('id');
   old.removeAttribute('tabindex');
   old.classList.add('left62');
+  if (back) old.classList.add('back99');
   old.inert = true;
   old.setAttribute('aria-hidden', 'true');
   change();
   el.append(old);
   el.classList.add('came62');
+  if (back) el.classList.add('back99');
   // A change to another screen stops this one's clock, and then the motion's own end ends it.
   clock.after(SLIDE, () => endSlide(el));
   old.addEventListener('animationend', (event) => {
-    if (event.animationName === 'left62') endSlide(el);
+    if (event.animationName === 'left62' || event.animationName === 'right99') endSlide(el);
   });
 }

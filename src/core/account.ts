@@ -13,12 +13,23 @@
  */
 export type AccountSync = 'starting' | 'ok' | 'offline' | 'trouble' | 'asking';
 
+/**
+ * A save to the account that has gone wrong for days: the server said no (`refused`) or the
+ * save failed (`failed`) on `days` days in a row that the app was opened, with nothing
+ * getting through between. One failure is not this, and neither is being offline.
+ */
+export interface Lasting {
+  readonly kind: 'refused' | 'failed';
+  readonly days: number;
+}
+
 export type AccountState =
   /** This build has no accounts. A screen draws nothing about them. */
   | { readonly status: 'unavailable' }
   | { readonly status: 'signed-out' }
   | { readonly status: 'signing-in' }
-  | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync };
+  /** `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown. */
+  | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting };
 
 /** Why a sign-in or a delete didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
 export type AccountFailure = 'cancelled' | 'offline' | 'failed';

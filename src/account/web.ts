@@ -20,6 +20,8 @@ import { createAccount } from './session';
 
 /** Where the ID of the account signed in on this device is kept. It is no part of saved progress or of what sync keeps. */
 export const ACCOUNT_KEY = 'ridgesong.account';
+/** Where the days a save to the account went wrong are kept, until something gets through. */
+export const TROUBLE_KEY = 'ridgesong.account.trouble';
 
 export interface WebAccountOptions {
   readonly win: Window;
@@ -121,6 +123,11 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
         win.addEventListener('storage', heard);
         return () => win.removeEventListener('storage', heard);
       },
+    },
+    trouble: {
+      read: () => storage().getItem(TROUBLE_KEY),
+      write: (text) => (text === null ? storage().removeItem(TROUBLE_KEY) : storage().setItem(TROUBLE_KEY, text)),
+      today: () => store.today(),
     },
     wake(again) {
       const shown = () => {

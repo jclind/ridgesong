@@ -21,8 +21,8 @@ const RIDGE = `<svg viewBox="0 96 512 344" preserveAspectRatio="none" aria-hidde
 
 export function openingPage(el: HTMLElement, ctx: FirstCtx, next: () => void): void {
   const { sound, clock, signal } = ctx;
-  // A learner with progress somewhere else has a backup code. In a build with accounts they may have an account in its place, and About offers both.
-  const back = ctx.account.state().status === 'unavailable' ? { href: ctx.nav.href({ name: 'about', params: { page: 'restore' } }), label: 'I have a backup code' } : { href: ctx.nav.href({ name: 'about' }), label: "I've played before" };
+  // A learner with progress somewhere else has a backup code. In a build with accounts they may have an account in its place, and one page of Settings offers both.
+  const back = ctx.account.state().status === 'unavailable' ? { href: ctx.nav.href({ name: 'settings', params: { page: 'backup' } }), label: 'I have a backup code' } : { href: ctx.nav.href({ name: 'settings', params: { page: 'played' } }), label: "I've played before" };
   el.innerHTML = `<a class="have79" id="have-code" href="${back.href}">${back.label}</a><h1 class="name61">Ridgesong</h1>
     <div class="hill61">${RIDGE}</div>
     <p class="prompt first lead61">Learn to hear and name chords</p>

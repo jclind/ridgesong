@@ -18,7 +18,8 @@ import { seed } from '../../../src/dev/seed';
 import { homeMount } from '../../../src/home';
 import type { Finished } from '../../../src/lesson/next';
 import { startShell } from '../../../src/shell';
-import { aboutMount } from '../../../src/about';
+import { settingsMount } from '../../../src/settings';
+import { youMount } from '../../../src/you';
 import { credits } from '../../../src/shell/pages';
 import { songbookMount } from '../../../src/songbook';
 import { CUE_TIMES } from '../../../src/sound/cues';
@@ -92,7 +93,7 @@ window.provePlaces = async () => {
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);
     const toy = (el: HTMLElement) => { el.innerHTML = '<p>toy</p>'; return () => {}; };
-    const screens = { first: toy, lesson: toy, credits, about: aboutMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), home: homeMount({ course: THEORY, finished: createHandoff<Finished>() }), course: courseMount({ course: THEORY, links: [{ label: 'Sound check', to: { name: 'sound' } }] }), songbook: songbookMount({ course: THEORY }), streak: streakMount({ course: THEORY }) };
+    const screens = { first: toy, lesson: toy, credits, you: youMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com' }), settings: settingsMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), home: homeMount({ course: THEORY, finished: createHandoff<Finished>() }), course: courseMount({ course: THEORY, links: [{ label: 'Sound check', to: { name: 'sound' } }] }), songbook: songbookMount({ course: THEORY }), streak: streakMount({ course: THEORY }) };
     const shell = startShell({ win: window, app, sound, store, clock, screens, haptics });
     return { clock, store, shell, heard, felt, other, hushes: () => hushes };
   };
