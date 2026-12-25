@@ -127,7 +127,7 @@ await until(() => phone.has('#apple'), 'the button that signs in');
 await sleep(600);
 {
   const push = await phone.text('.push99 p');
-  note(push === '2 lessons and a 2 day streak are saved only in this browser.' && firebaseAsked(phone.asked()).length === 0 && phone.asked().some((url) => /emulator-[\w-]+\.js$/.test(url)), "the You page counts what is saved only here, loads the code to sign in with, and still sends nothing", `it says: ${push}`);
+  note(push === 'Your progress is saved only in this browser.' && firebaseAsked(phone.asked()).length === 0 && phone.asked().some((url) => /emulator-[\w-]+\.js$/.test(url)), "the You page says progress is saved only here, loads the code to sign in with, and still sends nothing", `it says: ${push}`);
 }
 
 // 3. Signing in.

@@ -68,7 +68,10 @@ export function offerPage(el: HTMLElement, ctx: Ctx, course: CourseSpec, next: (
   };
   draw(false);
   ctx.live.say(`${offerWords(saved).head}. ${offerWords(saved).line}`);
+  /** True while this page's own tap is signing in. Any other sign-in under way is somebody else's, and the page follows the account for it. */
+  let tapped = false;
   watchApple(el, ctx, (busy) => {
+    tapped = busy;
     if (busy) said = null;
     draw(busy);
   }, (result, why) => {
@@ -82,7 +85,9 @@ export function offerPage(el: HTMLElement, ctx: Ctx, course: CourseSpec, next: (
   }, { signal: ctx.signal });
   // Signed in from another tab: there is nothing left to offer.
   return ctx.account.subscribe(() => {
-    if (!offersAccount(ctx.account.state())) onward();
+    if (!offersAccount(ctx.account.state())) return onward();
+    // A sign-in started somewhere else has ended, or started: the button says how things stand.
+    if (!tapped && !gone) draw(false);
   });
 }
 

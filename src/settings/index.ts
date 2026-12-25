@@ -8,6 +8,7 @@
  * nothing here needs explaining twice.
  */
 import type { Cancel, Mount } from '../core/controller';
+import type { Handoff } from '../core/handoff';
 import type { RestoreResult, StoreProblem } from '../core/storage';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
@@ -33,6 +34,8 @@ export interface SettingsOptions {
   readonly place?: Place;
   /** True in a build that has the privacy page, which links to it from the foot. */
   readonly privacy?: string;
+  /** What the page after a sign-out or a delete says to a screen reader. This page's own words go when it does, so You says them on arriving. */
+  readonly said?: Handoff<string>;
 }
 
 /** How long the button says Copied, in ms. */
@@ -68,7 +71,7 @@ export const rowMarkup = (id: string, label: string, href: string, value = ''): 
 
 /** The foot: the links a learner rarely needs, small, and the build. */
 export function footMarkup(links: readonly { readonly label: string; readonly href: string }[], build: string): string {
-  return `<p class="foot99">${links.map(({ label, href }) => `<a href="${esc(href)}">${esc(label)}</a>`).join('')}<span>Build ${esc(build)}</span></p>`;
+  return `<p class="foot99">${links.map(({ label, href }) => `<a id="foot-${esc(label.toLowerCase())}" href="${esc(href)}">${esc(label)}</a>`).join('')}<span>Build ${esc(build)}</span></p>`;
 }
 
 /** A page that asks once before it acts: what the tap leaves and takes, the button, and Cancel. `said` is what went wrong the last time. */
@@ -77,7 +80,7 @@ export function confirmMarkup({ title, line, said = '' }: { readonly title: stri
 }
 
 export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, AppRoute> {
-  const { course, build, contact, place = 'browser', privacy } = options;
+  const { course, build, contact, place = 'browser', privacy, said: arrival } = options;
   return (el, ctx) => {
     const doc = el.ownerDocument;
     const page = ctx.route.params?.page;
@@ -302,22 +305,22 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         if (!ctx.signal.aborted) draw();
       });
     };
-    const toYou = () => ctx.nav.go({ name: 'you' }, { replace: true });
+    /** Goes to You, which says `words` as it arrives. */
+    const toYou = (words: string) => {
+      arrival?.leave(words);
+      ctx.nav.go({ name: 'you' }, { replace: true });
+    };
     const onSignOut = () => during(async () => {
       await ctx.account.signOut();
       if (ctx.signal.aborted) return;
-      ctx.live.say(`Signed out. Your progress is still ${placeOn(place)}.`);
-      toYou();
+      toYou(`Signed out. Your progress is still ${placeOn(place)}.`);
     });
     const onDelete = () => during(async () => {
       const result = await ctx.account.remove();
       if (ctx.signal.aborted) return;
-      if (result.ok) {
-        ctx.live.say(`Account deleted. Your progress is still ${placeOn(place)}.`);
-        return toYou();
-      }
+      if (result.ok) return toYou(`Account deleted. Your progress is still ${placeOn(place)}.`);
       // Signed out, or somebody else signed in, from another tab while the delete ran: there is no account here to try again on.
-      if (!stillTheirs()) return ctx.nav.go(toSettings, { replace: true });
+      if (!stillTheirs()) return ctx.nav.back();
       failed = removeSaid(result.why);
       if (failed) ctx.live.say(failed, 'assertive');
     });
@@ -360,7 +363,8 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     const stopAccount = ctx.account.subscribe(() => {
       const now = ctx.account.state();
       // Signed out from under a page that acts on the account, in another tab or by the server: there is no account here to act on.
-      if ((page === 'signout' || page === 'delete') && !busy && !stillTheirs()) return ctx.nav.go(toSettings, { replace: true });
+      // Back, to Settings under it. Putting Settings in this page's place would leave two of it, and Back would seem to do nothing.
+      if ((page === 'signout' || page === 'delete') && !busy && !stillTheirs()) return ctx.nav.back();
       // In, and what the account holds has come down, or there was nothing to bring: home shows how things stand.
       if (page === 'played' && arriving && now.status === 'signed-in' && now.sync !== 'starting') return ctx.nav.go(HOME, { replace: true });
       // The account's two rows follow the account.

@@ -72,7 +72,7 @@ describe("Settings' rows, foot, and the pages that ask once", () => {
 
   it('puts the links a learner rarely needs at the foot, small, with the build', () => {
     const foot = footMarkup([{ label: 'Credits', href: '#/credits' }, { label: 'Contact', href: 'mailto:apps@jesselind.com' }], '4c1e9a7');
-    expect(foot).toBe('<p class="foot99"><a href="#/credits">Credits</a><a href="mailto:apps@jesselind.com">Contact</a><span>Build 4c1e9a7</span></p>');
+    expect(foot).toBe('<p class="foot99"><a id="foot-credits" href="#/credits">Credits</a><a id="foot-contact" href="mailto:apps@jesselind.com">Contact</a><span>Build 4c1e9a7</span></p>');
   });
 
   it('asks once with a title, what the tap leaves and takes, and room for two buttons, and says what went wrong under them', () => {

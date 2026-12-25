@@ -28,14 +28,17 @@ type Counted = Pick<Saved, 'lessons' | 'streak'>;
 /** The heading over the push. With no streak there is none to save, so it names progress. */
 export const pushHead = ({ streak }: Counted): string => (streak > 0 ? 'Create an account to save your streak' : 'Create an account to save your progress');
 
-/** What the learner has that an account would keep, counted, and where it is now. */
+/** What the learner has that an account would keep, counted, and where it is now. The row after a lesson says this, since nothing else on that page shows the numbers. */
 export function countedLine({ lessons, streak }: Counted, place: Place): string {
   const { on } = NAMES[place];
   if (lessons > 0 && streak > 0) return `${count(lessons, 'lesson')} and a ${streak} day streak are saved only ${on}.`;
   if (lessons > 0) return `${count(lessons, 'lesson')} ${lessons === 1 ? 'is' : 'are'} saved only ${on}.`;
   if (streak > 0) return `A ${streak} day streak is saved only ${on}.`;
-  return `Your progress is saved only ${on}.`;
+  return onlyLine(place);
 }
+
+/** Where the learner's progress is while they have no account, in one line. The You page says this under the heading, since its blocks already show the numbers. */
+export const onlyLine = (place: Place): string => `Your progress is saved only ${NAMES[place].on}.`;
 
 /**
  * The page after a card, or after a tap on the stats page's push: what there is to lose, and

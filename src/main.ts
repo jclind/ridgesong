@@ -82,6 +82,8 @@ const checks: PageLink[] = onPreview
 const finished = createHandoff<Finished>();
 const tried = createHandoff<TryEnded>();
 const tested = createHandoff<TestEnded>();
+// What Settings leaves for You to say to a screen reader, after a sign-out or a delete.
+const said = createHandoff<string>();
 // It also links ways into home, the streak page, the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
@@ -103,8 +105,8 @@ let screens: Screens = {
   songbook: songbookMount({ course }),
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
-  you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser' }),
-  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser' }),
+  you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said }),
+  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', said }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),

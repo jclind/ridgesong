@@ -9,8 +9,13 @@ import { stillness } from './parts';
 /** How long the slide takes, in ms. The stylesheet's `came62` takes as long. */
 export const SLIDE = 460;
 
+/** The timer that ends each element's slide. A slide that is cut short by the next takes its timer with it. */
+const ending = new WeakMap<HTMLElement, () => void>();
+
 /** Ends whatever slide `el` is in, where it would have ended. */
 export function endSlide(el: HTMLElement): void {
+  ending.get(el)?.();
+  ending.delete(el);
   el.classList.remove('came62', 'back99');
   for (const old of el.querySelectorAll(':scope > .left62')) old.remove();
 }
@@ -32,7 +37,7 @@ export function slideOn(el: HTMLElement, clock: Pick<Clock, 'after'>, change: ()
   el.classList.add('came62');
   if (back) el.classList.add('back99');
   // A change to another screen stops this one's clock, and then the motion's own end ends it.
-  clock.after(SLIDE, () => endSlide(el));
+  ending.set(el, clock.after(SLIDE, () => endSlide(el)));
   old.addEventListener('animationend', (event) => {
     if (event.animationName === 'left62' || event.animationName === 'right99') endSlide(el);
   });

@@ -1985,8 +1985,9 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .apple99:focus-visible, .plain99:focus-visible, .keep99:focus-visible, .foot99 a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* The push to make an account: butter, the color of what the learner has earned, with the app's ink outline. */
 .push99 { padding: 18px 16px 16px; border-radius: 24px; background: var(--butter); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); display: flex; flex-direction: column; gap: 16px; }
-.push99 h2 { margin: 0 4px; font-size: 20px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; text-wrap: balance; }
-.push99 p { margin: 6px 4px 0; font-size: 16px; line-height: 23px; text-wrap: pretty; }
+/* The heading is bold and small enough for one line on a phone. Where it must wrap, no word is left alone on the second line. */
+.push99 h2 { margin: 0 4px; font-size: 17px; line-height: 23px; font-weight: 700; letter-spacing: -0.01em; text-wrap: pretty; }
+.push99 p { margin: 4px 4px 0; font-size: 16px; line-height: 23px; text-wrap: pretty; }
 .push99 .said79 { margin: 0; background: var(--paper); }
 /* A save that keeps going wrong: one box, in the color the app uses for a miss. */
 .warn99 { padding: 14px 16px 12px; border-radius: 20px; background: var(--blush); box-shadow: inset 0 0 0 1.5px var(--ink); }
@@ -2020,8 +2021,8 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .plain99:disabled { color: var(--muted); cursor: default; }
 /* The same offer, small, over the stats page's Continue. Continue stays the way on. */
 .keep99 { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding: 15px 16px 15px 18px; border-radius: 20px; background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); text-decoration: none; font-size: 16px; line-height: 23px; }
-.keep99 span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-wrap: pretty; }
-.keep99 b { font-size: 19px; line-height: 25px; font-weight: 500; letter-spacing: -0.01em; text-wrap: balance; }
+.keep99 span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-wrap: pretty; }
+.keep99 b { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -0.01em; text-wrap: pretty; }
 .keep99 small { font-size: 15px; line-height: 21px; }
 .keep99 .go79 { flex: none; color: var(--ink); margin-right: 2px; }
 .go12.late .keep99 { animation: fade22 .3s ease-out both; animation-delay: var(--d, 0s); }

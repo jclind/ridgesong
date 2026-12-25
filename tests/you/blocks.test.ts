@@ -111,6 +111,18 @@ describe('the lessons block', () => {
     expect(lessons([...won, end(runs.lesson(second.lessons[0]?.id ?? '', second.id), today)]).match(/class="mini"/g)).toHaveLength(2);
   });
 
+  it('draws a ridge for each of four sections, two to a row, when a course has four', () => {
+    // The course has three today. A fourth is on its way, so the trail is drawn for one more.
+    const fourth: SectionSpec = { ...first, id: 'a-fourth' as SectionSpec['id'] };
+    const course = { ...THEORY, sections: [...THEORY.sections, fourth] };
+    const events = [...THEORY.sections.flatMap(finished), end(runs.lesson(fourth.lessons[0]?.id ?? '', fourth.id), today)];
+    const markup = lessonsBlock({ events, course, count: 25, href: '#/course' });
+    expect(markup.match(/class="mini"/g)).toHaveLength(4);
+    expect(markup).toContain('class="trail99"');
+    expect(markup).not.toContain('one99');
+    expect(markup).toContain('aria-label="25 lessons. Open the course"');
+  });
+
   it('keeps every section with progress, in course order, even when an earlier one is unfinished', () => {
     const later = [end(runs.lesson(second.lessons[0]?.id ?? '', second.id), today)];
     expect(lessons(later).match(/class="mini"/g)).toHaveLength(2);

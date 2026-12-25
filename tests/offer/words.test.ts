@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { APPLE, appleButton } from '../../src/offer/apple';
-import { ASK_NO, ASK_YES, SIGNED_IN, askLine, askTitle, countedLine, offerWords, offersAccount, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
+import { ASK_NO, ASK_YES, SIGNED_IN, askLine, askTitle, countedLine, offerWords, offersAccount, onlyLine, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
 
 describe('the push to make an account', () => {
-  it("counts the learner's own lessons and streak, and says where they are", () => {
+  it('says where progress is in one line on the You page, whose blocks already show the numbers', () => {
+    expect(onlyLine('phone')).toBe('Your progress is saved only on this iPhone.');
+    expect(onlyLine('browser')).toBe('Your progress is saved only in this browser.');
+  });
+
+  it("counts the learner's own lessons and streak after a lesson, and says where they are", () => {
     expect(countedLine({ lessons: 11, streak: 12 }, 'phone')).toBe('11 lessons and a 12 day streak are saved only on this iPhone.');
     expect(countedLine({ lessons: 11, streak: 12 }, 'browser')).toBe('11 lessons and a 12 day streak are saved only in this browser.');
   });
@@ -77,7 +82,7 @@ describe('what the account pages say', () => {
 
   it('never says sync: a learner saves to an account, or has progress only on the device', () => {
     const said = [
-      ...(['phone', 'browser'] as const).flatMap((place) => [placeName(place), placeOn(place), countedLine({ lessons: 2, streak: 2 }, place), askTitle(place), askLine({ lessons: 2, streak: 2 }, place), askLine({ lessons: 0, streak: 0 }, place), signOutLine(place), removeLine(place), problemLine(place)]),
+      ...(['phone', 'browser'] as const).flatMap((place) => [placeName(place), placeOn(place), onlyLine(place), countedLine({ lessons: 2, streak: 2 }, place), askTitle(place), askLine({ lessons: 2, streak: 2 }, place), askLine({ lessons: 0, streak: 0 }, place), signOutLine(place), removeLine(place), problemLine(place)]),
       pushHead({ lessons: 1, streak: 1 }),
       pushHead({ lessons: 1, streak: 0 }),
       ...[0, 1, 2].flatMap((cards) => Object.values(offerWords({ cards }))),

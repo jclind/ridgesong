@@ -149,10 +149,12 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (problem !== null) return 'trouble';
     return run.synced ? 'ok' : 'starting';
   };
-  /** The days a save went wrong, as this page last wrote them, for when storage can't be read. */
+  /** The days a save went wrong, as this page last wrote them, and whether storage took them. Storage that is full is one way a save goes wrong, so it is when this matters. */
   let held: Trouble | null = null;
-  /** The days as they are kept now. Read each time, since another tab adds a day or forgets them all. */
+  let heldOnly = false;
+  /** The days as they are kept now. Read each time, since another tab adds a day or forgets them all. What storage wouldn't take is in the page alone, and the page goes by that. */
   const trouble = (): Trouble | null => {
+    if (heldOnly) return held;
     try {
       return options.trouble ? troubleFrom(options.trouble.read()) : null;
     } catch {
@@ -163,8 +165,10 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     held = next;
     try {
       options.trouble?.write(next === null ? null : JSON.stringify(next));
+      heldOnly = false;
     } catch {
       // Blocked or full. The page still holds it.
+      heldOnly = true;
     }
   };
   /** Keeps today as a day the save went wrong, when that is how the run's sync stands. It forgets nothing: sync says nothing is wrong for a moment between a pull that worked and a push that won't. */
