@@ -7,13 +7,14 @@
 import { cardRidge } from '../cards/ridge';
 import { ridgeNotes } from '../cards/tune';
 import type { Ctx } from '../core/controller';
+import type { ProgressEvent } from '../core/events';
 import type { CourseSpec } from '../engine/course';
 import { stopNotes } from '../home/ridge';
 import { sectionNow } from '../lesson/next';
 import { appleButton, watchApple } from '../offer/apple';
 import { count, savedOf } from '../offer/saved';
 import type { Saved } from '../offer/saved';
-import { countedLine, offerWords, pushHead } from '../offer/words';
+import { countedLine, offerWords, offersAccount, pushHead } from '../offer/words';
 import type { Place } from '../offer/words';
 import { lessonsDone } from '../progress/path';
 import { esc } from '../shell/parts';
@@ -34,17 +35,34 @@ export function keptCard(ctx: Pick<Ctx, 'store'>, course: CourseSpec): string {
   return `<div class="card99" role="img" aria-label="Section ${course.sections.indexOf(section) + 1}: ${said} done"><small>Section ${course.sections.indexOf(section) + 1}</small><h2>${said}</h2>${cardRidge(stopNotes(section), { ...SIZE, state: done })}</div>`;
 }
 
-/** The page, as markup. `busy` is a sign-in under way, and `said` what the last one said went wrong. */
+/** The page, as markup. `busy` is a sign-in under way, and `said` what the last one said went wrong. Not now takes a tap all the while: a sign-in that hangs is no wall. */
 export function offerMarkup(card: string, saved: Pick<Saved, 'cards'>, busy = false, said: string | null = null): string {
   const { head, line } = offerWords(saved);
-  return `<div class="won99">${card}<h1>${esc(head)}</h1><p>${esc(line)}</p><div class="two99">${appleButton(busy)}<button type="button" class="plain99" id="notnow"${busy ? ' disabled' : ''}>Not now</button></div>${said ? `<p class="said79 bad" id="said">${esc(said)}</p>` : ''}</div>`;
+  return `<div class="won99">${card}<h1>${esc(head)}</h1><p>${esc(line)}</p><div class="two99">${appleButton(busy)}<button type="button" class="plain99" id="notnow">Not now</button></div>${said ? `<p class="said79 bad" id="said">${esc(said)}</p>` : ''}</div>`;
 }
 
-/** Draws the page in `el`. `next` goes on, after Not now and after a sign-in that went through. */
-export function offerPage(el: HTMLElement, ctx: Ctx, course: CourseSpec, next: () => void): void {
+/**
+ * True for the run that won a section's card: its checkpoint's first pass. A checkpoint
+ * passed again wins nothing, and the page that follows the win does not follow it.
+ */
+export const wonCardWith = (events: readonly ProgressEvent[], section: string, run: string): boolean =>
+  events.find((event) => event.type === 'end' && event.run.kind === 'checkpoint' && event.run.section === section && event.result === 'passed')?.run.id === run;
+
+/**
+ * Draws the page in `el`. `next` goes on, once: after Not now, after a sign-in that went
+ * through, and when somebody signs in from another tab while the page is up. Returns a
+ * function that stops it following the account.
+ */
+export function offerPage(el: HTMLElement, ctx: Ctx, course: CourseSpec, next: () => void): () => void {
   const card = keptCard(ctx, course);
   const saved = savedOf(ctx, course);
   let said: string | null = null;
+  let gone = false;
+  const onward = () => {
+    if (gone) return;
+    gone = true;
+    next();
+  };
   const draw = (busy: boolean) => {
     el.innerHTML = offerMarkup(card, saved, busy || ctx.account.state().status === 'signing-in', said);
   };
@@ -55,13 +73,39 @@ export function offerPage(el: HTMLElement, ctx: Ctx, course: CourseSpec, next: (
     draw(busy);
   }, (result, why) => {
     said = why;
-    if (result.ok) return next();
+    if (result.ok) return onward();
     draw(false);
     el.querySelector<HTMLElement>('#apple')?.focus({ preventScroll: true });
   });
   el.addEventListener('click', (event) => {
-    if (event.target instanceof Element && event.target.closest('#notnow')) next();
+    if (event.target instanceof Element && event.target.closest('#notnow')) onward();
   }, { signal: ctx.signal });
+  // Signed in from another tab: there is nothing left to offer.
+  return ctx.account.subscribe(() => {
+    if (!offersAccount(ctx.account.state())) onward();
+  });
+}
+
+/**
+ * Keeps the row over Continue in `bar` while a learner is offered an account, and takes it
+ * away when they have one, whichever tab they signed in from. Returns a function that stops it.
+ */
+export function keepRow(bar: Element | null, ctx: Ctx, course: CourseSpec, place: Place, href: string, open: () => void): () => void {
+  if (!bar) return () => {};
+  const follow = () => {
+    const row = bar.querySelector('#keep');
+    const wanted = offersAccount(ctx.account.state());
+    if (row && !wanted) row.remove();
+    if (!row && wanted) bar.insertAdjacentHTML('afterbegin', keepMarkup(savedOf(ctx, course), place, href));
+  };
+  follow();
+  // The page takes this one's place, so Not now comes back to the stats as they ended and Back skips both.
+  bar.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest('#keep')) return;
+    event.preventDefault();
+    open();
+  }, { signal: ctx.signal });
+  return ctx.account.subscribe(follow);
 }
 
 /** The row over Continue: what an account would save, in the learner's own numbers, and the way to the page. */

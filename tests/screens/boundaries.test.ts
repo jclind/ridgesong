@@ -13,7 +13,7 @@ const FOLDERS: Readonly<Record<string, { files: readonly string[]; from: readonl
   'lesson-end': { files: ['index.ts', 'notes.ts', 'offer.ts', 'remind.ts', 'stats.ts', 'tally.ts'], from: ['../cards/face', '../cards/opens', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../offer/apple', '../offer/saved', '../offer/words', '../songbook/slots', '../streak/octave', '../streak/weeks'] },
   mastery: { files: ['blur.ts', 'index.ts', 'intro.ts', 'miss.ts', 'pass.ts', 'skills.ts'], from: ['../cards/face', '../cards/handle', '../cards/section', '../cards/tune', '../lesson/asks', '../lesson/next', '../lesson/run', '../lesson/screen'] },
   offer: { files: ['apple.ts', 'saved.ts', 'words.ts'], from: ['../songbook/slots'] },
-  settings: { files: ['index.ts', 'reminder.ts'], from: ['../lesson/next', '../offer/apple', '../offer/saved', '../offer/words'] },
+  settings: { files: ['index.ts', 'reminder.ts'], from: ['../lesson/next', '../offer/apple', '../offer/saved', '../offer/words', '../tabs'] },
   songbook: { files: ['index.ts', 'slots.ts'], from: ['../cards/face', '../cards/handle', '../cards/opens', '../cards/ridge', '../cards/section', '../cards/tune', '../home/ridge', '../lesson/next', '../mastery/miss', '../tabs'] },
   streak: { files: ['index.ts', 'octave.ts', 'rest.ts', 'weeks.ts'], from: ['../lesson/next'] },
   tabs: { files: ['index.ts'], from: [] },

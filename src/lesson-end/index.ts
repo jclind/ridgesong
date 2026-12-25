@@ -24,7 +24,6 @@ import { daysBetween } from '../core/day';
 import type { Handoff } from '../core/handoff';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import type { Finished } from '../lesson/next';
-import { savedOf } from '../offer/saved';
 import { offersAccount } from '../offer/words';
 import type { Place } from '../offer/words';
 import { testWaits } from '../progress/mastery';
@@ -38,7 +37,7 @@ import type { AppRoute, LessonEndRoute } from '../shell/routes';
 import { octave } from '../streak/octave';
 import { weekSaid, weekday, weeksTo } from '../streak/weeks';
 import { NOTES, NOTE_COUNT } from './notes';
-import { keepMarkup, offerPage } from './offer';
+import { keepRow, offerPage, wonCardWith } from './offer';
 import { offerReminder } from './remind';
 import { statsOf, testEnd } from './stats';
 import { tallyPage } from './tally';
@@ -121,13 +120,12 @@ export function lessonEndMount({ course, finished, place = 'browser' }: LessonEn
         return () => {};
       }
       // Sent here by the page before, it sends the stats page on the same way, and that page plays. Opened from the stats page, it goes back to one that is drawn as it ended.
-      offerPage(el, ctx, course, note?.run === run ? go(toStats) : () => ctx.nav.go(toStats, { replace: true }));
-      return () => {};
+      return offerPage(el, ctx, course, note?.run === run ? go(toStats) : () => ctx.nav.go(toStats, { replace: true }));
     }
     const page = pageIn(el, ctx, note?.run === run);
     if (section) testPage(page, ctx, section, opensOn(ctx.store.today(), waits), go(offering ? toOffer : toStats));
     else if (streak) streakPage(page, ctx, course, stats, go(HOME), (keys, notes) => notesHome(el, ctx.clock, keys, notes, go(HOME, true)));
-    else statsPage(el, page, ctx, course, stats, run, firstToday, go, offering ? { place, to: toOffer } : null);
+    else return statsPage(el, page, ctx, course, stats, run, firstToday, go, { place, to: toOffer });
     return () => {};
   };
 }
@@ -209,7 +207,7 @@ function testPage(page: Page, ctx: Context, section: SectionSpec, opens: string,
 const rowLabel = (part: XpPart, heading: string, stats: LessonStats): string => (part.kind === 'done' ? heading : part.kind === 'right' ? `${stats.right} of ${stats.total} right first try` : 'No misses');
 
 /** The XP the lesson earned, added up on the page. Continue takes the score and its notes home, or brings the streak page's keys in with them. */
-function statsPage(el: HTMLElement, page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, run: string, toStreak: boolean, go: (to: AppRoute, flown?: boolean) => () => void, offer: { readonly place: Place; readonly to: AppRoute } | null): void {
+function statsPage(el: HTMLElement, page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, run: string, toStreak: boolean, go: (to: AppRoute, flown?: boolean) => () => void, offer: { readonly place: Place; readonly to: AppRoute }): Dispose {
   const events = ctx.store.events(course.id);
   const review = stats.section === null;
   const section = review ? course.sections.at(-1) : course.sections.find((item) => item.id === stats.section);
@@ -222,16 +220,10 @@ function statsPage(el: HTMLElement, page: Page, ctx: Context, course: CourseSpec
   const rows = (xp?.parts ?? []).map((part) => ({ label: rowLabel(part, heading, stats), part }));
   const onward: AppRoute = toStreak ? { name: 'lesson-end', params: { run, day: 'first', page: 'streak' } } : HOME;
   tallyPage(page, ctx, title, rows, go(onward), (lift, notes) => (toStreak ? notesToKeys(el, ctx.clock, lift, notes, go(onward)) : notesHome(el, ctx.clock, lift, notes, go(HOME, true))));
-  // The checkpoint that won the first section's card has just shown the whole page, so its stats say nothing more.
-  const shown = xp?.kind === 'checkpoint' && section !== undefined && tellsOfTest(course, section);
-  if (!offer || shown) return;
-  const bar = el.querySelector('.go12');
-  bar?.insertAdjacentHTML('afterbegin', keepMarkup(savedOf(ctx, course), offer.place, ctx.nav.href(offer.to)));
-  // The page takes this one's place, so Not now comes back to the stats as they ended and Back skips both.
-  bar?.querySelector('#keep')?.addEventListener('click', (event) => {
-    event.preventDefault();
-    ctx.nav.go(offer.to, { replace: true });
-  }, { signal: ctx.signal });
+  // The checkpoint that won the first section's card has just shown the whole page, so its stats say nothing more. Passed again, it is a lesson like any other.
+  const shown = xp?.kind === 'checkpoint' && section !== undefined && tellsOfTest(course, section) && wonCardWith(events, section.id, run);
+  if (shown) return () => {};
+  return keepRow(el.querySelector('.go12'), ctx, course, offer.place, ctx.nav.href(offer.to), () => ctx.nav.go(offer.to, { replace: true }));
 }
 
 function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void, fly: (keys: Element, notes: readonly HTMLElement[]) => boolean): void {

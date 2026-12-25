@@ -746,9 +746,11 @@ try {
     await until(() => a.evaluate('return Boolean(document.querySelector("#gear"))'), 'the You page');
     await a.evaluate('document.querySelector("#gear").click()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".foot99"))'), 'Settings');
+    // Settings slides in over a picture of You, tab bar and all. The picture is gone when the slide is over.
+    await until(() => a.evaluate('return !document.querySelector(".left62")'), 'the slide to end');
     const onSettings = await at();
     await a.evaluate('document.querySelector("#back").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector("#gear"))'), 'the You page again');
+    await until(() => a.evaluate('return Boolean(document.querySelector("#gear")) && !document.querySelector(".left62")'), 'the You page again');
     const backOnYou = await at();
     await a.evaluate('history.forward()');
     await until(() => a.evaluate('return Boolean(document.querySelector(".foot99"))'), 'Settings after Forward');
@@ -925,7 +927,7 @@ try {
     // You, in a build with no accounts: the three blocks, each a way into its page, and nothing about an account.
     await open('lesson-3-done', '#/you', '.block99');
     const you = await a.evaluate(`return { title: document.querySelector('h1')?.textContent, blocks: [...document.querySelectorAll('.block99')].map((block) => block.getAttribute('aria-label') + ' ' + block.getAttribute('href')), push: Boolean(document.querySelector('.push99, .warn99, .kept99, #apple')), dot: Boolean(document.querySelector('.dot99')), tabs: [...document.querySelectorAll('.tabs57 a')].map((tab) => tab.textContent).join() };`);
-    note(you.title === 'You' && you.blocks.join('|') === '3 day streak. Open the streak #/streak|1 card. Open the songbook #/songbook|3 lessons. Open the course #/course' && !you.push && !you.dot && you.tabs === 'HomeCourseSongbookYou', 'You shows the streak, the cards, and the lessons, each a link to its page, with no push, no dot, and no word about an account in a build that has none', JSON.stringify(you));
+    note(you.title === 'You' && you.blocks.join('|') === '3 day streak. Open the streak #/streak|1 card. Open the songbook #/songbook|3 lessons. Open the course #/course' && !you.push && !you.dot && you.tabs === 'Home,Course,Songbook,You', 'You shows the streak, the cards, and the lessons, each a link to its page, with no push, no dot, and no word about an account in a build that has none', JSON.stringify(you));
 
     // The freezes held: a rest for each one there can be beside the count, and one on each frozen day's key.
     for (const [seed, held, frozen, said] of [['freeze-used', 1, 1, '1 rest day left. The next comes after 6 more days of lessons'], ['freezes-gone', 0, 2, 'No rest days left. The next comes after 3 more days of lessons'], ['lesson-3-done', 2, 0, '2 rest days left']]) {
@@ -1206,9 +1208,9 @@ try {
       [JSON.stringify(lessonHome), JSON.stringify(lessonTab)],
     );
     note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
-    // The saved progress here has section 1 finished, so the course has no lesson to start. Its links are at its foot either way.
-    const links = await open('production/index.html#/course', '.footlink').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
-    note(links.length === 1 && links[0] === 'About', 'the course links only to About off a deploy preview', JSON.stringify(links));
+    // Only a deploy preview has small links under the course's list. Anywhere else there is no row for them.
+    const links = await open('production/index.html#/course', '.title60').then(() => a.evaluate('return { links: [...document.querySelectorAll(".footlink")].map((link) => link.textContent), row: Boolean(document.querySelector(".foot60")) }'));
+    note(links.links.length === 0 && !links.row, 'the course has no small links under its list off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
     await a.send('Emulation.clearDeviceMetricsOverride');
   }

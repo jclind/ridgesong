@@ -410,6 +410,58 @@ describe('while signed in', () => {
     expect(lasting()).toBeNull();
   });
 
+  it('forgets the days only once a whole sync went through: a pull that works before a push that is refused forgets nothing', async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.store.record('theory', answer);
+    await phone.store.settled();
+    const remote = w.events('uid-alice');
+    remote.fail('failed');
+    phone.day.now = '2026-12-02';
+    await phone.account.signIn();
+    await until(() => phone.sync() === 'trouble', 'the first day');
+    phone.day.now = '2026-12-03';
+    phone.wake();
+    await rest();
+    // The third day the server answers, and takes none of what the device sends.
+    remote.fail(null);
+    for (const { event } of phone.store.carried()) remote.refuses.add(event.id);
+    phone.day.now = '2026-12-04';
+    phone.wake();
+    await rest();
+    expect(phone.account.state()).toMatchObject({ sync: 'trouble', lasting: { kind: 'refused', days: 3 } });
+  });
+
+  it('reads the days as another tab left them: a save that went through there is not undone here', async () => {
+    const w = world();
+    const a = await device(w);
+    await a.account.signIn();
+    await a.synced();
+    const failOn = async (tab: typeof a, date: string) => {
+      tab.day.now = date;
+      w.events('uid-alice').fail('refused');
+      tab.wake();
+      await until(() => tab.sync() === 'trouble', date);
+      await rest();
+    };
+    await failOn(a, '2026-12-02');
+    await failOn(a, '2026-12-03');
+    // A second tab opens with two days kept.
+    const b = await device(w, 'alice', { keys: a.keys, store: a.store, session: 'uid-alice' });
+    b.day.now = '2026-12-03';
+    await rest();
+    // The first tab's save goes through, and the days are forgotten.
+    w.events('uid-alice').fail(null);
+    a.wake();
+    await a.synced();
+    await rest();
+    expect(a.keys.has('trouble')).toBe(false);
+    // The next day the second tab's fails. That is one day, not three.
+    await failOn(b, '2026-12-04');
+    expect(b.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'trouble' });
+    expect(JSON.parse(a.keys.get('trouble') ?? 'null')).toMatchObject({ days: ['2026-12-04'] });
+  });
+
   it('asks the server whether the account stands, then for what is new, each time the page comes back', async () => {
     const w = world();
     const [phone, laptop] = [await device(w), await device(w)];

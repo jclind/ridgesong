@@ -149,35 +149,42 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (problem !== null) return 'trouble';
     return run.synced ? 'ok' : 'starting';
   };
-  /** The days a save went wrong, as last read or written. Storage that can't be reached leaves it in the page alone. */
-  let trouble: Trouble | null = null;
-  try {
-    trouble = troubleFrom(options.trouble?.read() ?? null);
-  } catch {
-    // Blocked. Nothing is known of earlier days.
-  }
+  /** The days a save went wrong, as this page last wrote them, for when storage can't be read. */
+  let held: Trouble | null = null;
+  /** The days as they are kept now. Read each time, since another tab adds a day or forgets them all. */
+  const trouble = (): Trouble | null => {
+    try {
+      return options.trouble ? troubleFrom(options.trouble.read()) : null;
+    } catch {
+      return held;
+    }
+  };
   const keepTrouble = (next: Trouble | null) => {
-    trouble = next;
+    held = next;
     try {
       options.trouble?.write(next === null ? null : JSON.stringify(next));
     } catch {
       // Blocked or full. The page still holds it.
     }
   };
-  /** Looks at how the run's sync stands, and keeps today as a day it went wrong, or forgets the days once something got through. */
+  /** Keeps today as a day the save went wrong, when that is how the run's sync stands. It forgets nothing: sync says nothing is wrong for a moment between a pull that worked and a push that won't. */
   const mark = () => {
     if (!options.trouble || !run) return;
     const problem = run.sync.problem();
-    if (problem === 'refused' || problem === 'failed') {
-      const next = troubled(trouble, run.account, problem, options.trouble.today());
-      if (next.days.length !== trouble?.days.length || next.kind !== trouble.kind || next.account !== trouble.account) keepTrouble(next);
-    } else if (problem === null && run.synced && trouble !== null) keepTrouble(null);
+    if (problem !== 'refused' && problem !== 'failed') return;
+    const before = trouble();
+    const next = troubled(before, run.account, problem, options.trouble.today());
+    if (next.days.length !== before?.days.length || next.kind !== before.kind || next.account !== before.account || next.days.at(-1) !== before.days.at(-1)) keepTrouble(next);
+  };
+  /** Forgets the days, once a whole sync that was asked for has ended with nothing wrong: the pull and the push both went through. */
+  const through = (sync: Sync) => {
+    if (options.trouble && run?.sync === sync && sync.problem() === null && trouble() !== null) keepTrouble(null);
   };
   const stateNow = (): AccountState => {
     if (who === null) return { status: signing ? 'signing-in' : 'signed-out' };
     const sync = syncOf();
     // Said only while sync still says so: the days stay kept through a day offline, and a screen is shown nothing then.
-    const lasting = sync === 'trouble' ? lastingOf(trouble, who) : null;
+    const lasting = sync === 'trouble' ? lastingOf(trouble(), who) : null;
     return { status: 'signed-in', id: who, sync, ...(lasting ? { lasting } : {}) };
   };
   let state = stateNow();
@@ -287,6 +294,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     mine.off = sync.subscribe(changed);
     void sync.now().then(() => {
       mine.synced = true;
+      through(sync);
       changed();
     });
     changed();
@@ -620,6 +628,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       if (mine === turn) {
         void sync.now().then(() => {
           if (run?.sync !== sync) return;
+          through(sync);
           mark();
           tell();
         });

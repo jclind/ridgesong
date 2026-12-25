@@ -18,6 +18,7 @@ import type { Place } from '../offer/words';
 import { esc, pill, pillLink, round } from '../shell/parts';
 import { HOME } from '../shell/routes';
 import type { AppRoute, SettingsRoute } from '../shell/routes';
+import { keepFocus } from '../tabs';
 import { reminderPage, reminderValue } from './reminder';
 
 export interface SettingsOptions {
@@ -61,9 +62,9 @@ export function restoreSaid(result: RestoreResult, saved: Saved, problem: StoreP
   return { good: true, text: `Restored: ${savedSaid(saved)}.` };
 }
 
-/** A row: its name, and at its end a value and the arrow. */
-export const rowMarkup = (label: string, href: string, value = ''): string =>
-  `<a class="row79" href="${esc(href)}"><span><b>${esc(label)}</b></span>${value ? `<span class="val96">${esc(value)}${CHEVRON}</span>` : CHEVRON}</a>`;
+/** A row: its name, and at its end a value and the arrow. `id` is how the keyboard's place is found again after the rows are drawn again. */
+export const rowMarkup = (id: string, label: string, href: string, value = ''): string =>
+  `<a class="row79" id="${esc(id)}" href="${esc(href)}"><span><b>${esc(label)}</b></span>${value ? `<span class="val96">${esc(value)}${CHEVRON}</span>` : CHEVRON}</a>`;
 
 /** The foot: the links a learner rarely needs, small, and the build. */
 export function footMarkup(links: readonly { readonly label: string; readonly href: string }[], build: string): string {
@@ -223,16 +224,18 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       const to = (name: string) => ctx.nav.href({ name: 'settings', params: { page: name } });
       const rows = [
         // The daily reminder is the app's. A browser has none to set.
-        ...(reminder.permission === 'unavailable' ? [] : [rowMarkup('Daily reminder', to('reminder'), reminderValue(reminder))]),
-        rowMarkup('Backup code', to('backup')),
-        ...(signedIn() ? [rowMarkup('Sign out', to('signout'), SIGNED_IN), rowMarkup('Delete account', to('delete'))] : []),
+        ...(reminder.permission === 'unavailable' ? [] : [rowMarkup('row-reminder', 'Daily reminder', to('reminder'), reminderValue(reminder))]),
+        rowMarkup('row-backup', 'Backup code', to('backup')),
+        ...(signedIn() ? [rowMarkup('row-signout', 'Sign out', to('signout'), SIGNED_IN), rowMarkup('row-delete', 'Delete account', to('delete'))] : []),
       ];
       const links = [...(privacy ? [{ label: 'Privacy', href: privacy }] : []), { label: 'Credits', href: ctx.nav.href({ name: 'credits' }) }, { label: 'Contact', href: `mailto:${contact}` }];
       body.innerHTML = `<h1 class="title79">Settings</h1><nav class="rows79" aria-label="Settings">${rows.join('')}</nav>${footMarkup(links, build)}`;
       return [top(), body];
     }
 
-    function draw() {
+    /** Draws the page again, and keeps the keyboard's place on the control it was on: the account and the reminder change under an open page. */
+    const draw = () => keepFocus(el, paint);
+    function paint() {
       const typed = el.querySelector<HTMLTextAreaElement>('#code')?.value ?? '';
       el.replaceChildren(...(subpage() ?? settings()));
       const text = el.querySelector<HTMLTextAreaElement>('#code');

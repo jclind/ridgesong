@@ -66,8 +66,8 @@ describe('the daily reminder\'s row and page', () => {
 
 describe("Settings' rows, foot, and the pages that ask once", () => {
   it('draws a row with its name, and its value before the arrow when it has one', () => {
-    expect(rowMarkup('Backup code', '#/settings?page=backup')).toMatch(/^<a class="row79" href="#\/settings\?page=backup"><span><b>Backup code<\/b><\/span><svg class="go79"/);
-    expect(rowMarkup('Sign out', '#/x', 'Signed in with Apple')).toContain('<span class="val96">Signed in with Apple<svg class="go79"');
+    expect(rowMarkup('row-backup', 'Backup code', '#/settings?page=backup')).toMatch(/^<a class="row79" id="row-backup" href="#\/settings\?page=backup"><span><b>Backup code<\/b><\/span><svg class="go79"/);
+    expect(rowMarkup('row-signout', 'Sign out', '#/x', 'Signed in with Apple')).toContain('<span class="val96">Signed in with Apple<svg class="go79"');
   });
 
   it('puts the links a learner rarely needs at the foot, small, with the build', () => {
