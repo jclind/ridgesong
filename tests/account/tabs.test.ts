@@ -11,7 +11,7 @@ import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
-import { forgetSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
+import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
 import { fakeLocks, origin } from '../support/origin';
 import { world } from '../support/servers';
 import type { FakeServer, World } from '../support/servers';
@@ -110,7 +110,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const device = {
     read: opts.useWebDevice ? webDevice.read : () => Promise.resolve(storage().getItem('ridgesong.sync')),
     write: opts.wrapDeviceWrite ? opts.wrapDeviceWrite(rawWrite) : rawWrite,
-    clear: () => forgetSyncDevice(storage),
+    clear: opts.useWebDevice ? webDevice.clear : () => Promise.resolve(void storage().removeItem('ridgesong.sync')),
   };
   const starts: string[] = [];
   const hooks = { wake: () => {} };

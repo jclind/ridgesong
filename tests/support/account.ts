@@ -1,7 +1,8 @@
 /**
  * A stand-in for one account's events on a server, for the sync loop's tests. It keeps each
  * event once, stamps it with its own clock, and hands entries back in stamp order, as
- * Firestore does. `world.now` is that clock, and a test moves it by hand.
+ * Firestore does. `world.now` is that clock, and a test moves it by hand. Two accounts
+ * handed one `world` are on one server, with one clock.
  */
 import type { CarriedEvent } from '../../src/core/storage';
 import { RemoteError } from '../../src/sync/remote';
@@ -19,8 +20,7 @@ interface Held {
   shown: number;
 }
 
-export function account(start = Date.parse('2026-12-23T15:00:00Z')) {
-  const world = { now: start };
+export function account(start = Date.parse('2026-12-23T15:00:00Z'), world: { now: number } = { now: start }) {
   const held: Held[] = [];
   let order = 0;
   let down: RemoteFailure | null = null;

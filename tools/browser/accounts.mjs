@@ -198,7 +198,7 @@ await until(async () => same(await ids(laptop), await ids(phone)), 'the second d
   await phone.click('#delete');
   await until(() => phone.has('#done'), 'the page to say the account is deleted', 20_000);
   const title = await phone.text('.title79');
-  note(title === 'Account deleted' && same(await held(alice), []) && same(await accounts(), []) && same(await ids(phone), before) && same(await phone.keys(), []), 'deleting the account empties the server and removes the account, and leaves progress on the device', `${before.length} events still on the device`);
+  note(title === 'Account deleted' && same(await held(alice), []) && same(await accounts(), []) && same(await ids(phone), before) && same(await phone.keys(), ['ridgesong.sync']) && (await phone.stored('ridgesong.sync')) === '', 'deleting the account empties the server and removes the account, leaves progress on the device, and leaves the device joined to nobody', `${before.length} events still on the device`);
   const onLaptop = await ids(laptop);
   await laptop.wake();
   await until(async () => (await laptop.stored('ridgesong.account')) === null, 'the second device to be signed out', 20_000);

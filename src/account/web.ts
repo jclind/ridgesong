@@ -6,7 +6,7 @@
 import { AccountError } from '../core/account';
 import type { Account } from '../core/account';
 import type { Store } from '../core/storage';
-import { forgetSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
+import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
 import type { SyncLocks } from '../sync/sync';
 import type { Server } from './server';
 import { createAccount } from './session';
@@ -72,7 +72,7 @@ export function webAccount({ win, store, server }: WebAccountOptions): Account {
       };
     },
     forget: (account) => forgetSyncMemory(storage, account),
-    device: { ...device, clear: () => forgetSyncDevice(storage) },
+    device,
     hint: {
       read: () => storage().getItem(ACCOUNT_KEY),
       write: (account) => (account === null ? storage().removeItem(ACCOUNT_KEY) : storage().setItem(ACCOUNT_KEY, account)),

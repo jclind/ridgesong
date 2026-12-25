@@ -13,7 +13,7 @@ import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
-import { forgetSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
+import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
 import { RemoteError } from '../../src/sync/remote';
 import type { SyncLocks } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
@@ -127,7 +127,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const device = {
     read: webDevice.read,
     write: webDevice.write,
-    clear: () => forgetSyncDevice(storage),
+    clear: webDevice.clear,
   };
   const starts: string[] = [];
   const hooks = { wake: () => {} };

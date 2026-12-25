@@ -15,7 +15,7 @@ import { SESSION_KEY, standInServer } from '../../src/dev/account';
 import type { StandInPage } from '../../src/dev/account';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
-import { forgetSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
+import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
 import { fakeLocks, origin } from '../support/origin';
 import { world } from '../support/servers';
 import type { FakeServer, World } from '../support/servers';
@@ -114,7 +114,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const device = {
     read: webDevice.read,
     write: opts.wrapDeviceWrite ? opts.wrapDeviceWrite(webDevice.write) : webDevice.write,
-    clear: () => forgetSyncDevice(storage),
+    clear: webDevice.clear,
   };
   const starts: string[] = [];
   const hooks = { wake: () => {} };
@@ -274,7 +274,7 @@ describe('the hint and the session, in every order', () => {
           start: (uid, remote) => startSync({ store: store1, remote, account: uid, memory: webSyncMemory(() => page1.localStorage as Storage, uid), device: device1, now: () => NOW }),
         }),
       forget: (uid) => forgetSyncMemory(() => page1.localStorage as Storage, uid),
-      device: { ...device1, clear: () => forgetSyncDevice(() => page1.localStorage as Storage) },
+      device: device1,
       hint: {
         read: () => page1.localStorage.getItem(ACCOUNT_KEY),
         write: (uid) => (uid === null ? page1.localStorage.removeItem(ACCOUNT_KEY) : page1.localStorage.setItem(ACCOUNT_KEY, uid)),

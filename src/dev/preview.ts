@@ -32,6 +32,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Stats page, then home', state: 'lesson-3-done', word: 'stats-home', opens: 'stats' },
   { label: 'Stats page, then the streak page', state: 'lesson-3-done', word: 'stats-streak', opens: 'stats-first' },
   { label: 'Review label', state: 'review-question', opens: 'lesson' },
+  { label: "Yesterday's miss comes first", state: 'miss-comes-first', opens: 'lesson' },
   { label: 'Two keys', state: 'two-keys', opens: 'lesson' },
   { label: 'Review lesson next', state: 'review-lesson-next' },
   { label: 'Lesson 2, the 5 chord by ear', state: 'lesson-2-next' },
