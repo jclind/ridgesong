@@ -132,16 +132,25 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 
 ## The stand-in for accounts
 
-`account.ts` stands in for the server's side of accounts: who is signed in, and each account's events. It keeps both in the page's own `localStorage`, under `ridgesong.standin.`, so every state of the account's pages can be tried and nothing is sent anywhere. There is no Apple button to press yet, so Sign in with Apple on these builds signs in a made-up learner at once.
+`account.ts` stands in for the server's side of accounts: who is signed in, and each account's events. It keeps both in the page's own `localStorage`, under `ridgesong.standin.`, so every state of You, Settings, and the offer of an account can be tried and nothing is sent anywhere. There is no Apple sheet yet, so Continue with Apple on these builds signs in a made-up learner at once.
 
-A deploy preview always has it. Its try links, at the end of the course, open the account's pages in each state: `account` signed out, `account-in` signed in and synced, `account-offline` and `account-trouble` with sync not going through, `account-ask` on a device another account synced before, `account-signin-fails`, `account-new` on a device with nothing saved, and `account-delete` and `account-delete-fails` on the page that deletes one. Every try link, these or any other, first puts the stand-in back to nobody signed in and nothing on its server, since sync would bring the last link's progress into the next.
+A deploy preview always has it. Its try links, at the end of the course, open each page in each state:
+
+- You: `you` with no account, `you-in` signed in, `you-problem` with a save that has kept going wrong, `you-ask` on a device another account was saved to before, and `you-signin-fails`.
+- You, for other learners: `you-new` after the first visit alone, `you-one` with one lesson, `you-streak-lost`, `you-froze` with a day a freeze covered, `you-three` with three sections reached, and `you-mastered` with a foil card.
+- Settings: `settings` with no account, `settings-in` signed in, and `settings-reminder` with the app's daily reminder row. `signout`, `delete`, and `delete-fails` are the pages that ask once. `backup` is the backup code's page, `backup-new` the same with nothing saved, and `played` the page the first page's link opens.
+- After a lesson: `offer` is the page after the first section's card, and `after` the stats page with the offer's row over Continue.
+
+Every try link, these or any other, first puts the stand-in back to nobody signed in and nothing on its server, since sync would bring the last link's progress into the next.
 
 A dev build has no accounts until its address asks, since the browser checks run a dev build and check the app as a production build has it. Any of the words below turns accounts on for the tab, and `?account=off` turns them off:
 
-- `?account=` and one of `out`, `in`, `offline`, `trouble`, `ask`, `signin-fails`, `delete-fails` puts the stand-in in that state. With `?seed=`, it does so over that saved progress.
+- `?account=` and one of `out`, `in`, `offline`, `trouble`, `lasting`, `ask`, `signin-fails`, `delete-fails` puts the stand-in in that state. `lasting` is `trouble` that has already gone on for three days, which is the only one of them a learner is shown. With `?seed=`, it does so over that saved progress.
 - `?server=emulator` runs on Firebase's Auth and Firestore emulators in place of the stand-in. That is the real account and sync code, with only the way in made up. `?apple=` and a name says which learner signs in, so two browsers that name the same one are one account. Both are kept for the tab. Start the emulators first: `npx firebase-tools emulators:start --only auth,firestore --project demo-ridgesong`.
 
-`npm run check:accounts` is that second way, driven: it starts the emulators, builds the app, and takes two browsers through signing in, an answer syncing, signing out, deleting the account, and a second account on the same device.
+`npm run check:accounts` is that second way, driven: it starts the emulators, builds the app, and takes two browsers through signing in from You and from the first page's link, an answer going up and coming down, signing out and deleting from Settings, and a second account's question on the same device.
+
+`ridgesongFinish('offer')` in the console opens the offer of an account as the page before it leaves it, and `ridgesongFinish('stats', false)` the stats page with the offer's row.
 
 A seeded event's ID is made of the letters the server takes, so a seeded log syncs like a played one.
 

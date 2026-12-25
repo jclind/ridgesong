@@ -12,7 +12,8 @@ import { AccountError } from '../core/account';
 import type { AccountFailure } from '../core/account';
 import type { CarriedEvent } from '../core/storage';
 import type { Server } from '../account/server';
-import { ACCOUNT_KEY } from '../account/web';
+import { LASTING_DAYS } from '../account/lasting';
+import { ACCOUNT_KEY, TROUBLE_KEY } from '../account/web';
 import { SYNC_DEVICE_KEY } from '../sync/memory';
 import { RemoteError } from '../sync/remote';
 import type { Entry, Remote, RemoteFailure } from '../sync/remote';
@@ -224,6 +225,8 @@ export interface StandInSetup {
   /** An account the device's progress joined on an earlier visit. */
   readonly joined?: string;
   readonly faults?: Faults;
+  /** True for a save that has already gone wrong on enough days to be shown. With `faults.sync` it shows at once. */
+  readonly lasting?: boolean;
 }
 
 /** A page whose `localStorage` can be listed, to clear the stand-in's keys. */
@@ -235,6 +238,7 @@ export const STAND_IN_STATES: Readonly<Record<string, StandInSetup>> = {
   in: { signedIn: true },
   offline: { signedIn: true, faults: { sync: 'offline' } },
   trouble: { signedIn: true, faults: { sync: 'refused' } },
+  lasting: { signedIn: true, faults: { sync: 'refused' }, lasting: true },
   ask: { signedIn: true, joined: 'somebody-else' },
   'signin-fails': { faults: { signIn: 'offline' } },
   'delete-fails': { signedIn: true, faults: { remove: 'offline' } },
@@ -248,7 +252,7 @@ export function resetStandIn(page: ResetPage, setup: StandInSetup = {}): void {
   const keys: string[] = [];
   for (let index = 0; index < page.localStorage.length; index++) {
     const key = page.localStorage.key(index);
-    if (key !== null && (key === ACCOUNT_KEY || key === SYNC_DEVICE_KEY || key.startsWith(`${SYNC_DEVICE_KEY}.`) || key.startsWith('ridgesong.standin.'))) keys.push(key);
+    if (key !== null && (key === ACCOUNT_KEY || key === TROUBLE_KEY || key === SYNC_DEVICE_KEY || key.startsWith(`${SYNC_DEVICE_KEY}.`) || key.startsWith('ridgesong.standin.'))) keys.push(key);
   }
   for (const key of keys) page.localStorage.removeItem(key);
   for (const key of [FAULTS_KEY, APPLE_KEY, EMULATOR_KEY]) page.sessionStorage.removeItem(key);
@@ -258,5 +262,7 @@ export function resetStandIn(page: ResetPage, setup: StandInSetup = {}): void {
     const account = standInUid(page, 'first');
     page.localStorage.setItem(SESSION_KEY, account);
     page.localStorage.setItem(ACCOUNT_KEY, account);
+    // Days long past: only how many there are is counted.
+    if (setup.lasting) page.localStorage.setItem(TROUBLE_KEY, JSON.stringify({ account, kind: 'refused', days: Array.from({ length: LASTING_DAYS }, (_, day) => `2000-01-0${day + 1}`) }));
   }
 }

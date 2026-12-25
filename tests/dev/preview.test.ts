@@ -47,20 +47,41 @@ describe("a deploy preview's links", () => {
     expect(open.at()).toMatch(new RegExp(`^/#/test\\?run=[^&]+&section=${SECTION_1.id}$`));
   });
 
-  it('open the account\'s pages in each state, on a stand-in that every other link puts back to nothing', async () => {
-    const signedIn = page('account-in');
+  it('open You, Settings, and the offer of an account in each state, on a stand-in that every other link puts back to nothing', async () => {
+    for (const [word, address] of [
+      ['you', '/#/you'],
+      ['you-new', '/#/you'],
+      ['settings', '/#/settings'],
+      ['signout', '/#/settings?page=signout'],
+      ['backup-new', '/#/settings?page=backup'],
+      ['played', '/#/settings?page=played'],
+    ] as const) {
+      const it = page(word);
+      await applyTry(it.win, THEORY);
+      expect(it.at(), word).toBe(address);
+    }
+    // The offer opens as the page about the mastery test leaves it, for the checkpoint that won the card.
+    const offer = page('offer');
+    expect(await applyTry(offer.win, THEORY)).toMatchObject({ firstToday: true });
+    expect(offer.at()).toMatch(/^\/#\/lesson-end\?day=first&page=offer&run=[^&]+$/);
+
+    const lasting = page('you-problem');
+    await applyTry(lasting.win, THEORY);
+    expect(JSON.parse(lasting.win.localStorage.getItem('ridgesong.account.trouble') ?? 'null')).toMatchObject({ account: 'stand-in-first', kind: 'refused', days: ['2000-01-01', '2000-01-02', '2000-01-03'] });
+
+    const signedIn = page('you-in');
     await applyTry(signedIn.win, THEORY);
-    expect(signedIn.at()).toBe('/#/about?page=account');
+    expect(signedIn.at()).toBe('/#/you');
     expect(signedIn.win.localStorage.getItem('ridgesong.account')).toBe('stand-in-first');
     expect(signedIn.win.localStorage.getItem('ridgesong.standin.session')).toBe('stand-in-first');
 
-    const asking = page('account-ask');
+    const asking = page('you-ask');
     await applyTry(asking.win, THEORY);
     expect(asking.win.localStorage.getItem('ridgesong.sync')).toBe('somebody-else');
 
-    const failing = page('account-delete-fails');
+    const failing = page('delete-fails');
     await applyTry(failing.win, THEORY);
-    expect(failing.at()).toBe('/#/about?page=delete');
+    expect(failing.at()).toBe('/#/settings?page=delete');
     expect(JSON.parse(failing.win.sessionStorage.getItem('ridgesong.standin.faults') ?? '{}')).toEqual({ remove: 'offline' });
 
     // A link that isn't about the account starts signed out, with nothing on the stand-in's server to sync back in.
@@ -68,7 +89,7 @@ describe("a deploy preview's links", () => {
     win.location.search = '?try=lesson-3-next';
     signedIn.win.localStorage.setItem('ridgesong.standin.events.stand-in-first', '[]');
     await applyTry(signedIn.win, THEORY);
-    for (const key of ['ridgesong.account', 'ridgesong.standin.session', 'ridgesong.standin.events.stand-in-first', 'ridgesong.sync']) expect(signedIn.win.localStorage.getItem(key), key).toBeNull();
+    for (const key of ['ridgesong.account', 'ridgesong.account.trouble', 'ridgesong.standin.session', 'ridgesong.standin.events.stand-in-first', 'ridgesong.sync']) expect(signedIn.win.localStorage.getItem(key), key).toBeNull();
     expect(signedIn.win.localStorage.getItem('ridgesong.progress')).not.toBeNull();
   });
 

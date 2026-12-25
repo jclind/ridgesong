@@ -187,12 +187,12 @@ describe('the dev hook, which replaces saved progress', () => {
 
   it('gives a production build no accounts: no Firebase config, no server to sign in to, and no stand-in for one', () => {
     for (const word of [...FIREBASE_WORDS, ...STAND_IN_WORDS, ...EMULATOR_WORDS]) expect(production.includes(word), word).toBe(false);
-    // What About would say of an account is in the build, since About is one screen. With no server it draws none of it.
-    expect(production).toContain('Sign in with Apple');
+    // What You would say of an account is in the build, since You is one screen. With no server it draws none of it.
+    expect(production).toContain('Continue with Apple');
   });
 
   it('gives a deploy preview the stand-in and its ways in, and never the emulators', () => {
-    for (const word of [...STAND_IN_WORDS, 'Account, signed in', 'Account, another account was here', "Delete account, it doesn't go through"]) expect(preview.includes(word), word).toBe(true);
+    for (const word of [...STAND_IN_WORDS, 'You, signed in', 'You, another account was here', "Delete account, it doesn't go through"]) expect(preview.includes(word), word).toBe(true);
     for (const word of [...FIREBASE_WORDS, ...EMULATOR_WORDS]) expect(preview.includes(word), word).toBe(false);
     for (const word of EMULATOR_WORDS) expect(checking.includes(word), word).toBe(true);
   });

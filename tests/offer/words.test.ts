@@ -24,9 +24,9 @@ describe('the push to make an account', () => {
     expect(pushHead({ lessons: 3, streak: 0 })).toBe('Create an account to save your progress');
   });
 
-  it('names the card, the cards, or with none the progress, on the page after a lesson', () => {
+  it('speaks of the one card the page draws, however many there are, and with none of the progress', () => {
     expect(offerWords({ cards: 1 })).toEqual({ head: "Don't lose your card", line: 'Create an account to keep it.' });
-    expect(offerWords({ cards: 2 })).toEqual({ head: "Don't lose your cards", line: 'Create an account to keep them.' });
+    expect(offerWords({ cards: 2 })).toEqual({ head: "Don't lose your card", line: 'Create an account to keep it.' });
     expect(offerWords({ cards: 0 })).toEqual({ head: "Don't lose your progress", line: 'Create an account to keep it.' });
   });
 

@@ -37,11 +37,13 @@ export function countedLine({ lessons, streak }: Counted, place: Place): string 
   return `Your progress is saved only ${on}.`;
 }
 
-/** The page after a card, or after a tap on the stats page's push: what there is to lose, and the one thing to do. */
+/**
+ * The page after a card, or after a tap on the stats page's push: what there is to lose, and
+ * the one thing to do. The page draws one card, the newest, so it speaks of that one however
+ * many there are. With no card it draws the section the learner is in, and speaks of progress.
+ */
 export function offerWords({ cards }: Pick<Saved, 'cards'>): { readonly head: string; readonly line: string } {
-  if (cards > 1) return { head: "Don't lose your cards", line: 'Create an account to keep them.' };
-  if (cards === 1) return { head: "Don't lose your card", line: 'Create an account to keep it.' };
-  return { head: "Don't lose your progress", line: 'Create an account to keep it.' };
+  return { head: cards > 0 ? "Don't lose your card" : "Don't lose your progress", line: 'Create an account to keep it.' };
 }
 
 /** True while a signed-out learner is offered an account. A build with no accounts offers none. */

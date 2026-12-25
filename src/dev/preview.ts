@@ -19,7 +19,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'about' | 'account' | 'delete' | 'streak-page' | 'stats' | 'stats-first'; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -75,16 +75,28 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Test, 2 misses used', state: 'test-edge' },
   { label: 'Mastered card', state: 'mastered', opens: 'songbook' },
   { label: 'Practice lesson', state: 'test-failed', opens: 'practice' },
-  { label: 'About', state: 'lesson-3-done', word: 'about', opens: 'about' },
-  { label: 'Account, signed out', state: 'lesson-3-done', word: 'account', opens: 'account' },
-  { label: 'Account, signed in', state: 'lesson-3-done', word: 'account-in', opens: 'account', account: STAND_IN_STATES['in'] },
-  { label: 'Account, offline', state: 'lesson-3-done', word: 'account-offline', opens: 'account', account: STAND_IN_STATES['offline'] },
-  { label: 'Account, not syncing', state: 'lesson-3-done', word: 'account-trouble', opens: 'account', account: STAND_IN_STATES['trouble'] },
-  { label: 'Account, another account was here', state: 'lesson-3-done', word: 'account-ask', opens: 'account', account: STAND_IN_STATES['ask'] },
-  { label: "Account, signing in doesn't work", state: 'lesson-3-done', word: 'account-signin-fails', opens: 'account', account: STAND_IN_STATES['signin-fails'] },
-  { label: 'Account, on a new device', state: 'fresh', word: 'account-new', opens: 'account' },
-  { label: 'Delete account', state: 'lesson-3-done', word: 'account-delete', opens: 'delete', account: STAND_IN_STATES['in'] },
-  { label: "Delete account, it doesn't go through", state: 'lesson-3-done', word: 'account-delete-fails', opens: 'delete', account: STAND_IN_STATES['delete-fails'] },
+  { label: 'You, no account', state: 'section-2-partway', word: 'you', at: '#/you' },
+  { label: 'You, signed in', state: 'section-2-partway', word: 'you-in', at: '#/you', account: STAND_IN_STATES['in'] },
+  { label: 'You, a save that keeps going wrong', state: 'section-2-partway', word: 'you-problem', at: '#/you', account: STAND_IN_STATES['lasting'] },
+  { label: 'You, another account was here', state: 'section-2-partway', word: 'you-ask', at: '#/you', account: STAND_IN_STATES['ask'] },
+  { label: "You, signing in doesn't work", state: 'section-2-partway', word: 'you-signin-fails', at: '#/you', account: STAND_IN_STATES['signin-fails'] },
+  { label: 'You, nothing yet but the first visit', state: 'warmed-up', word: 'you-new', at: '#/you' },
+  { label: 'You, one lesson and no card', state: 'played-before', word: 'you-one', at: '#/you' },
+  { label: 'You, a streak that ended', state: 'streak-lost', word: 'you-streak-lost', at: '#/you' },
+  { label: 'You, a day a freeze covered', state: 'freeze-used', word: 'you-froze', at: '#/you' },
+  { label: 'You, three sections', state: 'section-3-lesson-7', word: 'you-three', at: '#/you' },
+  { label: 'You, a mastered card', state: 'mastered', word: 'you-mastered', at: '#/you' },
+  { label: 'Settings, no account', state: 'section-2-partway', word: 'settings', at: '#/settings' },
+  { label: 'Settings, signed in', state: 'section-2-partway', word: 'settings-in', at: '#/settings', account: STAND_IN_STATES['in'] },
+  { label: 'Settings, with the daily reminder', state: 'section-2-partway', word: 'settings-reminder', at: '#/settings', reminder: 'granted', account: STAND_IN_STATES['in'] },
+  { label: 'Sign out', state: 'section-2-partway', word: 'signout', at: '#/settings?page=signout', account: STAND_IN_STATES['in'] },
+  { label: 'Delete account', state: 'section-2-partway', word: 'delete', at: '#/settings?page=delete', account: STAND_IN_STATES['in'] },
+  { label: "Delete account, it doesn't go through", state: 'section-2-partway', word: 'delete-fails', at: '#/settings?page=delete', account: STAND_IN_STATES['delete-fails'] },
+  { label: 'Backup code', state: 'section-2-partway', word: 'backup', at: '#/settings?page=backup' },
+  { label: 'Backup code, with nothing saved', state: 'fresh', word: 'backup-new', at: '#/settings?page=backup' },
+  { label: 'Played before, from the first page', state: 'fresh', word: 'played', at: '#/settings?page=played' },
+  { label: 'After the first card, the offer of an account', state: 'section-done', word: 'offer', opens: 'offer' },
+  { label: 'After a lesson, with no account', state: 'lesson-3-done', word: 'after', opens: 'stats' },
   { label: 'One freeze held', state: 'freeze-used', opens: 'streak-page' },
   { label: 'No freezes held', state: 'freezes-gone', opens: 'streak-page' },
   { label: 'Two freezes held', state: 'lesson-3-done', word: 'freezes-full', opens: 'streak-page' },
@@ -103,7 +115,7 @@ interface StoodIn {
 
 /**
  * The app's daily reminder, stood in for on a preview after a try link asked for it: the
- * switch, the prompt answered the way the link said, and About's page. Nothing is sent.
+ * switch, the prompt answered the way the link said, and its page in Settings. Nothing is sent.
  * `null` when no link asked.
  */
 export function previewReminders(win: Window): Reminders | null {
@@ -190,8 +202,11 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
       note = { run: ended.run.id, firstToday: first };
       hash = to('lesson-end', first ? { day: 'first', run: ended.run.id } : { run: ended.run.id });
     } else if (wanted.opens === 'streak' && ended) hash = to('lesson-end', { day: 'first', page: 'streak', run: ended.run.id });
-    else if (wanted.opens === 'about') hash = '#/about';
-    else if (wanted.opens === 'account' || wanted.opens === 'delete') hash = `#/about?page=${wanted.opens}`;
+    // The offer of an account, as the page about the mastery test leaves it: Not now goes on to the stats, which play.
+    else if (wanted.opens === 'offer' && ended) {
+      note = { run: ended.run.id, firstToday: true };
+      hash = to('lesson-end', { day: 'first', page: 'offer', run: ended.run.id });
+    } else if (wanted.at) hash = wanted.at;
     else if (wanted.opens === 'streak-page') hash = '#/streak';
     else if (wanted.opens && wanted.opens !== 'lesson' && about && 'section' in about.run) hash = to(wanted.opens, { section: about.run.section });
   }

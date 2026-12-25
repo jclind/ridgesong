@@ -96,14 +96,14 @@ describe('putting the stand-in in a state', () => {
     resetStandIn(tab, STAND_IN_STATES['offline']);
     expect(tab.localStorage.getItem(SYNC_DEVICE_KEY)).toBeNull();
     expect(JSON.parse(tab.sessionStorage.getItem(FAULTS_KEY) ?? '{}')).toEqual({ sync: 'offline' });
-    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'delete-fails', 'in', 'offline', 'out', 'signin-fails', 'trouble']);
+    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'delete-fails', 'in', 'lasting', 'offline', 'out', 'signin-fails', 'trouble']);
   });
 });
 
 describe("a dev build's server", () => {
   const win = (search: string) => {
     const went: string[] = [];
-    const tab = { ...page(), location: { search, pathname: '/', hash: '#/about' }, history: { state: null, replaceState: (_state: unknown, _title: string, address: string) => void went.push(address) } };
+    const tab = { ...page(), location: { search, pathname: '/', hash: '#/you' }, history: { state: null, replaceState: (_state: unknown, _title: string, address: string) => void went.push(address) } };
     return { win: tab as unknown as Window, tab, at: () => went.at(-1) };
   };
   const emulators = () => {
@@ -130,13 +130,13 @@ describe("a dev build's server", () => {
     const server = await devServer(plain.win, none.load)?.();
     expect(await server?.identity.signIn()).toBe('stand-in-first');
     expect(none.asked).toEqual([]);
-    expect(plain.at()).toBe('/?seed=fresh#/about');
+    expect(plain.at()).toBe('/?seed=fresh#/you');
 
     const emulated = win('?server=emulator&apple=alice&seed=fresh');
     const some = emulators();
     await devServer(emulated.win, some.load)?.();
     expect(some.asked).toEqual(['alice']);
-    expect(emulated.at()).toBe('/?seed=fresh#/about');
+    expect(emulated.at()).toBe('/?seed=fresh#/you');
     // Kept for the tab, so a reload is still on the emulators as the same learner.
     await devServer({ ...emulated.win, location: { search: '', pathname: '/', hash: '' } } as unknown as Window, some.load)?.();
     expect(some.asked).toEqual(['alice', 'alice']);
@@ -146,7 +146,7 @@ describe("a dev build's server", () => {
     const asked = win('?account=in');
     devServer(asked.win, emulators().load);
     expect(asked.tab.localStorage.getItem(ACCOUNT_KEY)).toBe('stand-in-first');
-    expect(asked.at()).toBe('/#/about');
+    expect(asked.at()).toBe('/#/you');
     expect(() => devServer(win('?account=nope').win, emulators().load)).toThrow(/no account state named "nope"/);
   });
 });

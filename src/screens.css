@@ -2016,7 +2016,7 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 .won99 h1 { margin: 0 4px; font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -0.01em; }
 .won99 > p:not(.said79) { margin: 12px 4px 0; font-size: 16px; line-height: 23px; text-wrap: pretty; }
 .won99 .two99 { margin-top: 40px; }
-.plain99 { height: 52px; display: grid; place-items: center; width: 100%; border-radius: 26px; color: var(--ink); font-size: 16px; font-weight: 500; }
+.plain99 { height: 52px; display: grid; place-items: center; width: 100%; border-radius: 26px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; }
 .plain99:disabled { color: var(--muted); cursor: default; }
 /* The same offer, small, over the stats page's Continue. Continue stays the way on. */
 .keep99 { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding: 15px 16px 15px 18px; border-radius: 20px; background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); text-decoration: none; font-size: 16px; line-height: 23px; }
@@ -2036,4 +2036,27 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .go12.late:not(.ready) .keep99 { visibility: hidden; }
 }
 /* -- You: the page's own rules go between this line and the next. -- */
+.you99 { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; }
+.you99 > .push99, .you99 > .warn99, .you99 > .warn99 + * { margin-top: 0; }
+.block99 { display: block; padding: 16px 14px 14px; border-radius: 24px; background: var(--card); color: var(--ink); text-decoration: none; }
+.block99:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.head99 { display: flex; align-items: center; gap: 10px; margin: 0 4px 14px; min-height: 34px; }
+.head99 b { font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: -0.02em; }
+.head99 span { font-size: 17px; line-height: 24px; color: var(--muted); }
+.head99 .icon99 { width: 32px; height: 32px; display: grid; place-items: center; color: var(--ink); }
+.head99 .icon99 svg { display: block; height: 26px; width: auto; overflow: visible; }
+.head99 .icon99 .ic { height: 30px; }
+.head99.begun63 .ic .g:nth-child(-n + 2) { fill: var(--butter); stroke: var(--ink); }
+.head99.begun63 .ic .d:nth-child(4) { fill: var(--ink); }
+.head99 .go79 { margin-left: auto; color: var(--muted); }
+.weeks99 { display: grid; gap: 0; margin-bottom: -12px; }
+.weeks99 svg { display: block; width: 100%; height: auto; }
+.shelf99 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.trail99 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 4px; }
+.trail99.one99 { grid-template-columns: 1fr; }
+.trail99 svg.mini { display: block; width: 100%; height: auto; overflow: visible; }
+.trail99 circle { r: 6.5px; }
+.trail99.one99 circle { r: 4px; }
+.kept99 { margin: 10px 0 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.none99 { margin: 0 4px; font-size: 15px; line-height: 21px; color: var(--muted); }
 /* -- end of You -- */
