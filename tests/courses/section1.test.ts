@@ -290,13 +290,27 @@ describe('reviews never exceed three and never include an idea still inside its 
     expect(reviewsOf(lesson, history, 'a')).toHaveLength(0);
   });
 
-  it('takes the most overdue first', () => {
+  it('takes the most overdue first, among what was not missed last', () => {
     const lesson = section.lessons[5] as LessonSpec;
+    // Each was right on its first day, so each is due two days on and none is a miss.
     const history = [
-      answer('v1:spellChord:C:1', false, addDays(DAY, -5)), answer('v1:findNote:C:2', false, addDays(DAY, -4)), answer('v1:spellChord:C:5', false, addDays(DAY, -3)),
-      answer('v1:spellChord:C:4', false, DAY), answer('v1:findNote:C:7', false, DAY),
+      answer('v1:spellChord:C:1', true, addDays(DAY, -9)), answer('v1:findNote:C:2', true, addDays(DAY, -8)), answer('v1:spellChord:C:5', true, addDays(DAY, -7)),
+      answer('v1:spellChord:C:4', true, addDays(DAY, -2)), answer('v1:findNote:C:7', true, addDays(DAY, -2)),
     ];
     expect(reviewsOf(lesson, history, 'a').map((item) => item.question.id).sort()).toEqual(['v1:findNote:C:2', 'v1:spellChord:C:1', 'v1:spellChord:C:5']);
+  });
+
+  it('takes what was missed last ahead of what has waited longer, the newest miss first', () => {
+    const lesson = section.lessons[5] as LessonSpec;
+    const waiting = [answer('v1:spellChord:C:1', true, addDays(DAY, -9)), answer('v1:findNote:C:2', true, addDays(DAY, -8)), answer('v1:findNote:C:3', true, addDays(DAY, -8)), answer('v1:findNote:C:6', true, addDays(DAY, -7))];
+    // One miss yesterday takes the first place, and the two longest overdue the others.
+    expect(reviewsOf(lesson, [...waiting, answer('v1:spellChord:C:4', false, DAY)], 'a').map((item) => item.question.id)).toEqual(['v1:spellChord:C:4', 'v1:spellChord:C:1', 'v1:findNote:C:2']);
+    // Misses on three days: the newest first, and all three ahead of what waits.
+    const misses = [answer('v1:spellChord:C:5', false, addDays(DAY, -3)), answer('v1:findNote:C:7', false, addDays(DAY, -1)), answer('v1:spellChord:C:4', false, DAY)];
+    expect(reviewsOf(lesson, [...waiting, ...misses], 'a').map((item) => item.question.id)).toEqual(['v1:spellChord:C:4', 'v1:findNote:C:7', 'v1:spellChord:C:5']);
+    // A miss put right on a later day is no longer one, and waits its turn by its due day.
+    const righted = [answer('v1:spellChord:C:4', false, addDays(DAY, -1)), answer('v1:spellChord:C:4', true, DAY)];
+    expect(reviewsOf(lesson, [...waiting, ...righted], 'a').map((item) => item.question.id)).not.toContain('v1:spellChord:C:4');
   });
 
   it('takes no reviews at the checkpoint, whose mix is fixed', () => {
@@ -495,13 +509,23 @@ describe('the daily review lesson', () => {
     expect(new Set(ids(built)).size).toBe(LESSON_LENGTH);
   });
 
-  it('is all reviews but the last when ten or more are due, the most overdue first', () => {
-    const pool = sectionPool(section);
-    const old = pool.slice(0, 6).map((question) => answer(question, false, addDays(DAY, -3)));
-    const recent = pool.slice(6, 20).map((question) => answer(question, false, DAY));
+  it('is all reviews but the last when ten or more are due, the most overdue first among what was not missed last', () => {
+    const pool = sectionPool(section).filter((question) => reviewKey(question.id) === question.id && !isGuided(question));
+    // Each was right on its first day, so each is due two days on and none is a miss.
+    const old = pool.slice(0, 6).map((question) => answer(question, true, addDays(DAY, -10)));
+    const recent = pool.slice(6, 20).map((question) => answer(question, true, addDays(DAY, -2)));
     const built = buildDailyReview(section, [...recent, ...old], NEXT, 'a');
     expect(reviews(built)).toHaveLength(LESSON_LENGTH - 1);
     for (const question of pool.slice(0, 6)) expect(ids(built)).toContain(question.id);
+  });
+
+  it('takes what was missed last first, so a miss from yesterday is in it however much has waited longer', () => {
+    const pool = sectionPool(section).filter((question) => reviewKey(question.id) === question.id && !isGuided(question));
+    const waiting = pool.slice(0, 20).map((question) => answer(question, true, addDays(DAY, -10)));
+    const missed = pool[25] as Question;
+    const built = buildDailyReview(section, [...waiting, answer(missed, false, DAY)], NEXT, 'a');
+    expect(reviews(built)).toHaveLength(LESSON_LENGTH - 1);
+    expect(reviews(built)).toContain(missed.id);
   });
 
   it('fills the rest with what was never met, then with what was seen longest ago, and not with the same old misses', () => {
