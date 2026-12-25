@@ -1,9 +1,18 @@
 /**
- * What sync keeps in the page's `localStorage`: what it knows of the server, under one key
- * for each account, and which account this device's progress has joined. Neither is saved
- * progress. Losing the first costs one full pull, so it needs none of the store's care, and
- * in the app a copy in a file would buy nothing.
+ * What sync keeps: what it knows of the server, under one key for each account, and which
+ * account this device's progress has joined. Neither is saved progress.
+ *
+ * Losing the first costs one full pull, so it sits in the page's `localStorage` with none of
+ * the store's care, and in the app a copy in a file would buy nothing.
+ *
+ * Losing the second while the progress is kept is worse: the device would join the next
+ * account to sign in, with no question asked. On the web both are in `localStorage` and go
+ * together, except under an open page: the store still holds every event and saves them
+ * again, so `webSyncDevice` remembers the account in the page and puts it back too. In the
+ * app iOS can clear `localStorage` and keep the app's files, where saved progress is. So
+ * there the entry keeps the device's account in those files: `backendSyncDevice`.
  */
+import type { StorageBackend } from '../core/storage';
 import type { SyncDevice, SyncMemory } from './sync';
 
 /** The prefix of sync's keys. The store's are under `ridgesong.progress`, and none starts with this. */
@@ -20,10 +29,61 @@ export function webSyncMemory(storage: () => Storage, uid: string): SyncMemory {
   };
 }
 
-/** The entry writes an account here itself, after the learner has said this device's progress may go to it. */
-export function webSyncDevice(storage: () => Storage): SyncDevice {
-  return {
-    read: () => Promise.resolve().then(() => storage().getItem(SYNC_DEVICE_KEY)),
-    write: (account) => Promise.resolve().then(() => storage().setItem(SYNC_DEVICE_KEY, account)),
+/** The account this page last saw each `localStorage` hold. A page has one, and a test has one for each stand-in. */
+const remembered = new WeakMap<object, string>();
+
+/**
+ * The entry writes an account here itself, after the learner has said this device's progress
+ * may go to it. It makes one of these for the page and hands it `window` as `events`.
+ *
+ * A `localStorage` cleared under an open page loses the account, and the page's store saves
+ * its progress again from what it holds. So the account goes back the same way: the page
+ * remembers the last one it read or wrote, and writes it again when the key is found empty,
+ * at the next read and, with `events`, as soon as the page hears of the clearing. Without
+ * that the progress would be back with no account on it, and the next account to sign in
+ * would take it with no question asked.
+ */
+export function webSyncDevice(storage: () => Storage, events?: Pick<Window, 'addEventListener'>): SyncDevice {
+  const read = (): string | null => {
+    const box = storage();
+    const held = box.getItem(SYNC_DEVICE_KEY);
+    if (held !== null) {
+      remembered.set(box, held);
+      return held;
+    }
+    const before = remembered.get(box);
+    if (before === undefined) return null;
+    box.setItem(SYNC_DEVICE_KEY, before);
+    return before;
   };
+  events?.addEventListener('storage', (event: StorageEvent) => {
+    // A cleared store names no key. Another tab that removed this one names it, with nothing new under it.
+    if (event.key !== null && (event.key !== SYNC_DEVICE_KEY || event.newValue !== null)) return;
+    try {
+      read();
+    } catch {
+      // Blocked or full. The next read tries again.
+    }
+  });
+  return {
+    read: () => Promise.resolve().then(read),
+    write: (account) =>
+      Promise.resolve().then(() => {
+        const box = storage();
+        box.setItem(SYNC_DEVICE_KEY, account);
+        remembered.set(box, account);
+      }),
+  };
+}
+
+/**
+ * The device's account in a place that outlasts `localStorage`, under the same key. In the
+ * app the entry hands this the app's own files, `AppFiles`, and never the store's mirrored
+ * backend. That backend answers from `localStorage` first and writes there before the file,
+ * so a file write that failed, or a `localStorage` that iOS rolled back, would leave the two
+ * naming different accounts, and the wrong one could be read. A file is written whole or not
+ * at all, and one that can't be read or written makes sync say `failed` and wait.
+ */
+export function backendSyncDevice(files: Pick<StorageBackend, 'read' | 'write'>): SyncDevice {
+  return { read: () => files.read(SYNC_DEVICE_KEY), write: (account) => files.write(SYNC_DEVICE_KEY, account) };
 }
