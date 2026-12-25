@@ -1456,11 +1456,11 @@ try {
   await a.goto('about:blank');
   await a.goto(`${site.url}/production/index.html`);
   await started();
-  await tap('#tab-course');
-  await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
-  await tap('.footlink');
-  await until(() => a.evaluate('return Boolean(document.querySelector(\'a[href="#/credits"]\'))'), 'About, with its Credits row');
-  await tap('a[href="#/credits"]');
+  await tap('#tab-you');
+  await until(() => a.evaluate('return Boolean(document.querySelector("#gear"))'), 'the You page');
+  await tap('#gear');
+  await until(() => a.evaluate('return Boolean(document.querySelector(\'.foot99 a[href="#/credits"]\')) && !document.querySelector(".left62")'), 'Settings, with Credits at its foot');
+  await tap('.foot99 a[href="#/credits"]');
   await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
   const credits = await a.evaluate('return { text: document.querySelector(".credits").textContent, links: [...document.querySelectorAll(".credits a")].map((el) => el.getAttribute("href")) }');
   const samples = await a.evaluate('return performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.endsWith(".mp3")).length');
