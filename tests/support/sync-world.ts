@@ -944,6 +944,9 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
         openTab(device, wants);
       }
     }
+    // A page that remembers the account its device lost puts it back at its next sync.
+    for (const synced of runs) if (!synced.stopped && !synced.tab.dead) ask(synced);
+    await settle();
     // Every device that has joined an account has a tab signed in to it.
     for (const device of devices) {
       const key = keyOf(device);

@@ -814,6 +814,14 @@ describe('what a push leaves out', () => {
     expect(server.held.map(({ id }) => id), `refusals after each try: ${tries.join(', ')}`).toEqual(['soon']);
     expect(tries[0]).toBe(REFUSALS + 1);
     expect(sync.problem()).toBe('refused');
+    // A try that was cut off is still the hour's try: a sync asked for within the hour sends none of them again.
+    sync.stop();
+    const next = start(server, phone, { memory: kept });
+    await next.now();
+    const after = server.calls.refusals;
+    expect(after - (tries.at(-1) ?? 0)).toBe(REFUSALS + 1);
+    await next.now();
+    expect(server.calls.refusals).toBe(after);
   });
 
   it('counts no try of the refused events while the sign-in was gone, and sends them at the next sync once it is back', async () => {
@@ -1351,6 +1359,55 @@ describe('what sync keeps in the page\'s storage', () => {
     disk.full = true;
     await backendSyncDevice(backend).write('alice').catch(() => undefined);
     expect([items.get('ridgesong.sync'), files.get('ridgesong.sync')]).toEqual(['alice', undefined]);
+  });
+
+  it('puts the device\'s account back when localStorage is cleared under an open page, so the next account to sign in is asked', async () => {
+    const server = { alice: account(), bob: account() };
+    await server.bob.remote().push([made('bobs')]);
+    const box = storage();
+    const laptop = await openStore();
+    const first = laptop.record('theory', answer());
+    const alice = start(server.alice, laptop, { device: webSyncDevice(() => box) });
+    await alice.now();
+    alice.stop();
+    // The learner has signed out. Site data is cleared with the page still open, and the page's store saves its progress again at the next answer.
+    box.texts.clear();
+    laptop.record('theory', answer('v1:spellChord:C:4'));
+    await laptop.settled();
+    const bob = start(server.bob, laptop, { account: 'bob', device: webSyncDevice(() => box) });
+    await bob.now();
+    expect(bob.problem()).toBe('other-account');
+    expect(box.texts.get('ridgesong.sync')).toBe('alice');
+    expect(server.bob.held.map(({ id }) => id)).toEqual(['bobs']);
+    expect(ids(laptop)).not.toContain('bobs');
+    expect(ids(laptop)).toContain(first.id);
+  });
+
+  it('puts the account back as soon as the page hears localStorage was cleared, so a tab opened after finds it', async () => {
+    const texts = new Map<string, string>();
+    /** One tab's `localStorage`: the same texts, and an object of the tab's own. */
+    const tab = () => ({ getItem: (key: string) => texts.get(key) ?? null, setItem: (key: string, text: string) => void texts.set(key, text) }) as unknown as Storage;
+    const heard: ((event: StorageEvent) => void)[] = [];
+    const events = { addEventListener: (_type: string, listener: (event: StorageEvent) => void) => void heard.push(listener) } as unknown as Pick<Window, 'addEventListener'>;
+    const first = tab();
+    await webSyncDevice(() => first, events).write('alice');
+    const tell = (event: Partial<StorageEvent>) => heard.forEach((listener) => listener(event as StorageEvent));
+    // Another tab changes some other key, and then the account to another one: neither is a loss, and nothing is put back.
+    tell({ key: 'ridgesong.progress', newValue: null });
+    texts.set('ridgesong.sync', 'bob');
+    tell({ key: 'ridgesong.sync', newValue: 'bob' });
+    expect(texts.get('ridgesong.sync')).toBe('bob');
+    expect(await webSyncDevice(() => first).read()).toBe('bob');
+    // Cleared whole, and then the one key removed.
+    for (const event of [{ key: null }, { key: 'ridgesong.sync', newValue: null }]) {
+      texts.clear();
+      tell(event);
+      expect(texts.get('ridgesong.sync')).toBe('bob');
+    }
+    expect(await webSyncDevice(tab).read()).toBe('bob');
+    // A page that never saw an account has none to put back.
+    texts.clear();
+    expect(await webSyncDevice(tab).read()).toBeNull();
   });
 
   it('rejects, and never throws, in a browser that blocks storage', async () => {
