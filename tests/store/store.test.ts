@@ -646,3 +646,58 @@ describe('the support helpers', () => {
     expect(eventIds({ version: 1, courses: { a: { events: [{ id: 'b' }, { id: 'a' }] }, c: { events: [{ id: 'c' }] } } })).toEqual(['a', 'b', 'c']);
   });
 });
+
+describe('what sync sees and hands back', () => {
+  it('carries every stored event of every course, one this build can\'t read among them', async () => {
+    const home = origin();
+    const { store } = await open(home.tab(), '2026-12-07T15:00:00Z');
+    const event = store.record('theory', miss);
+    const strange = { id: 'from-a-newer-build', type: 'hint', day: '2026-12-07', at: at('2026-12-07T15:00:00Z') };
+    expect(await store.merge([{ course: 'theory', event: strange }, { course: 'other', event: { ...strange, id: 'elsewhere' } }])).toBe(2);
+    expect(store.carried()).toEqual(expect.arrayContaining([{ course: 'theory', event }, { course: 'theory', event: strange }, { course: 'other', event: { ...strange, id: 'elsewhere' } }]));
+    expect(store.carried()).toHaveLength(3);
+    // Kept in the stored text, and left out of what the rules read.
+    expect(store.events('theory')).toEqual([event]);
+    const decoded = await decodeDocument(home.texts.get(STORAGE_KEY) ?? '');
+    if (decoded.kind !== 'document') throw new Error('unreadable');
+    expect(decoded.document.courses.theory?.events).toHaveLength(2);
+  });
+
+  it('merges events from elsewhere by ID, saves them, and counts only the new ones', async () => {
+    const elsewhere = origin();
+    const there = await open(elsewhere.tab(), '2026-12-07T15:00:00Z');
+    there.store.record('theory', miss);
+    there.store.record('theory', finish);
+    const home = origin();
+    const { store } = await open(home.tab(), '2026-12-08T15:00:00Z');
+    let told = 0;
+    store.subscribe(() => (told += 1));
+    expect(await store.merge(there.store.carried())).toBe(2);
+    expect(told).toBeGreaterThan(0);
+    expect(await store.merge(there.store.carried())).toBe(0);
+    expect(store.events('theory').map(({ id }) => id).sort()).toEqual(there.store.events('theory').map(({ id }) => id).sort());
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toHaveLength(2);
+  });
+
+  it('tries the save again when handed events it holds only in the page, after a write that failed', async () => {
+    const elsewhere = await open(origin().tab(), '2026-12-07T15:00:00Z');
+    elsewhere.store.record('theory', miss);
+    const home = origin();
+    const tab = home.tab();
+    const { store } = await open(tab, '2026-12-08T15:00:00Z');
+    tab.failWrites = true;
+    expect(await store.merge(elsewhere.store.carried())).toBe(1);
+    expect(store.problem()).toBe('write-failed');
+    tab.failWrites = false;
+    expect(await store.merge(elsewhere.store.carried())).toBe(0);
+    expect(store.problem()).toBeNull();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toHaveLength(1);
+  });
+
+  it('leaves out an entry with no ID or no course, and never rejects', async () => {
+    const { store } = await open(origin().tab(), '2026-12-07T15:00:00Z');
+    const junk = [null, 7, { course: '', event: { id: 'a' } }, { course: 'theory', event: { type: 'answer' } }, { course: 'theory' }, { event: { id: 'b' } }] as unknown as Parameters<Store['merge']>[0];
+    await expect(store.merge(junk)).resolves.toBe(0);
+    expect(store.carried()).toEqual([]);
+  });
+});

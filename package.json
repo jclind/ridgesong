@@ -12,6 +12,8 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm run test && npm run build",
     "check:browser": "node tools/browser/run.mjs",
+    "check:sync": "npx --yes firebase-tools@15.38.1 emulators:exec --only firestore --project demo-ridgesong 'vitest run --config vitest.emulator.config.ts'",
+    "stress:sync": "node tools/sync-stress.mjs",
     "build:check": "vite build --mode check --outDir dist-check",
     "build:preview": "vite build --mode preview",
     "ios": "vite build && cap copy ios"
@@ -19,11 +21,13 @@
   "dependencies": {
     "@capacitor/core": "9.0.0",
     "@capacitor/ios": "9.0.0",
-    "@fontsource/onest": "5.3.2"
+    "@fontsource/onest": "5.3.2",
+    "firebase": "13.5.0"
   },
   "devDependencies": {
     "@capacitor/cli": "9.0.0",
     "@eslint/js": "10.0.1",
+    "@firebase/rules-unit-testing": "6.0.0",
     "@types/node": "26.6.11",
     "eslint": "10.16.0",
     "globals": "17.15.0",

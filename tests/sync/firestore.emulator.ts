@@ -1,0 +1,326 @@
+/**
+ * Sync on the Firestore remote, against the emulator with the real rules: two devices on one
+ * account, one that isn't, and what the server refuses. `npm run check:sync` runs this.
+ */
+import { readFileSync } from 'node:fs';
+import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { initializeApp } from 'firebase/app';
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore/lite';
+import type { Firestore } from 'firebase/firestore/lite';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { EventDraft, Run } from '../../src/core/events';
+import type { CarriedEvent, Store } from '../../src/core/storage';
+import { createStore } from '../../src/store/store';
+import { startSync } from '../../src/sync';
+import type { SyncDevice, SyncMemory, SyncOptions } from '../../src/sync';
+import { firestoreRemote, TEXT_LIMIT } from '../../src/sync/firestore';
+import type { Remote } from '../../src/sync/remote';
+import { PUSH_BATCH, SETTLE_MS } from '../../src/sync/sync';
+import { fakeLocks, origin } from '../support/origin';
+import { random } from '../support/sync-world';
+
+let env: RulesTestEnvironment;
+beforeAll(async () => {
+  env = await initializeTestEnvironment({ projectId: 'demo-ridgesong', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8085 } });
+});
+afterAll(() => env.cleanup());
+beforeEach(() => env.clearFirestore());
+
+/** Firestore Lite signed in as `uid`, as the app has it. Nothing listens on port 9. */
+let apps = 0;
+const as = (uid: string, port = 8085): Firestore => {
+  const db = getFirestore(initializeApp({ projectId: 'demo-ridgesong' }, `app-${apps++}`));
+  connectFirestoreEmulator(db, '127.0.0.1', port, { mockUserToken: { sub: uid } });
+  return db;
+};
+const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
+const answer = (index = 0): EventDraft => ({ type: 'answer', run, questionId: `v1:spellChord:C:${index % 2 ? '1' : '4'}`, correct: true });
+const made = (id: string, more: Record<string, unknown> = {}): CarriedEvent => ({ course: 'theory', event: { id, type: 'hint', day: '2026-12-23', at: 1, ...more } });
+const openStore = (): Promise<Store> => createStore({ backend: origin().tab(), now: () => Date.now(), timeZone: 'America/New_York', locks: fakeLocks() });
+function memory(text: string | null = null): SyncMemory {
+  return {
+    read: () => Promise.resolve(text),
+    write: (next) => {
+      text = next;
+      return Promise.resolve();
+    },
+  };
+}
+function device(): SyncDevice {
+  let account: string | null = null;
+  return { read: () => Promise.resolve(account), write: (next) => Promise.resolve(void (account = next)) };
+}
+const start = (store: Store, options: Partial<SyncOptions> = {}) =>
+  startSync({ store, remote: firestoreRemote(as('alice'), 'alice'), account: 'alice', memory: memory(), device: device(), now: () => Date.now(), ...options });
+const ids = (store: Store) => store.carried().map(({ event }) => event.id).sort();
+/** `remote`, and how many documents its pulls have read. */
+function counted(remote: Remote): Remote & { read: number } {
+  const box = {
+    ...remote,
+    read: 0,
+    async pull(after: string | null, page: number) {
+      const entries = await remote.pull(after, page);
+      box.read += entries.length;
+      return entries;
+    },
+  };
+  return box;
+}
+
+describe('sync on Firestore', () => {
+  it('brings two devices on one account to the same events, an answer played on the keys among them', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    const keys: EventDraft = { type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: true, given: { keys: [[60, 64, 67]] }, ms: 2400 };
+    phone.record('theory', keys);
+    phone.record('theory', { type: 'end', run, result: 'completed' });
+    const onPhone = start(phone);
+    await onPhone.now();
+    expect(onPhone.problem()).toBeNull();
+    const onLaptop = start(laptop);
+    await onLaptop.now();
+    expect(laptop.events('theory')).toEqual(phone.events('theory'));
+    laptop.record('theory', { type: 'answer', run: { ...run, id: 'run-2' }, questionId: 'v1:spellChord:C:4', correct: false });
+    await laptop.settled();
+    await onLaptop.now();
+    await onPhone.now();
+    expect(ids(phone)).toHaveLength(3);
+    expect(ids(phone)).toEqual(ids(laptop));
+  });
+
+  it('pulls in pages, reads a first push again a minute on, and after that reads nothing until there is something new', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    for (let index = 0; index < 12; index++) phone.record('theory', answer(index));
+    await start(phone, { pushBatch: 5 }).now();
+    const clock = { now: Date.now() };
+    const remote = counted(firestoreRemote(as('alice'), 'alice'));
+    const onLaptop = start(laptop, { remote, pullPage: 5, now: () => clock.now });
+    await onLaptop.now();
+    expect(ids(laptop)).toEqual(ids(phone));
+    expect(remote.read).toBe(12);
+    clock.now += SETTLE_MS;
+    await onLaptop.now();
+    expect(remote.read).toBe(24);
+    for (let visit = 0; visit < 3; visit++) await onLaptop.now();
+    expect(remote.read).toBe(24);
+    phone.record('theory', answer());
+    await phone.settled();
+    await start(phone).now();
+    await onLaptop.now();
+    expect(remote.read).toBe(25);
+    expect(laptop.carried()).toHaveLength(13);
+  });
+
+  it('sends a whole push of the most events one takes', async () => {
+    const phone = await openStore();
+    await phone.merge(Array.from({ length: PUSH_BATCH }, (_, index) => made(`full-${index}`)));
+    const remote = firestoreRemote(as('alice'), 'alice');
+    await expect(remote.push(phone.carried())).resolves.toBeUndefined();
+    expect(await remote.pull(null, PUSH_BATCH + 1)).toHaveLength(PUSH_BATCH);
+  });
+
+  it('sends again what the server already holds without a refusal, as after the device forgot what it sent', async () => {
+    const phone = await openStore();
+    phone.record('theory', { type: 'end', run, result: 'completed' });
+    await start(phone).now();
+    const again = start(phone);
+    await again.now();
+    expect(again.problem()).toBeNull();
+    const remote = firestoreRemote(as('alice'), 'alice');
+    await expect(remote.push(phone.carried())).resolves.toBeUndefined();
+  });
+
+  it('is refused another account\'s events', async () => {
+    const sync = start(await openStore(), { remote: firestoreRemote(as('bob'), 'alice') });
+    await sync.now();
+    expect(sync.problem()).toBe('refused');
+  });
+
+  it('says offline at once when the server can\'t be reached, for a pull and for a push, and ends', async () => {
+    const phone = await openStore();
+    phone.record('theory', answer());
+    const away = firestoreRemote(as('alice', 9), 'alice');
+    await expect(away.push(phone.carried())).rejects.toMatchObject({ failure: 'offline' });
+    await expect(away.pull(null, 5)).rejects.toMatchObject({ failure: 'offline' });
+    await expect(away.latest()).rejects.toMatchObject({ failure: 'offline' });
+    const sync = start(phone, { remote: away });
+    await sync.now();
+    expect(sync.problem()).toBe('offline');
+  });
+
+  it('counts a request that takes too long as offline', async () => {
+    const slow = firestoreRemote(as('alice'), 'alice', 0);
+    await expect(slow.pull(null, 5)).rejects.toMatchObject({ failure: 'offline' });
+  });
+
+  it('carries an event whose ID has the shape Firestore keeps for itself', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    await phone.merge([made('__abcdefgh__'), made('plain')]);
+    const sync = start(phone);
+    await sync.now();
+    expect(sync.problem()).toBeNull();
+    await start(laptop).now();
+    expect(ids(laptop)).toEqual(['__abcdefgh__', 'plain']);
+  });
+
+  it('never sends an event the rules can\'t take, and sends the rest with nothing to say', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    const unfit = [made('has a space'), made('a/b'), made('line\nbreak'), made('x'.repeat(49)), made('too-big', { text: 'x'.repeat(TEXT_LIMIT) }), { ...made('long-course'), course: 'c'.repeat(65) }];
+    await phone.merge([...unfit, made('fine'), made('big-enough', { text: 'é'.repeat(TEXT_LIMIT - 100) })]);
+    const sync = start(phone);
+    await sync.now();
+    expect(sync.problem()).toBeNull();
+    await start(laptop).now();
+    expect(ids(laptop)).toEqual(['big-enough', 'fine']);
+  });
+
+  it('keeps an event dated far ahead on the device that made it, and sends the rest', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    for (let index = 0; index < 5; index++) phone.record('theory', answer(index));
+    await phone.merge([made('next-year', { day: '2031-01-01' })]);
+    const sync = start(phone);
+    await sync.now();
+    expect(sync.problem()).toBe('refused');
+    const onLaptop = start(laptop);
+    await onLaptop.now();
+    expect(ids(laptop)).toHaveLength(5);
+    expect(ids(laptop)).not.toContain('next-year');
+    // The phone that holds it is held to its day. The laptop is not.
+    expect(phone.today()).toBe('2031-01-01');
+    expect(laptop.today()).not.toBe('2031-01-01');
+  });
+
+  it('reads a place it can\'t make sense of as the start', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    for (let index = 0; index < 3; index++) phone.record('theory', answer(index));
+    await start(phone).now();
+    for (const settled of ['[1798000000,9999999999,"eabc"]', '[9999999999999,0,"eabc"]', '[1798000000,0,"a/b"]', '[1798000000.5,0,"eabc"]', '[1,2]', 'nonsense', '']) {
+      const sync = start(laptop, { memory: memory(JSON.stringify({ version: 1, settled, seen: null, sent: [], refused: [] })) });
+      await sync.now();
+      expect(sync.problem(), settled).toBeNull();
+    }
+    expect(ids(laptop)).toEqual(ids(phone));
+  });
+
+  it('says failed for a document with no time of the server\'s on it, which has no place in the order', async () => {
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore() as unknown as import('firebase/firestore').Firestore;
+      await setDoc(doc(db, 'learners', 'alice', 'events', 'eabc'), { c: 'theory', d: 20261223, e: JSON.stringify(made('abc').event), t: 'yesterday' });
+    });
+    const sync = start(await openStore());
+    await sync.now();
+    expect(sync.problem()).toBe('failed');
+  });
+
+  it('passes by a document the app didn\'t write, and pulls what comes after it', async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    await env.withSecurityRulesDisabled(async (context) => {
+      const db = context.firestore() as unknown as import('firebase/firestore').Firestore;
+      const put = (id: string, data: Record<string, unknown>) => setDoc(doc(db, 'learners', 'alice', 'events', id), { c: 'theory', d: 20261223, t: serverTimestamp(), ...data });
+      await put('enot-json', { e: 'not json' });
+      await put('eother-id', { e: JSON.stringify(made('mine').event) });
+      await put('ewrong-day', { e: JSON.stringify(made('wrong-day', { day: '2031-01-01' }).event) });
+      await put('eno-course', { c: '', e: JSON.stringify(made('no-course').event) });
+      await put('e', { e: JSON.stringify({ ...made('x').event, id: '' }) });
+      await put('ehas a space', { e: JSON.stringify(made('has a space').event) });
+    });
+    for (let index = 0; index < 3; index++) phone.record('theory', answer(index));
+    await start(phone).now();
+    const sync = start(laptop, { pullPage: 2 });
+    await sync.now();
+    expect(sync.problem()).toBeNull();
+    expect(ids(laptop)).toEqual(ids(phone));
+    expect(ids(laptop)).toHaveLength(3);
+  });
+});
+
+/**
+ * A smaller random run than the model's, on the real thing: three devices on one account and
+ * one on another, against the emulator and the rules. The model's server is a stand-in, and
+ * this is where its picture of Firestore is held to Firestore.
+ */
+describe('a random run on Firestore', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    it(`brings three devices to the same events and leaves the other account alone, seed ${seed}`, async () => {
+      const next = random(seed);
+      const pick = (count: number) => Math.floor(next() * count);
+      const clock = { now: Date.now() };
+      const said: string[] = [];
+      const devices = await Promise.all(
+        ['alice', 'alice', 'alice', 'bob'].map(async (account, index) => {
+          return { index, account, store: await openStore(), memory: memory(), joined: device(), remote: counted(firestoreRemote(as(account), account)), sync: null as ReturnType<typeof startSync> | null, made: 0 };
+        }),
+      );
+      type Device = (typeof devices)[number];
+      const open = (device: Device) => {
+        device.sync?.stop();
+        device.sync = startSync({ store: device.store, remote: device.remote, account: device.account, memory: device.memory, device: device.joined, now: () => clock.now, pullPage: 1 + pick(7), pushBatch: 1 + pick(5) });
+        return device.sync;
+      };
+      for (const device of devices) open(device);
+      for (let step = 0; step < 60; step++) {
+        const device = devices[pick(devices.length)] as Device;
+        const roll = pick(20);
+        if (roll < 8) {
+          device.store.record('theory', answer(step));
+          said.push(`${step} device ${device.index} records`);
+        } else if (roll < 13) {
+          await device.sync?.now();
+          said.push(`${step} device ${device.index} syncs: ${String(device.sync?.problem())}`);
+        } else if (roll < 14) {
+          // A day the rules refuse, as from a clock that was set a year ahead for one answer.
+          const id = `far-${device.index}-${device.made++}`;
+          await device.store.merge([made(id, { day: '2031-01-01' })]);
+          said.push(`${step} device ${device.index} holds ${id}, dated far ahead`);
+        } else if (roll < 15) {
+          const id = `no fit ${device.index} ${device.made++}`;
+          await device.store.merge([made(id)]);
+          said.push(`${step} device ${device.index} holds "${id}", which is never sent`);
+        } else if (roll < 16) {
+          device.memory = memory();
+          open(device);
+          said.push(`${step} device ${device.index} loses what sync kept, and starts a new visit`);
+        } else if (roll < 18) {
+          open(device);
+          said.push(`${step} device ${device.index} starts a new visit`);
+        } else if (roll < 19) {
+          // Stopped with whatever was on its way, and started again.
+          void device.sync?.now();
+          open(device);
+          said.push(`${step} device ${device.index} is stopped mid-sync and started again`);
+        } else {
+          clock.now += [1000, SETTLE_MS / 2, SETTLE_MS][pick(3)] as number;
+          said.push(`${step} time passes`);
+        }
+      }
+      // At rest: a few syncs each, more than a minute apart by the devices' clock.
+      for (let round = 0; round < 5; round++) {
+        clock.now += SETTLE_MS + 1000;
+        for (const device of devices) await device.sync?.now();
+      }
+      const script = said.join('\n');
+      for (const account of ['alice', 'bob']) {
+        const group = devices.filter((device) => device.account === account);
+        const onServer = (await firestoreRemote(as(account), account).pull(null, 1000)).flatMap(({ event }) => (event ? [event.event.id] : [])).sort();
+        // An ID with a space is never sent. A day far ahead is refused, and so is every answer the device records after it, since the device is held to that day.
+        const far = (device: Device) => device.store.carried().filter(({ event }) => event.day === '2031-01-01' && !event.id.includes(' '));
+        const sendable = (device: Device) => device.store.carried().flatMap(({ event }) => (event.day === '2031-01-01' || event.id.includes(' ') ? [] : [event.id])).sort();
+        // The server holds what its devices made and could send, and nothing of the other account's.
+        expect(onServer, script).toEqual([...new Set(group.flatMap(sendable))].sort());
+        for (const device of group) {
+          expect(sendable(device), `device ${device.index}\n${script}`).toEqual(onServer);
+          expect(device.sync?.problem(), `device ${device.index}\n${script}`).toBe(far(device).length > 0 ? 'refused' : null);
+        }
+      }
+      // And one more sync reads no document.
+      clock.now += SETTLE_MS + 1000;
+      for (const device of devices) {
+        const before = device.remote.read;
+        await device.sync?.now();
+        expect(device.remote.read - before, `device ${device.index}\n${script}`).toBe(0);
+      }
+      for (const device of devices) device.sync?.stop();
+    });
+  }
+});
