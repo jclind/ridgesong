@@ -1,12 +1,19 @@
 /**
- * The account on a page: `createAccount` wired to the window. The hint and sync's own keys
- * are in `localStorage`, the sync loop comes by `import()`, its clock is the page's steady
- * one, and it is woken when the page comes back to the front or the network returns.
+ * The account on a page: `createAccount` wired to the window. The hint and what sync keeps of
+ * the server are in `localStorage`, the sync loop comes by `import()`, its clock is the
+ * page's steady one, and it is woken when the page comes back to the front or the network
+ * returns.
+ *
+ * The account the device's progress has joined is one record, made once here, and every sync
+ * and the account itself read, write, and clear that one. On the web it is `webSyncDevice`
+ * on the window, which puts the account back when `localStorage` is cleared under the page.
+ * In the iOS app it is `backendSyncDevice` on the app's own files, and there sync is always
+ * handed a lock, since a file answers later than `localStorage`.
  */
 import { AccountError } from '../core/account';
 import type { Account } from '../core/account';
-import type { Store } from '../core/storage';
-import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
+import type { StorageBackend, Store } from '../core/storage';
+import { backendSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
 import type { SyncLocks } from '../sync/sync';
 import type { Server } from './server';
 import { createAccount } from './session';
@@ -19,6 +26,28 @@ export interface WebAccountOptions {
   readonly store: Store;
   /** Loads the server's side. The entry hands in an `import()`, so none of it loads with the page. */
   readonly server: () => Promise<Server>;
+  /**
+   * Inside the iOS app, the app's own files, where saved progress is. The device's account is
+   * kept there and nowhere else. Never the store's mirrored backend, which answers from
+   * `localStorage` first.
+   */
+  readonly files?: Pick<StorageBackend, 'read' | 'write' | 'remove'>;
+}
+
+/**
+ * A lock for a page that is the only one on its storage, as the app's web view is: one
+ * holder at a time, in the order asked. The app hands sync this where the web view has no
+ * lock manager, so sync never runs there without a lock.
+ */
+export function pageLocks(): SyncLocks {
+  const last = new Map<string, Promise<unknown>>();
+  return {
+    request(name, run) {
+      const result = (last.get(name) ?? Promise.resolve()).then(run);
+      last.set(name, result.catch(() => undefined));
+      return result;
+    },
+  };
 }
 
 /**
@@ -53,17 +82,19 @@ export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: nu
   });
 }
 
-export function webAccount({ win, store, server }: WebAccountOptions): Account {
+export function webAccount({ win, store, server, files }: WebAccountOptions): Account {
   // Reading `localStorage` itself can throw, in a browser that blocks it.
   const storage = () => win.localStorage;
-  const device = webSyncDevice(storage);
+  // One for the page. A second would not know what the first remembers of a cleared `localStorage`.
+  const device = files ? backendSyncDevice(files) : webSyncDevice(storage, win);
+  const own = files ? pageLocks() : null;
   return createAccount({
     store,
     server,
     sync: async () => {
       const { startSync, LOCK_WAIT, SYNC_LOCK } = await import('../sync/sync');
       const manager = win.navigator.locks as LockManager | undefined;
-      const locks: SyncLocks | null = manager ? { request: (name, run) => manager.request(name, run) } : null;
+      const locks: SyncLocks | null = manager ? { request: (name, run) => manager.request(name, run) } : own;
       // A clock a changed device clock can't move while the page is open.
       const now = () => win.performance.timeOrigin + win.performance.now();
       return {

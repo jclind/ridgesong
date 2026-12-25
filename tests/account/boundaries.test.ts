@@ -65,7 +65,7 @@ describe('the account folder', () => {
     expect(given).toHaveLength(2);
     for (const at of given) expect(blocks.some(([from, to]) => at > from && at < to), main.slice(at, at + 60)).toBe(true);
     // With none, the shell is handed no account, and every screen sees `unavailable`.
-    expect(main).toContain('const account = server ? webAccount({ win: window, store, server }) : undefined;');
+    expect(main).toContain('const account = server ? webAccount({ win: window, store, server, ...(native ? { files: native.appFiles } : {}) }) : undefined;');
     expect(main).toContain("const firebase = firebaseConfig(import.meta.env['VITE_FIREBASE_CONFIG']);");
   });
 

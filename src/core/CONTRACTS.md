@@ -234,6 +234,52 @@ What sync keeps, under `ridgesong.sync.` and the account's ID in `localStorage`.
 
 One device, one account:
 
+- The account the device's progress has joined is one record, made once for the page by `webAccount`. Every sync it starts is handed that one, and the account reads, writes, and clears the same one. On the web it is `webSyncDevice` on `localStorage`, handed the window. In the iOS app the entry hands `webAccount` the app's own files, and the record is `backendSyncDevice` on them: `join` writes the file, a delete removes it, and `localStorage` never holds it.
+- In the app sync is always handed a lock: the web view's, and where the web view has none, `pageLocks`, one the page keeps, which is enough since the app has one page. On the web a browser with no lock manager goes without.
+- `ridgesong.sync` names the account this device's progress has joined. It joins the first account that syncs it. On the web the key is in `localStorage`, beside saved progress, and `webSyncDevice` keeps it there. A `localStorage` cleared under an open page loses both, and the page's store saves its progress again from what it holds, so `webSyncDevice` remembers the account in the page and writes it again too: at its next read, and as soon as the page hears of the clearing when the entry hands it `window`. The entry makes one for the page. In the app the entry keeps it in the app's own files, with `backendSyncDevice` handed those files: iOS can clear `localStorage` and keep the files that hold saved progress, and a device that forgot its account while it kept its progress would join the next account to sign in. It is never handed the store's mirrored backend, which answers from `localStorage` first: after a file write that failed, or a `localStorage` rolled back, the two copies can name different accounts. A file takes longer to answer than `localStorage`, so in the app the entry always hands sync the web view's `locks`: without the lock, two accounts started together could both read no account and both write their own, and a sync stopped mid-write could write over the account that joined after it. For any other account sync does nothing and says `other-account`, since a merge into a second account can't be undone. The account asks the learner, writes the account there, and starts sync again, as Accounts below says. Sync reads the key before every step, and again before it merges a page or sends a batch, since another tab can hand the device to another account while a request is on its way. When the key can't be read or written, sync says `failed` and waits. A pull it couldn't start, or had to leave between two pages because the device was no longer this account's, is made by the next step that can. Deleting an account forgets the device's account on purpose, with the record's `clear`. On the web that writes the key with nothing in it. A key that is gone is a `localStorage` that was cleared, and the account is put back over it. A key with nothing in it is put back by no page, and every page that reads it or hears of it forgets the account too. In the app `clear` removes the file.
+
+What sync says:
+
+- A failed pull or push loses nothing. What the pages before a failure brought stays merged, and the next pull starts from the settled place. `Sync.problem()` says `offline` when the server didn't answer, `refused` when it said no, as for an account signed out or an event the rules won't take, and `failed` for anything else, and the next sync tries again. A pull's failure stands until a pull goes through, whatever a push does in between.
+- `stop` ends sync where it stands. A request on its way finishes, and nothing is merged, sent, written down, or said after it.
+
+Tests:
+
+- `firebase/*` is imported only by `src/sync/firestore.ts` and the two files of `src/account` that sign a learner in, and nothing the entry imports outright leads to any of them, so the site loads none of Firebase until a learner signs in. `tests/sync/boundaries.test.ts` and `tests/account/boundaries.test.ts` hold both.
+- `tests/sync/sync.test.ts` runs the loop against a server in memory, in `npm run check`, and `tests/sync/model.test.ts` plays it on random scripts in a world of devices, tabs, and accounts. `npm run stress:sync` plays as many scripts as it is asked for. `tests/sync/README.md` has the model's rules and what it leaves out. `npm run check:sync` runs the rules, the Firestore side, and the account on Firebase against Firebase's emulators, which need Java. It is not part of `npm run check`.
+
+## Accounts
+
+Files: `account.ts`, `src/account`, and `src/about/account.ts`.
+
+An account is what starts sync. A learner signs in from About, and from then on their events go to the server and come back to every device signed in to the same account. Signing in is the only thing that sends anything: a learner who never does sends nothing anywhere, and the site loads none of the code that would.
+
+Which builds have accounts:
+
+- A build has accounts when the entry hands the shell one. A production build gets one when it has a Firebase config, read from `VITE_FIREBASE_CONFIG` as JSON, and a way to sign in. Sign in with Apple is the one way, and it is not written yet, so a production build has no accounts whatever its config. A deploy preview is handed a stand-in, below, and so is a dev build once its address asks for one. Until it does a dev build has none, so the browser checks see the app as a production build has it.
+- A screen reaches the account through `ctx.account` and nothing else. In a build with none the state is `unavailable`, every method does nothing, and About draws no row and no page for it.
+
+What loads, and when:
+
+- The account in the page is `createAccount` in `session.ts`. It names no server. It is handed one to load, and the sync loop to load, and both come by `import()`.
+- It keeps one key in `localStorage`, `ridgesong.account`, the ID of the account signed in on this device. With no such key nothing is loaded, until the page that offers signing in opens and calls `prepare`. With one, the state is `signed-in` from the first moment, and the server's side loads behind the page.
+- A browser opens a sign-in window only from a tap that waited for nothing. So the page that offers the button calls `prepare` as it opens, and `signIn` and `remove` call the way in inside the tap when the code is there.
+- There are two records of who is signed in: the key, and the session the server's side keeps. Another tab changes both, one a moment before the other, and this tab hears of each on its own. So a learner is signed in here only while both name them. Either one saying otherwise stops sync for them, and nobody new is taken up from outside news until both agree.
+- The key is written only by the tab that acted: a sign-in writes it, and a sign-out or a delete clears it, and only while it still names their account. A tab that only hears news never writes it, since it can't tell which record is behind. A tab with none of the server's side that hears of a sign-in loads it, and takes the learner up once its own session agrees.
+- The one key a tab clears on its own is the one it opened with, when the server's side loads and holds no such session: a key left by a visit long over. A session with no key, found the same way, is one a sign-out couldn't reach, and it is ended there and never taken up. The first look is made as the server's side loads, whether or not it says anything by itself then.
+- While a sign-in or a delete is under way the key holds `HINT_CHANGING`, which names no account and is not nothing. The session changes a moment before a tab can write whose it is, and a delete takes a while. A tab that reads that value stops sync for whoever it had, takes nobody up, and ends no session, so a tab that loads the server's side just then can't take the session for one left behind. A sign-in that fails puts back what the key held.
+- When the key can't be written, as with storage full or blocked, the tab goes by what it meant to write, so a sign-in still holds for the visit. It goes back to the stored key as soon as another tab writes it.
+
+Signing in and syncing:
+
+- Signing in starts sync for that account, and the first sync sends what was played before it. Sync is started once for an account, whoever else reports the sign-in: a second tap, the server's own news of it, another tab, or the page coming back.
+- Before sync starts in a page, the server is asked whether the account still stands. It is asked again each time the page comes back to the front or the network returns, and then sync is asked for what is new. An account that is gone signs this device out, and progress stays on the device. When the server can't be asked before the first sync, sync waits and the state says `offline`. The server is asked only about a session that is still there, and an answer is about the session it was asked of. One that comes after that session has ended, by a sign-out or another sign-in, is set aside, even when the same learner has signed in again, and a question still out for a session that has ended holds nobody else's up.
+- A device's token is good for up to an hour after its account is deleted somewhere else. A page left open and in front through that hour can still send what is played in it, to a place nobody can read. Asking first, and at every return, is what keeps that to one open page.
+- What a screen sees of sync is one word. `starting`: the first pull and push of this visit are under way. `ok`: the last sync went through. `offline`: sync said `offline`. `trouble`: sync said `refused` or `failed`. `asking`: sync said `other-account`.
+- Only About says any of it. A lesson never shows a sync problem, and never waits on one.
+
+One device, one account:
+
 - When sync says `other-account`, the state is `asking`, and nothing goes up or comes down until the learner answers. `join` is yes: it writes the account to `ridgesong.sync` and starts sync again. `signOut` is no. A yes is to the account that asked. If somebody else is signed in by the time it is acted on, it does nothing.
 - A device with nothing saved is never asked, however often an account comes back to it. It has nothing to add to the wrong account, so it joins. A store that couldn't read what is saved, or found a newer build's, may hold progress it can't show, and counts as having some. Whether it has anything is looked at once it is known who asks, and until then the state is `starting`, not `asking`.
 
@@ -265,7 +311,7 @@ The server's side:
 
 Tests:
 
-- `tests/account/session.test.ts` runs the account against a stand-in server, in `npm run check`, with the real sync loop and a real store. `tests/account/tabs.test.ts`, `tests/account/races.test.ts`, and `tests/account/crossings.test.ts` run two tabs on storage they share, with the web's own keys, and `tests/account/web.test.ts` holds `heldAlone`. `tests/account/boundaries.test.ts` holds what the folder imports, that nothing loaded with the page leads to the server, the sync loop, or Firebase, and that only a preview and a dev build are handed a server. `tests/pipeline.test.ts` holds the same of every built site.
+- `tests/account/session.test.ts` runs the account against a stand-in server, in `npm run check`, with the real sync loop and a real store. `tests/account/tabs.test.ts`, `tests/account/races.test.ts`, and `tests/account/crossings.test.ts` run two tabs on storage they share, with the web's own keys, and `tests/account/web.test.ts` holds `heldAlone` and what `webAccount` hands sync on the web and in the app: the record, and the lock. `tests/account/boundaries.test.ts` holds what the folder imports, that nothing loaded with the page leads to the server, the sync loop, or Firebase, and that only a preview and a dev build are handed a server. `tests/pipeline.test.ts` holds the same of every built site.
 - `tests/sync/auth.emulator.ts` runs the account on Firebase against the Auth and Firestore emulators with the real rules. `npm run check:accounts` drives it in two real browsers. Neither is part of `npm run check`.
 
 ## Controllers
