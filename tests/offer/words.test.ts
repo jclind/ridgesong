@@ -123,11 +123,10 @@ describe('what the account pages say', () => {
     expect(removeSaid('cancelled')).toBeNull();
     expect(removeSaid('offline')).toBe("Couldn't delete your account. Check your connection, then try again.");
     expect(removeSaid('failed')).toBe("Couldn't delete your account. Try again.");
-    // Apple was told before the delete stopped: the page says what that changes, and what keeping the account means.
-    expect(removeSaid('cancelled', true)).toBeNull();
-    expect(removeSaid('offline', true)).toBe("Couldn't delete your account. Check your connection, then try again. Apple was already told you were leaving. If you keep your account, Apple will ask you once more the next time you sign in.");
-    expect(HALTED).toBe("Your account wasn't deleted. Apple was already told you were leaving, so if you keep your account, Apple will ask you once more the next time you sign in.");
-    expect(UNDELETED).toBe("Deleting your account didn't finish, and you've been signed out. Sign in to try again.");
+    // A delete that stopped partway is asked about on You, in one short line each way it can end.
+    expect(HALTED).toBe("Your account wasn't deleted. Keep it, or try again?");
+    expect([HALTED_STAY, HALTED_DELETE]).toEqual(['Keep my account', 'Delete account']);
+    expect(UNDELETED).toBe("Your account wasn't deleted. Sign in to finish deleting it.");
   });
 
   it('never says sync: a learner saves to an account, or has progress only on the device', () => {
@@ -136,7 +135,7 @@ describe('what the account pages say', () => {
       pushHead({ lessons: 1, streak: 1 }),
       pushHead({ lessons: 1, streak: 0 }),
       ...[0, 1, 2].flatMap((cards) => Object.values(offerWords({ cards }))),
-      ...(['offline', 'failed'] as const).flatMap((why) => [signInSaid(why), removeSaid(why), removeSaid(why, true)]),
+      ...(['offline', 'failed'] as const).flatMap((why) => [signInSaid(why), removeSaid(why)]),
       HALTED,
       HALTED_STAY,
       HALTED_DELETE,

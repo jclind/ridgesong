@@ -32,7 +32,7 @@ export type AccountState =
   /**
    * `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown.
    * `halted` is there after a delete that stopped once Apple was told the app's access is over: the account stands, and
-   * Apple asks once more at the next sign-in. It goes when the learner deletes again or says the account stays.
+   * Apple asks once more at the next sign-in, and the learner is asked whether it stays. It goes when the learner deletes again or says the account stays.
    */
   | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting; readonly halted?: true };
 

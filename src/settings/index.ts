@@ -377,7 +377,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (now.status === 'signed-out' && now.undeleted) return toYou(UNDELETED);
       // Signed out, or somebody else signed in, from another tab while the delete ran: there is no account here to try again on.
       if (!stillTheirs()) return away();
-      failed = removeSaid(result.why, now.status === 'signed-in' && now.halted === true);
+      failed = removeSaid(result.why);
       if (failed) ctx.live.say(failed, 'assertive');
     });
 

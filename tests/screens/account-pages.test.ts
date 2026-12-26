@@ -621,7 +621,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     host.dispose();
   });
 
-  it('a delete that fails says what Apple was told when it was, and one that ends signed out goes to You, which says so by the button', async () => {
+  it('a delete that fails says so and stays on its page, and one that ends signed out goes to You, which says so by the button', async () => {
     for (const ends of ['halted', 'signed-out'] as const) {
       const doc = new MiniDocument();
       const el = new MiniElement('div', doc);
@@ -651,8 +651,9 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       clock.advance(LIVE_GAP + 10);
       if (ends === 'halted') {
         expect(asked).toEqual([]);
-        expect(el.children.map((child) => child.innerHTML).join('')).toContain(esc(removeSaid('failed', true) ?? ''));
-        expect(lines.assertive.textContent).toContain('Apple was already told');
+        // The page says what failed and no more. What the learner is asked is on You.
+        expect(el.children.map((child) => child.innerHTML).join('')).toContain(`>${esc(removeSaid('failed') ?? '')}<`);
+        expect(lines.assertive.textContent).toBe("Couldn't delete your account. Try again.");
       } else {
         expect(asked).toEqual(['back you']);
         expect(el.innerHTML).toContain(esc(UNDELETED));
