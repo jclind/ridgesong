@@ -53,7 +53,7 @@ export const LOCK_WAIT = 30_000;
 /** How many refusals one push looks into before it gives up. Finding one refused event among 400 takes about nine. */
 export const REFUSALS = 64;
 /**
- * How long sync leaves the refused events alone before it sends them again, in ms. A visit
+ * How long sync waits before retrying refused events or a pull whose save failed, in ms. A visit
  * can last for days in the app, and an event can be refused for a moment: its day comes, or
  * the sign-in ended for one push and was back before sync could tell.
  */
@@ -148,7 +148,9 @@ export function startSync(options: SyncOptions): Sync {
   const pushBatch = options.pushBatch ?? PUSH_BATCH;
   const pullPage = options.pullPage ?? PULL_PAGE;
   const known: Known = { settled: null, seen: null, sent: new Set(), refused: new Set() };
-  /** Pulled in this visit and not saved by the store. The server holds them, so they are never pushed. The device may not after a reload, so they are not remembered. */
+  /** The last pull whose page could not be saved. Only this sync waits for storage to recover. */
+  let blockedAt: number | null = null;
+  /** Pulled but not saved in this sync. These IDs stay out of its pushes until a pull saves them. */
   const unsaved = new Set<string>();
 
   /** Why the last pull, and the last push, didn't go through. A push that worked says nothing about a pull that didn't. */
@@ -304,9 +306,13 @@ export function startSync(options: SyncOptions): Sync {
       live();
       // Held only in this page's memory, the events would be gone after a reload, and a place kept past them would never pull them again.
       const kept = store.problem();
-      if (kept === 'write-failed' || kept === 'newer-build') saved = false;
+      if (kept === 'write-failed' || kept === 'newer-build') {
+        saved = false;
+        blockedAt = now();
+      }
       for (const { event } of events) {
         (saved ? known.sent : unsaved).add(event.id);
+        if (saved) unsaved.delete(event.id);
         known.refused.delete(event.id);
       }
       for (const { at } of entries) newest = Math.max(newest, at);
@@ -320,10 +326,11 @@ export function startSync(options: SyncOptions): Sync {
       await remember();
       live();
       const last = entries[entries.length - 1];
-      if (!last || entries.length < pullPage) break;
+      if (!saved || !last || entries.length < pullPage) break;
       after = last.cursor;
     }
     if (newest > (known.seen?.t ?? -Infinity)) known.seen = { t: newest, at: now() };
+    if (saved) blockedAt = null;
     if (whole && saved) {
       // The whole log came down and was saved. An ID still missing is on neither side, and kept, it would bring the whole log down on every visit.
       const held = holds();
@@ -472,9 +479,12 @@ export function startSync(options: SyncOptions): Sync {
       if (place !== 'joined') return place === 'unknown';
       await recall();
       live();
+      // A clock set back makes the next try due, and the old time is dropped: kept, it would start a wait again when the clock passed it.
+      if (blockedAt !== null && now() < blockedAt) blockedAt = null;
+      const waiting = blockedAt !== null && now() - blockedAt < RETRY_MS;
       if (pulling) {
         try {
-          const saved = await pull();
+          const saved = waiting ? false : await pull();
           owed = false;
           fail('pull', saved ? null : 'failed');
           live();
@@ -489,13 +499,13 @@ export function startSync(options: SyncOptions): Sync {
         }
       }
       try {
-        await push(pulling);
+        await push(pulling && !waiting);
         fail('push', known.refused.size > 0 ? 'refused' : null);
       } catch (error) {
         live();
         if (error instanceof Away) throw error;
         // The server refuses a signed-out account and a bad event alike. A pull tells them apart: it reads, and sends nothing.
-        if (failureOf(error) === 'refused' && !pulling) wanted = { pull: true };
+        if (failureOf(error) === 'refused' && !pulling && !waiting) wanted = { pull: true };
         else fail('push', failureOf(error));
       }
       return true;

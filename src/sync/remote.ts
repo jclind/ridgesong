@@ -42,7 +42,7 @@ export interface Remote {
   /**
    * Puts events on the server, all of them or none. Resolves once the server has them, and
    * never waits for a network that isn't there. Sending one the server already holds changes
-   * nothing. Rejects with a `RemoteError`.
+   * nothing but its place in the server's order, so other devices read it once more. Rejects with a `RemoteError`.
    */
   push(events: readonly CarriedEvent[]): Promise<void>;
   /**

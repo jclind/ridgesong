@@ -32,7 +32,7 @@ beforeEach(() => env.clearFirestore());
 let apps = 0;
 const as = (uid: string, port = 8085): Firestore => {
   const db = getFirestore(initializeApp({ projectId: 'demo-ridgesong' }, `app-${apps++}`));
-  connectFirestoreEmulator(db, '127.0.0.1', port, { mockUserToken: { sub: uid } });
+  connectFirestoreEmulator(db, '127.0.0.1', port, { mockUserToken: { sub: uid, firebase: { sign_in_provider: 'apple.com', identities: {} } } });
   return db;
 };
 const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
@@ -166,8 +166,9 @@ describe('sync on Firestore', () => {
 
   it('never sends an event the rules can\'t take, and sends the rest with nothing to say', async () => {
     const [phone, laptop] = [await openStore(), await openStore()];
-    const unfit = [made('has a space'), made('a/b'), made('line\nbreak'), made('x'.repeat(49)), made('too-big', { text: 'x'.repeat(TEXT_LIMIT) }), { ...made('long-course'), course: 'c'.repeat(65) }];
-    await phone.merge([...unfit, made('fine'), made('big-enough', { text: 'é'.repeat(TEXT_LIMIT - 100) })]);
+    const unfit = [made('has a space'), made('a/b'), made('line\nbreak'), made('x'.repeat(49)), made('too-big', { text: 'x'.repeat(TEXT_LIMIT) }), made('too-big-in-bytes', { text: 'é'.repeat(TEXT_LIMIT - 100) }), { ...made('long-course'), course: 'c'.repeat(65) }];
+    // The limit is in UTF-8 bytes, and é is two of them.
+    await phone.merge([...unfit, made('fine'), made('big-enough', { text: 'é'.repeat((TEXT_LIMIT - 400) / 2) })]);
     const sync = start(phone);
     await sync.now();
     expect(sync.problem()).toBeNull();
