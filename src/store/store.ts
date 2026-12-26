@@ -15,6 +15,8 @@ import { dayOf } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
+import { EDIT_LIMIT, LEARNER_LOG, cleanName, newestName } from '../core/name';
+import type { NameEvent } from '../core/name';
 import { JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
 import type { BackupCode, CarriedEvent, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
@@ -445,6 +447,25 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       tell();
       void sync();
       return event;
+    },
+    name() {
+      return newestName(known.courses[LEARNER_LOG]?.events ?? [])?.name ?? '';
+    },
+    rename(text: string): string {
+      const name = cleanName(text);
+      const newest = newestName(known.courses[LEARNER_LOG]?.events ?? []);
+      if ((newest?.name ?? '') === name) return name;
+      const at = now();
+      // One past the highest edit this device has seen, so this one stands whatever the clocks say.
+      const event: NameEvent = { type: 'name', name, edit: Math.min((newest?.edit ?? 0) + 1, EDIT_LIMIT), id: makeId(), day: dayOf(at, lastDay, timeZone), at };
+      const entry = event as unknown as StoredEvent;
+      known = withEvent(known, LEARNER_LOG, entry);
+      // The day of a name holds no day of progress, so `lastDay` stays as it is.
+      toJournal(LEARNER_LOG, entry);
+      tell();
+      void sync();
+      // The name that stands now. It is the one just given, unless an edited code left a name no edit can count past and dated it ahead.
+      return newestName(known.courses[LEARNER_LOG]?.events ?? [])?.name ?? '';
     },
     settled,
     carried() {

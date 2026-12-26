@@ -43,6 +43,13 @@ describe('the built site', () => {
     expect(readFileSync(path.join(out, 'licenses', 'Onest-OFL.txt'), 'utf8')).toContain('SIL Open Font License');
   });
 
+  it('ships the licenses of the code a signed-in learner is sent, and NOTICE names each', () => {
+    expect(readFileSync(path.join(out, 'licenses', 'Firebase-Apache-2.0.txt'), 'utf8')).toContain('Apache License');
+    expect(readFileSync(path.join(out, 'licenses', 'idb-ISC.txt'), 'utf8')).toContain('ISC License');
+    const notice = readFileSync(path.join(root, 'NOTICE'), 'utf8');
+    for (const fact of ['Firebase JavaScript SDK', 'Copyright Google LLC', 'Apache License, Version 2.0', 'licenses/Firebase-Apache-2.0.txt', 'idb', 'ISC License', 'licenses/idb-ISC.txt']) expect(notice, fact).toContain(fact);
+  });
+
   it('carries the 17 piano samples itself, by relative path', () => {
     const samples = assets.filter((name) => name.endsWith('.mp3'));
     expect(samples).toHaveLength(17);
@@ -93,11 +100,35 @@ const SAMPLE_WORDS = ['stand-in-home', 'g-stand-in', 'come-thou-fount', 'Come, T
 /** Words of sections 2 and 3: each one's ID, a lesson, and its tune. */
 const SECTION_WORDS = ['key-of-g', 'tune-you-earned', 'Ode to Joy', 'six-minor-in-g', 'which-is-home', 'Auld Lang Syne'];
 
+/** Addresses only Firebase's own code names: Auth's, and Firestore's. */
+const FIREBASE_WORDS = ['identitytoolkit.googleapis.com', 'firestore.googleapis.com'];
+/** Words only the stand-in for the server's side of accounts holds: its keys. */
+const STAND_IN_WORDS = ['ridgesong.standin.session', 'ridgesong.standin.events.'];
+/** Words only the emulators' way in holds: the project they run as, and the Auth emulator's address. */
+const EMULATOR_WORDS = ['demo-ridgesong', '127.0.0.1:9099'];
+
 describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');
+  /** The scripts a page loads before anything asks for more: the one the page names, and every script that one imports outright, and so on. */
+  const first = (dir: string) => {
+    const page = readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const entry = /<script[^>]+src="\.\/assets\/([^"]+\.js)"/.exec(page)?.[1];
+    if (!entry) throw new Error('the built page names no script');
+    const reached = new Map<string, string>();
+    const walk = (name: string) => {
+      if (reached.has(name)) return;
+      const code = readFileSync(path.join(dir, 'assets', name), 'utf8');
+      reached.set(name, code);
+      // A built script imports another outright as `import ... from "./x.js"` or `import "./x.js"`. `import("./x.js")` waits until it runs.
+      for (const match of code.matchAll(/\bimport\s*(?:[^"'()]*?\bfrom\s*)?["']\.\/([^"']+\.js)["']/g)) walk(match[1] as string);
+    };
+    walk(entry);
+    return [...reached.values()].join('\n');
+  };
   let production = '';
   let checking = '';
   let preview = '';
+  const firsts: Record<string, string> = {};
   const outs: string[] = [];
 
   beforeAll(async () => {
@@ -105,6 +136,7 @@ describe('the dev hook, which replaces saved progress', () => {
       const out = mkdtempSync(path.join(tmpdir(), `ridgesong-${mode}-`));
       outs.push(out);
       await build({ root, mode, logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+      firsts[mode] = first(out);
       if (mode === 'production') production = scripts(out);
       else if (mode === 'preview') preview = scripts(out);
       else checking = scripts(out);
@@ -142,6 +174,27 @@ describe('the dev hook, which replaces saved progress', () => {
 
   it('is in a build made with --mode check', () => {
     for (const word of DEV_WORDS) expect(checking.includes(word), word).toBe(true);
+  });
+
+  it('loads none of Firebase with the page, in any build: only signing in asks for it', () => {
+    // Addresses only Firebase Auth and Firestore name. A check build holds both, for the emulators, in scripts the page asks for later.
+    for (const word of FIREBASE_WORDS) expect(checking.includes(word), word).toBe(true);
+    for (const [mode, loaded] of Object.entries(firsts)) {
+      expect(loaded.length, mode).toBeGreaterThan(100_000);
+      for (const word of FIREBASE_WORDS) expect(loaded.includes(word), `${mode}: ${word}`).toBe(false);
+    }
+  });
+
+  it('gives a production build no accounts: no Firebase config, no server to sign in to, and no stand-in for one', () => {
+    for (const word of [...FIREBASE_WORDS, ...STAND_IN_WORDS, ...EMULATOR_WORDS]) expect(production.includes(word), word).toBe(false);
+    // What You would say of an account is in the build, since You is one screen. With no server it draws none of it.
+    expect(production).toContain('Continue with Apple');
+  });
+
+  it('gives a deploy preview the stand-in and its ways in, and never the emulators', () => {
+    for (const word of [...STAND_IN_WORDS, 'You, signed in', 'You, another account was here', "Delete account, it doesn't go through"]) expect(preview.includes(word), word).toBe(true);
+    for (const word of [...FIREBASE_WORDS, ...EMULATOR_WORDS]) expect(preview.includes(word), word).toBe(false);
+    for (const word of EMULATOR_WORDS) expect(checking.includes(word), word).toBe(true);
   });
 });
 

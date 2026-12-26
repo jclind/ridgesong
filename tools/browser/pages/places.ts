@@ -1,5 +1,5 @@
 /**
- * Home, the course, and the songbook as three tabs, in the real shell, over seeded progress
+ * Home, the course, the songbook, and You as four tabs, in the real shell, over seeded progress
  * and a clock the script moves. `run.mjs` opens this at each phone size and reads the
  * results. The card's swap and a smooth scroll run on the page's own time, so a case that
  * looks at one waits for it.
@@ -18,7 +18,8 @@ import { seed } from '../../../src/dev/seed';
 import { homeMount } from '../../../src/home';
 import type { Finished } from '../../../src/lesson/next';
 import { startShell } from '../../../src/shell';
-import { aboutMount } from '../../../src/about';
+import { settingsMount } from '../../../src/settings';
+import { youMount } from '../../../src/you';
 import { credits } from '../../../src/shell/pages';
 import { songbookMount } from '../../../src/songbook';
 import { CUE_TIMES } from '../../../src/sound/cues';
@@ -92,7 +93,7 @@ window.provePlaces = async () => {
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);
     const toy = (el: HTMLElement) => { el.innerHTML = '<p>toy</p>'; return () => {}; };
-    const screens = { first: toy, lesson: toy, credits, about: aboutMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), home: homeMount({ course: THEORY, finished: createHandoff<Finished>() }), course: courseMount({ course: THEORY, links: [{ label: 'Sound check', to: { name: 'sound' } }] }), songbook: songbookMount({ course: THEORY }), streak: streakMount({ course: THEORY }) };
+    const screens = { first: toy, lesson: toy, credits, you: youMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com' }), settings: settingsMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), home: homeMount({ course: THEORY, finished: createHandoff<Finished>() }), course: courseMount({ course: THEORY, links: [{ label: 'Sound check', to: { name: 'sound' } }] }), songbook: songbookMount({ course: THEORY }), streak: streakMount({ course: THEORY }) };
     const shell = startShell({ win: window, app, sound, store, clock, screens, haptics });
     return { clock, store, shell, heard, felt, other, hushes: () => hushes };
   };
@@ -143,16 +144,16 @@ window.provePlaces = async () => {
   };
   const is = (ok: boolean, what: string, got: unknown): string | false => !ok && `${what}: ${JSON.stringify(got)}`;
 
-  await check('the tab bar is on home, the course, and the songbook, names the one that is open, and is nowhere else', async () => {
+  await check('the tab bar is on home, the course, the songbook, and You, names the one that is open, and is nowhere else', async () => {
     const { shell } = await open('lesson-3-next');
     const wrong: (string | false)[] = [];
-    for (const name of ['home', 'course', 'songbook'] as const) {
+    for (const name of ['home', 'course', 'songbook', 'you'] as const) {
       shell.nav.go({ name });
       const tabs = all('.tabs57 a').map((tab) => `${tab.textContent} ${tab.getAttribute('href')}${tab.getAttribute('aria-current') ? ' open' : ''}`);
-      const expected = ['Home #/', 'Course #/course', 'Songbook #/songbook'].map((tab) => (tab.toLowerCase().startsWith(name) ? `${tab} open` : tab));
+      const expected = ['Home #/', 'Course #/course', 'Songbook #/songbook', 'You #/you'].map((tab) => (tab.toLowerCase().startsWith(name) ? `${tab} open` : tab));
       wrong.push(is(tabs.join() === expected.join(), name, tabs));
     }
-    for (const name of ['lesson', 'streak', 'credits', 'first'] as const) {
+    for (const name of ['lesson', 'streak', 'credits', 'settings', 'first'] as const) {
       shell.nav.go({ name });
       wrong.push(is(find('.tabs57') === null, name, 'has a tab bar'));
     }
@@ -179,13 +180,16 @@ window.provePlaces = async () => {
     return [is(steps.join() === 'course #/course,songbook #/songbook,course #/course,home #/', 'went', steps), is(same, 'a second tap added a step', history.length)];
   });
 
-  await check('About, Credits, and the streak page go back to where they were opened from', async () => {
+  await check('Settings, Credits, and the streak page go back to where they were opened from', async () => {
     const { shell } = await open('lesson-3-next', { hash: '#/course' });
+    // The course has no link of its own under its list any more. A deploy preview's check pages are all that is there.
     const links = all('.footlink').map((link) => link.textContent).join();
-    await follow('.footlink');
+    await follow('#tab-you');
+    const you = at();
+    await follow('#gear');
     const there = at();
-    // Credits is a row on About, and its Back link returns there.
-    await follow('.row79[href="#/credits"]');
+    // Credits is a link at the foot of Settings, and its Back link returns there.
+    await follow('.foot99 a[href="#/credits"]');
     const deeper = at();
     await follow('a.back');
     await wait(60);
@@ -193,7 +197,8 @@ window.provePlaces = async () => {
     tap('#back');
     await wait(60);
     const backAt = at();
-    tap('#streak');
+    // The streak's number on You opens the streak page, as home's chip does.
+    await follow('#you-streak[href="#/streak"]');
     tap('#back');
     await wait(60);
     const again = at();
@@ -203,12 +208,14 @@ window.provePlaces = async () => {
     await follow('a.back');
     const home = at();
     alone.shell.stop();
+    // An address written for About lands on Settings.
     const typed = await open('lesson-3-next', { hash: '#/about' });
+    const landed = at();
     tap('#back');
     await wait(60);
     const homeToo = at();
     typed.shell.stop();
-    return [is(links === 'About,Sound check', 'the links', links), is(there === 'about #/about' && deeper === 'credits #/credits' && up === 'about #/about' && backAt === 'course #/course' && again === 'course #/course', 'went', [there, deeper, up, backAt, again]), is(home === 'home #/' && homeToo === 'home #/', 'Back from a typed address', [home, homeToo])];
+    return [is(links === 'Sound check', 'the links', links), is(you === 'you #/you' && there === 'settings #/settings' && deeper === 'credits #/credits' && up === 'settings #/settings' && backAt === 'you #/you' && again === 'you #/you', 'went', [you, there, deeper, up, backAt, again]), is(landed.startsWith('settings ') && home === 'home #/' && homeToo === 'home #/', 'Back from a typed address', [landed, home, homeToo])];
   });
 
   await check('a tab keeps its place, a screen the app leads to starts at its top, and a tap on the open tab goes to its top', async () => {

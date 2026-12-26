@@ -1,0 +1,150 @@
+/**
+ * The account on a page: `createAccount` wired to the window. The hint and what sync keeps of
+ * the server are in `localStorage`, the sync loop comes by `import()`, its clock is the
+ * page's steady one, and it is woken when the page comes back to the front or the network
+ * returns.
+ *
+ * The account the device's progress has joined is one record, made once here, and every sync
+ * and the account itself read, write, and clear that one. On the web it is `webSyncDevice`
+ * on the window, which puts the account back when `localStorage` is cleared under the page.
+ * In the iOS app it is `backendSyncDevice` on the app's own files, and there sync is always
+ * handed a lock, the page's own, since a file answers later than `localStorage`.
+ */
+import { AccountError } from '../core/account';
+import type { Account } from '../core/account';
+import type { StorageBackend, Store } from '../core/storage';
+import { backendSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
+import type { SyncLocks } from '../sync/sync';
+import type { Server } from './server';
+import { createAccount } from './session';
+
+/** Where the ID of the account signed in on this device is kept. It is no part of saved progress or of what sync keeps. */
+export const ACCOUNT_KEY = 'ridgesong.account';
+/** Where the days a save to the account went wrong are kept, until something gets through. */
+export const TROUBLE_KEY = 'ridgesong.account.trouble';
+/** The account whose sign-out could not be finished, kept until it is. A page that is offline can't load the code that ends a session. */
+export const OWED_KEY = 'ridgesong.account.leaving';
+
+export interface WebAccountOptions {
+  readonly win: Window;
+  readonly store: Store;
+  /** Loads the server's side. The entry hands in an `import()`, so none of it loads with the page. */
+  readonly server: () => Promise<Server>;
+  /**
+   * Inside the iOS app, the app's own files, where saved progress is. The device's account is
+   * kept there and nowhere else. Never the store's mirrored backend, which answers from
+   * `localStorage` first.
+   */
+  readonly files?: Pick<StorageBackend, 'read' | 'write' | 'remove'>;
+}
+
+/**
+ * A lock for a page that is the only one on its storage, as the app's web view is: one
+ * holder at a time, in the order asked. The app hands sync this one and not the web view's
+ * lock manager, which a web view may lack or refuse to answer, so sync never runs there
+ * without a lock.
+ */
+export function pageLocks(): SyncLocks {
+  const last = new Map<string, Promise<unknown>>();
+  return {
+    request(name, run) {
+      const result = (last.get(name) ?? Promise.resolve()).then(run);
+      last.set(name, result.catch(() => undefined));
+      return result;
+    },
+  };
+}
+
+/**
+ * Runs `work` holding the lock `name`, which every step of sync on this device holds while it
+ * runs. So `work` starts once a step on its way is over, in this tab or another, and no step
+ * starts until it ends. When the lock isn't given within `wait` ms another tab's step is still
+ * running, and `work` is not run: it rejects with an `AccountError`, since what that step
+ * sends could land after a delete. With no lock manager, or one that can't be asked, there
+ * is nothing to wait for and `work` runs at once.
+ */
+export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: number, work: () => Promise<Value>): Promise<Value> {
+  if (!locks) return work();
+  return new Promise<Value>((resolve, reject) => {
+    let waiting = true;
+    const go = (): Promise<void> => {
+      if (!waiting) return Promise.resolve();
+      waiting = false;
+      clearTimeout(timer);
+      return work().then(resolve, reject);
+    };
+    const timer = setTimeout(() => {
+      if (!waiting) return;
+      waiting = false;
+      reject(new AccountError('failed'));
+    }, wait);
+    try {
+      // Held until the work is over.
+      locks.request(name, go).catch(() => void go());
+    } catch {
+      void go();
+    }
+  });
+}
+
+export function webAccount({ win, store, server, files }: WebAccountOptions): Account {
+  // Reading `localStorage` itself can throw, in a browser that blocks it.
+  const storage = () => win.localStorage;
+  // One for the page. A second would not know what the first remembers of a cleared `localStorage`.
+  const device = files ? backendSyncDevice(files) : webSyncDevice(storage, win);
+  const own = files ? pageLocks() : null;
+  if (!files) {
+    // The web's record put the account back when it heard `localStorage` was cleared. A page can miss hearing it, and
+    // the try can fail. So the record is read again each time the store changes, and the account is back by the time
+    // the store has saved its progress again.
+    store.subscribe(() => void device.read().catch(() => {}));
+  }
+  return createAccount({
+    store,
+    server,
+    sync: async () => {
+      const { startSync, LOCK_WAIT, SYNC_LOCK } = await import('../sync/sync');
+      const manager = win.navigator.locks as LockManager | undefined;
+      const locks: SyncLocks | null = own ?? (manager ? { request: (name, run) => manager.request(name, run) } : null);
+      // A clock a changed device clock can't move while the page is open.
+      const now = () => win.performance.timeOrigin + win.performance.now();
+      return {
+        start: (account, remote) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks }),
+        alone: (work) => heldAlone(locks, SYNC_LOCK, LOCK_WAIT, work),
+      };
+    },
+    forget: (account) => forgetSyncMemory(storage, account),
+    device,
+    owed: {
+      read: () => storage().getItem(OWED_KEY),
+      write: (account) => (account === null ? storage().removeItem(OWED_KEY) : storage().setItem(OWED_KEY, account)),
+    },
+    hint: {
+      read: () => storage().getItem(ACCOUNT_KEY),
+      write: (account) => (account === null ? storage().removeItem(ACCOUNT_KEY) : storage().setItem(ACCOUNT_KEY, account)),
+      watch(changed) {
+        const heard = (event: StorageEvent) => {
+          if (event.key === ACCOUNT_KEY || event.key === null) changed();
+        };
+        win.addEventListener('storage', heard);
+        return () => win.removeEventListener('storage', heard);
+      },
+    },
+    trouble: {
+      read: () => storage().getItem(TROUBLE_KEY),
+      write: (text) => (text === null ? storage().removeItem(TROUBLE_KEY) : storage().setItem(TROUBLE_KEY, text)),
+      today: () => store.today(),
+    },
+    wake(again) {
+      const shown = () => {
+        if (win.document.visibilityState === 'visible') again();
+      };
+      win.document.addEventListener('visibilitychange', shown);
+      win.addEventListener('online', again);
+      return () => {
+        win.document.removeEventListener('visibilitychange', shown);
+        win.removeEventListener('online', again);
+      };
+    },
+  });
+}

@@ -8,24 +8,32 @@ import type { AppRoute } from '../../src/shell/routes';
 /** A page's history, as a list of entries and a place in it. */
 function fakePage(start = '') {
   const entries: { hash: string; depth: number | null }[] = [{ hash: start, depth: null }];
+  /** What each entry's state holds besides its depth. Kept beside the entries, which the cases below read whole. */
+  const trails = new WeakMap<object, readonly string[]>();
+  const entry = (hash: string, depth: number, trail?: readonly string[]) => {
+    const made = { hash, depth };
+    if (trail) trails.set(made, [...trail]);
+    return made;
+  };
   let at = 0;
   let heard: (() => void) | null = null;
   const page: RouterPage = {
     hash: () => (entries[at]?.hash ?? '').replace(/^#/, ''),
-    push(hash, depth) {
-      entries.splice(at + 1, Infinity, { hash, depth });
+    push(hash, depth, trail) {
+      entries.splice(at + 1, Infinity, entry(hash, depth, trail));
       at += 1;
     },
-    replace(hash, depth) {
-      entries[at] = { hash, depth };
+    replace(hash, depth, trail) {
+      entries[at] = entry(hash, depth, trail);
     },
-    back() {
+    back(steps = 1) {
       if (at > 0) {
-        at -= 1;
+        at = Math.max(0, at - steps);
         heard?.();
       }
     },
     depth: () => entries[at]?.depth ?? null,
+    trail: () => trails.get(entries[at] ?? {}) ?? null,
     listen(changed) {
       heard = changed;
       return () => {
@@ -202,5 +210,88 @@ describe('the router', () => {
     expect(listening()).toBe(true);
     router.stop();
     expect(listening()).toBe(false);
+  });
+});
+
+describe('going back to a screen under this one', () => {
+  const YOU: AppRoute = { name: 'you' };
+  const SETTINGS: AppRoute = { name: 'settings' };
+  const SIGNOUT: AppRoute = { name: 'settings', params: { page: 'signout' } };
+  /** Home, then You, Settings, and the page that asks before a sign-out, as a learner opens them. */
+  const opened = () => {
+    const app = start('/');
+    for (const route of [YOU, SETTINGS, SIGNOUT]) app.router.nav.go(route);
+    return app;
+  };
+
+  it('lands on that screen with the ones between under it no more, so Back from it opens neither', () => {
+    const app = opened();
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.entries[app.where()]?.hash).toBe('#/you');
+    // What is under You is what was under it before Settings was ever opened.
+    app.router.nav.back();
+    expect(app.router.current()).toEqual(HOME);
+    expect(app.shown.at(-1)).toEqual(HOME);
+    expect(app.shown.filter((route) => route.name === 'settings')).toHaveLength(2);
+  });
+
+  it('goes back to the nearest one, when the screen is under this one twice', () => {
+    const app = opened();
+    app.router.nav.go(YOU);
+    app.router.nav.go(SETTINGS);
+    const before = app.where();
+    app.router.nav.back(YOU);
+    expect(app.where()).toBe(before - 1);
+    expect(app.router.current()).toEqual(YOU);
+  });
+
+  it('still knows what is under a screen after a reload, from what each entry keeps', () => {
+    const app = opened();
+    app.router.stop();
+    // The page loads again on the same entry, and a new router starts on it.
+    const again = createRouter<AppRoute>({ page: app.page, known: appRoute, home: HOME, show: () => {} });
+    expect(again.current()).toEqual(SIGNOUT);
+    again.nav.back(YOU);
+    expect(again.current()).toEqual(YOU);
+    // The You that was opened first, two entries back, and not a new one in this page's place.
+    expect(app.where()).toBe(1);
+    expect(app.entries.map(({ hash }) => hash)).toEqual(['#/', '#/you', '#/settings', '#/settings?page=signout']);
+  });
+
+  it("takes the place of this screen and of its own kind right under it when it is not under them, so Back opens neither", () => {
+    // Settings opened from an old address for About, with no You under it, and then the page that asks.
+    const app = start('/');
+    app.router.nav.go({ name: 'course' });
+    app.visit('#/about');
+    app.router.nav.go(SIGNOUT);
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.shown.at(-1)).toEqual(YOU);
+    // You is where Settings was, and the course is under it.
+    expect(app.entries.slice(0, app.where() + 1).map(({ hash }) => hash)).toEqual(['#/', '#/course', '#/you']);
+    app.router.nav.back();
+    expect(app.router.current()).toEqual({ name: 'course' });
+  });
+
+  it("puts the screen in this one's place when it is not under it, as after an address typed by hand", () => {
+    const app = start('/settings?page=signout');
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.entries).toHaveLength(1);
+    expect(app.entries[0]?.hash).toBe('#/you');
+    // A screen is never found under itself.
+    const alone = start('/you');
+    alone.router.nav.back(YOU);
+    expect(alone.entries).toHaveLength(1);
+    expect(alone.router.current()).toEqual(YOU);
+  });
+
+  it('forgets what was under an address typed over it only as far as it must', () => {
+    const app = opened();
+    app.visit('#/credits');
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.entries[app.where()]?.hash).toBe('#/you');
   });
 });

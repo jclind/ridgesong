@@ -1,0 +1,118 @@
+/**
+ * The server's side of an account on Firebase: Firebase Auth says who is signed in, and Cloud
+ * Firestore holds each account's events. Firestore Lite asks Auth, on the same app, for the
+ * learner's token before every request, so the remote needs only the account's ID.
+ *
+ * This file and what it imports are all of Firebase the app holds. It is loaded by
+ * `import()` alone, and only once a learner signs in or has before.
+ *
+ * How a learner gets in is a `Way`, handed in. Sign in with Apple on the site and in the app
+ * are each one, still to be written. The emulators have a made-up one, in `emulator.ts`.
+ */
+import { initializeApp } from 'firebase/app';
+import { browserLocalPersistence, deleteUser, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, reload, signOut } from 'firebase/auth';
+import type { Auth, User } from 'firebase/auth';
+import { getFirestore } from 'firebase/firestore/lite';
+import type { Firestore } from 'firebase/firestore/lite';
+import { AccountError } from '../core/account';
+import type { AccountFailure } from '../core/account';
+import { eraseEvents, firestoreRemote } from '../sync/firestore';
+import type { FirebaseConfig } from './config';
+import type { Server } from './server';
+
+/** How a learner gets in. A rejection is Firebase's own error, or an `AccountError`. */
+export interface Way {
+  /** Shows the way in and signs the learner in on `auth`. Called inside a tap. */
+  signIn(auth: Auth): Promise<unknown>;
+  /** Has the learner sign in once more as `user`. Firebase deletes an account only after a recent sign-in. Called inside a tap. */
+  again(user: User): Promise<unknown>;
+  /**
+   * Tells the company the learner signed in with that this app's access is over. Apple asks
+   * it of any app that deletes an account. Called after `again` and before the account goes.
+   */
+  revoke?(auth: Auth): Promise<void>;
+}
+
+export interface FirebaseOptions {
+  readonly config: FirebaseConfig;
+  readonly way: Way;
+  /** Points Auth and Firestore somewhere else before either is used, as at the emulators. */
+  readonly connect?: (auth: Auth, db: Firestore) => void;
+  /** The app's name in Firebase's own list. Left out, the usual one, which is the one a page uses. A test that holds two devices names each. */
+  readonly name?: string;
+}
+
+const codeOf = (error: unknown): string => {
+  const code: unknown = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+  return typeof code === 'string' ? code : '';
+};
+/** The learner closed the sheet, or opened a second. Nothing is wrong. */
+const CANCELLED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'];
+/** The server says the session is over: the account was deleted, shut out, or signed out everywhere. */
+const ENDED = ['auth/user-token-expired', 'auth/user-disabled', 'auth/user-not-found', 'auth/invalid-user-token'];
+
+/** A failure by its name here. */
+export function accountError(error: unknown): AccountError {
+  if (error instanceof AccountError) return error;
+  const code = codeOf(error);
+  const why: AccountFailure = CANCELLED.includes(code) ? 'cancelled' : code === 'auth/network-request-failed' ? 'offline' : 'failed';
+  return new AccountError(why, error);
+}
+
+/** Resolves once Firebase Auth has read the session it kept, so `current` is right from the first call. */
+export async function firebaseServer({ config, way, connect, name }: FirebaseOptions): Promise<Server> {
+  // One app for the page. The session Firebase keeps is under the app's name, so a second app would not see it.
+  const app = name === undefined ? initializeApp(config) : initializeApp(config, name);
+  // `initializeAuth`, not `getAuth`: the session is kept in IndexedDB, and nothing of the popup is loaded unless a way in asks for it.
+  const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
+  const db = getFirestore(app);
+  connect?.(auth, db);
+  await auth.authStateReady();
+  const ask = async <Value>(request: () => Promise<Value>): Promise<Value> => {
+    try {
+      return await request();
+    } catch (error) {
+      throw accountError(error);
+    }
+  };
+  /** The learner signed in, who has to be `account` when one is named: another tab can sign somebody else in on the same session. */
+  const signedIn = (account?: string): User => {
+    if (!auth.currentUser || (account !== undefined && auth.currentUser.uid !== account)) throw new AccountError('failed');
+    return auth.currentUser;
+  };
+  return {
+    identity: {
+      current: () => auth.currentUser?.uid ?? null,
+      watch: (changed) => onAuthStateChanged(auth, (user) => changed(user?.uid ?? null)),
+      signIn: () =>
+        ask(async () => {
+          await way.signIn(auth);
+          return signedIn().uid;
+        }),
+      signOut: () => ask(() => signOut(auth)),
+      async confirm() {
+        const user = auth.currentUser;
+        if (!user) return false;
+        try {
+          await reload(user);
+          return true;
+        } catch (error) {
+          if (!ENDED.includes(codeOf(error))) throw accountError(error);
+          // Firebase signs out by itself for most of these. This covers the rest.
+          // Only the session that was asked about. The same learner may have signed in again since, and that session is another.
+          if (auth.currentUser === user) await signOut(auth).catch(() => {});
+          return false;
+        }
+      },
+      again: (account) => ask(async () => void (await way.again(signedIn(account)))),
+      remove: (account) =>
+        ask(async () => {
+          const user = signedIn(account);
+          await way.revoke?.(auth);
+          await deleteUser(user);
+        }),
+    },
+    remote: (account) => firestoreRemote(db, account),
+    erase: (account) => eraseEvents(db, account),
+  };
+}

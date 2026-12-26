@@ -6,6 +6,7 @@ import { isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { isRunKind } from '../core/events';
 import type { ProgressEvent } from '../core/events';
+import { LEARNER_LOG } from '../core/name';
 import { JOURNAL_VERSION, STORAGE_VERSION } from '../core/storage';
 import type { CourseId } from '../core/storage';
 
@@ -106,10 +107,15 @@ export function holdsAll(outer: StoredDocument, inner: StoredDocument): boolean 
   return true;
 }
 
-/** The latest day on any entry in any course, or `null`. `dayOf` takes this. */
+/**
+ * The latest day on any entry in any course, or `null`. `dayOf` takes this. The learner's
+ * name is no part of it: a name given on a device whose clock runs ahead moves no day of
+ * progress, here or on any other device.
+ */
 export function lastDayStored(document: StoredDocument): LocalDate | null {
   let last: LocalDate | null = null;
-  for (const log of Object.values(document.courses)) {
+  for (const [course, log] of Object.entries(document.courses)) {
+    if (course === LEARNER_LOG) continue;
     for (const event of log.events) if (isUsableDay(event.day) && (last === null || event.day > last)) last = event.day;
   }
   return last;

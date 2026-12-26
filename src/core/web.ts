@@ -1,4 +1,5 @@
 /** The web's stand-ins for what only a native shell can do. They do nothing, on purpose. */
+import type { Account } from './account';
 import type { Haptics, ReminderChoice, Reminders } from './controller';
 
 export const webHaptics: Haptics = {
@@ -16,6 +17,17 @@ export const webReminders: Reminders = {
   request: () => Promise.resolve('unavailable'),
   save: () => Promise.resolve(),
   openSettings() {},
+  subscribe: () => () => {},
+};
+
+/** The account in a build that has none: nothing to sign in to, and nothing sent anywhere. */
+export const noAccount: Account = {
+  state: () => ({ status: 'unavailable' }),
+  prepare() {},
+  signIn: () => Promise.resolve({ ok: false, why: 'failed' }),
+  signOut: () => Promise.resolve(),
+  join: () => Promise.resolve(),
+  remove: () => Promise.resolve({ ok: false, why: 'failed' }),
   subscribe: () => () => {},
 };
 

@@ -9,7 +9,8 @@
  */
 import '../../../src/screens.css';
 import '../../../src/app.css';
-import { aboutMount } from '../../../src/about';
+import { settingsMount } from '../../../src/settings';
+import { youMount } from '../../../src/you';
 import type { Ctx, Mount, Route, Sound } from '../../../src/core/controller';
 import { STORAGE_KEY } from '../../../src/core/storage';
 import type { Store } from '../../../src/core/storage';
@@ -237,7 +238,7 @@ window.proveShell = async () => {
     readonly state: string;
     /** Arrived from a lesson, so the page plays. */
     readonly plays?: boolean;
-    readonly screen: 'home' | 'course' | 'songbook' | 'stats' | 'streak-build' | 'streak' | 'opening' | 'hello' | 'questions' | 'tune' | 'card' | 'checkpoint-end' | 'test' | 'test-run' | 'test-end' | 'practice' | 'review' | 'about' | 'about-backup' | 'about-restore';
+    readonly screen: 'home' | 'course' | 'songbook' | 'stats' | 'streak-build' | 'streak' | 'opening' | 'hello' | 'questions' | 'tune' | 'card' | 'checkpoint-end' | 'test' | 'test-run' | 'test-end' | 'practice' | 'review' | 'you' | 'settings' | 'settings-backup';
     readonly length: number;
     readonly points: readonly [number, number, number];
     readonly steps?: readonly Step[];
@@ -275,9 +276,10 @@ window.proveShell = async () => {
     { name: 'a practice lesson', state: 'test-failed', screen: 'practice', length: 2400, points: [300, 900, 1500], steps: [[500, click('.tile, #kb .hz[data-m]')], [700, click('#go')]] },
     { name: 'the review', state: 'review-due', screen: 'review', length: 2400, points: [300, 900, 1500], steps: [[500, click('.tile, #kb .hz[data-m]')], [700, click('#go')]] },
     { name: 'the streak page with today to go, Back', state: 'freeze-used', screen: 'streak', length: 900, points: [100, 300, 600], steps: [[500, click('#back')]] },
-    { name: 'About', state: 'lesson-3-done', screen: 'about', length: 900, points: [100, 300, 600] },
-    { name: 'About, the backup page, Copy', state: 'lesson-3-done', screen: 'about-backup', length: 3600, points: [300, 900, 3200], steps: [[500, click('#copy')]] },
-    { name: 'About, a text that is no code, pasted', state: 'lesson-3-done', screen: 'about-restore', length: 1500, points: [200, 700, 1200], steps: [[300, (el) => { const box = el.querySelector<HTMLTextAreaElement>('#code'); if (box) { box.value = 'not a code'; box.dispatchEvent(new Event('input', { bubbles: true })); } }], [400, click('#restore')]] },
+    { name: 'You', state: 'lesson-3-done', screen: 'you', length: 900, points: [100, 300, 600] },
+    { name: 'Settings', state: 'lesson-3-done', screen: 'settings', length: 900, points: [100, 300, 600] },
+    { name: 'Settings, the backup code page, Copy', state: 'lesson-3-done', screen: 'settings-backup', length: 3600, points: [300, 900, 3200], steps: [[500, click('#copy')]] },
+    { name: 'Settings, a text that is no code, pasted', state: 'lesson-3-done', screen: 'settings-backup', length: 1500, points: [200, 700, 1200], steps: [[300, (el) => { const box = el.querySelector<HTMLTextAreaElement>('#code'); if (box) { box.value = 'not a code'; box.dispatchEvent(new Event('input', { bubbles: true })); } }], [400, click('#restore')]] },
   ];
   for (const { name, state, plays = false, screen: which, length, points, steps = [] } of cases) {
     const { saved, run, open } = await progress(state);
@@ -286,8 +288,8 @@ window.proveShell = async () => {
     const mastery = { course: THEORY, finished, tested: { leave: () => {}, take: () => (plays ? { run } : null) } };
     const params = { run, day: 'first', ...(which === 'streak-build' ? { page: 'streak' } : {}) };
     const first = which === 'opening' || which === 'hello' || which === 'questions' || which === 'tune' || which === 'card';
-    const route: AppRoute = first ? (which === 'opening' ? { name: 'first' } : { name: 'first', params: { page: which } }) : which === 'home' || which === 'course' || which === 'songbook' ? { name: which } : which === 'streak' ? { name: 'streak' } : which === 'checkpoint-end' ? { name: 'checkpoint-end', params: { run, streak: run } } : which === 'test' ? { name: 'test', params: { section } } : which === 'test-run' ? { name: 'test', params: { section, run: open } } : which === 'test-end' ? { name: 'test-end', params: { run } } : which === 'practice' ? { name: 'practice', params: { section, run: 'a-practice' } } : which === 'review' ? { name: 'review', params: { run: 'review' } } : which === 'about' ? { name: 'about' } : which === 'about-backup' ? { name: 'about', params: { page: 'backup' } } : which === 'about-restore' ? { name: 'about', params: { page: 'restore' } } : { name: 'lesson-end', params };
-    const mount = first ? firstMount({ course: THEORY, finished: { leave: () => {}, take: () => plays || null }, begun: { leave: () => {}, take: () => (which === 'hello' ? true : null) } }) : which === 'home' ? homeMount({ course: THEORY, finished }) : which === 'course' ? courseMount({ course: THEORY }) : which === 'songbook' ? songbookMount({ course: THEORY }) : which === 'streak' ? streakMount({ course: THEORY }) : which === 'checkpoint-end' ? checkpointEndMount({ course: THEORY, finished, tried: { leave: () => {}, take: () => (plays ? { run, bar: { x: 78, y: 33, width: 286 }, question: document.createElement('div') } : null) } }) : which === 'test' || which === 'test-run' ? testMount(mastery) : which === 'test-end' ? testEndMount(mastery) : which === 'practice' ? practiceMount(mastery) : which === 'review' ? reviewMount(mastery) : which === 'about' || which === 'about-backup' || which === 'about-restore' ? aboutMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }) : lessonEndMount({ course: THEORY, finished });
+    const route: AppRoute = first ? (which === 'opening' ? { name: 'first' } : { name: 'first', params: { page: which } }) : which === 'home' || which === 'course' || which === 'songbook' ? { name: which } : which === 'streak' ? { name: 'streak' } : which === 'checkpoint-end' ? { name: 'checkpoint-end', params: { run, streak: run } } : which === 'test' ? { name: 'test', params: { section } } : which === 'test-run' ? { name: 'test', params: { section, run: open } } : which === 'test-end' ? { name: 'test-end', params: { run } } : which === 'practice' ? { name: 'practice', params: { section, run: 'a-practice' } } : which === 'review' ? { name: 'review', params: { run: 'review' } } : which === 'you' ? { name: 'you' } : which === 'settings' ? { name: 'settings' } : which === 'settings-backup' ? { name: 'settings', params: { page: 'backup' } } : { name: 'lesson-end', params };
+    const mount = first ? firstMount({ course: THEORY, finished: { leave: () => {}, take: () => plays || null }, begun: { leave: () => {}, take: () => (which === 'hello' ? true : null) } }) : which === 'home' ? homeMount({ course: THEORY, finished }) : which === 'course' ? courseMount({ course: THEORY }) : which === 'songbook' ? songbookMount({ course: THEORY }) : which === 'streak' ? streakMount({ course: THEORY }) : which === 'checkpoint-end' ? checkpointEndMount({ course: THEORY, finished, tried: { leave: () => {}, take: () => (plays ? { run, bar: { x: 78, y: 33, width: 286 }, question: document.createElement('div') } : null) } }) : which === 'test' || which === 'test-run' ? testMount(mastery) : which === 'test-end' ? testEndMount(mastery) : which === 'practice' ? practiceMount(mastery) : which === 'review' ? reviewMount(mastery) : which === 'you' ? youMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com' }) : which === 'settings' || which === 'settings-backup' ? settingsMount({ course: THEORY, build: 'check', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }) : lessonEndMount({ course: THEORY, finished });
     const report = await checkRemount<AppRoute, Route>({
       mount: mount as unknown as Mount<AppRoute, Route>,
       route,

@@ -15,7 +15,7 @@ import type { CarriedEvent, Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import type { SyncDevice, SyncMemory, SyncOptions } from '../../src/sync';
-import { firestoreRemote, TEXT_LIMIT } from '../../src/sync/firestore';
+import { eraseEvents, firestoreRemote, requestsSettled, TEXT_LIMIT, TIME_LIMIT } from '../../src/sync/firestore';
 import type { Remote } from '../../src/sync/remote';
 import { PUSH_BATCH, SETTLE_MS } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
@@ -87,6 +87,30 @@ describe('sync on Firestore', () => {
     await onPhone.now();
     expect(ids(phone)).toHaveLength(3);
     expect(ids(phone)).toEqual(ids(laptop));
+  });
+
+  it("carries the learner's name between two devices under the rules as they stand, the newest edit standing on both, and erases it with the account", async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    phone.rename('Sam');
+    phone.record('theory', { type: 'end', run, result: 'completed' });
+    const [onPhone, onLaptop] = [start(phone), start(laptop)];
+    await onPhone.now();
+    expect(onPhone.problem()).toBeNull();
+    await onLaptop.now();
+    expect(laptop.name()).toBe('Sam');
+    // Changed on the second device, in any script, and the first has it after its next sync.
+    laptop.rename('山田 太郎 <b>&');
+    await laptop.settled();
+    await onLaptop.now();
+    await onPhone.now();
+    expect([phone.name(), laptop.name()]).toEqual(['山田 太郎 <b>&', '山田 太郎 <b>&']);
+    // On the server a name is an event like any other, in the log that is no course.
+    const held = await firestoreRemote(as('alice'), 'alice').pull(null, 50);
+    expect(held.map(({ event }) => `${event?.course}:${String(event?.event['type'])}`).sort()).toEqual(['learner:name', 'learner:name', 'theory:end']);
+    // Deleting the account's events takes the name with them.
+    await eraseEvents(as('alice'), 'alice');
+    expect(await firestoreRemote(as('alice'), 'alice').pull(null, 50)).toEqual([]);
+    expect(phone.name()).toBe('山田 太郎 <b>&');
   });
 
   it('pulls in pages, reads a first push again a minute on, and after that reads nothing until there is something new', async () => {
@@ -232,6 +256,44 @@ describe('sync on Firestore', () => {
     expect(sync.problem()).toBeNull();
     expect(ids(laptop)).toEqual(ids(phone));
     expect(ids(laptop)).toHaveLength(3);
+  });
+
+  it('erases every event of an account a batch at a time, until none is left, and leaves another account alone', async () => {
+    const [alice, bob] = [firestoreRemote(as('alice'), 'alice'), firestoreRemote(as('bob'), 'bob')];
+    await alice.push(Array.from({ length: 23 }, (_, index) => made(`a${index}`)));
+    await bob.push([made('b1')]);
+    // Five at a time takes five passes.
+    await eraseEvents(as('alice'), 'alice', TIME_LIMIT, 5);
+    expect(await alice.pull(null, 50)).toEqual([]);
+    expect(await bob.pull(null, 50)).toHaveLength(1);
+    // Nobody else may: the rules let only the owner delete.
+    await expect(eraseEvents(as('alice'), 'bob')).rejects.toMatchObject({ failure: 'refused' });
+    expect(await bob.pull(null, 50)).toHaveLength(1);
+    // With the server out of reach it says so, and deletes nothing.
+    await expect(eraseEvents(as('bob', 9), 'bob', 2_000)).rejects.toMatchObject({ failure: 'offline' });
+  });
+
+  it('lets nothing it gave up waiting for land after: a slow push lands before the erase, and a slow delete is waited out', async () => {
+    const db = as('alice');
+    // A push given one millisecond is counted as offline, and is still on its way.
+    await expect(firestoreRemote(db, 'alice', 1).push([made('late')])).rejects.toMatchObject({ failure: 'offline' });
+    // The erase waits for it, so it deletes what the push brought, and nothing lands behind it.
+    await eraseEvents(db, 'alice');
+    await requestsSettled(db);
+    expect(await firestoreRemote(db, 'alice').pull(null, 50)).toEqual([]);
+
+    // An erase given one millisecond gives up, and says when what it sent has ended.
+    await firestoreRemote(db, 'alice').push([made('a'), made('b')]);
+    const error: unknown = await eraseEvents(db, 'alice', 1).then(
+      () => null,
+      (thrown: unknown) => thrown,
+    );
+    expect(error).toMatchObject({ failure: 'offline' });
+    expect((error as { settled?: unknown }).settled).toBeInstanceOf(Promise);
+    await (error as { settled: Promise<void> }).settled;
+    // Whatever it deleted, it deleted before then: the next erase finds the rest, and sync counts nothing wrongly.
+    await eraseEvents(db, 'alice');
+    expect(await firestoreRemote(db, 'alice').pull(null, 50)).toEqual([]);
   });
 });
 

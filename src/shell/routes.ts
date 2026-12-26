@@ -10,8 +10,14 @@ export type CourseRoute = { readonly name: 'course' };
 /** The songbook: a card for every tune. It opens on a section's card when `section` names one, and on the newest otherwise. */
 export type SongbookRoute = { readonly name: 'songbook'; readonly params?: { readonly section?: string } };
 export type CreditsRoute = { readonly name: 'credits' };
-/** About: where progress is saved, and the backup code. `page` is `backup` or `restore` where those have pages of their own. */
-export type AboutRoute = { readonly name: 'about'; readonly params?: { readonly page?: string } };
+/** You: the learner's streak, cards, and lessons, and the way to an account. The fourth tab. */
+export type YouRoute = { readonly name: 'you' };
+/**
+ * Settings, behind You's gear: the daily reminder, the backup code, and the account's two
+ * rows. `page` is `backup`, `reminder`, `signout`, `delete`, or `played` where those have
+ * pages of their own. An address written for About, which this replaced, lands here.
+ */
+export type SettingsRoute = { readonly name: 'settings'; readonly params?: { readonly page?: string } };
 /** The sound check page. Linked from nowhere; reached by its address. */
 export type SoundRoute = { readonly name: 'sound' };
 /** The shared parts on their own, for the checks that compare them with the designs. Not in a production build. */
@@ -37,7 +43,8 @@ export type CheckpointEndRoute = { readonly name: 'checkpoint-end'; readonly par
  * streak. `run` is the sitting they are about. `day` is `first` when that sitting was the
  * day's first, and `page` is `streak` on the second page, so a reload comes back to the
  * same one. Before the stats of the checkpoint that won the course's first card, `page` is
- * `test`: the page that says what a mastery test is and when the card's opens.
+ * `test`: the page that says what a mastery test is and when the card's opens. `page` is
+ * `offer` on the page that offers an account, after that one and from the stats page.
  */
 export type LessonEndRoute = { readonly name: 'lesson-end'; readonly params?: { readonly run?: string; readonly day?: string; readonly page?: string } };
 /** A section's mastery test. With no `run` it is the page before it. `run` is the try, so a reload picks it back up. */
@@ -56,19 +63,41 @@ export type StreakRoute = { readonly name: 'streak' };
  * what is saved, so an address that names another page is moved on to the right one.
  */
 export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };
-export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | AboutRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | ReviewRoute | StreakRoute | FirstRoute;
+export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | YouRoute | SettingsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | ReviewRoute | StreakRoute | FirstRoute;
 export type RouteName = AppRoute['name'];
+
+/** How far behind the You tab a page sits: You itself, Settings, then a page of Settings or the credits. Any other page is not behind it. */
+const behindYou = (route: AppRoute): number | null => (route.name === 'you' ? 0 : route.name === 'settings' ? (route.params?.page ? 2 : 1) : route.name === 'credits' ? 2 : null);
+
+/**
+ * The slide between two pages behind the You tab: `on` to one further in, `back` to one
+ * nearer. Any other move has none, and neither has a move that skips a step, such as You
+ * straight to a page of Settings.
+ */
+export function slideBetween(from: AppRoute, to: AppRoute): 'on' | 'back' | null {
+  const [was, now] = [behindYou(from), behindYou(to)];
+  if (was === null || now === null) return null;
+  return now === was + 1 ? 'on' : now === was - 1 ? 'back' : null;
+}
 
 /** The route an empty or unknown address shows, and where `back` lands when there is nowhere to go back to. */
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'about', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak', 'first'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'you', 'settings', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak', 'first'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
+/** Where each of About's pages went. Its restore page is half of the backup code's now, and its account page is Settings itself. */
+const FROM_ABOUT: Readonly<Record<string, string>> = { backup: 'backup', restore: 'backup', reminder: 'reminder', delete: 'delete' };
+
 /** Narrows a parsed address to a route the app has. Anything else is home. */
 export function appRoute(route: Route): AppRoute {
+  // An address kept from when there was an About page.
+  if (route.name === 'about') {
+    const page = FROM_ABOUT[route.params?.['page'] ?? ''];
+    return page ? { name: 'settings', params: { page } } : { name: 'settings' };
+  }
   if (!isRouteName(route.name)) return HOME;
   if (route.name === 'parts') return route.params ? { name: 'parts', params: route.params } : { name: 'parts' };
   if (route.name === 'edge') return route.params ? { name: 'edge', params: route.params } : { name: 'edge' };
@@ -80,7 +109,7 @@ export function appRoute(route: Route): AppRoute {
   if (route.name === 'test-end') return route.params ? { name: 'test-end', params: route.params } : { name: 'test-end' };
   if (route.name === 'practice') return route.params ? { name: 'practice', params: route.params } : { name: 'practice' };
   if (route.name === 'review') return route.params ? { name: 'review', params: route.params } : { name: 'review' };
-  if (route.name === 'about') return route.params ? { name: 'about', params: route.params } : { name: 'about' };
+  if (route.name === 'settings') return route.params ? { name: 'settings', params: route.params } : { name: 'settings' };
   if (route.name === 'first') return route.params ? { name: 'first', params: route.params } : { name: 'first' };
   return { name: route.name };
 }

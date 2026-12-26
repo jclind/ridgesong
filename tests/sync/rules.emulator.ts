@@ -6,7 +6,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebas
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { collection, collectionGroup, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc, Timestamp, updateDoc } from 'firebase/firestore';
 import type { Firestore } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 let env: RulesTestEnvironment;
 beforeAll(async () => {
@@ -28,6 +28,15 @@ describe('the rules', () => {
     await assertSucceeds(setDoc(place(alice, 'alice'), good()));
     await assertSucceeds(getDoc(place(alice, 'alice')));
     await assertSucceeds(getDocs(collection(alice, 'learners', 'alice', 'events')));
+  });
+
+  it("take the learner's name as they take any event, in the log that is no course, and keep it from everyone else", async () => {
+    const name = { c: 'learner', d: day(), e: JSON.stringify({ id: 'abc', type: 'name', name: 'Sam', edit: 1, day: '2026-12-23', at: 1 }), t: serverTimestamp() };
+    await assertSucceeds(setDoc(place(as('alice'), 'alice'), name));
+    for (const db of [as('bob'), as(null)]) await assertFails(getDoc(place(db, 'alice')));
+    // A name is never changed in place either: a new name is a new event.
+    await assertFails(updateDoc(place(as('alice'), 'alice'), { e: JSON.stringify({ id: 'abc', type: 'name', name: 'Eve', edit: 1, day: '2026-12-23', at: 1 }), t: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(place(as('alice'), 'alice')));
   });
 
   it('keep every other account, and nobody signed in, out of them', async () => {
@@ -71,7 +80,7 @@ describe('the rules', () => {
     for (const d of [day(4), day(365), 29991231, -1, 20261223.5, '20261223', null]) await assertFails(setDoc(place(alice, 'alice', 'efuture'), { ...good(), d }));
   });
 
-  it('let an event be sent again as it was, and never changed or deleted', async () => {
+  it('let an event be sent again as it was, and never changed', async () => {
     const alice = as('alice');
     await assertSucceeds(setDoc(place(alice, 'alice'), good()));
     await assertSucceeds(setDoc(place(alice, 'alice'), good()));
@@ -80,6 +89,18 @@ describe('the rules', () => {
     await assertFails(setDoc(place(alice, 'alice'), { ...good(), d: day(-1) }));
     await assertFails(updateDoc(place(alice, 'alice'), { e: event('other') }));
     await assertFails(setDoc(place(alice, 'alice'), { streak: 40 }, { merge: true }));
-    await assertFails(deleteDoc(place(alice, 'alice')));
+  });
+
+  it('let a learner delete their own events, as Delete account does, and nobody else\'s', async () => {
+    const alice = as('alice');
+    await assertSucceeds(setDoc(place(alice, 'alice'), good()));
+    await assertSucceeds(setDoc(place(alice, 'alice', 'esecond'), good('second')));
+    for (const db of [as('bob'), as(null)]) await assertFails(deleteDoc(place(db, 'alice')));
+    await assertSucceeds(deleteDoc(place(alice, 'alice')));
+    // Gone for good: a read finds nothing, and the other event is still there.
+    expect((await getDoc(place(alice, 'alice'))).exists()).toBe(false);
+    expect((await getDocs(collection(alice, 'learners', 'alice', 'events'))).docs.map((document) => document.id)).toEqual(['esecond']);
+    // Nothing but an event is anyone's to delete.
+    await assertFails(deleteDoc(doc(alice, 'learners', 'alice')));
   });
 });

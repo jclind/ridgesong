@@ -7,17 +7,18 @@
  * element. The host stamps the route's name on it as `data-screen`, which is how a rule
  * in the stylesheet is kept to one screen.
  */
+import type { Account } from '../core/account';
 import type { Clock, Haptics, Mount, Navigation, Reminders, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
-import { webHaptics, webReminders } from '../core/web';
+import { noAccount, webHaptics, webReminders } from '../core/web';
 import { createHost } from './host';
 import { mountLive } from './live';
 import { mountPress } from './press';
 import { TABS, stillness } from './parts';
 import { createRouter, webRouterPage } from './router';
-import { HOME, appRoute } from './routes';
+import { HOME, appRoute, slideBetween } from './routes';
 import type { AppRoute, RouteName } from './routes';
-import { endSlide } from './slide';
+import { endSlide, slideOn } from './slide';
 
 /** A screen for every route name. A name with no screen, such as `parts` in a production build, shows home. */
 export type Screens = { readonly [Name in RouteName]?: Mount<Extract<AppRoute, { name: Name }>, AppRoute> };
@@ -38,6 +39,8 @@ export interface ShellOptions {
   readonly haptics?: Haptics;
   /** The daily reminder. Left out, the web's, which says reminders are unavailable. */
   readonly reminders?: Reminders;
+  /** The learner's account. Left out, none: this build has no accounts. */
+  readonly account?: Account;
 }
 
 export interface Shell {
@@ -48,7 +51,7 @@ export interface Shell {
   stop(): void;
 }
 
-export function startShell({ win, app, sound, store, clock, screens, haptics = webHaptics, reminders = webReminders }: ShellOptions): Shell {
+export function startShell({ win, app, sound, store, clock, screens, haptics = webHaptics, reminders = webReminders, account = noAccount }: ShellOptions): Shell {
   const doc = win.document;
   const screen = doc.createElement('div');
   screen.className = 'screen';
@@ -64,7 +67,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
   // The host and the router need each other: the host's screens navigate, and the router's changes mount screens.
   const nav: Navigation<AppRoute> = {
     go: (to, options) => router.nav.go(to, options),
-    back: () => router.nav.back(),
+    back: (to) => router.nav.back(to),
     href: (to) => router.nav.href(to),
   };
   const host = createHost<AppRoute>({
@@ -76,6 +79,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     live,
     haptics,
     reminders,
+    account,
     problem: (what, error) => console.error(`ridgesong: a screen threw in ${what}`, error),
   });
   // Where each tab was scrolled to when it was last left. The browser's own guess, made before
@@ -90,16 +94,26 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
     screen.scrollTo({ top, behavior });
   };
   let shown: RouteName | null = null;
+  let shownRoute: AppRoute | null = null;
   let shownAt = 0;
   const show = (route: AppRoute, moved: boolean, sent = false) => {
     const mount = screens[route.name] as Mount<AppRoute, AppRoute> | undefined;
     if (!mount) return;
     if (shown && isTab(shown)) places.set(shown, scrolled());
+    // Settings slides in over You, and a page of Settings over Settings. Back slides the other way.
+    const way = shownRoute ? slideBetween(shownRoute, route) : null;
     shown = route.name;
+    shownRoute = route;
     shownAt = clock.elapsed();
-    endSlide(screen);
-    screen.dataset['screen'] = route.name;
-    host.show(mount, route);
+    const draw = () => {
+      screen.dataset['screen'] = route.name;
+      host.show(mount, route);
+    };
+    if (way) slideOn(screen, clock, draw, way === 'back');
+    else {
+      endSlide(screen);
+      draw();
+    }
     // The screen went straight on to another, which has had its turn here.
     if (shown !== route.name) return;
     // A tab keeps its place, unless the app itself led there, as a lesson leads home.

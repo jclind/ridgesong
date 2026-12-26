@@ -3,7 +3,9 @@ rules_version = '2';
 // Ridgesong's saved progress, one document for each event: learners/{uid}/events/e{id}.
 // A learner reads and adds only their own. An event never changes, so a document is never
 // changed either: sending one the server already holds may only send the same event again.
-// src/sync/firestore.ts writes them, and tests/sync/rules.emulator.ts holds these rules.
+// A learner may delete their own, which only Delete account does, on its way to deleting the
+// account itself. src/sync/firestore.ts writes and deletes them, and
+// tests/sync/rules.emulator.ts holds these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /learners/{uid}/events/{id} {
@@ -31,6 +33,7 @@ service cloud.firestore {
       allow create: if owner() && wellFormed();
       allow update: if owner() && wellFormed()
         && request.resource.data.c == resource.data.c && request.resource.data.d == resource.data.d && request.resource.data.e == resource.data.e;
+      allow delete: if owner();
     }
   }
 }

@@ -1,3 +1,4 @@
+export * from './account';
 export * from './controller';
 export * from './day';
 export * from './events';

@@ -106,7 +106,8 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
     backend,
     now: () => options.clockFor(dayIndex) + inDay * gap,
     locks: null,
-    newId: () => `${tag}:${++ids}`,
+    // Only the letters an event's ID is made of, so a seeded log can be synced like a played one. The server takes no other.
+    newId: () => `${tag.replace(/[^A-Za-z0-9_-]/g, '-')}-${++ids}`,
     ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
   });
   const runId = () => `${tag}:run-${++runs}`;
@@ -608,6 +609,8 @@ export interface SeedOptions {
   readonly now: number;
   /** An IANA zone. Leave it out for the device's own. */
   readonly timeZone?: string;
+  /** A name the learner gives once the state has been played. Left out, they have given none. */
+  readonly name?: string;
 }
 
 export interface Seeded {
@@ -659,6 +662,7 @@ export async function seed(name: string, options: SeedOptions): Promise<Seeded> 
     };
     const played = await createLearner({ course: options.course, clockFor, gap, tag: `seed:${state.name}:${today}`, ...zone });
     state.play(played.learner);
+    if (options.name) played.learner.store.rename(options.name);
     await played.learner.store.settled();
     const events = played.learner.events();
     const onItsDay = events.every((event) => event.day === dateOf(played.dayIndexOf(event.id) ?? -1));

@@ -13,7 +13,7 @@
  * 3. The dev hook on the built app: `?seed=` and `?days=` work in a build made with
  *    `--mode check`, and a production build ignores them.
  * 4. The first visit on the built app: a fresh browser plays it with real taps and keys.
- * 5. The three tabs: home, the course, and the songbook, at five phone sizes, the space over
+ * 5. The four tabs: home, the course, the songbook, and You, at five phone sizes, the space over
  *    and under their top row, and the streak's icon.
  * 6. The checkpoint and the mastery test: their pages at each phone size, with the clock
  *    moved by hand, and each played through on the built app with real taps.
@@ -21,7 +21,7 @@
  * 8. The shell: a route change made each way disposes the old screen with nothing left on
  *    the page, the remount check passes on the app's own screens, and the built app opens
  *    each address, the older ones included, and can be added to a home screen.
- * 9. About, the freezes held, and a short screen, on the built app: a backup code copied
+ * 9. Settings, You, the freezes held, and a short screen, on the built app: a backup code copied
  *    out and pasted into a browser with nothing saved, a rest for each freeze, a wrong
  *    chord's sheet clear of the keys it marks, and a heard question's sheet clear of its answers.
  */
@@ -742,32 +742,34 @@ try {
     };
     const first = await open('check/index.html');
     note(first.hash === '#/' && first.stamp === 'home' && first.h1 === 'Three chords in C' && !first.focus && first.lines === 2, 'check build: the bare address opens home, writes #/ into the address, and the page holds the live region', JSON.stringify(first));
-    await a.evaluate('document.querySelector("#tab-course").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
-    await a.evaluate('document.querySelector(".footlink").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".saved79"))'), 'the About page');
-    const onAbout = await at();
+    await a.evaluate('document.querySelector("#tab-you").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector("#gear"))'), 'the You page');
+    await a.evaluate('document.querySelector("#gear").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".foot99"))'), 'Settings');
+    // Settings slides in over a picture of You, tab bar and all. The picture is gone when the slide is over.
+    await until(() => a.evaluate('return !document.querySelector(".left62")'), 'the slide to end');
+    const onSettings = await at();
     await a.evaluate('document.querySelector("#back").click()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".soon57"))'), 'the course again');
-    const backHome = await at();
+    await until(() => a.evaluate('return Boolean(document.querySelector("#gear")) && !document.querySelector(".left62")'), 'the You page again');
+    const backOnYou = await at();
     await a.evaluate('history.forward()');
-    await until(() => a.evaluate('return Boolean(document.querySelector(".saved79"))'), 'the About page after Forward');
+    await until(() => a.evaluate('return Boolean(document.querySelector(".foot99"))'), 'Settings after Forward');
     const backAgain = await at();
     note(
-      onAbout.hash === '#/about' && onAbout.stamp === 'about' && onAbout.focus && !onAbout.tabs && backHome.hash === '#/course' && backHome.stamp === 'course' && backHome.focus && backHome.tabs && backAgain.stamp === 'about',
-      "check build: the course's link opens About and moves focus to the new screen, its Back button returns to the course, and the browser's Forward button shows About again",
-      [JSON.stringify(onAbout), JSON.stringify(backHome)],
+      onSettings.hash === '#/settings' && onSettings.stamp === 'settings' && onSettings.focus && !onSettings.tabs && backOnYou.hash === '#/you' && backOnYou.stamp === 'you' && backOnYou.focus && backOnYou.tabs && backAgain.stamp === 'settings',
+      "check build: You's gear opens Settings and moves focus to the new screen, its Back button returns to You, and the browser's Forward button shows Settings again",
+      [JSON.stringify(onSettings), JSON.stringify(backOnYou)],
     );
     // Every tab reloaded comes back to itself, in the build that ships.
     const reloads = [];
-    for (const address of ['#/', '#/course', '#/songbook']) {
+    for (const address of ['#/', '#/course', '#/songbook', '#/you']) {
       await open(`production/index.html${address}`);
       await a.send('Page.reload');
       await sleep(600);
       const now = await at();
       reloads.push(`${now.hash} ${now.stamp} ${now.tabs}`);
     }
-    note(same(reloads, ['#/ home true', '#/course course true', '#/songbook songbook true']), 'production build: each tab opens by its address and comes back to itself on a reload', JSON.stringify(reloads));
+    note(same(reloads, ['#/ home true', '#/course course true', '#/songbook songbook true', '#/you you true']), 'production build: each tab opens by its address and comes back to itself on a reload', JSON.stringify(reloads));
     const old = await open('check/index.html#sound');
     const older = await open('check/index.html#credits');
     note(old.hash === '#/sound' && old.stamp === 'sound' && old.h1 === 'Sound check' && older.hash === '#/credits' && older.stamp === 'credits', 'check build: the older addresses #sound and #credits still open their pages, and the address is rewritten in full', [JSON.stringify(old), JSON.stringify(older)]);
@@ -794,7 +796,7 @@ try {
       const rows = [];
       for (const inset of [0, 47, 54, 59]) {
         await a.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: inset } });
-        for (const place of ['#/', '#/course', '#/songbook']) {
+        for (const place of ['#/', '#/course', '#/songbook', '#/you']) {
           await a.goto('about:blank');
           await a.goto(`${site.url}/check/index.html?seed=lesson-3-done${place}`);
           await until(() => a.evaluate('return Boolean(document.querySelector(".hdr60"))'), `a top row at ${place}`);
@@ -803,7 +805,7 @@ try {
             const line = getComputedStyle(row, '::after');
             const spaces = () => {
               const foot = row.getBoundingClientRect().bottom - Number.parseFloat(line.bottom) - Number.parseFloat(line.height);
-              return [...row.querySelectorAll('.chip, .sec60')].map((chip) => { const box = chip.getBoundingClientRect(); return [box.top - args.inset, foot - box.bottom].join('+'); });
+              return [...row.querySelectorAll('.chip, .sec60, #gear')].map((chip) => { const box = chip.getBoundingClientRect(); return [box.top - args.inset, foot - box.bottom].join('+'); });
             };
             const topbar = document.querySelector('#topbar').getBoundingClientRect();
             const atTop = spaces();
@@ -813,7 +815,7 @@ try {
         }
       }
       if (script) await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: script.identifier });
-      note(rows.every((row) => row.spaces === '12+12' && row.line === '1px' && (fromHome ? row.over === 12 : row.bar === 0)), `the top row at ${width} by ${height}, ${fromHome ? 'from the Home Screen' : 'in a browser tab'}: 12 px over the chips and 12 px under, on home, the course, and the songbook, with a safe area of 0, 47, 54, and 59 px`, rows.filter((row) => row.spaces !== '12+12').map((row) => JSON.stringify(row)));
+      note(rows.every((row) => row.spaces === '12+12' && row.line === '1px' && (fromHome ? row.over === 12 : row.bar === 0)), `the top row at ${width} by ${height}, ${fromHome ? 'from the Home Screen' : 'in a browser tab'}: 12 px over the chips and 12 px under, on home, the course, the songbook, and You with its gear, with a safe area of 0, 47, 54, and 59 px`, rows.filter((row) => row.spaces !== '12+12').map((row) => JSON.stringify(row)));
     }
   }
   await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
@@ -869,7 +871,7 @@ try {
     await a.send('Emulation.clearDeviceMetricsOverride');
   }
 
-  // ---- About, the freezes held, and the sheet on a short screen ----
+  // ---- Settings, You, the freezes held, and the sheet on a short screen ----
   {
     await a.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     const open = async (seed, place, waitFor) => {
@@ -878,10 +880,10 @@ try {
       await until(() => a.evaluate(`return Boolean(document.querySelector(${JSON.stringify(waitFor)}))`), `${waitFor} at ${place}`);
     };
 
-    // About draws what is saved over its rows, and the code copied on one page restores it in a browser with nothing saved.
-    await open('lesson-3-done', '#/about', '.saved79');
-    const about = await a.evaluate(`return { stats: [...document.querySelectorAll('.saved79 .stat')].map((stat) => stat.textContent).join(), rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join(), mail: document.querySelector('.row79[href^="mailto:"] .mail80')?.textContent };`);
-    note(about.stats === '3lessons,1card,3day streak' && about.rows === 'Back up progress,Restore from a code,Credits,Contact' && about.mail === 'apps@jesselind.com', 'About shows the lessons, cards, and streak saved, over rows for the backup, a restore, the credits, and the address', JSON.stringify(about));
+    // Settings is rows over a small foot, and the code copied on its backup page restores it in a browser with nothing saved.
+    await open('lesson-3-done', '#/settings', '.foot99');
+    const settings = await a.evaluate(`return { title: document.querySelector('h1')?.textContent, rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join(), foot: [...document.querySelectorAll('.foot99 a')].map((link) => link.textContent + ' ' + link.getAttribute('href')).join(), build: document.querySelector('.foot99 span')?.textContent ?? '', account: document.body.textContent.includes('Sign out') };`);
+    note(settings.title === 'Settings' && settings.rows === 'Backup code' && settings.foot === 'Credits #/credits,Contact mailto:apps@jesselind.com' && /^Build \S+$/.test(settings.build) && !settings.account, 'Settings, in a build with no accounts and no reminder, is the backup code over the credits, the address, and the build, with nothing about an account', JSON.stringify(settings));
     await a.evaluate(`document.querySelector('.row79').click();`);
     await until(() => a.evaluate('return Boolean(document.querySelector("#copy"))'), 'the Copy button');
     // The code is made ahead of the tap. Give it a moment, as a learner reading the page does.
@@ -891,8 +893,8 @@ try {
       navigator.clipboard.writeText = (text) => { code = text; return Promise.resolve(); };
       document.querySelector('#copy').click();
       await new Promise((done) => setTimeout(done, 200));
-      return { code, button: document.querySelector('#copy').textContent, hash: location.hash };`);
-    note(copied.code.startsWith('rs1.') && copied.button === 'Copied' && copied.hash === '#/about?page=backup', 'Back up progress copies a backup code, and the button says Copied', JSON.stringify({ ...copied, code: `${copied.code.length} characters` }));
+      return { code, button: document.querySelector('#copy').textContent, hash: location.hash, restore: Boolean(document.querySelector('#code')), heads: [...document.querySelectorAll('h1, h2')].map((head) => head.textContent).join() };`);
+    note(copied.code.startsWith('rs1.') && copied.button === 'Copied' && copied.hash === '#/settings?page=backup' && copied.restore && copied.heads === 'Backup code,Restore from a code', 'the backup code page copies a code, the button says Copied, and the box to restore from one is on the same page', JSON.stringify({ ...copied, code: `${copied.code.length} characters` }));
     const refused = await a.evaluate(`
       navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
       document.querySelector('#copy').click();
@@ -901,11 +903,10 @@ try {
       return { shown: box?.value.startsWith('rs1.') === true, selected: box ? box.selectionEnd - box.selectionStart === box.value.length : false };`);
     note(refused.shown && refused.selected, 'where the browser refuses a copy, the code is shown and selected', JSON.stringify(refused));
 
-    await open('fresh', '#/about', '.saved79');
-    const bare = await a.evaluate(`return { none: document.querySelector('.saved79 .none80')?.textContent, stats: document.querySelectorAll('.saved79 .stat').length, rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join() };`);
-    note(bare.none === 'Nothing is saved in this browser yet' && bare.stats === 0 && bare.rows === 'Restore from a code,Credits,Contact', 'with nothing saved, About says so where the numbers go and has no backup row', JSON.stringify(bare));
-    await a.evaluate(`document.querySelector('.row79').click();`);
-    await until(() => a.evaluate('return Boolean(document.querySelector("#code"))'), 'the box for a code');
+    // Before the first visit is over, the app's first page links to the same page, which has nothing to copy yet.
+    await open('fresh', '#/settings?page=backup', '#code');
+    const bare = await a.evaluate(`return { heads: [...document.querySelectorAll('h1, h2')].map((head) => head.textContent).join(), lead: document.querySelector('.lead79')?.textContent, copy: Boolean(document.querySelector('#copy')) };`);
+    note(bare.heads === 'Backup code' && bare.lead === 'Paste a backup code to bring your progress to this browser.' && !bare.copy, 'with nothing saved, the backup code page has only the box to paste one into', JSON.stringify(bare));
     const paste = (text) => a.evaluate(`
       const box = document.querySelector('#code');
       box.value = args;
@@ -922,6 +923,89 @@ try {
     await until(() => a.evaluate('return Boolean(document.querySelector(".hdr60"))'), 'home after a restore');
     const after = await a.evaluate(`return { hash: location.hash, streak: document.querySelector('.hdr60 .chip')?.textContent.trim() };`);
     note((after.hash === '#/' || after.hash === '') && after.streak === '3', 'Go home opens home with the restored streak', JSON.stringify(after));
+
+    // You, in a build with no accounts: the name, the three numbers, and the cards, with nothing about an account.
+    await open('lesson-3-done', '#/you', '.band98');
+    const you = await a.evaluate(`return { title: document.querySelector('h1')?.textContent, add: document.querySelector('#name-add')?.textContent, numbers: [...document.querySelectorAll('.band98 > *')].map((item) => item.getAttribute('aria-label') + ' ' + (item.getAttribute('href') ?? 'no link')), cards: document.querySelector('.count98')?.getAttribute('aria-label') + ' ' + document.querySelectorAll('.owned98 a[href="#/songbook"]').length, book: document.querySelector('#you-songbook')?.getAttribute('href'), push: Boolean(document.querySelector('.push99, .warn99, #apple')), dot: Boolean(document.querySelector('.dot99')), tabs: [...document.querySelectorAll('.tabs57 a')].map((tab) => tab.textContent.trim()).join(',') }`);
+    note(you.title === 'You' && you.add === 'Add your name' && /^3 day streak\. Open the streak #\/streak\|[1-9]\d* XP no link\|3 lessons\. Open the course #\/course$/.test(you.numbers.join('|')) && you.cards === '1 earned 1' && you.book === '#/songbook' && !you.push && !you.dot && you.tabs === 'Home,Course,Songbook,You', 'You shows a place for a name, the streak, the XP, and the lessons, and the cards, each but the XP a link to its page, with no push, no dot, and no word about an account in a build that has none', JSON.stringify(you));
+
+    // The name: typed, saved, there after a reload, and never read as markup.
+    {
+      const focused = () => a.evaluate('return document.activeElement?.id ?? null');
+      const type = (text) => a.send('Input.insertText', { text });
+      const key = async (name, code) => {
+        for (const kind of ['keyDown', 'keyUp']) await a.send('Input.dispatchKeyEvent', { type: kind, key: name, code: name, windowsVirtualKeyCode: code, ...(kind === 'keyDown' && name === 'Enter' ? { text: '\r' } : {}) });
+      };
+      const shown = () => a.evaluate(`return { name: document.querySelector('.name98')?.textContent ?? null, badge: document.querySelector('.badge98')?.textContent.trim() ?? null, field: document.querySelector('#name-field')?.value ?? null, wide: document.documentElement.scrollWidth > innerWidth }`);
+      await a.evaluate(`document.querySelector('#name-add').click()`);
+      const opened = await focused();
+      await type('  <b>Sam</b> & "co"  ');
+      // The page hears of something saved elsewhere while the field is open. The field and what is typed stay as they are.
+      await a.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
+      await sleep(80);
+      const typing = { ...(await shown()), focus: await focused() };
+      await key('Enter', 13);
+      await sleep(80);
+      const saved = { ...(await shown()), focus: await focused(), markup: await a.evaluate(`return document.querySelectorAll('.who98 b').length`), said: await a.evaluate(`return [...document.querySelectorAll('[aria-live]')].map((region) => region.textContent).join('')`) };
+      // Escape leaves the name as it was.
+      await a.evaluate(`document.querySelector('#name-edit').click()`);
+      await type('Somebody else');
+      await key('Escape', 27);
+      await sleep(80);
+      const escaped = { ...(await shown()), focus: await focused() };
+      await a.evaluate('await new Promise((resolve) => setTimeout(resolve, 300)); location.reload()');
+      await until(() => a.evaluate(`return Boolean(document.querySelector('.band98'))`), 'You after a reload');
+      const reloaded = await shown();
+      // A name of forty letters in one word stays on the page.
+      await a.evaluate(`document.querySelector('#name-edit').click()`);
+      await a.evaluate(`document.querySelector('#name-field').select()`);
+      await type('W'.repeat(60));
+      await key('Enter', 13);
+      await sleep(80);
+      const long = await shown();
+      // An empty field takes the name away.
+      await a.evaluate(`document.querySelector('#name-edit').click()`);
+      await a.evaluate(`document.querySelector('#name-field').select()`);
+      await key('Backspace', 8);
+      await key('Enter', 13);
+      await sleep(80);
+      const gone = { ...(await shown()), add: await a.evaluate(`return document.querySelector('#name-add')?.textContent ?? null`), focus: await focused() };
+      const text = '<b>Sam</b> & "co"';
+      note(
+        opened === 'name-field' && typing.field === '  <b>Sam</b> & "co"  ' && typing.focus === 'name-field' && saved.name === text && saved.badge === '<' && saved.markup === 0 && saved.focus === 'name-edit' && saved.said.includes('Name saved') &&
+          escaped.name === text && escaped.focus === 'name-edit' && reloaded.name === text && long.name === 'W'.repeat(40) && !long.wide && gone.name === null && gone.add === 'Add your name' && gone.focus === 'name-add',
+        'the name on You: typed in a field that a change elsewhere leaves alone, saved trimmed and as text, kept across a reload, left alone by Escape, cut at forty letters without running off the side, and taken away by an empty field',
+        JSON.stringify({ opened, typing, saved, escaped, reloaded, long, gone }),
+      );
+    }
+
+    // A sign-in tapped while the name's field is open shows how it went, under the field, and the field keeps what is typed.
+    {
+      const state = () => a.evaluate(`return { field: document.querySelector('#name-field')?.value ?? null, focus: document.activeElement?.id ?? null, apple: document.querySelector('#apple')?.textContent.trim() ?? null, said: document.querySelector('#said')?.textContent ?? null, band: Boolean(document.querySelector('.band98')) }`);
+      await open('lesson-3-done', '&account=signin-fails#/you', '#apple');
+      await a.evaluate(`document.querySelector('#name-add').click()`);
+      await a.send('Input.insertText', { text: 'Sam' });
+      await a.evaluate(`document.querySelector('#apple').click()`);
+      await until(() => a.evaluate(`return Boolean(document.querySelector('#said'))`), 'the word that signing in failed, with the field open');
+      const failed = await state();
+      await open('lesson-3-done', '&account=out#/you', '#apple');
+      await a.evaluate(`document.querySelector('#name-add').click()`);
+      await a.send('Input.insertText', { text: 'Sam' });
+      await a.evaluate(`document.querySelector('#apple').click()`);
+      await until(() => a.evaluate(`return !document.querySelector('#apple')`), 'the push to go once signed in, with the field open');
+      const signedIn = await state();
+      await a.evaluate(`document.querySelector('#name-form').requestSubmit()`);
+      await sleep(80);
+      const named = await a.evaluate(`return document.querySelector('.name98')?.textContent ?? null`);
+      // Pressed from the keyboard, the button gets the keyboard's place back once a sign-in that failed is over.
+      await open('lesson-3-done', '&account=signin-fails#/you', '#apple');
+      await a.evaluate(`document.querySelector('#apple').focus(); document.querySelector('#apple').click()`);
+      await until(() => a.evaluate(`return Boolean(document.querySelector('#said'))`), 'the word that signing in failed');
+      const pressed = await state();
+      // Accounts go off again for this tab. Left on, the stand-in would bring this learner's progress into every state seeded after it.
+      await open('lesson-3-done', '&account=off#/you', '.band98');
+      note(failed.field === 'Sam' && failed.focus === 'name-field' && failed.said !== null && failed.band && signedIn.field === 'Sam' && signedIn.focus === 'name-field' && signedIn.apple === null && signedIn.band && named === 'Sam' && pressed.focus === 'apple', "with the name's field open, a sign-in that fails says so and one that works takes the push away, and the field keeps the keyboard and what was typed until it is saved. A sign-in pressed from the keyboard that fails leaves the keyboard on the button", JSON.stringify({ failed, signedIn, named, pressed }));
+    }
 
     // The freezes held: a rest for each one there can be beside the count, and one on each frozen day's key.
     for (const [seed, held, frozen, said] of [['freeze-used', 1, 1, '1 rest day left. The next comes after 6 more days of lessons'], ['freezes-gone', 0, 2, 'No rest days left. The next comes after 3 more days of lessons'], ['lesson-3-done', 2, 0, '2 rest days left']]) {
@@ -1202,9 +1286,9 @@ try {
       [JSON.stringify(lessonHome), JSON.stringify(lessonTab)],
     );
     note(tab.mode === 'off' && tab.pad === '62px' && tab.bar === null && tab.strip === null && tab.webkit === null && tabEdge.mode === 'frame' && tabEdge.pad === '74px', 'in a browser tab the screen starts at the safe area with no bar, and the check page opens in the state its address names', [JSON.stringify(tab), JSON.stringify(tabEdge)]);
-    // The saved progress here has section 1 finished, so the course has no lesson to start. Its links are at its foot either way.
-    const links = await open('production/index.html#/course', '.footlink').then(() => a.evaluate('return [...document.querySelectorAll(".footlink")].map((link) => link.textContent)'));
-    note(links.length === 1 && links[0] === 'About', 'the course links only to About off a deploy preview', JSON.stringify(links));
+    // Only a deploy preview has small links under the course's list. Anywhere else there is no row for them.
+    const links = await open('production/index.html#/course', '.title60').then(() => a.evaluate('return { links: [...document.querySelectorAll(".footlink")].map((link) => link.textContent), row: Boolean(document.querySelector(".foot60")) }'));
+    note(links.links.length === 0 && !links.row, 'the course has no small links under its list off a deploy preview', JSON.stringify(links));
     await a.send('Emulation.setSafeAreaInsetsOverride', { insets: {} });
     await a.send('Emulation.clearDeviceMetricsOverride');
   }
@@ -1450,11 +1534,11 @@ try {
   await a.goto('about:blank');
   await a.goto(`${site.url}/production/index.html`);
   await started();
-  await tap('#tab-course');
-  await until(() => a.evaluate('return Boolean(document.querySelector(".footlink"))'), 'the course');
-  await tap('.footlink');
-  await until(() => a.evaluate('return Boolean(document.querySelector(\'a[href="#/credits"]\'))'), 'About, with its Credits row');
-  await tap('a[href="#/credits"]');
+  await tap('#tab-you');
+  await until(() => a.evaluate('return Boolean(document.querySelector("#gear"))'), 'the You page');
+  await tap('#gear');
+  await until(() => a.evaluate('return Boolean(document.querySelector(\'.foot99 a[href="#/credits"]\')) && !document.querySelector(".left62")'), 'Settings, with Credits at its foot');
+  await tap('.foot99 a[href="#/credits"]');
   await until(() => a.evaluate('return Boolean(document.querySelector(".credits"))'), 'the Credits page');
   const credits = await a.evaluate('return { text: document.querySelector(".credits").textContent, links: [...document.querySelectorAll(".credits a")].map((el) => el.getAttribute("href")) }');
   const samples = await a.evaluate('return performance.getEntriesByType("resource").map((entry) => entry.name).filter((name) => name.endsWith(".mp3")).length');

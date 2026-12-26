@@ -1,0 +1,259 @@
+/**
+ * Accounts and sync in real browsers, on Firebase's emulators: `npm run check:accounts`.
+ *
+ * It builds the app twice, as a production build and with `--mode check`, serves both on
+ * this machine, and drives two headless Chromes, each with a profile of its own, so they are
+ * two devices. The check build signs in on the emulators with a made-up Apple sign-in, which
+ * is the real account and sync code with only the way in stood in for.
+ *
+ * 1. A production build has no account rows in Settings, no page that deletes one, and no
+ *    offer of one, and asks nothing of Firebase.
+ * 2. Before sign-in the You tab wears its dot and the check build loads none of Firebase.
+ *    The You page loads the code to sign in with, and still sends nothing.
+ * 3. Signing in from You sends what was played before it, the push and the dot go, and an
+ *    answer given after goes up by itself. No word on the page says sync.
+ * 4. A second device signs in from the first page's link, gets all of it, and opens home.
+ *    An answer given on the first arrives when the second comes back to the front.
+ * 5. Signing out, from Settings, asks once, and leaves progress on the device and on the server.
+ * 6. Deleting the account, from Settings, asks once, empties the server, leaves progress on
+ *    the device, and signs the second device out the next time it comes to the front.
+ * 7. Another account that signs in on that device meets the question first, alone on the
+ *    You page. No signs it out with nothing sent, and yes sends the device's progress to it.
+ */
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { build } from 'vite';
+import { learner } from './learner.mjs';
+import { launchChrome, serve, sleep, until } from './lib.mjs';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const PROJECT = 'demo-ridgesong';
+const AUTH = 'http://127.0.0.1:9099';
+const FIRESTORE = 'http://127.0.0.1:8085';
+const results = [];
+const note = (ok, name, detail) => {
+  results.push({ ok, name });
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`);
+  for (const line of [detail].flat().filter(Boolean)) console.log(`       ${line}`);
+};
+
+/** The emulators' own word that lets a request past the rules, to read what the server holds. */
+const owner = { Authorization: 'Bearer owner' };
+/** The IDs of the events the server holds for an account. */
+async function held(uid) {
+  const ids = [];
+  let token = '';
+  do {
+    const answer = await (await fetch(`${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents/learners/${uid}/events?pageSize=300${token ? `&pageToken=${token}` : ''}`, { headers: owner })).json();
+    for (const document of answer.documents ?? []) ids.push(document.name.split('/').at(-1).slice(1));
+    token = answer.nextPageToken ?? '';
+  } while (token);
+  return ids.sort();
+}
+/** The ID of every account the Auth emulator holds. */
+const accounts = async () => ((await (await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, { method: 'POST', headers: { ...owner, 'content-type': 'application/json' }, body: '{}' })).json()).userInfo ?? []).map((user) => user.localId);
+
+try {
+  await fetch(`${FIRESTORE}/`);
+  await fetch(`${AUTH}/`);
+} catch {
+  console.error('The Auth and Firestore emulators are not running. `npm run check:accounts` starts them around this script.');
+  process.exit(1);
+}
+await fetch(`${FIRESTORE}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: 'DELETE' });
+await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/accounts`, { method: 'DELETE' });
+
+const out = mkdtempSync(path.join(tmpdir(), 'ridgesong-accounts-'));
+process.on('exit', () => rmSync(out, { recursive: true, force: true }));
+for (const mode of ['production', 'check']) await build({ root, mode, logLevel: 'silent', build: { outDir: path.join(out, mode), emptyOutDir: true } });
+const [live, check] = [await serve(path.join(out, 'production')), await serve(path.join(out, 'check'))];
+
+/** A device: a Chrome with its own profile, one tab, and every address that tab has asked for. */
+async function device(url) {
+  const chrome = await launchChrome();
+  const tab = await chrome.newTab('about:blank');
+  await tab.send('Network.enable');
+  await tab.goto(url);
+  const asked = () => tab.events.filter((event) => event.method === 'Network.requestWillBeSent').map((event) => event.params.request.url);
+  const text = (selector) => tab.evaluate('return document.querySelector(args)?.textContent ?? null', selector);
+  const has = (selector) => tab.evaluate('return Boolean(document.querySelector(args))', selector);
+  const click = async (selector) => {
+    await until(() => has(selector), `${selector} to press`);
+    await tab.evaluate('document.querySelector(args).click()', selector);
+  };
+  const go = async (hash) => {
+    await tab.evaluate('location.hash = args', hash);
+    await sleep(150);
+  };
+  const stored = (key) => tab.evaluate('return localStorage.getItem(args)', key);
+  const keys = () => tab.evaluate('return Object.keys(localStorage).filter((key) => key.startsWith("ridgesong.sync") || key === "ridgesong.account").sort()');
+  /** The You page is past its push only once somebody is signed in, and has no question to ask: the numbers show and the button is gone. */
+  const signedIn = () => until(async () => (await has('.band98')) && !(await has('#apple')), 'the You page to be signed in', 20_000);
+  /** The page comes back to the front, as far as the page can tell. */
+  const wake = () => tab.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
+  return { chrome, tab, asked, text, has, click, go, stored, keys, signedIn, wake, me: await learner(tab) };
+}
+const firebaseAsked = (urls) => urls.filter((url) => url.includes(':9099') || url.includes(':8085') || /googleapis|firebase/.test(url));
+const ids = async (who) => (await who.me.events()).map((event) => event.id).sort();
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// 1. A production build.
+{
+  const site = await device(`${live.url}/?seed=lesson-3-next#/settings`);
+  await until(() => site.has('.foot99'), 'Settings');
+  const rows = await site.tab.evaluate('return [...document.querySelectorAll(".row79 b")].map((row) => row.textContent)');
+  await site.go('#/settings?page=delete');
+  await sleep(200);
+  const title = await site.text('.title79');
+  await site.go('#/');
+  await until(() => site.has('.tabs57, #go'), 'home, or the first visit');
+  const scripts = site.asked().filter((url) => url.endsWith('.js'));
+  const offered = await site.has('.dot99, #apple, .push99, .keep99');
+  note(!rows.includes('Sign out') && !rows.includes('Delete account') && title === 'Settings' && !offered && firebaseAsked(site.asked()).length === 0 && scripts.length > 0, 'a production build has no account rows, no page that deletes one, and no offer of one, and asks nothing of Firebase', [`rows: ${rows.join(', ')}`, `scripts: ${scripts.length}`]);
+  await site.chrome.close();
+}
+
+// 2. Before sign-in, on the check build.
+const phone = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=alice#/`);
+await until(() => phone.has('.tabs57'), 'home');
+{
+  const dot = await phone.tab.evaluate('return document.querySelector("#tab-you")?.getAttribute("aria-label") ?? null');
+  const before = phone.asked();
+  note(dot === 'You. No account yet' && (await phone.has('#tab-you .dot99')) && firebaseAsked(before).length === 0 && !before.some((url) => /emulator-|firestore-|sync-/.test(url)), 'before sign-in the You tab wears a dot, and the page has loaded none of Firebase and sent nothing', `the tab says: ${dot}`);
+}
+await phone.go('#/you');
+await until(() => phone.has('#apple'), 'the button that signs in');
+await sleep(600);
+{
+  const push = await phone.text('.push99 p');
+  note(push === 'Your progress is saved only in this browser.' && firebaseAsked(phone.asked()).length === 0 && phone.asked().some((url) => /emulator-[\w-]+\.js$/.test(url)), "the You page says progress is saved only here, loads the code to sign in with, and still sends nothing", `it says: ${push}`);
+}
+
+// 3. Signing in.
+const played = await ids(phone);
+await phone.click('#apple');
+await phone.signedIn();
+const alice = await phone.stored('ridgesong.account');
+await until(async () => same(await held(alice), played), 'what was played to reach the server', 20_000);
+{
+  const [sent, made] = [await held(alice), await accounts()];
+  const page = await phone.tab.evaluate('return { push: Boolean(document.querySelector(".push99, #apple")), dot: Boolean(document.querySelector(".dot99")), words: document.querySelector(".screen").textContent }');
+  note(played.length > 0 && same(sent, played) && same(made, [alice]) && !page.push && !page.dot && !/sync/i.test(page.words), 'signing in sends what was played before it, and the push and the dot go, with no word about syncing', `${played.length} events on the device, ${sent.length} on the server, account ${alice} of ${made.join(', ')}`);
+}
+// A lesson started from home, with real taps.
+await phone.go('#/');
+await until(() => phone.tab.evaluate('const el = document.querySelector("#start"); return Boolean(el && !el.closest("[inert]") && getComputedStyle(el).opacity !== "0")'), 'home');
+await sleep(600);
+await phone.me.press('#start');
+await until(async () => (await phone.tab.evaluate('return location.hash')).startsWith('#/lesson?'), `the lesson, from ${await phone.tab.evaluate('return location.hash + " " + document.querySelector("#start")?.textContent')}`, 20_000);
+await sleep(700);
+if (await phone.has('.newidea')) {
+  await phone.me.press('#go');
+  await until(() => phone.has('.go12 #go:disabled'), 'question 1');
+  await sleep(500);
+}
+const first = await phone.me.answer(true);
+const after = await until(async () => {
+  const now = await ids(phone);
+  return now.length > played.length ? now : null;
+}, 'the answer to be saved');
+const answered = after.filter((id) => !played.includes(id));
+await until(async () => same(await held(alice), await ids(phone)), 'the answer to reach the server', 20_000);
+note(answered.length > 0, 'an answer given while signed in goes up by itself', `new events: ${answered.join(', ')}`);
+
+// 4. A second device, with nothing on it: the app's first page links to the page that signs in.
+const laptop = await device(`${check.url}/?seed=fresh&server=emulator&apple=alice#/`);
+await until(() => laptop.has('#have-code'), "the app's first page");
+const offered = await laptop.text('#have-code');
+await laptop.click('#have-code');
+await until(() => laptop.has('#apple'), 'the button that signs in');
+const bare = await ids(laptop);
+await laptop.click('#apple');
+await until(async () => same(await ids(laptop), await ids(phone)), 'the second device to hold the same events', 20_000);
+await until(async () => (await laptop.tab.evaluate('return location.hash')) === '#/', 'home, once the progress is in');
+{
+  const got = await ids(laptop);
+  note(offered === "I've played before" && bare.length === 0 && (await laptop.stored('ridgesong.account')) === alice && answered.every((id) => got.includes(id)), 'a second device that signs in to the account from the first page gets all of it, the answer among it, and opens home', `${got.length} events`);
+}
+{
+  // One more answer on the phone, which the laptop pulls when it comes back to the front.
+  const before = (await ids(phone)).length;
+  await phone.me.goOn(first);
+  await phone.me.answer(true);
+  await until(async () => (await ids(phone)).length > before, 'a second answer', 15_000);
+  await until(async () => same(await held(alice), await ids(phone)), 'it to reach the server', 20_000);
+  await laptop.wake();
+  await until(async () => same(await ids(laptop), await ids(phone)), 'the second device to pull it', 20_000);
+  note(true, "an answer given on one device arrives on the other when that one comes back to the front");
+}
+
+// 5. Signing out, from Settings, which asks once.
+{
+  const before = await ids(laptop);
+  await laptop.go('#/settings');
+  await until(() => laptop.has('.foot99'), 'Settings');
+  const rows = await laptop.tab.evaluate('return [...document.querySelectorAll(".row79")].map((row) => row.textContent)');
+  await laptop.go('#/settings?page=signout');
+  const asks = await until(() => laptop.text('.lead79'), 'the page that asks');
+  await laptop.click('#signout');
+  await until(async () => (await laptop.tab.evaluate('return location.hash')) === '#/you' && (await laptop.has('#apple')), 'You, signed out');
+  const keys = await laptop.keys();
+  const onServer = await held(alice);
+  // Back from You opens neither Settings nor the page that asked: both are behind it no more.
+  await laptop.tab.evaluate('history.back()');
+  await sleep(400);
+  const under = await laptop.tab.evaluate('return location.hash');
+  await laptop.go('#/you');
+  await until(() => laptop.has('#apple'), 'You again');
+  note(rows.join('|') === 'Backup code|Sign outSigned in with Apple|Delete account' && !under.startsWith('#/settings') && asks === "Your progress stays in this browser, and what's saved to your account stays there." && same(keys, ['ridgesong.sync']) && (await laptop.stored('ridgesong.sync')) === alice && same(await ids(laptop), before) && same(onServer, before), 'signing out asks once, leaves progress on the device and on the server, forgets all but which account the device joined, and leaves nothing of Settings under You', [`rows: ${rows.join(' | ')}`, `keys left: ${keys.join(', ')}`, `Back from You opens ${under}`]);
+  // Back in as the same account: no question, since the device joined it before.
+  await laptop.click('#apple');
+  await laptop.signedIn();
+  note(!(await laptop.has('#join')), 'signing back in to the same account asks nothing');
+}
+
+// 6. Deleting the account, on the phone.
+{
+  const before = await ids(phone);
+  await phone.go('#/settings?page=delete');
+  const asks = await until(() => phone.text('.lead79'), 'the page that asks');
+  await phone.click('#delete');
+  await until(async () => (await phone.tab.evaluate('return location.hash')) === '#/you' && (await phone.has('#apple')), 'You, with the account gone', 20_000);
+  note(asks.startsWith('This deletes your account and the progress saved to it.') && same(await held(alice), []) && same(await accounts(), []) && same(await ids(phone), before) && same(await phone.keys(), ['ridgesong.sync']) && (await phone.stored('ridgesong.sync')) === '', 'deleting the account asks once, empties the server and removes the account, leaves progress on the device, and leaves the device joined to nobody', `${before.length} events still on the device`);
+  const onLaptop = await ids(laptop);
+  await laptop.wake();
+  await until(async () => (await laptop.stored('ridgesong.account')) === null, 'the second device to be signed out', 20_000);
+  await sleep(500);
+  note(same(await ids(laptop), onLaptop) && same(await held(alice), []) && (await laptop.has('#apple')), 'the second device is signed out when it next comes to the front, keeps its progress, and sends nothing to the account that is gone');
+}
+
+// 7. Another account on the laptop, which joined the one that is gone.
+{
+  await laptop.tab.goto(`${check.url}/?apple=bob#/you`);
+  await until(() => laptop.has('#apple'), 'the button that signs in');
+  await laptop.click('#apple');
+  await until(() => laptop.has('#join'), 'the question', 20_000);
+  const bob = await laptop.stored('ridgesong.account');
+  const title = await laptop.text('.title79');
+  await sleep(800);
+  const asked = bob !== alice && title === "Add this browser's progress?" && !(await laptop.has('.tabs57')) && same(await held(bob), []);
+  await laptop.click('#signout');
+  await until(() => laptop.has('#apple'), 'the button that signs in again');
+  note(asked && same(await held(bob), []) && (await laptop.stored('ridgesong.account')) === null && (await laptop.stored('ridgesong.sync')) === alice, 'another account that signs in on the device is asked first, on a page with no other way on, and No signs it out with nothing sent', `account ${bob}`);
+  await laptop.click('#apple');
+  await laptop.click('#join');
+  await laptop.signedIn();
+  await until(async () => same(await held(bob), await ids(laptop)), "the device's progress to reach the account", 20_000);
+  note(same(await held(bob), await ids(laptop)) && (await laptop.stored('ridgesong.sync')) === bob, "Yes joins the device to the account and sends the device's progress to it", `${(await held(bob)).length} events`);
+}
+
+const errors = [...phone.tab.errors, ...laptop.tab.errors];
+note(errors.length === 0, 'no page threw', errors);
+await phone.chrome.close();
+await laptop.chrome.close();
+await live.close();
+await check.close();
+const failed = results.filter((result) => !result.ok);
+console.log(`\n${results.length - failed.length} of ${results.length} passed`);
+process.exit(failed.length > 0 ? 1 : 0);

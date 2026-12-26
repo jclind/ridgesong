@@ -594,10 +594,6 @@ button, a, .kb g { touch-action: manipulation; }
 .bigkeys .w.down { fill: var(--butter); stroke: var(--ink); transform: translateY(.6px); }
 .bigkeys.lit .w { transform: none; }
 .bigkeys.lit .b { fill: var(--ink); }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 32px; }
-.stat { background: var(--card); border-radius: 20px; padding: 16px 12px 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.stat b { font-size: 28px; line-height: 34px; font-weight: 500; letter-spacing: -0.01em; }
-.stat small { font-size: 14px; line-height: 18px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .roll b, .bigkeys *, .ldweek rect { transition: none !important; }
 }
@@ -1242,12 +1238,6 @@ a.sec60 { text-decoration: none; }
 /* Read aloud, never seen. */
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Three tiles across a narrow phone, each word on one line. */
-.stats .stat { padding: 16px 4px 14px; white-space: nowrap; }
-@media (max-width: 374px) {
-  .stat b { font-size: 23px; line-height: 30px; }
-  .stat small { font-size: 13px; }
-}
 
 /* The streak page fits a short phone without its key touching the button. */
 @media (max-height: 600px) {
@@ -1680,7 +1670,7 @@ a.sec60 { text-decoration: none; }
 .sub.slip81 { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .key72.look81 { animation: none; } }
 
-/* ---- rounds 79 and 80: About, and the backup code ---- */
+/* ---- rounds 79 and 80: Settings' pages, and the backup code. They were About's. ---- */
 .have79 { position: absolute; top: 10px; right: 20px; z-index: 1; min-height: 44px; display: flex; align-items: center; font-size: 14px; line-height: 20px; color: var(--muted); text-underline-offset: 3px; }
 .about79 { display: flex; flex-direction: column; flex: 1; padding-bottom: 28px; }
 .title79 { margin: 22px 4px 0; font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -0.01em; }
@@ -1698,7 +1688,6 @@ a.sec60 { text-decoration: none; }
 .said79.done79 { height: 92px; margin: 0 0 12px; border-radius: 16px; display: flex; align-items: center; font-size: 16px; line-height: 23px; }
 .said79.good { background: var(--butter); }
 .said79.bad { background: var(--blush); }
-.foot79 { margin: auto 4px 0; padding-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 14px; line-height: 20px; color: var(--muted); }
 .rows79 { margin-top: 18px; display: flex; flex-direction: column; }
 .row79 { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; padding: 10px 4px; border-top: 1px solid #E2E2DC; color: var(--ink); text-decoration: none; }
 .row79:first-child { border-top: 0; }
@@ -1707,14 +1696,6 @@ a.sec60 { text-decoration: none; }
 .row79 small { font-size: 14px; line-height: 20px; color: var(--muted); }
 .row79 .go79 { flex: none; color: var(--muted); margin-right: 6px; }
 .row79:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 12px; }
-.saved79 { background: var(--card); border-radius: 24px; padding: 18px 14px 14px; }
-.saved79 svg.mini { display: block; width: 100%; height: auto; }
-.saved79 .stats { margin-top: 12px; }
-.saved79 .stat { background: var(--paper); }
-.saved79 .none80 { margin: 12px 0 0; height: 84px; display: flex; align-items: center; justify-content: center; padding: 0 16px; border-radius: 20px; background: var(--paper); font-size: 15px; line-height: 21px; color: var(--muted); text-align: center; text-wrap: balance; }
-.row79 .mail80 { flex: none; margin-right: 6px; font-size: 15px; line-height: 21px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
-.about79 .saved79 { margin-top: 18px; }
-.about79 .saved79 + .rows79 { margin-top: 14px; }
 
 /* A heard change: a row of places in the middle of the page, each filled from the answer tiles, over the button that plays it again. */
 .change82 { --w82: 60px; --g82: 10px; position: relative; top: -16px; display: flex; flex-direction: column; align-items: center; margin: auto 0; }
@@ -1993,3 +1974,112 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .go12.late:not(.ready) .row96 { visibility: hidden; }
   .switch96, .switch96 i { transition: none; }
 }
+
+/* ---- round 99: You, Settings, and the offer of an account ---- */
+/* The You tab, and the dot it wears while the device's progress is in no account, or a save to the account keeps going wrong. */
+.tabs57 { grid-template-columns: repeat(4, 1fr); }
+.dot99 { position: absolute; top: 5px; left: calc(50% + 9px); width: 11px; height: 11px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2.5px var(--paper); }
+/* Continue with Apple, to Apple's guidelines for a button of an app's own: black on a light page, in the system's font. */
+.apple99 { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 52px; padding: 0 22px; border-radius: 26px; background: #000; color: #fff; font: 500 19px/52px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; letter-spacing: -0.01em; white-space: nowrap; }
+.apple99:disabled { background: var(--card); color: var(--muted); cursor: default; }
+/* Apple's logo, as the system font's own character, the size of the title and a hair above its line, as the mark sits in Apple's own button. An Apple device draws it and nothing else does, so it shows only on a page the entry has marked. */
+.logo99 { display: none; font-size: 19px; line-height: 52px; translate: 0 -1.5px; }
+html[data-apple-logo] .logo99 { display: inline; }
+.apple99:focus-visible, .plain99:focus-visible, .keep99:focus-visible, .foot99 a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* The push to make an account: butter, the color of what the learner has earned, with the app's ink outline. */
+.push99 { padding: 18px 16px 16px; border-radius: 24px; background: var(--butter); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); display: flex; flex-direction: column; gap: 16px; }
+/* The heading is bold and small enough for one line on a phone. Where it must wrap, no word is left alone on the second line. */
+.push99 h2 { margin: 0 4px; font-size: 17px; line-height: 23px; font-weight: 700; letter-spacing: -0.01em; text-wrap: pretty; }
+.push99 p { margin: 4px 4px 0; font-size: 16px; line-height: 23px; text-wrap: pretty; }
+.push99 .said79 { margin: 0; background: var(--paper); }
+/* A save that keeps going wrong: one box, in the color the app uses for a miss. */
+.warn99 { padding: 14px 16px 12px; border-radius: 20px; background: var(--blush); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.warn99 p { margin: 0; font-size: 16px; line-height: 23px; text-wrap: pretty; }
+.warn99 a { margin-top: 12px; height: 40px; padding: 0 18px; border-radius: 20px; background: var(--ink); color: var(--paper); font-size: 15px; font-weight: 500; display: inline-flex; align-items: center; text-decoration: none; }
+.warn99 a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* Settings and the pages behind it: rows, with the links a learner rarely needs small at the foot. */
+.foot99 { margin: auto 4px 0; padding-top: 28px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 14px; line-height: 20px; color: var(--muted); }
+.foot99 a { color: var(--muted); text-underline-offset: 3px; min-height: 44px; display: inline-flex; align-items: center; }
+.foot99 span { margin-left: auto; }
+.two99 { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.two99 .linkpill { display: grid; place-items: center; text-decoration: none; }
+.h99 { margin: 30px 4px 14px; font-size: 20px; line-height: 26px; font-weight: 500; }
+.save79 .pill { width: 100%; }
+/* The one button that can't be undone. */
+.pill.del99 { background: var(--blush); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.pill.del99:disabled { background: var(--card); color: var(--muted); box-shadow: none; }
+.about79 > .said79 { margin: 14px 0 0; }
+/* The question a second account is asked has no way back but its two answers, so it starts where a page's title does under a back button. */
+.asks99 { padding-top: 66px; }
+/* The offer of an account after a lesson: the card there is to lose, and Not now always there. */
+.won99 { display: flex; flex-direction: column; flex: 1; padding: 22px 0 28px; }
+.card99 { margin: auto; width: 290px; max-width: 100%; padding: 14px 18px 18px; border-radius: 24px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); rotate: -3deg; }
+.card99 small { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
+.card99 h2 { margin: 6px 0 14px; font-size: 24px; line-height: 30px; font-weight: 500; letter-spacing: -0.01em; }
+.card99 svg.mini { display: block; width: 100%; height: auto; }
+.won99 h1 { margin: 0 4px; font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -0.01em; }
+.won99 > p:not(.said79) { margin: 12px 4px 0; font-size: 16px; line-height: 23px; text-wrap: pretty; }
+.won99 .two99 { margin-top: 40px; }
+.plain99 { height: 52px; display: grid; place-items: center; width: 100%; border-radius: 26px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; }
+.plain99:disabled { color: var(--muted); cursor: default; }
+/* The same offer, small, over the stats page's Continue. Continue stays the way on. */
+.keep99 { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; padding: 15px 16px 15px 18px; border-radius: 20px; background: var(--butter); box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); text-decoration: none; font-size: 16px; line-height: 23px; }
+.keep99 span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-wrap: pretty; }
+.keep99 b { font-size: 16px; line-height: 22px; font-weight: 700; letter-spacing: -0.01em; text-wrap: pretty; }
+.keep99 small { font-size: 15px; line-height: 21px; }
+.keep99 .go79 { flex: none; color: var(--ink); margin-right: 2px; }
+.go12.late .keep99 { animation: fade22 .3s ease-out both; animation-delay: var(--d, 0s); }
+.go12.settled .keep99 { animation: none; }
+/* Back out of a page that slid in: the same slide, the other way. */
+#app .left62.back99 > :not(.ltop, .go12, .sheet12) { animation-name: right99 !important; }
+.came62.back99 > :not(.ltop, .go12, .sheet12, .tabs57, .left62, .carried63) { animation-name: cameback99; }
+@keyframes right99 { to { translate: calc(100% + 60px) 0; } }
+@keyframes cameback99 { from { translate: calc(-100% - 60px) 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .go12.late .keep99 { animation: none; }
+  .go12.late:not(.ready) .keep99 { visibility: hidden; }
+}
+/* -- You: the page's own rules go between this line and the next. -- */
+.you98 { display: flex; flex-direction: column; gap: 18px; padding: 12px 0 16px; min-width: 0; }
+/* What is under the name's row is a box of its own, so it can be drawn again while the name's field is open. The box takes no part in the layout. */
+.under98 { display: contents; }
+.you98 .push99, .you98 .warn99 { margin-top: 0; }
+.you98 .warn99 a { min-height: 44px; }
+.who98 { display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 4px 0; }
+.badge98 { flex: none; display: grid; place-items: center; width: 84px; height: 56px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink); font-size: 32px; line-height: 1; font-weight: 500; }
+.badge98 svg { width: 28px; height: 28px; }
+.line98 { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.name98 { margin: 0; min-width: 0; font-size: 34px; line-height: 40px; font-weight: 500; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.name98.long98 { font-size: 24px; line-height: 30px; letter-spacing: -0.01em; }
+.pen98 { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; background: none; color: var(--ink); }
+.add98 { min-height: 44px; min-width: 0; padding: 0; background: none; color: var(--ink); font-size: 20px; line-height: 26px; font-weight: 500; text-align: left; text-decoration: underline; text-underline-offset: 4px; }
+.form98 { display: flex; gap: 8px; min-width: 0; flex: 1; }
+.input98 { min-width: 0; flex: 1; width: 100%; height: 48px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 14px; color: var(--ink); background: var(--paper); font: inherit; font-size: 22px; letter-spacing: -0.01em; }
+.save98 { flex: none; height: 48px; padding: 0 18px; border-radius: 24px; background: var(--ink); color: var(--paper); font-size: 16px; font-weight: 500; }
+.band98 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px 0 14px; background: var(--card); border-radius: 20px; }
+.number98 { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 44px; color: var(--ink); text-decoration: none; }
+.number98 + .number98 { border-left: 1px solid #d0cfc6; }
+.number98 b { font-size: clamp(24px, 6.15vw, 28px); line-height: 32px; font-weight: 500; letter-spacing: -0.02em; }
+.icon98 { display: grid; place-items: center; height: 26px; }
+.icon98 svg { height: 24px; width: auto; }
+.icon98 .ic { height: 26px; }
+.word98 { color: var(--muted); font-size: 13px; line-height: 20px; }
+.xp98 .icon98, .xp98 b { color: var(--xp); }
+.zero98 .icon98, .zero98 b { color: var(--muted); }
+.streak98.begun63 .ic .g:nth-child(-n + 2) { fill: var(--butter); stroke: var(--ink); }
+.streak98.begun63 .ic .d:nth-child(4) { fill: var(--ink); }
+.streak98.zero98:not(.begun63):not(.on) .ic .g { fill: var(--muted); stroke: var(--muted); }
+.streak98.zero98:not(.begun63):not(.on) .ic .d { fill: var(--muted); }
+.cards98 { margin-top: 4px; min-width: 0; }
+.heading98 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.heading98 h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: -0.02em; }
+.count98 { padding: 1px 10px; border-radius: 12px; background: var(--card); font-size: 15px; line-height: 22px; letter-spacing: 0; }
+.book98 { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-size: 15px; text-decoration: none; }
+.owned98 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+/* The drawing sits in the middle of the card, sized by its width alone. WebKit gives a height of 100% nothing to measure in a box sized by its ratio, and the drawing ran out of the card's foot. */
+.you98 .card98 { width: 100%; height: auto; min-height: 44px; aspect-ratio: 164 / 104; border-radius: 20px; }
+.you98 .card98 svg.mini { width: 90%; height: auto; display: block; }
+.you98 .card98 .gleam65 { border-radius: 18.5px; }
+.none98 { margin: 0; font-size: 15px; line-height: 21px; color: var(--muted); }
+.you98 :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* -- end of You -- */

@@ -1,0 +1,708 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createAccount } from '../../src/account/session';
+import type { Account, AccountResult, AccountState } from '../../src/core/account';
+import type { Ctx, Haptics, Navigation, Sound } from '../../src/core/controller';
+import type { EventDraft, Run } from '../../src/core/events';
+import type { Store } from '../../src/core/storage';
+import { cleanName } from '../../src/core/name';
+import { createHandoff } from '../../src/core/handoff';
+import { webReminders } from '../../src/core/web';
+import { THEORY } from '../../src/courses';
+import { createFakeClock } from '../../src/dev/clocks';
+import { offerPage } from '../../src/lesson-end/offer';
+import { footMarkup, settingsMount } from '../../src/settings';
+import { createHost } from '../../src/shell/host';
+import { LIVE_GAP, createLive } from '../../src/shell/live';
+import { createRouter } from '../../src/shell/router';
+import type { RouterPage } from '../../src/shell/router';
+import { HOME, appRoute } from '../../src/shell/routes';
+import type { AppRoute } from '../../src/shell/routes';
+import { SLIDE, slideOn } from '../../src/shell/slide';
+import { CUE_TIMES } from '../../src/sound/cues';
+import { createStore } from '../../src/store/store';
+import { startSync } from '../../src/sync';
+import { youMount } from '../../src/you';
+import { day, done } from '../support/log';
+import { fakeLocks, origin } from '../support/origin';
+import { world } from '../support/servers';
+
+const NOW = Date.parse('2026-12-23T15:00:00Z');
+const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
+const answer: EventDraft = { type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: true };
+
+const until = async (doneCheck: () => boolean, what = 'it') => {
+  for (let wait = 0; wait < 400 && !doneCheck(); wait++) await new Promise((resolve) => setTimeout(resolve, 1));
+  expect(doneCheck(), what).toBe(true);
+};
+const rest = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+/** Minimal DOM-like element for running screen controllers and slideOn in Node. */
+class MiniElement {
+  id = '';
+  className = '';
+  type = '';
+  value = '';
+  selectionStart = 0;
+  selectionEnd = 0;
+  href = '';
+  disabled = false;
+  inert = false;
+  textContent = '';
+  readonly dataset: Record<string, string> = {};
+  readonly attrs = new Map<string, string>();
+  readonly children: MiniElement[] = [];
+  parent: MiniElement | null = null;
+  private html = '';
+  private readonly listeners = new Map<string, Set<(event: unknown) => void>>();
+  readonly ownerDocument: MiniDocument;
+  htmlWrites = 0;
+
+  constructor(readonly tagName: string, doc: MiniDocument) {
+    this.ownerDocument = doc;
+  }
+
+  get innerHTML(): string {
+    return this.html;
+  }
+
+  set innerHTML(value: string) {
+    this.htmlWrites += 1;
+    this.html = value;
+    this.children.length = 0;
+    // Only the name controls need parsed markup in these mount checks.
+    for (const match of value.matchAll(/<(input|form|button)[^>]*id="(name-[^"]+)"[^>]*>/g)) {
+      const node = new MiniElement(match[1] ?? '', this.ownerDocument);
+      node.id = match[2] ?? '';
+      node.value = (/value="([^"]*)"/.exec(match[0])?.[1] ?? '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      this.append(node);
+    }
+  }
+
+  readonly classList = {
+    add: (...names: string[]) => {
+      const set = new Set(this.className.split(/\s+/).filter(Boolean));
+      for (const name of names) set.add(name);
+      this.className = [...set].join(' ');
+    },
+    remove: (...names: string[]) => {
+      const set = new Set(this.className.split(/\s+/).filter(Boolean));
+      for (const name of names) set.delete(name);
+      this.className = [...set].join(' ');
+    },
+    contains: (name: string) => this.className.split(/\s+/).includes(name),
+  };
+
+  setAttribute(name: string, value: string): void {
+    this.attrs.set(name, value);
+    if (name === 'id') this.id = value;
+  }
+
+  removeAttribute(name: string): void {
+    this.attrs.delete(name);
+    if (name === 'id') this.id = '';
+  }
+
+  append(...nodes: MiniElement[]): void {
+    for (const node of nodes) {
+      node.parent = this;
+      this.children.push(node);
+    }
+  }
+
+  replaceChildren(...nodes: MiniElement[]): void {
+    this.children.length = 0;
+    this.html = '';
+    this.append(...nodes);
+  }
+
+  remove(): void {
+    if (!this.parent) return;
+    const at = this.parent.children.indexOf(this);
+    if (at >= 0) this.parent.children.splice(at, 1);
+    this.parent = null;
+  }
+
+  insertAdjacentHTML(_where: string, markup: string): void {
+    this.html += markup;
+  }
+
+  contains(other: MiniElement | null): boolean {
+    for (let cur = other; cur !== null; cur = cur.parent) if (cur === this) return true;
+    return false;
+  }
+
+  focus(): void {
+    this.ownerDocument.activeElement = this;
+  }
+
+  select(): void {
+    this.selectionStart = 0;
+    this.selectionEnd = this.value.length;
+  }
+
+  setSelectionRange(start: number, end: number): void {
+    this.selectionStart = start;
+    this.selectionEnd = end;
+  }
+
+  closest(selector: string): MiniElement | null {
+    const id = selector.startsWith('#') ? selector.slice(1) : null;
+    if (id !== null && this.id === id) return this;
+    for (let cur = this.parent; cur !== null; cur = cur.parent) {
+      if (id !== null && cur.id === id) return cur;
+    }
+    return null;
+  }
+
+  querySelector(selector: string): MiniElement | null {
+    const idMatch = /^#([\w-]+)$/.exec(selector) ?? /^\[id="([^"]+)"\]$/.exec(selector);
+    const clsMatch = /^\.([\w-]+)$/.exec(selector);
+    const walk = (node: MiniElement): MiniElement | null => {
+      for (const child of node.children) {
+        if (idMatch && child.id === idMatch[1]) return child;
+        if (clsMatch && child.classList.contains(clsMatch[1] ?? '')) return child;
+        const deeper = walk(child);
+        if (deeper) return deeper;
+      }
+      return null;
+    };
+    const found = walk(this);
+    if (found) return found;
+    if (clsMatch && this.html.includes(`class="${clsMatch[1]}"`)) {
+      const box = new MiniElement('div', this.ownerDocument);
+      box.className = clsMatch[1] ?? '';
+      this.append(box);
+      return box;
+    }
+    return null;
+  }
+
+  querySelectorAll(selector: string): MiniElement[] {
+    if (selector === ':scope > .left62') return this.children.filter((child) => child.classList.contains('left62'));
+    if (selector === '[id]') {
+      const out: MiniElement[] = [];
+      const walk = (node: MiniElement) => {
+        for (const child of node.children) {
+          if (child.id) out.push(child);
+          walk(child);
+        }
+      };
+      walk(this);
+      return out;
+    }
+    return [];
+  }
+
+  cloneNode(deep = false): MiniElement {
+    const copy = new MiniElement(this.tagName, this.ownerDocument);
+    copy.id = this.id;
+    copy.className = this.className;
+    copy.html = this.html;
+    if (deep) copy.append(...this.children.map((child) => child.cloneNode(true)));
+    return copy;
+  }
+
+  addEventListener(type: string, listener: (event: unknown) => void, options?: { signal?: AbortSignal }): void {
+    if (options?.signal?.aborted) return;
+    let list = this.listeners.get(type);
+    if (!list) this.listeners.set(type, (list = new Set()));
+    list.add(listener);
+    options?.signal?.addEventListener('abort', () => list.delete(listener));
+  }
+
+  emit(type: string, target: MiniElement, key = '', isComposing = false): void {
+    const event = { target, key, isComposing, preventDefault: () => {} };
+    for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event);
+  }
+
+  clickId(id: string): void {
+    const target = new MiniElement('button', this.ownerDocument);
+    target.id = id;
+    const event = { target, preventDefault: () => {} };
+    for (const listener of [...(this.listeners.get('click') ?? [])]) listener(event);
+  }
+}
+
+class MiniDocument {
+  activeElement: MiniElement | null = null;
+  readonly defaultView = { matchMedia: () => ({ matches: false }) };
+
+  createElement(tag: string): MiniElement {
+    return new MiniElement(tag, this);
+  }
+
+  addEventListener(): void {}
+}
+
+function fakeSound(): Sound {
+  const noop = () => {};
+  return {
+    wake: noop,
+    awake: true,
+    now: () => 0,
+    hush: noop,
+    latency: () => 0,
+    note: noop,
+    cues: { right: noop, wrong: noop, fill: noop, card: noop, slot: noop, chip: noop, headStart: noop, five: noop, stats: noop, streak: noop, week: noop, barFull: noop, reveal: noop, climb: noop, lanterns: noop, question: noop, times: CUE_TIMES },
+  };
+}
+
+const fakeHaptics: Haptics = { tap: () => {}, notify: () => {}, play: () => {}, stop: () => {} };
+
+function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare'>> = {}) {
+  let current = initial;
+  const listeners = new Set<() => void>();
+  const set = (next: AccountState) => {
+    current = next;
+    for (const changed of [...listeners]) changed();
+  };
+  const account: Account = {
+    state: () => current,
+    prepare: overrides.prepare ?? (() => {}),
+    signIn: overrides.signIn ?? (() => Promise.resolve({ ok: true })),
+    signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
+    join: overrides.join ?? (() => Promise.resolve()),
+    remove: overrides.remove ?? (async () => (set({ status: 'signed-out' }), { ok: true })),
+    subscribe(changed) {
+      listeners.add(changed);
+      return () => void listeners.delete(changed);
+    },
+  };
+  return { account, set };
+}
+
+function fakeRouterPage(start = '#/you') {
+  const entries: { hash: string; depth: number | null }[] = [{ hash: start, depth: null }];
+  let at = 0;
+  let heard: (() => void) | null = null;
+  const page: RouterPage = {
+    hash: () => (entries[at]?.hash ?? '').replace(/^#/, ''),
+    push(hash, depth) {
+      entries.splice(at + 1, Infinity, { hash, depth });
+      at += 1;
+    },
+    replace(hash, depth) {
+      entries[at] = { hash, depth };
+    },
+    back() {
+      if (at > 0) {
+        at -= 1;
+        heard?.();
+      }
+    },
+    depth: () => entries[at]?.depth ?? null,
+    listen(changed) {
+      heard = changed;
+      return () => {
+        heard = null;
+      };
+    },
+  };
+  return {
+    page,
+    entries,
+    visit(hash: string) {
+      entries.splice(at + 1, Infinity, { hash, depth: null });
+      at += 1;
+      heard?.();
+    },
+  };
+}
+
+function fakeStore(events = [done.warmup(day(14)), done.lesson(day(14))]): Store {
+  return {
+    today: () => day(14),
+    events: () => events,
+    record: () => {
+      throw new Error('unexpected record');
+    },
+    name: () => '',
+    rename: (name) => name,
+    carried: () => [],
+    merge: () => Promise.resolve(0),
+    backupCode: () => Promise.resolve('rs1.code'),
+    restore: () => Promise.resolve({ ok: true, added: 0 }),
+    settled: () => Promise.resolve(),
+    problem: () => null,
+    subscribe: () => () => {},
+  };
+}
+
+let savedElement: unknown;
+beforeAll(() => {
+  savedElement = (globalThis as { Element?: unknown }).Element;
+  (globalThis as { Element?: unknown }).Element = MiniElement;
+});
+afterAll(() => {
+  (globalThis as { Element?: unknown }).Element = savedElement;
+});
+
+describe('You, Settings, and the offer, run as the host runs them', () => {
+  it('Sign out and Delete account announcements are not cleared before the live region speaks them', async () => {
+    for (const [page, expected] of [['signout', 'Signed out.'], ['delete', 'Account deleted.']] as const) {
+      const doc = new MiniDocument();
+      const el = new MiniElement('div', doc);
+      const clock = createFakeClock(NOW);
+      const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };
+      const live = createLive(lines, clock);
+      const { account } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok' });
+      const store = fakeStore();
+      // Settings' own words go when it does, so it leaves them for You to say on arriving, as the entry wires it.
+      const said = createHandoff<string>();
+      const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true), said });
+      const you = youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', said });
+
+      /** How the page asked to leave. It must ask to go back to You, so the router leaves Settings and this page behind. */
+      const asked: string[] = [];
+      const nav: Navigation<AppRoute> = {
+        go(to) {
+          asked.push(`go ${to.name}`);
+          if (to.name === 'you') host.show(you, to);
+          else if (to.name === 'settings') host.show(settings, to);
+        },
+        // The router goes back to the You under Settings. Here there is no history, so You is shown in its place.
+        back(to) {
+          asked.push(`back ${to?.name ?? ''}`);
+          if (to?.name === 'you') host.show(you, to);
+        },
+        href: (to) => `#/${to.name}`,
+      };
+      const host = createHost<AppRoute>({ el, nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+      host.show(settings, { name: 'settings', params: { page } });
+
+      el.clickId(page);
+      await Promise.resolve();
+      await Promise.resolve();
+      clock.advance(LIVE_GAP + 10);
+
+      expect(lines.polite.textContent, page).toContain(expected);
+      expect(asked, page).toEqual(['back you']);
+      host.dispose();
+    }
+  });
+
+  it('a lasting save failure still counts days and clears when storage cannot be written while reads still succeed', async () => {
+    const w = world();
+    const store = await createStore({ backend: origin().tab(), now: () => NOW, timeZone: 'America/New_York', locks: fakeLocks() });
+    store.record('theory', answer);
+    await store.settled();
+    const keys = new Map<string, string>();
+    const server = w.server(() => 'alice');
+    const dayClock = { now: '2026-12-01' };
+    let wake = () => {};
+    let troubleWriteBlocked = true;
+
+    const joined = {
+      read: () => Promise.resolve(keys.get('device') ?? null),
+      write: (uid: string) => Promise.resolve(void keys.set('device', uid)),
+      clear: (uid: string) => Promise.resolve(void (keys.get('device') === uid && keys.delete('device'))),
+    };
+    const account = createAccount({
+      store,
+      server: () => Promise.resolve(server),
+      sync: () =>
+        Promise.resolve({
+          start: (uid, remote) => startSync({ store, remote, account: uid, memory: { read: () => Promise.resolve(keys.get(`sync.${uid}`) ?? null), write: (text) => Promise.resolve(void keys.set(`sync.${uid}`, text)) }, device: joined, now: () => NOW }),
+        }),
+      forget: (uid) => Promise.resolve(void keys.delete(`sync.${uid}`)),
+      device: joined,
+      hint: {
+        read: () => keys.get('hint') ?? null,
+        write: (uid) => void (uid === null ? keys.delete('hint') : keys.set('hint', uid)),
+      },
+      wake(again) {
+        wake = again;
+        return () => {};
+      },
+      trouble: {
+        // Storage is full: reads still succeed and return what was stored (null here), while writes throw QuotaExceededError.
+        read: () => keys.get('trouble') ?? null,
+        write(text) {
+          if (troubleWriteBlocked) throw new Error('QuotaExceededError');
+          if (text === null) keys.delete('trouble');
+          else keys.set('trouble', text);
+        },
+        today: () => dayClock.now,
+      },
+    });
+
+    await account.signIn();
+    await until(() => {
+      const s = account.state();
+      return s.status === 'signed-in' && s.sync === 'ok';
+    }, 'initial sync');
+
+    // Three days of failed saves while storage cannot be written: the page should still hold the days and report lasting.
+    w.events('uid-alice').fail('failed');
+    for (const date of ['2026-12-02', '2026-12-03', '2026-12-04']) {
+      dayClock.now = date;
+      wake();
+      await until(() => {
+        const s = account.state();
+        return s.status === 'signed-in' && s.sync === 'trouble';
+      }, date);
+      await rest();
+    }
+    expect(account.state()).toMatchObject({ status: 'signed-in', sync: 'trouble', lasting: { kind: 'failed', days: 3 } });
+    // Storage takes a write again. The next try, on the same day, puts the days where a reload finds them.
+    troubleWriteBlocked = false;
+    wake();
+    await rest();
+    expect(JSON.parse(keys.get('trouble') ?? 'null')).toMatchObject({ days: ['2026-12-02', '2026-12-03', '2026-12-04'] });
+    account.stop();
+  });
+
+  it('Back returns to You in one tap after an account is signed out from under Sign out or Delete account', () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok' });
+    const store = fakeStore();
+    const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) });
+    const you = youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' });
+
+    const { page, visit } = fakeRouterPage('#/you');
+    const router = createRouter<AppRoute>({
+      page,
+      known: appRoute,
+      home: HOME,
+      show(route) {
+        if (route.name === 'you') host.show(you, route);
+        else if (route.name === 'settings') host.show(settings, route);
+      },
+    });
+    const host = createHost<AppRoute>({ el, nav: router.nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(you, { name: 'you' });
+
+    // Learner opens Settings from You, then opens Sign out.
+    visit('#/settings');
+    visit('#/settings?page=signout');
+    expect(router.current()).toEqual({ name: 'settings', params: { page: 'signout' } });
+
+    // Another tab signs the learner out; Settings redirects back to Settings.
+    set({ status: 'signed-out' });
+    expect(router.current()).toEqual({ name: 'settings' });
+
+    // One tap on Back from Settings must return to You, not stay on a duplicate Settings entry.
+    router.nav.back();
+    expect(router.current()).toEqual({ name: 'you' });
+    router.stop();
+    host.dispose();
+  });
+
+  it('a second slide started within SLIDE ms is not cut short by the first slide timer', () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+
+    slideOn(el as unknown as HTMLElement, clock, () => {
+      el.innerHTML = '<p>Settings</p>';
+    });
+    expect(el.classList.contains('came62')).toBe(true);
+
+    // 200 ms into the first slide, the learner taps a row to start a second slide.
+    clock.advance(200);
+    slideOn(el as unknown as HTMLElement, clock, () => {
+      el.innerHTML = '<p>Backup</p>';
+    });
+    expect(el.classList.contains('came62')).toBe(true);
+    expect(el.querySelectorAll(':scope > .left62')).toHaveLength(1);
+
+    // At t = SLIDE (460 ms), the second slide has only been running for 260 ms and must still be active.
+    clock.advance(SLIDE - 200);
+    expect(el.classList.contains('came62')).toBe(true);
+    expect(el.querySelectorAll(':scope > .left62')).toHaveLength(1);
+  });
+
+  it('offerPage re-enables Continue with Apple if opened while signing-in and that sign-in fails or is cancelled', () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    const { account, set } = fakeAccount({ status: 'signing-in' });
+    const abort = new AbortController();
+    const ctx: Ctx = {
+      route: { name: 'lesson-end', params: { run: 'r', page: 'offer' } },
+      nav: { go: () => {}, back: () => {}, href: () => '#/' },
+      store: fakeStore(),
+      clock,
+      sound: fakeSound(),
+      live,
+      haptics: fakeHaptics,
+      reminders: webReminders,
+      account,
+      signal: abort.signal,
+    };
+
+    const stop = offerPage(el as unknown as HTMLElement, ctx, THEORY, () => {});
+    expect(el.innerHTML).toContain('id="apple" disabled>Signing in</button>');
+
+    // The in-flight sign-in fails or is cancelled, returning the account to signed-out.
+    set({ status: 'signed-out' });
+    expect(el.innerHTML).toContain('Continue with Apple</button>');
+    expect(el.innerHTML).not.toContain('id="apple" disabled');
+    stop();
+    abort.abort();
+  });
+
+  it('Settings foot links carry IDs so keepFocus preserves keyboard focus across redraws', () => {
+    const foot = footMarkup([{ label: 'Credits', href: '#/credits' }, { label: 'Contact', href: 'mailto:apps@jesselind.com' }], '4c1e9a7');
+    const footAnchors = [...foot.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
+    expect(footAnchors.length).toBeGreaterThan(0);
+    for (const anchor of footAnchors) expect(anchor, anchor).toMatch(/\bid="[^"]+"/);
+  });
+
+  it('You Report it link carries an ID and You does not rebuild DOM on a no-op 30s tick', () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    const { account } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'trouble', lasting: { kind: 'refused', days: 3 } });
+    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
+
+    const reportAnchor = /<a\b[^>]*>Report it<\/a>/.exec(el.innerHTML)?.[0] ?? '';
+    const writesAfterMount = el.htmlWrites;
+    clock.advance(30_000);
+    expect({ hasId: /\bid="[^"]+"/.test(reportAnchor), writesAfter30s: el.htmlWrites }).toEqual({ hasId: true, writesAfter30s: writesAfterMount });
+    host.dispose();
+  });
+
+  it('You clears a prior sign-in failure once the account signs in and later signs out again', async () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    const failSignIn = (): Promise<AccountResult> => Promise.resolve({ ok: false, why: 'failed' });
+    const { account, set } = fakeAccount({ status: 'signed-out' }, { signIn: failSignIn });
+    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
+
+    // Sign-in fails on You, showing the error line.
+    el.clickId('apple');
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(el.innerHTML).toContain("Signing in didn't work. Try again.");
+
+    // Another tab signs in, then signs out again.
+    set({ status: 'signed-in', id: 'alice', sync: 'ok' });
+    set({ status: 'signed-out' });
+
+    // The old sign-in error must not reappear on the freshly signed-out You page.
+    expect(el.innerHTML).not.toContain("Signing in didn't work. Try again.");
+    host.dispose();
+  });
+});
+
+
+describe('editing the name on You', () => {
+  function setup(initial = 'Sam') {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };
+    const live = createLive(lines, clock);
+    const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok' });
+    let name = initial;
+    const renamed: string[] = [];
+    let changed = () => {};
+    const store: Store = {
+      ...fakeStore(),
+      name: () => name,
+      rename(text) {
+        renamed.push(text);
+        name = cleanName(text);
+        changed();
+        return name;
+      },
+      subscribe(listener) { changed = listener; return () => {}; },
+    };
+    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}` }, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
+    const control = (id: string) => {
+      const found = el.querySelector(`#${id}`);
+      if (!found) throw new Error(`Missing ${id}`);
+      return found;
+    };
+    const type = (text: string) => {
+      const input = control('name-field');
+      input.value = text;
+      el.emit('input', input);
+    };
+    const save = () => {
+      el.emit('submit', control('name-form'));
+      clock.advance(LIVE_GAP + 10);
+    };
+    return { doc, el, clock, lines, set, host, renamed, control, type, save, changed: (outsideName?: string) => { if (outsideName !== undefined) name = outsideName; changed(); } };
+  }
+
+  it('saves the typed text through the store and announces the kept name', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    const field = w.control('name-field');
+    expect(w.doc.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 3]);
+    w.type('  Robin  ');
+    w.save();
+    expect(w.renamed).toEqual(['  Robin  ']);
+    expect(w.el.innerHTML).toContain('>Robin</h2>');
+    expect(w.lines.polite.textContent).toContain('Name saved');
+    expect(w.doc.activeElement?.id).toBe('name-edit');
+    w.host.dispose();
+  });
+
+  it('removes an empty name and returns focus to Add your name', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    w.type('');
+    w.save();
+    expect(w.renamed).toEqual(['']);
+    expect(w.lines.polite.textContent).toContain('Name removed');
+    expect(w.doc.activeElement?.id).toBe('name-add');
+    w.host.dispose();
+  });
+
+  it('says nothing when the kept name is unchanged', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    w.type('  Sam  ');
+    w.save();
+    expect(w.renamed).toEqual(['  Sam  ']);
+    expect(w.lines.polite.textContent).toBe('');
+    w.host.dispose();
+  });
+
+  it('Escape saves nothing and returns focus to the row', () => {
+    for (const initial of ['Sam', '']) {
+      const w = setup(initial);
+      w.el.clickId(initial ? 'name-edit' : 'name-add');
+      w.type('Discard this');
+      // While a letter is being composed, Escape belongs to the keyboard that composes it, and the field stays.
+      w.el.emit('keydown', w.control('name-field'), 'Escape', true);
+      expect(w.el.innerHTML).toContain('name-field');
+      w.el.emit('keydown', w.control('name-field'), 'Escape');
+      expect(w.renamed).toEqual([]);
+      expect(w.el.innerHTML).not.toContain('name-field');
+      expect(w.doc.activeElement?.id).toBe(initial ? 'name-edit' : 'name-add');
+      w.host.dispose();
+    }
+  });
+
+  it('keeps typed text and focus through account, store, and clock redraws', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    w.type(`<b>&"' draft`);
+    w.control('name-field').setSelectionRange(2, 5);
+    w.set({ status: 'signed-in', id: 'alice', sync: 'trouble', lasting: { kind: 'refused', days: 3 } });
+    w.changed('Another name');
+    w.clock.advance(30_000);
+    expect(w.control('name-field').value).toBe(`<b>&"' draft`);
+    expect(w.doc.activeElement).toBe(w.control('name-field'));
+    expect([w.control('name-field').selectionStart, w.control('name-field').selectionEnd]).toEqual([2, 5]);
+    expect(w.renamed).toEqual([]);
+    w.save();
+    expect(w.renamed).toEqual([`<b>&"' draft`]);
+    w.host.dispose();
+  });
+});
