@@ -6,7 +6,7 @@ import { isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { isRunKind } from '../core/events';
 import type { ProgressEvent } from '../core/events';
-import { JOURNAL_VERSION, STORAGE_VERSION } from '../core/storage';
+import { COURSE_IDS, JOURNAL_VERSION, STORAGE_VERSION } from '../core/storage';
 import type { CourseId } from '../core/storage';
 
 /** One entry in a stored log. Merging needs its ID and nothing else. */
@@ -50,16 +50,20 @@ export function inOrder(a: StoredEvent, b: StoredEvent): number {
 export function storedFromJson(value: unknown): StoredDocument | null {
   if (!isRecord(value) || !Number.isInteger(value.version) || (value.version as number) < 1 || !isRecord(value.courses)) return null;
   const courses: [CourseId, StoredLog][] = [];
+  const seen = new Set<string>();
   for (const [course, log] of Object.entries(value.courses)) {
     if (!isRecord(log) || !Array.isArray(log.events)) return null;
-    courses.push([course, { events: uniqueInOrder((log.events as unknown[]).filter(isStoredEvent)) }]);
+    courses.push([course, { events: uniqueInOrder((log.events as unknown[]).filter(isStoredEvent), seen) }]);
   }
   return { version: value.version as number, courses: Object.fromEntries(courses) };
 }
 
-function uniqueInOrder(events: readonly StoredEvent[]): readonly StoredEvent[] {
+function uniqueInOrder(events: readonly StoredEvent[], seen = new Set<string>()): readonly StoredEvent[] {
   const byId = new Map<string, StoredEvent>();
-  for (const event of events) if (!byId.has(event.id)) byId.set(event.id, event);
+  for (const event of events) if (!seen.has(event.id)) {
+    seen.add(event.id);
+    byId.set(event.id, event);
+  }
   return [...byId.values()].sort(inOrder);
 }
 
@@ -68,10 +72,17 @@ function uniqueInOrder(events: readonly StoredEvent[]): readonly StoredEvent[] {
  * kept; events never change, so either would do. Every course of both is kept.
  */
 export function mergeStored(first: StoredDocument, second: StoredDocument): StoredDocument {
-  const names = new Set([...Object.keys(first.courses), ...Object.keys(second.courses)]);
-  const courses: [CourseId, StoredLog][] = [];
-  for (const name of names) courses.push([name, { events: uniqueInOrder([...eventsOf(first, name), ...eventsOf(second, name)]) }]);
-  return { version: Math.max(first.version, second.version), courses: Object.fromEntries(courses) };
+  const seen = new Set<string>();
+  const courses = new Map<CourseId, StoredEvent[]>();
+  // Visit every held course before taking anything from the incoming document.
+  for (const document of [first, second]) {
+    for (const [course, log] of Object.entries(document.courses)) {
+      const events = courses.get(course) ?? [];
+      for (const event of uniqueInOrder(log.events, seen)) events.push(event);
+      courses.set(course, events);
+    }
+  }
+  return { version: Math.max(first.version, second.version), courses: Object.fromEntries([...courses].map(([course, events]) => [course, { events: events.sort(inOrder) }])) };
 }
 
 function eventsOf(document: StoredDocument, course: CourseId): readonly StoredEvent[] {
@@ -86,7 +97,7 @@ export function withEvent(document: StoredDocument, course: CourseId, event: Sto
   const events = eventsOf(document, course);
   const last = events[events.length - 1];
   if (last && inOrder(last, event) >= 0) return mergeStored(document, { version: document.version, courses: Object.fromEntries([[course, { events: [event] }]]) });
-  if (events.some((held) => held.id === event.id)) return document;
+  if (Object.values(document.courses).some((log) => log.events.some((held) => held.id === event.id))) return document;
   return { version: document.version, courses: Object.fromEntries([...Object.entries(document.courses).filter(([name]) => name !== course), [course, { events: [...events, event] }]]) };
 }
 
@@ -99,18 +110,19 @@ export function countStored(document: StoredDocument): number {
 
 /** True when `inner` holds no event that `outer` lacks. */
 export function holdsAll(outer: StoredDocument, inner: StoredDocument): boolean {
-  for (const [course, log] of Object.entries(inner.courses)) {
-    const ids = new Set(eventsOf(outer, course).map((event) => event.id));
+  const ids = idsOf(outer);
+  for (const log of Object.values(inner.courses)) {
     for (const event of log.events) if (!ids.has(event.id)) return false;
   }
   return true;
 }
 
-/** The latest day on any entry in any course, or `null`. `dayOf` takes this. */
+/** The latest readable day in a course this build has, or `null`. `dayOf` takes this. */
 export function lastDayStored(document: StoredDocument): LocalDate | null {
   let last: LocalDate | null = null;
-  for (const log of Object.values(document.courses)) {
-    for (const event of log.events) if (isUsableDay(event.day) && (last === null || event.day > last)) last = event.day;
+  for (const [course, log] of Object.entries(document.courses)) {
+    if (!COURSE_IDS.includes(course)) continue;
+    for (const event of log.events) if (isReadable(event) && isUsableDay(event.day) && (last === null || event.day > last)) last = event.day;
   }
   return last;
 }

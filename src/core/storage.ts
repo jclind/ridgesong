@@ -8,6 +8,9 @@ import type { EventDraft, EventId, ProgressEvent } from './events';
 /** A course's ID, such as `theory`. The document is keyed by it. */
 export type CourseId = string;
 
+/** Course IDs this build can read. The course registry must match these. */
+export const COURSE_IDS: readonly CourseId[] = ['theory'];
+
 export const STORAGE_VERSION = 1;
 
 /** Everything a course stores. Append-only: an event is never changed or removed. */
@@ -64,10 +67,11 @@ export function emptyDocument(): StorageDocument {
   return { version: STORAGE_VERSION, courses: {} };
 }
 
-/** The latest `day` of any event in any course, or `null` for a document with no events. `dayOf` takes this. */
+/** The latest event day in a course this build has, or `null`. `dayOf` takes this. */
 export function lastStoredDay(document: StorageDocument): LocalDate | null {
   let last: LocalDate | null = null;
-  for (const log of Object.values(document.courses)) {
+  for (const [course, log] of Object.entries(document.courses)) {
+    if (!COURSE_IDS.includes(course)) continue;
     for (const event of log.events) if (last === null || event.day > last) last = event.day;
   }
   return last;

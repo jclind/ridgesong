@@ -49,7 +49,7 @@ describe('lastStoredDay', () => {
     expect(lastStoredDay({ version: 1, courses: { theory: { events: [] } } })).toBeNull();
   });
 
-  it('is the latest day in any course, wherever it sits in the log', () => {
+  it('is the latest day in a known course, ignoring unknown courses', () => {
     const document: StorageDocument = {
       version: 1,
       courses: {
@@ -57,7 +57,8 @@ describe('lastStoredDay', () => {
         rhythm: { events: [answer('d', '2026-12-09', 0)] },
       },
     };
-    expect(lastStoredDay(document)).toBe('2026-12-09');
+    expect(lastStoredDay(document)).toBe('2026-12-08');
+    expect(lastStoredDay({ version: 1, courses: { theory: { events: [] }, rhythm: { events: [answer('d', '2026-12-09', 0)] } } })).toBeNull();
   });
 
   it('goes by the stored day, not the raw timestamp beside it', () => {
