@@ -7,19 +7,55 @@ import { isLocalDate } from './day';
 import type { EventStamp } from './events';
 
 /**
- * The most characters a name holds, counted as a reader counts them: a letter with its accent is one, and so is a
- * flag, a face with its skin tone, or a family. `Intl.Segmenter` says where each ends.
+ * The most characters a learner can type into a name, and a rename can save, counted as a reader counts them: a letter
+ * with its accent is one, and so is a flag, a face with its skin tone, or a family. `Intl.Segmenter` says where each
+ * ends. A name that is stored is not held to it: see `isNameEvent`.
  */
 export const NAME_LIMIT = 24;
 /**
  * The most code points a name holds, whatever a reader would count. One character can be many code points, and
- * without a ceiling twenty-four of them could be a long text.
+ * without a ceiling twenty-four of them could be a long text. This is the limit a stored name is read by, since
+ * every device counts code points the same.
  */
 export const NAME_CEILING = 64;
 
+const MARK = /^\p{M}$/u;
+const within = (point: string, from: number, to: number): boolean => {
+  const code = point.codePointAt(0) ?? 0;
+  return code >= from && code <= to;
+};
+/** True for a code point that belongs to the character before it: a mark such as an accent or a variation selector, a joiner, a skin tone, or a tag of a flag. */
+const joins = (point: string): boolean => MARK.test(point) || point === '\u200D' || within(point, 0x1f3fb, 0x1f3ff) || within(point, 0xe0020, 0xe007f);
+/** True for one of the two letters a country's flag is written with. */
+const flagLetter = (point: string): boolean => within(point, 0x1f1e6, 0x1f1ff);
+/**
+ * The characters of a text, worked out by hand, for a browser with no `Intl.Segmenter`. A code point stays with the
+ * one before it when it is a mark, a joiner, a skin tone, or a tag, when it comes right after a joiner, and when it is
+ * the second letter of a flag. That keeps an accent on its letter and a flag, a family, or a waving hand whole. It
+ * knows nothing of the scripts whose letters join in other ways, and there it counts code points.
+ */
+export function charactersByHand(text: string): string[] {
+  const characters: string[] = [];
+  /** True when the last character is one flag letter, still waiting for its second. */
+  let half = false;
+  let joined = false;
+  for (const point of Array.from(text)) {
+    const letter = flagLetter(point);
+    if (characters.length > 0 && (joins(point) || joined || (letter && half))) {
+      characters[characters.length - 1] += point;
+      if (letter) half = false;
+    } else {
+      characters.push(point);
+      half = letter;
+    }
+    joined = point === '\u200D';
+  }
+  return characters;
+}
+
 const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
-/** The characters of a text as a reader counts them. Where the browser can't say, they are its code points. */
-export const charactersOf = (text: string): string[] => (segmenter ? Array.from(segmenter.segment(text), (part) => part.segment) : Array.from(text));
+/** The characters of a text as a reader counts them. Where the browser can't say, they are worked out by hand. */
+export const charactersOf = (text: string): string[] => (segmenter ? Array.from(segmenter.segment(text), (part) => part.segment) : charactersByHand(text));
 
 /** The start of `text`: at most `NAME_LIMIT` characters and `NAME_CEILING` code points, with no character cut in half. */
 function cut(text: string): string {
@@ -83,7 +119,10 @@ export function isNameEvent(entry: unknown): entry is NameEvent {
     typeof id === 'string' &&
     id !== '' &&
     typeof name === 'string' &&
-    cleanName(name) === name &&
+    // By what every device agrees on, and never by a count of characters: two browsers can count a flag or a family differently,
+    // and a name one of them saved must be a name on the other. The count of characters limits only what is typed and saved here.
+    name === name.trim() &&
+    Array.from(name).length <= NAME_CEILING &&
     typeof edit === 'number' &&
     Number.isInteger(edit) &&
     edit >= 1 &&

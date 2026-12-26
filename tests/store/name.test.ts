@@ -267,7 +267,7 @@ describe("the learner's name, from elsewhere", () => {
     const home = origin();
     const good = { type: 'name', name: 'Sam', edit: 1, id: 'good', day: '2026-12-20', at: 1 };
     const odd = [
-      { ...good, id: 'long', name: 'x'.repeat(25), edit: 5 },
+      { ...good, id: 'long', name: 'x'.repeat(65), edit: 5 },
       { ...good, id: 'huge', name: 'Eve', edit: Number.MAX_SAFE_INTEGER },
       { ...good, id: 'spaced', name: ' Eve ', edit: 6 },
       { ...good, id: 'object', name: { toString: 'Eve' }, edit: 7 },

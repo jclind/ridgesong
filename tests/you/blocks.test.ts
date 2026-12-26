@@ -37,7 +37,9 @@ describe('the name row', () => {
       expect(markup).not.toContain(name);
       for (const label of markup.matchAll(/aria-label="([^"]*)"/g)) expect(label[1]).not.toContain('<');
     }
-    for (const attr of ['aria-label="Your name"', 'placeholder="Your name"', 'autocomplete="nickname"', 'enterkeyhint="done"', 'autocapitalize="words"', 'maxlength="128"', 'dir="auto"']) expect(form).toContain(attr);
+    for (const attr of ['aria-label="Your name"', 'placeholder="Your name"', 'autocomplete="nickname"', 'enterkeyhint="done"', 'autocapitalize="words"', 'dir="auto"']) expect(form).toContain(attr);
+    // The browser counts `maxlength` in units of text, and cuts a pasted flag in half before the page sees it. The page does the cutting.
+    expect(form).not.toContain('maxlength');
     expect(form).toContain('id="name-save"');
   });
 

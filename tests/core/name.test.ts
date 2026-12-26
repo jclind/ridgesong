@@ -1,8 +1,50 @@
-import { describe, expect, it } from 'vitest';
-import { EDIT_LIMIT, NAME_CEILING, NAME_LIMIT, cleanName, initialOf, isNameEvent, newestName, typedName } from '../../src/core/name';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EDIT_LIMIT, NAME_CEILING, NAME_LIMIT, charactersByHand, charactersOf, cleanName, initialOf, isNameEvent, newestName, typedName } from '../../src/core/name';
 import type { NameEvent } from '../../src/core/name';
 
 const named = (name: string, edit: number, more: Partial<NameEvent> = {}): NameEvent => ({ type: 'name', id: `id-${name}-${edit}`, day: '2026-12-26', at: 1_000, name, edit, ...more });
+
+describe('a name on a browser with no Intl.Segmenter', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+  /** The name's rules as such a browser loads them. */
+  const withoutSegmenter = async () => {
+    vi.resetModules();
+    vi.stubGlobal('Intl', Object.fromEntries(Object.getOwnPropertyNames(Intl).filter((key) => key !== 'Segmenter').map((key) => [key, Reflect.get(Intl, key)])));
+    return import('../../src/core/name');
+  };
+
+  it('reads every name a browser with one saved: whether a stored name counts goes by code points, which every device counts the same', async () => {
+    const plain = await withoutSegmenter();
+    for (const name of [`${'a'.repeat(23)}🇺🇸`, '👨‍👩‍👧‍👦'.repeat(4), `${'a'.repeat(23)}👋🏽`, `${'e\u0301'.repeat(24)}`, 'a'.repeat(40)]) {
+      const entry = named(name, 1);
+      expect(isNameEvent(entry), name).toBe(true);
+      expect(plain.isNameEvent(entry), name).toBe(true);
+      expect(plain.newestName([entry])?.name, name).toBe(name);
+    }
+    // And both refuse the same ones: space around the name, or more code points than the ceiling.
+    for (const name of [' Sam', 'Sam ', 'a'.repeat(65), '👨‍👩‍👧‍👦'.repeat(10)]) {
+      expect(isNameEvent(named(name, 1)), name).toBe(false);
+      expect(plain.isNameEvent(named(name, 1)), name).toBe(false);
+    }
+  });
+
+  it('keeps a character whole as it is typed, working out by hand what stays together: an accent, a flag, a family, a skin tone', async () => {
+    const plain = await withoutSegmenter();
+    for (const name of [`${'a'.repeat(23)}e\u0301`, `${'a'.repeat(23)}🇺🇸`, `${'a'.repeat(23)}👨‍👩‍👧‍👦`, `${'a'.repeat(23)}👋🏽`, `${'a'.repeat(23)}🏴󠁧󠁢󠁳󠁣󠁴󠁿`]) {
+      expect(plain.typedName(name), name).toBe(name);
+      expect(plain.cleanName(`a${name}`), name).toBe('a'.repeat(24));
+    }
+    expect(plain.initialOf('e\u0301lodie')).toBe('E\u0301');
+    expect(plain.initialOf('🇺🇸 Sam')).toBe('🇺🇸');
+  });
+
+  it('counts by hand as the browser counts, for the characters a name is likely to hold', () => {
+    for (const text of ['Sam', 'e\u0301lodie', '🇺🇸🇫🇷 two flags', '👨‍👩‍👧‍👦 and 👋🏽', '🏴󠁧󠁢󠁳󠁣󠁴󠁿x', '山田 太郎', 'عبدالرحمن', '1️⃣ one']) expect(charactersByHand(text), text).toEqual(charactersOf(text));
+  });
+});
 
 describe('a name as it is kept', () => {
   it('is trimmed, and is any script', () => {
@@ -50,6 +92,13 @@ describe('a name as it is kept', () => {
     expect(isNameEvent(named(families, 1))).toBe(false);
   });
 
+  it('is cut whole from a paste of any length: the field has no limit of its own to cut a flag in half first', () => {
+    // Ten flags of Scotland are ten characters and seventy code points. Nine fit under the ceiling.
+    const pasted = '🏴󠁧󠁢󠁳󠁣󠁴󠁿'.repeat(10);
+    expect(typedName(pasted)).toBe('🏴󠁧󠁢󠁳󠁣󠁴󠁿'.repeat(9));
+    expect(typedName(pasted)).toBe(cleanName(pasted));
+  });
+
   it('is cut the same way as it is typed, with its spaces left for the learner to finish', () => {
     expect(typedName('Sam ')).toBe('Sam ');
     expect(typedName('  Sam')).toBe('  Sam');
@@ -84,7 +133,7 @@ describe('a stored entry that is a name', () => {
   });
 
   it('is not one with a name too long, with space around it, or that is no text', () => {
-    for (const name of ['a'.repeat(25), ' Sam', 'Sam ', 5, null, undefined, ['Sam'], { name: 'Sam' }]) expect(isNameEvent({ ...named('x', 1), name }), JSON.stringify(name)).toBe(false);
+    for (const name of ['a'.repeat(65), ' Sam', 'Sam ', 5, null, undefined, ['Sam'], { name: 'Sam' }]) expect(isNameEvent({ ...named('x', 1), name }), JSON.stringify(name)).toBe(false);
   });
 
   it('is not one with an edit that is no count, a day or a time no clock gives, no ID, or another type', () => {
@@ -127,6 +176,6 @@ describe('the name that stands', () => {
   });
 
   it('passes over entries that are not laid out as a name, however high they count', () => {
-    expect(newestName([named('Sam', 1), { ...named('a'.repeat(25), 9) }, { ...named('Eve', 1), edit: Number.MAX_SAFE_INTEGER }])?.name).toBe('Sam');
+    expect(newestName([named('Sam', 1), { ...named('a'.repeat(65), 9) }, { ...named('Eve', 1), edit: Number.MAX_SAFE_INTEGER }])?.name).toBe('Sam');
   });
 });
