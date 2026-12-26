@@ -63,30 +63,70 @@ const CANCELLED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 
 /** The server says the session is over: the account was deleted, shut out, or signed out everywhere. */
 const ENDED = ['auth/user-token-expired', 'auth/user-disabled', 'auth/user-not-found', 'auth/invalid-user-token'];
 
-/** Where Firebase Auth's own requests go: Google's address, or the emulator's when Auth is on it. */
-export function authBase(auth: Auth): string {
+/** Where requests to one of Firebase Auth's hosts go: Google's address, or the emulator's when Auth is on it. */
+function hostBase(auth: Auth, host: string): string {
   const emulator = auth.emulatorConfig;
-  return emulator ? `${emulator.protocol}://${emulator.host}${emulator.port === null ? '' : `:${emulator.port}`}/${auth.config.apiHost}` : `https://${auth.config.apiHost}`;
+  return emulator ? `${emulator.protocol}://${emulator.host}${emulator.port === null ? '' : `:${emulator.port}`}/${host}` : `https://${host}`;
+}
+/** Where Firebase Auth's own requests go. */
+export const authBase = (auth: Auth): string => hostBase(auth, auth.config.apiHost);
+
+/** True when an answer is the server's refusal that there is no such user: its own code, and nothing that only looks like it. */
+async function saysNoSuchUser(answer: Response): Promise<boolean> {
+  if (answer.ok) return false;
+  const said: unknown = await answer.json();
+  const message: unknown = typeof said === 'object' && said !== null && 'error' in said && typeof said.error === 'object' && said.error !== null && 'message' in said.error ? said.error.message : '';
+  return typeof message === 'string' && message.split(' ')[0] === 'USER_NOT_FOUND';
+}
+
+/**
+ * True only when Firebase's token endpoint says the refresh token's user was not found, which is its answer for a
+ * user who was deleted. The token a device holds is good for an hour, and after that the lookup below can't be asked,
+ * so this is the one way left to tell an account that is gone from a session that is over. Anything else is not a
+ * yes: a refresh token that ran out or was revoked, a user shut out, a server that can't be reached, an answer that
+ * went through, and any code this doesn't know.
+ *
+ * The refresh token goes to that endpoint and nowhere else, in the request Firebase's own code makes with it, and is
+ * neither kept nor written to a log. What comes back is read for its error and dropped.
+ */
+export async function goneByRefresh(auth: Auth, refreshToken: string): Promise<boolean> {
+  if (refreshToken === '') return false;
+  try {
+    const answer = await fetch(`${hostBase(auth, auth.config.tokenApiHost)}/v1/token?key=${encodeURIComponent(auth.config.apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(refreshToken)}`,
+      signal: AbortSignal.timeout(20_000),
+    });
+    return await saysNoSuchUser(answer);
+  } catch {
+    return false;
+  }
 }
 
 /**
  * True only when the server itself says there is no such user. Asked with the token the user
- * still holds, which is good for up to an hour after the account is deleted. Anything else,
- * a token that has run out or a server that can't be reached among it, is not a yes.
+ * still holds, which is good for up to an hour after the account is deleted. Once that token
+ * has run out and can't be renewed, the token endpoint is asked what became of the user it was
+ * for. Anything else, a server that can't be reached among it, is not a yes.
  */
 async function noSuchUser(auth: Auth, user: User): Promise<boolean> {
+  // Read first: the try for a token below can end the session on the device.
+  const { refreshToken } = user;
+  let idToken: string;
   try {
-    const idToken = await user.getIdToken();
+    idToken = await user.getIdToken();
+  } catch {
+    return goneByRefresh(auth, refreshToken);
+  }
+  try {
     const answer = await fetch(`${authBase(auth)}/v1/accounts:lookup?key=${encodeURIComponent(auth.config.apiKey)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ idToken }),
       signal: AbortSignal.timeout(20_000),
     });
-    if (answer.ok) return false;
-    const said: unknown = await answer.json();
-    const message: unknown = typeof said === 'object' && said !== null && 'error' in said && typeof said.error === 'object' && said.error !== null && 'message' in said.error ? said.error.message : '';
-    return typeof message === 'string' && message.split(' ')[0] === 'USER_NOT_FOUND';
+    return await saysNoSuchUser(answer);
   } catch {
     return false;
   }
