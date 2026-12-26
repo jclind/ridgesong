@@ -19,7 +19,7 @@
     { "name": "you-problem", "path": "/?seed=section-2-partway&account=lasting#/you", "wait": "!!document.querySelector('.warn99')" },
     { "name": "you-leaving", "path": "/?seed=section-2-partway&name=Sam&account=leaving#/you", "wait": "!!document.querySelector('#finish')",
       "states": [{ "name": "finished", "steps": [{ "click": "#finish" }, { "wait": "!!document.querySelector('#apple')" }] }] },
-    { "name": "you-leaving-fresh", "path": "/?seed=fresh&account=leaving#/you", "wait": "!!document.querySelector('#finish')" },
+    { "name": "you-leaving-fresh", "path": "/?seed=fresh&account=leaving#/settings?page=played", "wait": "!!document.querySelector('#finish')" },
     { "name": "you-undeleted", "path": "/?seed=section-2-partway&name=Sam&account=undeleted#/you", "wait": "!!document.querySelector('#said')" },
     { "name": "you-ask", "path": "/?seed=section-2-partway&account=ask#/you", "wait": "!!document.querySelector('#join')",
       "states": [{ "name": "joined", "steps": [{ "click": "#join" }, { "wait": "!!document.querySelector('.band98')" }] }] },

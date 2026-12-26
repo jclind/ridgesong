@@ -1677,6 +1677,30 @@ describe('deleting an account', () => {
     }
   });
 
+  it("says the delete didn't finish from the first moment of a later visit, when what was written down says the account is marked: before the server answers, and while it can't be reached", async () => {
+    const { w, phone: first } = await signedIn();
+    first.server.fail.erase = 'offline';
+    expect(await first.account.remove()).toEqual({ ok: false, why: 'offline' });
+    first.account.stop();
+    // The next visit, with the server's side not loaded yet. A page that opens on You must not be drawn as any other signed-in page first.
+    const phone = await device(w, 'alice', { keys: first.keys, store: first.store, session: 'uid-alice', unloaded: true });
+    const leaving = { status: 'signed-in', id: 'uid-alice', sync: 'leaving' };
+    expect(phone.account.state()).toEqual(leaving);
+    const seen = states(phone.account);
+    await rest();
+    expect(phone.account.state()).toEqual(leaving);
+    // In reach again: the server is asked whether the account stands, and it does. Nothing syncs, and nothing else was ever said.
+    phone.loads.fail = false;
+    phone.wake();
+    await until(() => phone.server.calls.confirm > 0, 'the server to be asked');
+    await rest();
+    expect(phone.account.state()).toEqual(leaving);
+    expect(seen.filter((said) => said !== 'signed-in leaving')).toEqual([]);
+    expect(phone.starts).toEqual([]);
+    expect(w.held('uid-alice')).toHaveLength(1);
+    phone.account.stop();
+  });
+
   it("says a marked account's delete didn't finish when the session ends on a device that only signed in to it: when the server says the session is over, and when the session goes with no word of why", async () => {
     for (const how of ['ended', 'no word'] as const) {
       const { w, phone: laptop } = await signedIn();

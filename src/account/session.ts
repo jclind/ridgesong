@@ -262,8 +262,13 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   /**
    * The account signed in here that is marked on the server as being deleted. A delete of it did not finish, on this
    * device or another, and from the mark on it can only be finished. Nothing syncs for it meanwhile.
+   *
+   * A page that opens on an account written down as marked says so from its first moment. The mark is never taken away,
+   * so it is true for as long as the account stands, and the server is still asked whether it does. A page that loads
+   * again on You is then never drawn as any other signed-in page first, and one that can't reach the server still says
+   * what is true.
    */
-  let leaving: string | null = null;
+  let leaving: string | null = who !== null && unfinished === null && haltNow()?.account === who && haltNow()?.marked === true ? who : null;
   /** Goes up whenever sync stops or the account changes, so a step that waited can tell it is out of date. */
   let turn = 0;
   /** Goes up each time somebody is taken up or leaves. The same account signed in again is another session. */
