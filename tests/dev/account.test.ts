@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPLE_KEY, EVENTS_PREFIX, FAULTS_KEY, SESSION_KEY, STAND_IN_STATES, devServer, resetStandIn, standInServer, standInUid } from '../../src/dev/account';
+import { APPLE_KEY, EVENTS_PREFIX, FAULTS_KEY, LEAVING_KEY, SESSION_KEY, STAND_IN_STATES, devServer, resetStandIn, standInServer, standInUid } from '../../src/dev/account';
 import type { CarriedEvent } from '../../src/core/storage';
 import { ACCOUNT_KEY, HALT_KEY } from '../../src/account/web';
 import { SYNC_DEVICE_KEY, SYNC_PREFIX } from '../../src/sync/memory';
@@ -87,7 +87,7 @@ describe('putting the stand-in in a state', () => {
     expect(tab.sessionStorage.items.size).toBe(0);
   });
 
-  it('sets up each named state: signed in, a device another account joined, and what goes wrong', () => {
+  it('sets up each named state: signed in, a device another account joined, and what goes wrong', async () => {
     const tab = page();
     resetStandIn(tab, STAND_IN_STATES['ask']);
     expect(tab.localStorage.getItem(SESSION_KEY)).toBe('stand-in-first');
@@ -96,10 +96,16 @@ describe('putting the stand-in in a state', () => {
     resetStandIn(tab, STAND_IN_STATES['offline']);
     expect(tab.localStorage.getItem(SYNC_DEVICE_KEY)).toBeNull();
     expect(JSON.parse(tab.sessionStorage.getItem(FAULTS_KEY) ?? '{}')).toEqual({ sync: 'offline' });
-    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'asks', 'delete-fails', 'halted', 'in', 'lasting', 'offline', 'out', 'signin-fails', 'trouble', 'undeleted']);
+    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'asks', 'delete-fails', 'in', 'lasting', 'leaving', 'offline', 'out', 'signin-fails', 'trouble', 'undeleted']);
     // What a delete wrote down before it stopped, for the two states that come after one.
-    resetStandIn(tab, STAND_IN_STATES['halted']);
-    expect(JSON.parse(tab.localStorage.getItem(HALT_KEY) ?? 'null')).toEqual({ account: 'stand-in-first', told: true });
+    resetStandIn(tab, STAND_IN_STATES['leaving']);
+    expect(JSON.parse(tab.localStorage.getItem(LEAVING_KEY) ?? 'null')).toEqual(['stand-in-first']);
+    // The stand-in's server says the account is marked, takes nothing more for it, and never takes the mark back.
+    const marked = standInServer(tab);
+    expect(await marked.marked('stand-in-first')).toBe(true);
+    await expect(marked.remote('stand-in-first').push([{ course: 'theory', event: { id: 'late', type: 'hint', day: '2026-12-23', at: 1 } as never }])).rejects.toMatchObject({ failure: 'refused' });
+    await marked.mark('stand-in-first');
+    expect(JSON.parse(tab.localStorage.getItem(LEAVING_KEY) ?? 'null')).toEqual(['stand-in-first']);
     resetStandIn(tab, STAND_IN_STATES['undeleted']);
     expect(tab.localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(JSON.parse(tab.localStorage.getItem(HALT_KEY) ?? 'null')).toEqual({ account: 'stand-in-first', left: true });

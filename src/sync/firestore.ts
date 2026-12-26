@@ -7,7 +7,7 @@
  * full client holds a write until the network is back and its promise never settles, so sync
  * could not say it was offline. The device's own log is the queue here.
  */
-import { collection, deleteDoc, doc, documentId, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, writeBatch } from 'firebase/firestore/lite';
+import { collection, doc, documentId, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, writeBatch } from 'firebase/firestore/lite';
 import type { Firestore, QueryConstraint } from 'firebase/firestore/lite';
 import { isLocalDate } from '../core/day';
 import type { CarriedEvent } from '../core/storage';
@@ -174,29 +174,29 @@ export function firestoreRemote(db: Firestore, uid: string, timeLimit = TIME_LIM
   };
 }
 
-/** Where the mark of an account on its way out is kept: `leaving/{uid}`. */
+/** Where the mark of an account that is being deleted is kept: `leaving/{uid}`. */
 export const LEAVING = 'leaving';
 
-/**
- * Marks the account `uid` as on its way out, which Delete account does before it erases anything. From then on the
- * rules shut the account's events to every session but this one, so a device that is still signed in, whose token is
- * good for up to an hour, can put nothing back. `authTime` is when this session signed in, in seconds, as its token
- * says. The mark holds that and the server's time, and nothing else. Rejects with a `RemoteError`.
- */
-export async function markLeaving(db: Firestore, uid: string, authTime: number, timeLimit = TIME_LIMIT): Promise<void> {
-  // A request given up on may still be on its way, one that takes a mark away among them. It lands first.
-  await requestsSettled(db);
+/** True when the account `uid` is marked as being deleted. Rejects with a `RemoteError`. */
+export async function isLeaving(db: Firestore, uid: string, timeLimit = TIME_LIMIT): Promise<boolean> {
   try {
-    await limited(tracked(db, setDoc(doc(db, LEAVING, uid), { t: authTime, at: serverTimestamp() })), timeLimit);
+    return (await limited(tracked(db, getDoc(doc(db, LEAVING, uid))), timeLimit)).exists();
   } catch (error) {
-    throw new RemoteError(failureOf(error), error, requestsSettled(db));
+    throw new RemoteError(failureOf(error), error);
   }
 }
 
-/** Takes the mark away, for an account whose delete stopped and that still stands. One that isn't there is no error. Rejects with a `RemoteError`. */
-export async function liftLeaving(db: Firestore, uid: string, timeLimit = TIME_LIMIT): Promise<void> {
+/**
+ * Marks the account `uid` as being deleted, which Delete account does before it erases anything. From then on the
+ * rules let nothing be added to the account's events, so a device that is still signed in, whose token is good for up
+ * to an hour, can put nothing back. The mark holds the server's time and nothing else, and is never changed or taken
+ * away: an account that is marked can only be finished deleting. One that is marked already is left as it is. The
+ * rules take a new mark only from a learner who signed in within the last five minutes. Rejects with a `RemoteError`.
+ */
+export async function markLeaving(db: Firestore, uid: string, timeLimit = TIME_LIMIT): Promise<void> {
+  if (await isLeaving(db, uid, timeLimit)) return;
   try {
-    await limited(tracked(db, deleteDoc(doc(db, LEAVING, uid))), timeLimit);
+    await limited(tracked(db, setDoc(doc(db, LEAVING, uid), { at: serverTimestamp() })), timeLimit);
   } catch (error) {
     throw new RemoteError(failureOf(error), error, requestsSettled(db));
   }

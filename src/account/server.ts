@@ -36,10 +36,9 @@ export interface Identity {
   /**
    * Tells whoever signed the learner in that the app's access is over, with what `again` handed back. Apple asks it of
    * any app that deletes an account. It comes before anything of the account is erased: when it rejects, nothing has
-   * changed, the account stands with all it holds, and the next try calls `again` first. Resolves `true` once somebody was
-   * told, after which the way in asks the learner once more at the next sign-in, and `false` for a way in with nobody to tell.
+   * changed, the account stands with all it holds, and the next try calls `again` first. A way in with nobody to tell resolves.
    */
-  revoke(account: string): Promise<boolean>;
+  revoke(account: string): Promise<void>;
   /** Deletes `account`, after `again` and `revoke`. Rejects, having deleted nothing, when it is not the account signed in: another tab may have signed somebody else in. */
   remove(account: string): Promise<void>;
 }
@@ -49,14 +48,15 @@ export interface Server {
   /** The events of one account, for sync. */
   remote(account: string): Remote;
   /**
-   * Marks the account as on its way out, which a delete does before it erases anything. From then on the server takes
-   * nothing for the account, and gives nothing of it, from any session but this one: a device that is still signed in
-   * holds a token that is good for up to an hour, and could otherwise put events back while they are erased or after
-   * the account is gone. Rejects with a `RemoteError`, or an `AccountError` when `account` is not who is signed in.
+   * Marks the account as being deleted, which a delete does before it erases anything. From then on the server takes
+   * nothing more for the account from any device: one that is still signed in holds a token that is good for up to an
+   * hour, and could otherwise put events back while they are erased or after the account is gone. The mark is never
+   * taken away, so from here the account can only be finished deleting. An account already marked is left as it is.
+   * Rejects with a `RemoteError`, or an `AccountError` when `account` is not who is signed in.
    */
-  close(account: string): Promise<void>;
-  /** Takes that mark away, for an account whose delete stopped and that still stands. No mark is no error. Rejects with a `RemoteError`. */
-  reopen(account: string): Promise<void>;
+  mark(account: string): Promise<void>;
+  /** True when the account is marked as being deleted. Rejects with a `RemoteError`. */
+  marked(account: string): Promise<boolean>;
   /** Deletes every event the server holds for the account. Rejects with a `RemoteError`. */
   erase(account: string): Promise<void>;
 }

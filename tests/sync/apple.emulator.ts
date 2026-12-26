@@ -84,8 +84,7 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     const alice = await it.server.identity.signIn();
     await it.server.identity.again(alice);
     expect(it.shown()).toBe(2);
-    // It says Apple was told, which is what a delete that stops after this goes by.
-    expect(await it.server.identity.revoke(alice)).toBe(true);
+    await it.server.identity.revoke(alice);
     // Apple is told while the account still stands, so whatever comes between this and the delete can still be put back.
     expect(it.server.identity.current()).toBe(alice);
     await it.server.identity.remove(alice);

@@ -69,7 +69,7 @@ export function youSays(state: AccountState): string {
   if (state.status === 'signed-out' || state.status === 'signing-in') return 'No account yet';
   if (state.status !== 'signed-in') return '';
   if (state.sync === 'asking') return 'A question about your account';
-  if (state.halted) return "Your account wasn't deleted";
+  if (state.sync === 'leaving') return "Deleting your account didn't finish";
   return state.lasting ? 'A problem with your account' : '';
 }
 

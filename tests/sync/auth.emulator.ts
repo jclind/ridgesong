@@ -134,8 +134,7 @@ describe('an account on Firebase', () => {
     await expect(phone.identity.remove('somebody-else')).rejects.toMatchObject({ why: 'failed' });
     expect(phone.identity.current()).toBe(alice);
     await phone.identity.again(alice);
-    // The emulators' way has nobody to tell, and says so.
-    expect(await phone.identity.revoke(alice)).toBe(false);
+    await phone.identity.revoke(alice);
     await phone.identity.remove(alice);
     expect(phone.identity.current()).toBeNull();
     // With no session on the device there is nobody to ask about.
@@ -165,35 +164,30 @@ describe('an account on Firebase', () => {
     expect(await held(alice)).toEqual([]);
   });
 
-  it('marks the account as on its way out with the time its own token gives, which shuts out the device that signed in before and lets the one deleting through', async () => {
+  it('marks the account as being deleted with the sign-in the delete has just made, and from then on no device adds to it while any of them can finish the erase', async () => {
     const [phone, laptop] = [await device('alice'), await device('alice')];
     const alice = await laptop.identity.signIn();
     await phone.identity.signIn();
     await laptop.remote(alice).push([made('one')]);
-    // A token's sign-in time is in whole seconds, and signing in again has to give a later one than the laptop's.
-    await new Promise((resolve) => setTimeout(resolve, 1100));
+    expect(await phone.marked(alice)).toBe(false);
     await phone.identity.again(alice);
     await phone.identity.revoke(alice);
-    await phone.close(alice);
-    // The laptop's token is as good as ever. It reads nothing and adds nothing.
+    // The real token's sign-in time is what the rules read, and it is a moment old.
+    await phone.mark(alice);
+    expect(await laptop.marked(alice)).toBe(true);
+    // Neither device adds anything, and both still read.
     await refused(laptop.remote(alice).push([made('late')]));
-    await refused(laptop.remote(alice).pull(null, 10));
-    await refused(laptop.remote(alice).latest());
-    // Nor can it take the mark away, or mark the account as its own to delete.
-    await refused(laptop.reopen(alice));
-    await refused(laptop.close(alice));
-    // The phone reads what is there and erases it.
-    expect((await phone.remote(alice).pull(null, 10)).map(({ event }) => event?.event.id)).toEqual(['one']);
-    await phone.erase(alice);
+    await refused(phone.remote(alice).push([made('late')]));
+    expect((await laptop.remote(alice).pull(null, 10)).map(({ event }) => event?.event.id)).toEqual(['one']);
+    // Marked already is no error, and the laptop can finish the erase the phone began.
+    await laptop.mark(alice);
+    await laptop.erase(alice);
     expect(await held(alice)).toEqual([]);
     await refused(laptop.remote(alice).push([made('after')]));
     expect(await held(alice)).toEqual([]);
-    // The delete stops there and the account stays: the phone takes the mark away, and the laptop is let in again.
-    await phone.reopen(alice);
-    await laptop.remote(alice).push([made('back')]);
-    expect(await held(alice)).toEqual(['eback']);
-    // Nobody marks an account that is not the one signed in.
-    await expect(phone.close('somebody-else')).rejects.toMatchObject({ why: 'failed' });
+    // Nobody marks, or looks for the mark of, an account that is not the one signed in.
+    await expect(phone.mark('somebody-else')).rejects.toMatchObject({ why: 'failed' });
+    await refused(phone.marked('somebody-else'));
   });
 
   it("can't ask whether the account stands when the server is out of reach, and says so", async () => {

@@ -24,6 +24,8 @@ export const SESSION_KEY = 'ridgesong.standin.session';
 export const EVENTS_PREFIX = 'ridgesong.standin.events.';
 /** Accounts that were deleted, so the same learner is somebody new after. */
 export const GONE_KEY = 'ridgesong.standin.gone';
+/** Accounts marked as being deleted. Nothing is added to one from then on, and the mark is never taken away. */
+export const LEAVING_KEY = 'ridgesong.standin.leaving';
 /** What a try link asked to go wrong, kept for the tab. */
 export const FAULTS_KEY = 'ridgesong.standin.faults';
 /** Which learner the made-up way in signs in, kept for the tab. Left out, `first`. */
@@ -87,6 +89,7 @@ export function standInServer(page: StandInPage): Server {
   };
   const who = () => page.sessionStorage.getItem(APPLE_KEY) ?? 'first';
   const held = (uid: string) => json<Held[]>(page.localStorage.getItem(EVENTS_PREFIX + uid), []);
+  const leaving = () => json<string[]>(page.localStorage.getItem(LEAVING_KEY), []);
   /** The account's events, as the rules let this page at them: only while it is signed in as that account. */
   const allowed = (uid: string) => {
     const fault = faults().sync;
@@ -98,6 +101,8 @@ export function standInServer(page: StandInPage): Server {
     push(list) {
       return Promise.resolve().then(() => {
         allowed(uid);
+        // Nothing is added to an account that is marked as being deleted.
+        if (leaving().includes(uid)) throw new RemoteError('refused');
         const events = held(uid);
         const at = Date.now();
         for (const { course, event } of list) if (!events.some(({ id }) => id === event.id)) events.push({ id: event.id, course, text: JSON.stringify(event), at });
@@ -161,8 +166,8 @@ export function standInServer(page: StandInPage): Server {
       again(asked) {
         return current() === asked ? Promise.resolve() : Promise.reject(new AccountError('failed'));
       },
-      // The stand-in has nobody to tell, and says it told, as Apple's way does, so the pages after a delete that stops can be tried.
-      revoke: (asked) => (current() === asked ? Promise.resolve(true) : Promise.reject(new AccountError('failed'))),
+      // The stand-in has nobody to tell.
+      revoke: (asked) => (current() === asked ? Promise.resolve() : Promise.reject(new AccountError('failed'))),
       remove(asked) {
         const fault = faults().remove;
         if (fault) return Promise.reject(new AccountError(fault));
@@ -174,9 +179,13 @@ export function standInServer(page: StandInPage): Server {
       },
     },
     remote,
-    // The stand-in has one device and one session, so there is nobody to shut out.
-    close: () => Promise.resolve(),
-    reopen: () => Promise.resolve(),
+    // The stand-in's mark, which its own pushes are refused by, as the rules refuse them.
+    mark(uid) {
+      if (current() !== uid) return Promise.reject(new AccountError('failed'));
+      if (!leaving().includes(uid)) page.localStorage.setItem(LEAVING_KEY, JSON.stringify([...leaving(), uid]));
+      return Promise.resolve();
+    },
+    marked: (uid) => Promise.resolve(leaving().includes(uid)),
     erase(uid) {
       return Promise.resolve().then(() => {
         allowed(uid);
@@ -242,8 +251,8 @@ export interface StandInSetup {
   readonly faults?: Faults;
   /** True for a save that has already gone wrong on enough days to be shown. With `faults.sync` it shows at once. */
   readonly lasting?: boolean;
-  /** True for a delete that stopped after Apple was told, on an earlier visit. */
-  readonly halted?: boolean;
+  /** True for an account that is marked as being deleted, by a delete that didn't finish. */
+  readonly leaving?: boolean;
   /** True for a delete that didn't finish and left nobody signed in. */
   readonly undeleted?: boolean;
 }
@@ -262,7 +271,7 @@ export const STAND_IN_STATES: Readonly<Record<string, StandInSetup>> = {
   ask: { signedIn: true, joined: 'somebody-else' },
   'signin-fails': { faults: { signIn: 'offline' } },
   'delete-fails': { signedIn: true, faults: { remove: 'offline' } },
-  halted: { signedIn: true, halted: true },
+  leaving: { signedIn: true, leaving: true },
   undeleted: { undeleted: true },
 };
 
@@ -287,7 +296,7 @@ export function resetStandIn(page: ResetPage, setup: StandInSetup = {}): void {
     page.localStorage.setItem(SESSION_KEY, account);
     page.localStorage.setItem(ACCOUNT_KEY, account);
     // Days long past: only how many there are is counted.
-    if (setup.halted) page.localStorage.setItem(HALT_KEY, JSON.stringify({ account, told: true }));
+    if (setup.leaving) page.localStorage.setItem(LEAVING_KEY, JSON.stringify([account]));
     if (setup.lasting) page.localStorage.setItem(TROUBLE_KEY, JSON.stringify({ account, kind: 'refused', days: Array.from({ length: LASTING_DAYS }, (_, day) => `2000-01-0${day + 1}`) }));
   }
 }

@@ -203,7 +203,7 @@ function fakeSound(): Sound {
 
 const fakeHaptics: Haptics = { tap: () => {}, notify: () => {}, play: () => {}, stop: () => {} };
 
-function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain' | 'stay'>> = {}) {
+function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
   let current = initial;
   const listeners = new Set<() => void>();
   const set = (next: AccountState) => {
@@ -218,7 +218,6 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
     signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
     join: overrides.join ?? (() => Promise.resolve()),
     remove: overrides.remove ?? (async () => (set({ status: 'signed-out' }), { ok: true })),
-    stay: overrides.stay ?? (() => {}),
     subscribe(changed) {
       listeners.add(changed);
       return () => void listeners.delete(changed);

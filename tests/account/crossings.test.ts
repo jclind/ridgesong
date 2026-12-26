@@ -650,8 +650,10 @@ describe('a tab that loads, a delete that syncs first, and a session already ove
 
     lateDelete.release();
     await removing;
-    await tab3.synced();
-    expect(w.held('uid-alice')).toEqual(tab1.ids());
+    // The delete failed after it marked the account. Every tab says it didn't finish, and none starts a sync or sends anything.
+    await until(() => tab1.sync() === 'leaving' && tab2.sync() === 'leaving' && tab3.sync() === 'leaving', "every tab to say the delete didn't finish");
+    expect(tab3.starts).toEqual([]);
+    expect(w.held('uid-alice')).toEqual([]);
     tab1.account.stop();
     tab2.account.stop();
     tab3.account.stop();
@@ -735,7 +737,7 @@ describe("a sign-in in one tab while another tab's change is under way", () => {
     tab2.account.stop();
   });
 
-  it('leaves a delete that then fails able to put back what it erased: the account stands, signed in, with every event on the server again', async () => {
+  it("leaves a delete that then fails where it stopped: the account stands, marked, with both tabs saying it didn't finish and nothing put back", async () => {
     const { w, browser, sharedAuth, pauseErase, tab1, tab2, removing } = await midDelete();
     await tab2.account.signIn();
     // The erase goes through and the delete of the account itself does not.
@@ -743,10 +745,12 @@ describe("a sign-in in one tab while another tab's change is under way", () => {
     pauseErase.release();
     expect(await removing).toEqual({ ok: false, why: 'offline' });
     sharedAuth.fail.remove = null;
-    // Things are as they were: the hint names the account, tab 1 is signed in, and sync puts the erased events back.
+    // The hint names the account again, and both tabs are signed in to it with its delete to finish. What was erased stays erased.
     expect(browser.items.get(ACCOUNT_KEY)).toBe('uid-alice');
-    expect(tab1.account.state().status).toBe('signed-in');
-    await until(() => w.held('uid-alice').length === 2, 'the erased events to go back to the server');
+    await until(() => tab1.sync() === 'leaving' && tab2.sync() === 'leaving', "both tabs to say the delete didn't finish");
+    await rest();
+    expect(w.held('uid-alice')).toEqual([]);
+    expect(w.marked('uid-alice')).toBe(true);
     tab1.account.stop();
     tab2.account.stop();
   });

@@ -90,9 +90,8 @@ export function removeSaid(why: AccountFailure): string | null {
   if (why === 'cancelled') return null;
   return why === 'offline' ? "Couldn't delete your account. Check your connection, then try again." : "Couldn't delete your account. Try again.";
 }
-/** What You says while a delete that stopped partway has not been answered, and its two answers. */
-export const HALTED = "Your account wasn't deleted. Keep it, or try again?";
-export const HALTED_STAY = 'Keep my account';
-export const HALTED_DELETE = 'Delete account';
+/** What You says of an account that is marked as being deleted, whose delete didn't finish, and the one thing to do about it. */
+export const LEAVING = "Deleting your account didn't finish.";
+export const LEAVING_FINISH = 'Finish deleting';
 /** What You says by the button that signs in, after a delete that didn't finish and left nobody signed in. */
 export const UNDELETED = "Your account wasn't deleted. Sign in to finish deleting it.";

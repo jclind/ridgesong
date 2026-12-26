@@ -355,7 +355,7 @@ describe('a delete crossed by something else', () => {
     expect(w.held('uid-alice')).toEqual([]);
   });
 
-  it('woke() during an erase that fails partway does not leave erased events missing from the server', async () => {
+  it('woke() during an erase that fails partway starts no sync: the account is marked, and nothing is sent back to it', async () => {
     const w = world();
     const pauseErase = gate();
     const phone = await openTab(w, {
@@ -376,15 +376,18 @@ describe('a delete crossed by something else', () => {
 
     const removing = phone.account.remove();
     await pauseErase.arrived;
-    // Page wakes while erase is in flight; sync starts, pulls pre-erase events, and re-writes `sent`.
+    // Page wakes while erase is in flight. No sync starts for an account that is being deleted.
     phone.wake();
     await rest();
     pauseErase.release();
 
     expect(await removing).toEqual({ ok: false, why: 'offline' });
-    await phone.synced();
-    // Contract: failed delete puts back on the server whatever the delete took off.
-    expect(w.held('uid-alice')).toEqual(phone.ids());
+    expect(phone.sync()).toBe('leaving');
+    phone.wake();
+    await rest();
+    // Contract: there is no way back from the mark. What the erase took stays gone, and nothing starts.
+    expect(w.held('uid-alice')).toHaveLength(1);
+    expect(phone.starts).toEqual(['uid-alice']);
   });
 
   it('a sign-out in another tab during erase is not mistaken for a completed delete', async () => {
@@ -448,7 +451,7 @@ describe('a delete crossed by something else', () => {
     expect(w.uidOf('bob')).toBe('uid-bob');
   });
 
-  it('a failed delete on one device loses another device\'s already-pushed events from the server permanently', async () => {
+  it("a delete that fails after the mark puts nothing back, and the device that tried holds what every device had sent", async () => {
     const w = world();
     const phone = await openTab(w, { who: 'alice' });
     const laptop = await openTab(w, { who: 'alice' });
@@ -466,16 +469,17 @@ describe('a delete crossed by something else', () => {
     // Phone attempts delete; erase wipes server events and then identity.remove fails.
     phone.server.fail.remove = 'failed';
     expect(await phone.account.remove()).toEqual({ ok: false, why: 'failed' });
-    await phone.synced();
+    expect(phone.sync()).toBe('leaving');
+    // The last sync before the mark brought the laptop's event, so the phone holds everything the account did.
+    expect(phone.ids()).toEqual(laptop.ids());
 
-    // Laptop wakes and syncs. Contract: failed delete puts back on the server whatever the delete took off.
+    // Laptop wakes. Contract: the account can only be finished deleting, so nothing goes back to the server.
     laptop.wake();
     await rest();
-    expect(w.held('uid-alice')).toEqual(laptop.ids());
-    expect(w.held('uid-alice')).toHaveLength(2);
+    expect(w.held('uid-alice')).toEqual([]);
   });
 
-  it('two tabs on one device: a failed delete in Tab 1 does not put back erased events if Tab 2 writes sync memory mid-delete', async () => {
+  it('two tabs on one device: after a failed delete in Tab 1, neither tab sends anything back, whatever Tab 2 wrote mid-delete', async () => {
     const w = world();
     const browser = sharedStorage();
     const storeOrigin = origin();
@@ -509,10 +513,10 @@ describe('a delete crossed by something else', () => {
     pauseErase.release();
 
     expect(await removing).toEqual({ ok: false, why: 'offline' });
-    await tab1.synced();
+    await until(() => tab1.sync() === 'leaving' && tab2.sync() === 'leaving', "both tabs to say the delete didn't finish");
     await rest();
-    // Both original events must be back on the server!
-    expect(w.held('uid-alice')).toEqual(tab1.ids());
+    // The erase took one of the two, and it stays gone.
+    expect(w.held('uid-alice')).toHaveLength(1);
   });
 });
 

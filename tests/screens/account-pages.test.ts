@@ -10,7 +10,7 @@ import { webReminders } from '../../src/core/web';
 import { THEORY } from '../../src/courses';
 import { createFakeClock } from '../../src/dev/clocks';
 import { offerPage } from '../../src/lesson-end/offer';
-import { ASKS_AGAIN, HALTED, UNDELETED, removeSaid } from '../../src/offer/words';
+import { ASKS_AGAIN, LEAVING, UNDELETED, removeSaid } from '../../src/offer/words';
 import { esc } from '../../src/shell/parts';
 import { footMarkup, settingsMount } from '../../src/settings';
 import { createHost } from '../../src/shell/host';
@@ -252,7 +252,7 @@ function fakeSound(): Sound {
 
 const fakeHaptics: Haptics = { tap: () => {}, notify: () => {}, play: () => {}, stop: () => {} };
 
-function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain' | 'stay'>> = {}) {
+function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
   let current = initial;
   const listeners = new Set<() => void>();
   const set = (next: AccountState) => {
@@ -267,7 +267,6 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
     signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
     join: overrides.join ?? (() => Promise.resolve()),
     remove: overrides.remove ?? (async () => (set({ status: 'signed-out' }), { ok: true })),
-    stay: overrides.stay ?? (() => {}),
     subscribe(changed) {
       listeners.add(changed);
       return () => void listeners.delete(changed);
@@ -597,38 +596,58 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     host.dispose();
   });
 
-  it('You says a delete stopped after Apple was told, with the two answers, and says nothing once the learner keeps the account', () => {
+  it("You says a delete didn't finish, with the one button that finishes it: the tap deletes from inside it, says what went wrong, and says the account is deleted when it is", async () => {
     const doc = new MiniDocument();
     const el = new MiniElement('div', doc);
     const clock = createFakeClock(NOW);
-    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
-    let stays = 0;
-    const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok', halted: true }, {
-      stay: () => {
-        stays += 1;
-        set({ status: 'signed-in', id: 'alice', sync: 'ok' });
+    const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };
+    const live = createLive(lines, clock);
+    const leaving: AccountState = { status: 'signed-in', id: 'alice', sync: 'leaving' };
+    let answer: (result: AccountResult) => void = () => {};
+    let taps = 0;
+    const { account, set } = fakeAccount(leaving, {
+      remove: () => {
+        taps += 1;
+        return new Promise<AccountResult>((resolve) => (answer = resolve));
       },
     });
-    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}${'params' in to && to.params && 'page' in to.params ? `?page=${to.params.page}` : ''}` }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
-    expect(el.innerHTML).toContain(esc(HALTED));
-    expect(el.innerHTML).toContain('<a id="redelete" href="#/settings?page=delete">Delete account</a>');
-    expect(youSays(account.state())).toBe("Your account wasn't deleted");
-    el.clickId('stay');
-    expect(stays).toBe(1);
-    expect(el.innerHTML).not.toContain('id="stay"');
-    expect(el.innerHTML).not.toContain("wasn't deleted");
+    expect(el.innerHTML).toContain(`<p>${esc(LEAVING)}</p><div class="acts99"><button type="button" id="finish">Finish deleting</button></div>`);
+    expect(el.innerHTML).not.toContain('Keep my account');
+    expect(youSays(account.state())).toBe("Deleting your account didn't finish");
+    // The tap deletes before anything else happens, and a second tap meanwhile does nothing.
+    el.clickId('finish');
+    expect(taps).toBe(1);
+    expect(el.innerHTML).toContain('<button type="button" id="finish" disabled>');
+    el.clickId('finish');
+    expect(taps).toBe(1);
+    // It failed: the page says so under the button, and the button is there to try again.
+    answer({ ok: false, why: 'offline' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(el.innerHTML).toContain(`<p class="said99" id="finish-said">${esc(removeSaid('offline') ?? '')}</p>`);
+    expect(el.innerHTML).toContain('<button type="button" id="finish">');
+    // It went through: nobody is signed in, the box is gone, and a screen reader hears what happened.
+    el.clickId('finish');
+    set({ status: 'signed-out' });
+    answer({ ok: true });
+    await Promise.resolve();
+    await Promise.resolve();
+    clock.advance(LIVE_GAP + 10);
+    expect(el.innerHTML).not.toContain('id="finish"');
+    expect(lines.polite.textContent).toContain('Account deleted. Your progress is still in this browser.');
     host.dispose();
   });
 
   it('a delete that fails says so and stays on its page, and one that ends signed out goes to You, which says so by the button', async () => {
-    for (const ends of ['halted', 'signed-out'] as const) {
+    for (const ends of ['leaving', 'signed-out'] as const) {
       const doc = new MiniDocument();
       const el = new MiniElement('div', doc);
       const clock = createFakeClock(NOW);
       const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };
       const live = createLive(lines, clock);
-      const after: AccountState = ends === 'halted' ? { status: 'signed-in', id: 'alice', sync: 'ok', halted: true } : { status: 'signed-out', undeleted: true };
+      const after: AccountState = ends === 'leaving' ? { status: 'signed-in', id: 'alice', sync: 'leaving' } : { status: 'signed-out', undeleted: true };
       const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok' }, { remove: async () => (set(after), { ok: false, why: 'failed' }) });
       const said = createHandoff<string>();
       const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true), said });
@@ -649,7 +668,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       await Promise.resolve();
       await Promise.resolve();
       clock.advance(LIVE_GAP + 10);
-      if (ends === 'halted') {
+      if (ends === 'leaving') {
         expect(asked).toEqual([]);
         // The page says what failed and no more. What the learner is asked is on You.
         expect(el.children.map((child) => child.innerHTML).join('')).toContain(`>${esc(removeSaid('failed') ?? '')}<`);

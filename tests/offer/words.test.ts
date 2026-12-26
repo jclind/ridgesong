@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { APPLE, APPLE_LOGO_MARK, appleButton, showsAppleLogo } from '../../src/offer/apple';
-import { ASK_NO, ASK_YES, HALTED, HALTED_DELETE, HALTED_STAY, SIGNED_IN, UNDELETED, askLine, askTitle, countedLine, offerWords, offersAccount, onlyLine, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
+import { ASK_NO, ASK_YES, LEAVING, LEAVING_FINISH, SIGNED_IN, UNDELETED, askLine, askTitle, countedLine, offerWords, offersAccount, onlyLine, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
 
 describe('the push to make an account', () => {
   it('says where progress is in one line on the You page, whose blocks already show the numbers', () => {
@@ -123,9 +123,9 @@ describe('what the account pages say', () => {
     expect(removeSaid('cancelled')).toBeNull();
     expect(removeSaid('offline')).toBe("Couldn't delete your account. Check your connection, then try again.");
     expect(removeSaid('failed')).toBe("Couldn't delete your account. Try again.");
-    // A delete that stopped partway is asked about on You, in one short line each way it can end.
-    expect(HALTED).toBe("Your account wasn't deleted. Keep it, or try again?");
-    expect([HALTED_STAY, HALTED_DELETE]).toEqual(['Keep my account', 'Delete account']);
+    // A delete that didn't finish is said on You, in one short line each way it can leave the learner.
+    expect(LEAVING).toBe("Deleting your account didn't finish.");
+    expect(LEAVING_FINISH).toBe('Finish deleting');
     expect(UNDELETED).toBe("Your account wasn't deleted. Sign in to finish deleting it.");
   });
 
@@ -136,9 +136,8 @@ describe('what the account pages say', () => {
       pushHead({ lessons: 1, streak: 0 }),
       ...[0, 1, 2].flatMap((cards) => Object.values(offerWords({ cards }))),
       ...(['offline', 'failed'] as const).flatMap((why) => [signInSaid(why), removeSaid(why)]),
-      HALTED,
-      HALTED_STAY,
-      HALTED_DELETE,
+      LEAVING,
+      LEAVING_FINISH,
       UNDELETED,
       ASK_YES,
       ASK_NO,

@@ -270,7 +270,7 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     tabWin.close();
   });
 
-  it('stop() called during a failing remove() preserves the ~<id> mark so the next visit recovers the erased events', async () => {
+  it('stop() called during a failing remove() preserves the ~<id> mark so the next visit comes back as the account, with its delete to finish', async () => {
     const w = world();
     const browser = sharedStorage();
     const storeOrigin = origin();
@@ -304,11 +304,12 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     // Alice's account still exists on the server with half her events gone: the mark must NOT be cleared to null.
     expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
 
-    // The next visit must open signed in as Alice and restore both events to the server.
+    // The next visit must open signed in as Alice. Her account is marked, so the page says the delete didn't finish, and nothing is put back.
     const next = await openTab(w, { browser, storeOrigin, locks, who: 'alice', session: 'uid-alice' });
     expect(next.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
-    await next.synced();
-    expect(w.held('uid-alice')).toHaveLength(2);
+    await until(() => next.sync() === 'leaving', "the page to say the delete didn't finish");
+    expect(w.held('uid-alice')).toHaveLength(1);
+    expect(next.starts).toEqual([]);
     next.account.stop();
   });
 

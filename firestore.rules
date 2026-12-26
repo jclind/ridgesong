@@ -7,44 +7,39 @@ rules_version = '2';
 // account itself. src/sync/firestore.ts writes and deletes them, and
 // tests/sync/rules.emulator.ts holds these rules.
 //
-// A device that is still signed in holds a token that is good for up to an hour after its
-// account is deleted. So Delete account first writes a mark, leaving/{uid}, and from then on
-// the events are shut to every session but the one that is deleting.
+// Deleting an account is one way. Delete account first writes a mark, leaving/{uid}, and
+// from then on nothing is added to the account's events by anyone: a device that is still
+// signed in holds a token that is good for up to an hour, and without the mark it could put
+// events back while they are erased or after the account is gone. The mark is never changed
+// or taken away, so a marked account can only be finished deleting.
 service cloud.firestore {
   match /databases/{database}/documents {
-    // The mark of an account on its way out. It holds the sign-in time of the session that is
-    // deleting, in seconds as the token has it, and the server's time, and nothing else. Only
-    // that session, or one that signed in after it, may write it or take it away, so a device
-    // signed in from before can do neither. Like the events, it is only a learner's who
-    // signed in with Apple. Nobody reads it but these rules.
+    // The mark of an account that is being deleted. It holds the server's time and nothing
+    // else. Only the learner writes it, once, and only within five minutes of signing in,
+    // which a delete always is, since it shows the way in again first: a device left signed
+    // in can't mark an account it could not go on to delete. The learner's devices may look
+    // for it. Nobody changes it and nobody removes it.
     match /leaving/{uid} {
       function own() {
         return request.auth != null && request.auth.uid == uid
           && request.auth.token.firebase.sign_in_provider == 'apple.com';
       }
-      function marks() {
-        let data = request.resource.data;
-        return data.keys().hasOnly(['t', 'at']) && data.keys().hasAll(['t', 'at'])
-          && data.t == request.auth.token.auth_time
-          && data.at == request.time;
-      }
-      allow create: if own() && marks();
-      allow update: if own() && marks() && request.auth.token.auth_time >= resource.data.t;
-      allow delete: if own() && (resource == null || request.auth.token.auth_time >= resource.data.t);
+      allow get: if own();
+      allow create: if own()
+        && request.auth.token.auth_time * 1000 > request.time.toMillis() - 300000
+        && request.resource.data.keys().hasOnly(['at']) && request.resource.data.keys().hasAll(['at'])
+        && request.resource.data.at == request.time;
     }
     match /learners/{uid}/events/{id} {
       function owner() {
         return request.auth != null && request.auth.uid == uid
           && request.auth.token.firebase.sign_in_provider == 'apple.com';
       }
-      // True while the account is marked as on its way out, for every session but the one
-      // that marked it. A mark is good for a day, which is well past the hour a token lasts,
-      // so one left behind by a delete that stopped shuts nobody out for longer.
-      function shut() {
-        let mark = /databases/$(database)/documents/leaving/$(uid);
-        return exists(mark)
-          && get(mark).data.t != request.auth.token.auth_time
-          && request.time < get(mark).data.at + duration.value(1, 'd');
+      // True once the account is marked as being deleted. Nothing is added to it from then
+      // on. Its events can still be read and deleted, which is how any of the learner's
+      // devices finishes the delete.
+      function marked() {
+        return exists(/databases/$(database)/documents/leaving/$(uid));
       }
       // A day as a number, 20261223, in UTC.
       function dayNumber(time) {
@@ -63,9 +58,9 @@ service cloud.firestore {
           && data.t == request.time
           && id.matches('^e[A-Za-z0-9_-]{1,48}$');
       }
-      allow read: if owner() && !shut();
-      allow create: if owner() && !shut() && wellFormed();
-      allow update: if owner() && !shut() && wellFormed()
+      allow read: if owner();
+      allow create: if owner() && !marked() && wellFormed();
+      allow update: if owner() && !marked() && wellFormed()
         && request.resource.data.c == resource.data.c && request.resource.data.d == resource.data.d && request.resource.data.e == resource.data.e;
       allow delete: if owner();
     }

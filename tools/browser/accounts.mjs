@@ -30,6 +30,9 @@
  * 9. Two tabs of one browser, the second in the middle of a lesson. When the first signs in,
  *    signs out, or deletes the account, the second loads again and starts from what is
  *    saved: on the same question, with every answer kept, as whoever is signed in then.
+ * 10. A delete that stops after the account is marked, with the request that removes the
+ *    account dropped. The account stands, marked, with its events erased, You says the delete
+ *    didn't finish, nothing played after is sent, and Finish deleting ends it.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -445,6 +448,77 @@ const pair = [];
   await until(() => two.has('#apple'), 'You, in the second tab, with nobody signed in');
   note(deleted.same && deleted.loads === 2 && deleted.hint === null && same(left.server, []) && !left.accounts.includes(carol) && left.device > was.held.length, 'two tabs, deleting the account: the other tab loads again for the delete and for its end, on the same question with every answer kept, and ends signed out with nothing put back on the server', [`it is at ${said(now)}`, `loads: ${deleted.loads}`, `the server holds ${left.server.length}, the device ${left.device}`]);
   await one.chrome.close();
+}
+
+// 10. A delete that stops after the account is marked. There is no way back from the mark: the page says the delete
+// didn't finish, nothing is sent, and the one button finishes it.
+{
+  const tablet = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=dave#/you`);
+  pair.push(tablet);
+  await until(() => tablet.has('#apple'), 'the button that signs in');
+  await tablet.click('#apple');
+  await tablet.signedIn();
+  const dave = await tablet.stored('ridgesong.account');
+  const before = await ids(tablet);
+  await until(async () => same(await held(dave), before), 'what was played to reach the server', 20_000);
+  /** The mark of an account that is being deleted, read past the rules. */
+  const marked = async () => (await fetch(`${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents/leaving/${dave}`, { headers: owner })).status === 200;
+  // The request that removes the account gets no answer, as on a connection that drops just then. Everything before it goes through.
+  await tablet.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*accounts:delete*' }] });
+  let failing = true;
+  const dropped = (async () => {
+    const seen = new Set();
+    while (failing) {
+      const paused = tablet.tab.events.find((event) => event.method === 'Fetch.requestPaused' && !seen.has(event.params.requestId));
+      if (!paused) {
+        await sleep(50);
+        continue;
+      }
+      seen.add(paused.params.requestId);
+      // The browser asks first whether it may send. That is let through, and the request itself is dropped.
+      if (paused.params.request.method !== 'POST') await tablet.tab.send('Fetch.continueRequest', { requestId: paused.params.requestId });
+      else await tablet.tab.send('Fetch.failRequest', { requestId: paused.params.requestId, errorReason: 'ConnectionFailed' });
+    }
+  })();
+  await tablet.go('#/settings?page=delete');
+  await until(() => tablet.text('.lead79'), 'the page that asks');
+  await tablet.click('#delete');
+  const said = await until(() => tablet.text('#said'), 'the page to say the delete failed', 40_000);
+  await tablet.go('#/you');
+  await until(() => tablet.has('#finish'), "You, saying the delete didn't finish", 20_000);
+  const box = await tablet.tab.evaluate('return { line: document.querySelector(".warn99 p")?.textContent ?? null, button: document.querySelector("#finish")?.textContent ?? null, keep: document.body.textContent.includes("Keep my account"), dot: document.querySelector("#tab-you")?.getAttribute("aria-label") ?? null }');
+  // Something played now stays on the device: nothing syncs for an account that is marked.
+  await tablet.go('#/');
+  await until(() => tablet.tab.evaluate('const el = document.querySelector("#start"); return Boolean(el && !el.closest("[inert]") && getComputedStyle(el).opacity !== "0")'), 'home');
+  await sleep(600);
+  await tablet.me.press('#start');
+  await until(async () => (await tablet.tab.evaluate('return location.hash')).startsWith('#/lesson?'), 'the lesson', 20_000);
+  await sleep(700);
+  if (await tablet.has('.newidea')) {
+    await tablet.me.press('#go');
+    await until(() => tablet.has('.go12 #go:disabled'), 'question 1');
+    await sleep(500);
+  }
+  await tablet.me.answer(true);
+  await until(async () => (await ids(tablet)).length > before.length, 'the answer to be saved', 15_000);
+  await sleep(1500);
+  const stopped = { server: await held(dave), marked: await marked(), stands: (await accounts()).includes(dave), device: (await ids(tablet)).length };
+  note(
+    said === "Couldn't delete your account. Check your connection, then try again." && box.line === "Deleting your account didn't finish." && box.button === 'Finish deleting' && !box.keep && box.dot === "You. Deleting your account didn't finish" && same(stopped.server, []) && stopped.marked && stopped.stands && stopped.device > before.length,
+    "a delete that stops after the account is marked: the page says it couldn't delete, You says the delete didn't finish with one button, the account stands marked with its events erased, and nothing played after is sent",
+    [`the page said: ${said}`, `You said: ${JSON.stringify(box)}`, `after: ${JSON.stringify({ ...stopped, server: stopped.server.length })}`],
+  );
+  // The connection is back. Finish deleting removes the account, and the mark stays on the server.
+  failing = false;
+  await dropped;
+  await tablet.tab.send('Fetch.disable');
+  await tablet.go('#/you');
+  await until(() => tablet.has('#finish'), 'You again');
+  await tablet.click('#finish');
+  await until(() => tablet.has('#apple'), 'You, with the account gone', 40_000);
+  const done = { server: await held(dave), marked: await marked(), stands: (await accounts()).includes(dave), device: (await ids(tablet)).length, keys: await tablet.keys(), joined: await tablet.stored('ridgesong.sync') };
+  note(same(done.server, []) && done.marked && !done.stands && done.device === stopped.device && same(done.keys, ['ridgesong.sync']) && done.joined === '', 'Finish deleting removes the account, leaves its mark on the server and the progress on the device, and leaves the device joined to nobody', [`after: ${JSON.stringify({ ...done, server: done.server.length })}`]);
+  await tablet.chrome.close();
 }
 
 const errors = [...phone.tab.errors, ...laptop.tab.errors, ...site.tab.errors, ...pair.flatMap((each) => each.tab.errors)];

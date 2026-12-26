@@ -15,7 +15,7 @@ import type { CarriedEvent, Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import type { SyncDevice, SyncMemory, SyncOptions } from '../../src/sync';
-import { eraseEvents, firestoreRemote, liftLeaving, markLeaving, requestsSettled, TEXT_LIMIT, TIME_LIMIT } from '../../src/sync/firestore';
+import { eraseEvents, firestoreRemote, isLeaving, markLeaving, requestsSettled, TEXT_LIMIT, TIME_LIMIT } from '../../src/sync/firestore';
 import type { Remote } from '../../src/sync/remote';
 import { PUSH_BATCH, SETTLE_MS } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
@@ -281,17 +281,21 @@ describe('sync on Firestore', () => {
     await expect(eraseEvents(as('bob', 9), 'bob', 2_000)).rejects.toMatchObject({ failure: 'offline' });
   });
 
-  it('marks an account as on its way out before it erases, so a device still signed in puts nothing back, during the erase or in the hour after', async () => {
-    const [THEN, NOW] = [1_800_000_000, 1_800_009_000];
-    const [phoneDb, laptopDb] = [asAt('alice', THEN), asAt('alice', NOW)];
+  it('marks an account as being deleted before it erases, so a device still signed in puts nothing back, during the erase or in the hour after', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const [phoneDb, laptopDb] = [asAt('alice', now - 86_400), asAt('alice', now - 20)];
     const [onPhone, onLaptop] = [firestoreRemote(phoneDb, 'alice'), firestoreRemote(laptopDb, 'alice')];
     await onPhone.push(Array.from({ length: 12 }, (_, index) => made(`a${index}`)));
-    await markLeaving(laptopDb, 'alice', NOW);
-    // The phone's token is as good as it was. Nothing of it gets in from here on, an event or the learner's name.
-    await expect(onPhone.push([made('late')])).rejects.toMatchObject({ failure: 'refused' });
-    await expect(onPhone.push([{ course: 'learner', event: { id: 'name', type: 'name', name: 'Sam', edit: 9, day: '2026-12-23', at: 1 } as never }])).rejects.toMatchObject({ failure: 'refused' });
-    await expect(onPhone.pull(null, 50)).rejects.toMatchObject({ failure: 'refused' });
-    await expect(onPhone.latest()).rejects.toMatchObject({ failure: 'refused' });
+    expect(await isLeaving(phoneDb, 'alice')).toBe(false);
+    await markLeaving(laptopDb, 'alice');
+    // Nothing gets in from here on, an event or the learner's name, from the phone or from the laptop that marked it.
+    for (const remote of [onPhone, onLaptop]) {
+      await expect(remote.push([made('late')])).rejects.toMatchObject({ failure: 'refused' });
+      await expect(remote.push([{ course: 'learner', event: { id: 'name', type: 'name', name: 'Sam', edit: 9, day: '2026-12-23', at: 1 } as never }])).rejects.toMatchObject({ failure: 'refused' });
+    }
+    // Either still reads what is there, and either can look for the mark.
+    expect(await onPhone.pull(null, 50)).toHaveLength(12);
+    expect(await isLeaving(phoneDb, 'alice')).toBe(true);
     // The laptop erases, with the phone still trying between its batches.
     const trying = (async () => {
       for (let tries = 0; tries < 6; tries++) await onPhone.push([made(`mid${tries}`)]).catch(() => {});
@@ -300,7 +304,7 @@ describe('sync on Firestore', () => {
     await trying;
     await expect(onPhone.push([made('after')])).rejects.toMatchObject({ failure: 'refused' });
     expect(await onLaptop.pull(null, 50)).toEqual([]);
-    // The phone's own sync says the account is refused, and holds nothing against any one event.
+    // The phone's own sync says it was refused, which is when the account looks for the mark.
     const phone = await openStore();
     phone.record('theory', answer());
     await phone.settled();
@@ -311,23 +315,25 @@ describe('sync on Firestore', () => {
     expect(await onLaptop.pull(null, 50)).toEqual([]);
   });
 
-  it('takes the mark away for an account that stays, and only a session that may: then every device is let in again', async () => {
-    const [THEN, NOW] = [1_800_000_000, 1_800_009_000];
-    const [phoneDb, laptopDb] = [asAt('alice', THEN), asAt('alice', NOW)];
-    await markLeaving(laptopDb, 'alice', NOW);
-    // Not with a time that is not the session's own, and not by the device that signed in before.
-    await expect(markLeaving(laptopDb, 'alice', THEN)).rejects.toMatchObject({ failure: 'refused' });
-    await expect(liftLeaving(phoneDb, 'alice')).rejects.toMatchObject({ failure: 'refused' });
-    await expect(firestoreRemote(phoneDb, 'alice').push([made('shut')])).rejects.toMatchObject({ failure: 'refused' });
-    // The laptop puts back what its delete took, with the mark still there, and then takes the mark away.
-    await firestoreRemote(laptopDb, 'alice').push([made('back')]);
-    await liftLeaving(laptopDb, 'alice');
-    await firestoreRemote(phoneDb, 'alice').push([made('open')]);
-    expect((await firestoreRemote(phoneDb, 'alice').pull(null, 50)).map(({ event }) => event?.event.id).sort()).toEqual(['back', 'open']);
-    // Taken away twice is no error, and out of reach it says so.
-    await liftLeaving(laptopDb, 'alice');
-    await expect(markLeaving(as('alice', 9), 'alice', NOW, 2_000)).rejects.toMatchObject({ failure: 'offline' });
-    await expect(liftLeaving(as('alice', 9), 'alice', 2_000)).rejects.toMatchObject({ failure: 'offline' });
+  it('marks an account once and for all: a second mark leaves the first, a device left signed in can write none, and any of the learner\'s devices can finish the erase', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const [phoneDb, laptopDb] = [asAt('alice', now - 86_400), asAt('alice', now - 20)];
+    await firestoreRemote(phoneDb, 'alice').push([made('one'), made('two')]);
+    // The phone signed in a day ago. It can't mark the account, which it could not go on to delete.
+    await expect(markLeaving(phoneDb, 'alice')).rejects.toMatchObject({ failure: 'refused' });
+    expect(await isLeaving(laptopDb, 'alice')).toBe(false);
+    await markLeaving(laptopDb, 'alice');
+    // Marked already: there is nothing to write, for the laptop or for the phone finishing the delete after signing in again.
+    await markLeaving(laptopDb, 'alice');
+    await markLeaving(phoneDb, 'alice');
+    // The phone finishes the erase the laptop left.
+    await eraseEvents(phoneDb, 'alice');
+    expect(await firestoreRemote(laptopDb, 'alice').pull(null, 50)).toEqual([]);
+    expect(await isLeaving(phoneDb, 'alice')).toBe(true);
+    // Nobody else's mark is theirs to look for, and out of reach both say so.
+    await expect(isLeaving(asAt('bob', now), 'alice')).rejects.toMatchObject({ failure: 'refused' });
+    await expect(markLeaving(as('alice', 9), 'alice', 2_000)).rejects.toMatchObject({ failure: 'offline' });
+    await expect(isLeaving(as('alice', 9), 'alice', 2_000)).rejects.toMatchObject({ failure: 'offline' });
   });
 
   it('lets nothing it gave up waiting for land after: a slow push lands before the erase, and a slow delete is waited out', async () => {

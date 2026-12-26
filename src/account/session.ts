@@ -40,8 +40,8 @@ export interface AccountOptions {
   readonly sync: () => Promise<SyncKit>;
   /** Forgets what sync kept of the server for one account. */
   readonly forget: (account: string) => Promise<void>;
-  /** Which account this device's progress has joined, and a way to forget it, which forgets only the account it is handed. */
-  readonly device: SyncDevice & { clear(account: string): Promise<void> };
+  /** Which account this device's progress has joined, and a way to forget it, which forgets only the account it is handed. `watch` hears another tab change it. */
+  readonly device: SyncDevice & { clear(account: string): Promise<void>; watch?(changed: () => void): () => void };
   /**
    * The ID of the account signed in on this device, kept where reading it loads nothing. It
    * is how a visit knows to load the server's code, and how a visit by a learner who never
@@ -77,8 +77,10 @@ export interface AccountOptions {
 interface Run {
   readonly account: string;
   readonly sync: Sync;
-  /** True once the server has been asked whether the account stands, after it refused this run's sync. It is asked once. */
-  refused: boolean;
+  /** True while the server is being asked about a refusal of this run's sync. One look at a time, and as many as there are refusals. */
+  looking: boolean;
+  /** Looks into a refusal, when sync says it was refused. */
+  look: () => void;
   /** True once this run's first pull and push are over. */
   synced: boolean;
   /** True while it is being worked out whether the device has anything to ask about. Until then nothing is asked. */
@@ -102,26 +104,23 @@ const settledOf = (error: unknown): Promise<void> => {
 const OK: AccountResult = { ok: true };
 
 /**
- * What a delete of `account` did before it stopped. `told`: whoever signed the learner in was told the app's access is
- * over, so the way in asks once more at the next sign-in. `asked`: the server was asked to remove the account, and only
- * then can its word that there is no such user mean this delete went through. `left`: the session ended with the
- * delete unfinished, so nobody is signed in and the account was not known to be gone. `marked`: the account was marked
- * on the server as on its way out, which shuts its events to every other device. If the account stays, the mark has to
- * be taken away, and this is how a later visit knows there is one.
+ * What a delete of `account` did before it stopped. `marked`: the account was marked on the server as being deleted,
+ * and from there it can only be finished deleting. `asked`: the server was asked to remove the account, and only then
+ * can its word that there is no such user mean this delete went through. `left`: nobody is signed in, and a delete of
+ * the account was not finished.
  */
 interface Halt {
   readonly account: string;
-  readonly told?: true;
+  readonly marked?: true;
   readonly asked?: true;
   readonly left?: true;
-  readonly marked?: true;
 }
 const haltFrom = (text: string | null): Halt | null => {
   try {
     const read: unknown = text === null ? null : JSON.parse(text);
     if (typeof read !== 'object' || read === null || !('account' in read) || typeof read.account !== 'string') return null;
     const has = (key: string) => key in read && (read as Record<string, unknown>)[key] === true;
-    return { account: read.account, ...(has('told') ? { told: true } : {}), ...(has('asked') ? { asked: true } : {}), ...(has('left') ? { left: true } : {}), ...(has('marked') ? { marked: true } : {}) };
+    return { account: read.account, ...(has('marked') ? { marked: true } : {}), ...(has('asked') ? { asked: true } : {}), ...(has('left') ? { left: true } : {}) };
   } catch {
     return null;
   }
@@ -219,15 +218,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       unhalted = { value: next };
     }
   };
-  /**
-   * Forgets what a delete of `account` wrote down, and another account's is left alone. A mark that may still be on
-   * the server is kept in mind, so it is taken away when sync next starts for them. With `gone` the account is
-   * deleted, the mark stays on the server for good, and nothing is kept.
-   */
-  const unhalt = (account: string, gone = false) => {
-    const note = haltNow();
-    if (note?.account !== account) return;
-    halt(note.marked && !gone ? { account, marked: true } : null);
+  /** Forgets what a delete of `account` wrote down. Another account's is left alone. */
+  const unhalt = (account: string) => {
+    if (haltNow()?.account === account) halt(null);
   };
 
   /**
@@ -242,10 +235,18 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const startupHint = unfinished ?? (changing(readHint()) ? null : readHint());
   /** The account signed in, as far as this page knows. */
   let who: string | null = startupHint;
+  // The hint names somebody plainly, so they are signed in, and no sign-out is owed: one written down while a delete that then
+  // failed held the session is over. Left there, it would take a later delete's mark for a learner who had signed out.
+  if (who !== null && unfinished === null && owedNow() !== null) owe(null);
   let signing = false;
   let run: Run | null = null;
   /** Why sync hasn't started for `who`, when it has a reason: the server couldn't be loaded or asked. */
-  let waiting: Exclude<AccountSync, 'starting' | 'ok' | 'asking'> | null = null;
+  let waiting: Exclude<AccountSync, 'starting' | 'ok' | 'asking' | 'leaving'> | null = null;
+  /**
+   * The account signed in here that is marked on the server as being deleted. A delete of it did not finish, on this
+   * device or another, and from the mark on it can only be finished. Nothing syncs for it meanwhile.
+   */
+  let leaving: string | null = null;
   /** Goes up whenever sync stops or the account changes, so a step that waited can tell it is out of date. */
   let turn = 0;
   /** Goes up each time somebody is taken up or leaves. The same account signed in again is another session. */
@@ -266,6 +267,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const bare = () => options.store.carried().length === 0 && options.store.problem() === null;
 
   const syncOf = (): AccountSync => {
+    if (leaving !== null && leaving === who) return 'leaving';
     if (!run) return waiting ?? 'starting';
     const problem = run.sync.problem();
     if (problem === 'other-account') return run.deciding ? 'starting' : 'asking';
@@ -322,10 +324,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     const sync = syncOf();
     // Said only while sync still says so: the days stay kept through a day offline, and a screen is shown nothing then.
     const lasting = sync === 'trouble' ? lastingOf(trouble(), who) : null;
-    // Said only once sync has started for them in this page, which is after the server said the account stands.
-    const note = haltNow();
-    const halted = run !== null && note?.told === true && note.account === who;
-    return { status: 'signed-in', id: who, sync, ...(lasting ? { lasting } : {}), ...(halted ? { halted: true } : {}) };
+    return { status: 'signed-in', id: who, sync, ...(lasting ? { lasting } : {}) };
   };
   let state = stateNow();
   const listeners = new Set<() => void>();
@@ -334,7 +333,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     const same =
       next.status === state.status &&
       (next.status !== 'signed-out' || (state.status === 'signed-out' && next.undeleted === state.undeleted)) &&
-      (next.status !== 'signed-in' || (state.status === 'signed-in' && next.id === state.id && next.sync === state.sync && next.halted === state.halted && next.lasting?.days === state.lasting?.days && next.lasting?.kind === state.lasting?.kind));
+      (next.status !== 'signed-in' || (state.status === 'signed-in' && next.id === state.id && next.sync === state.sync && next.lasting?.days === state.lasting?.days && next.lasting?.kind === state.lasting?.kind));
     if (!force && same) return;
     state = next;
     for (const changed of [...listeners]) {
@@ -417,26 +416,35 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const start = ({ server, kit }: Loaded, account: string) => {
     quit();
     const sync = kit.start(account, server.remote(account));
-    const mine: Run = { account, sync, refused: false, synced: false, deciding: false, off: () => {} };
+    const mine: Run = { account, sync, looking: false, look: () => {}, synced: false, deciding: false, off: () => {} };
     run = mine;
     waiting = null;
     const began = { account, session };
     /**
-     * The server refused this account's sync. An account being deleted on another device is shut to this one from the
-     * moment that delete marks it, while this device's token is still good for up to an hour. So the server is asked,
-     * once, whether the account stands. It is gone: this device is signed out, with its progress kept and nothing said.
+     * The server refused this account's sync. From the moment a delete marks an account nothing is added to it, while
+     * a device that is still signed in holds a token that is good for up to an hour. So this looks for the mark, each
+     * time sync says it was refused. The mark is there, and a delete on this device wrote it: the page shows the delete
+     * that didn't finish. It is there by another device's doing, or the account is gone: this device is signed out,
+     * with its progress kept and nothing said.
      */
     const refusedNow = () => {
-      if (mine.refused || sync.problem() !== 'refused' || server.identity.current() !== account) return;
-      mine.refused = true;
+      if (mine.looking || sync.problem() !== 'refused' || server.identity.current() !== account) return;
+      mine.looking = true;
       void (async () => {
         try {
+          if (await server.marked(account)) {
+            if (haltNow()?.account === account) return void inTurn(() => hold(account, began.session));
+            return void inTurn(() => settle('gone', began));
+          }
           if ((await server.identity.confirm()) !== 'stands') void inTurn(() => settle('gone', began));
         } catch {
-          // It can't be asked. The page asks again when it next comes back.
+          // It can't be asked. It is asked again at the next refusal, and when the page next comes back.
+        } finally {
+          mine.looking = false;
         }
       })();
     };
+    mine.look = refusedNow;
     const changed = () => {
       if (run !== mine) return;
       mark();
@@ -462,28 +470,20 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       changed();
     });
     changed();
-    // Sync starts only for an account that stands and is not being deleted. A mark an earlier delete left on the server goes now.
-    void lift({ server, kit }, account);
   };
 
   /**
-   * Takes away the mark a delete that stopped left on the server, for an account that stays. This device's own sync is
-   * let through with the mark there, so nothing waits on this: it is for the learner's other devices, which the mark
-   * shuts out. When it can't be done, it is tried again the next time sync starts for the account.
+   * The account is marked on the server as being deleted, and somebody is signed in to it here. Sync stops and none
+   * starts: the server takes nothing for it, and what the delete took off is not put back. The page says the delete
+   * didn't finish, and from here the account can only be finished deleting.
    */
-  const lift = async ({ server }: Loaded, account: string) => {
-    if (haltNow()?.account !== account || !haltNow()?.marked) return;
-    try {
-      await server.reopen(account);
-    } catch {
-      return;
-    }
-    const note = haltNow();
-    // A delete that started meanwhile has marked the account again, and that mark is its own to keep.
-    if (ending || note?.account !== account || !note.marked) return;
-    halt(note.told || note.asked || note.left ? { account, ...(note.told ? { told: true } : {}), ...(note.asked ? { asked: true } : {}), ...(note.left ? { left: true } : {}) } : null);
-    // A session that signed in after the mark was shut out by it, and this device's own may be one. Its sync goes again now that the mark is gone.
-    if (run?.account === account) void run.sync.now();
+  const hold = (account: string, of: number) => {
+    if (stopped || who !== account || session !== of || leaving === account) return Promise.resolve();
+    quit();
+    leaving = account;
+    waiting = null;
+    tell();
+    return Promise.resolve();
   };
 
   /**
@@ -518,7 +518,20 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       }
       if (!there) return void inTurn(() => settle('gone', asked));
       if (mine !== turn) return;
-      if (!stopped && !ending) start(got, account);
+      // A delete of the account that didn't finish, on this device or another, left it marked. A sign-in on any device lands
+      // here: nothing syncs, and the page offers to finish. A delete of this device's own wrote that down, and then the server need not be asked.
+      let marked = haltNow()?.account === account && haltNow()?.marked === true;
+      if (!marked) {
+        try {
+          marked = await got.server.marked(account);
+        } catch (error) {
+          if (mine === turn) waiting = whyOf(error) === 'offline' ? 'offline' : 'trouble';
+          return;
+        }
+      }
+      if (mine !== turn || stopped || ending) return;
+      if (marked) return void hold(account, asked.session);
+      start(got, account);
     } finally {
       if (begun === mine) begun = -1;
       tell();
@@ -532,6 +545,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     session += 1;
     who = account;
     waiting = null;
+    leaving = null;
     tell();
     void begin();
   };
@@ -547,6 +561,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     session += 1;
     who = null;
     waiting = null;
+    leaving = null;
     if (clear && was !== null) unkeep(was);
     tell();
     if (was !== null) await forget(was).catch(() => {});
@@ -563,11 +578,19 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const heard = () => {
     if (stopped) return;
     if (signing || ending || removing) return;
+    // Another tab joined the device to an account, or took it from one. A page that is asking whether to join goes by the
+    // old answer, and nothing else would tell it, so it starts over. A page that is syncing reads the record before every step.
+    if (joinedElsewhere) {
+      joinedElsewhere = false;
+      if (who !== null && run?.sync.problem() === 'other-account') return startOver();
+    }
     const now = readHint();
     if (now === seen) return;
     if (startsAs(now) === startsAs(seen)) return void (seen = now);
     startOver();
   };
+  /** True once another tab has changed which account the device's progress has joined, until this page has acted on it. */
+  let joinedElsewhere = false;
   /** Stops this page's account and loads the page again. */
   const startOver = () => {
     stop();
@@ -591,12 +614,27 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (news === 'gone') {
       // Said of one session of one account. If somebody else is signed in by now, or the same learner signed in again, it says nothing of them.
       if (!about) return;
+      /**
+       * Nothing of an account that is gone stays written down. When a delete on this device had asked the server to remove
+       * it, this is the answer that was lost: the delete went through, and the device is nobody's, as after one that ran to its end.
+       */
+      const forgotten = async () => {
+        const did = haltNow();
+        if (did?.account !== about.account) return;
+        if (did.asked) await device.clear(about.account).catch(() => {});
+        halt(null);
+      };
       if (who === about.account) {
-        if (session === about.session) await leave(true);
+        if (session !== about.session) return;
+        await forgotten();
+        await leave(true);
         return;
       }
       // The session's own news of its end can come first and sign them out. The hint still goes, while it names them and nobody is signed in.
-      if (who === null) unkeep(about.account);
+      if (who === null) {
+        await forgotten();
+        unkeep(about.account);
+      }
       return;
     }
     // A delete that has not been looked at: nothing starts or stops for the account until it has been.
@@ -656,7 +694,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
    * Looks at how far a delete got, for an account this page came back as on finding the delete's mark. It looks alone on
    * the device, holding the lock the delete held, so a delete still running in another tab is over first. If the lock
    * doesn't come, that tab is still at it and will say how it ended. Then the server is asked whether the account stands.
-   * It does: things go back to as they were, and sync puts back whatever the delete took off the server. There is no
+   * It does, and the delete never marked it: things go back to as they were. It does, and it is marked: the page says
+   * the delete didn't finish, and nothing syncs. There is no
    * session for it here any more: the mark goes and nobody is signed in. The delete counts as finished, and the device
    * as nobody's, only when the server says there is no such user and the delete had asked for the account to be removed.
    * A session that ended any other way is a delete that didn't finish, and the page says so. While the server can't be
@@ -681,16 +720,18 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (stopped || unfinished !== was) return false;
     /** True while the delete is still this page's to look at: the mark is there, and nobody else has been taken up or signed in. */
     const still = () => !stopped && unfinished === was && who === was && readHint() === mark;
-    let found: 'moved' | 'out' | Standing = 'moved';
+    let found: 'moved' | 'out' | 'marked' | Standing = 'moved';
     const look = async () => {
       if (!still()) return;
       const { identity } = got.server;
       // No session for them on this device: the delete reached the account itself, or they were signed out. Either way nobody is signed in here.
       if (identity.current() !== was) return void (found = 'out');
       const standing = await identity.confirm();
-      // The answer took a moment, and another tab may have signed out or signed somebody else in meanwhile. Then it says nothing of them.
+      // The account stands. Whether the delete got as far as marking it is the server's to say, unless the delete wrote that down itself.
+      const marked = standing === 'stands' && ((haltNow()?.account === was && haltNow()?.marked === true) || (await got.server.marked(was)));
+      // The answers took a moment, and another tab may have signed out or signed somebody else in meanwhile. Then they say nothing of them.
       if (!still() || (standing === 'stands' && identity.current() !== was)) return;
-      found = standing;
+      found = marked ? 'marked' : standing;
     };
     let held: 'ran' | 'busy' | 'none';
     try {
@@ -720,10 +761,18 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       return false;
     }
     unfinished = null;
+    // The delete stopped before it marked the account, so nothing of the account was touched, and things are as they were.
     if (found === 'stands') {
       keep(was);
+      unhalt(was);
       waiting = null;
       start(got, was);
+      return false;
+    }
+    // It stopped after. The account can only be finished deleting, and the page says so.
+    if (found === 'marked') {
+      keep(was);
+      await hold(was, session);
       return false;
     }
     const did = haltNow();
@@ -731,8 +780,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     const finished = found === 'gone' && did?.account === was && did.asked === true;
     if (finished) await device.clear(was).catch(() => {});
     // The session ended some other way, and the account may well stand. The device stays theirs, and the page says the delete didn't finish.
-    if (found === 'ended') halt({ account: was, left: true, ...(did?.marked ? { marked: true } : {}) });
-    else unhalt(was, found === 'gone');
+    if (found === 'ended') halt({ account: was, left: true });
+    else unhalt(was);
     if (readHint() === mark) keep(null);
     await leave(false);
     return finished;
@@ -769,8 +818,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
           return { ok: false, why: 'failed' };
         }
         // Another tab signed somebody else in while this one was at it, and the session is theirs now. So is the hint, which that tab writes.
+        // The sign-in's mark is left as it is: that tab's own sign-in is between its session and its hint, and a page that
+        // loaded on an empty hint just then would take its session for one left behind, and end it.
         if (loaded && loaded.server.identity.current() !== account) {
-          if (readHint() === HINT_CHANGING) keep(changing(before) ? null : before);
           tell();
           return { ok: false, why: 'failed' };
         }
@@ -778,7 +828,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         keep(account);
         // A session made by a real sign-in took the place of any that was left behind.
         owe(null);
-        // And the way in has asked again, so what a delete that stopped wrote down is over. A mark of theirs still on the server is taken away as sync starts.
+        // What a delete that stopped left to say to a signed-out learner is over. That their account is marked is kept, so the page knows it without asking.
         const note = haltNow();
         halt(note?.marked && note.account === account ? { account, marked: true } : null);
         adopt(account);
@@ -816,8 +866,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         quit();
         await forget(was).catch(() => {});
         unkeep(was);
-        // The next sign-in asks whatever a delete that stopped left to ask.
-        unhalt(was);
+        // Signed out of an account whose delete didn't finish: the page says so until the next sign-in.
+        if (leaving === was) halt({ account: was, marked: true, left: true });
+        else unhalt(was);
         try {
           const got = await load();
           const { identity } = got.server;
@@ -879,8 +930,6 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
           // Nothing has changed, and sync never stopped.
           return { ok: false, why: whyOf(error) };
         }
-        // The way in has asked again, so what an earlier delete that stopped wrote down is over.
-        unhalt(was);
         ending = true;
         const { identity } = got.server;
         /** True while the account is still this tab's to delete: no other tab has signed it out, or signed somebody else in. */
@@ -888,26 +937,32 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         // When it is not, the delete stops where it is and says it failed. The page then starts over on what the other tab wrote.
         const elsewhere = (why: AccountFailure): AccountResult => ({ ok: false, why });
         if (!theirs(was)) return elsewhere('failed');
-        // No sync has started for them in this page, so this device may not hold what the server does. Nothing is deleted until one has.
-        const last = run;
-        if (!last) return { ok: false, why: waiting === 'trouble' ? 'failed' : 'offline' };
-        if (last.sync.problem() !== 'other-account') {
-          // One last sync, so this device holds everything the server does. If the delete fails partway, this device is what puts it back.
-          await last.sync.now();
-          // With the server out of reach, or the store unable to save, that sync did not bring everything, and nothing could be put back.
-          const problem = last.sync.problem();
-          if (problem === 'offline' || problem === 'failed') return { ok: false, why: problem };
+        /** True for an account that is marked already: a delete of it didn't finish, and this finishes it. Nothing syncs for it, so there is no last sync to wait for. */
+        const finishing = leaving === was;
+        if (!finishing) {
+          // No sync has started for them in this page, so this device may not hold what the server does. Nothing is deleted until one has.
+          const last = run;
+          if (!last) return { ok: false, why: waiting === 'trouble' ? 'failed' : 'offline' };
+          if (last.sync.problem() !== 'other-account') {
+            // One last sync, so this device holds everything the server does. Progress stays on the device after a delete, and it is the only place it stays.
+            await last.sync.now();
+            // Out of reach, refused, or unable to save: that sync did not bring everything. The delete stops before anything is marked, and the account is untouched.
+            const problem = last.sync.problem();
+            if (problem === 'offline' || problem === 'failed' || problem === 'refused') return { ok: false, why: problem === 'offline' ? 'offline' : 'failed' };
+          }
+          if (!theirs(was)) return elsewhere('failed');
+          // This tab's sync stops, and a request it had on its way is waited for.
+          await quitAndWait();
+          if (!theirs(was)) return elsewhere('failed');
         }
-        if (!theirs(was)) return elsewhere('failed');
-        // This tab's sync stops, and a request it had on its way is waited for.
-        await quitAndWait();
-        if (!theirs(was)) return elsewhere('failed');
         // The hint says a delete is under way, so another tab starts over on it, with nothing running for the account. It says whose, so a
         // page that opens after this one was closed partway comes back as the account and looks at how far this got.
         const mark = deleting(was);
         keep(mark);
         /** True once the server was asked to remove the account. Until then nothing it says can mean this delete went through. */
         let asked = false;
+        /** How far marking the account got: not tried, tried with its answer not known, or done. From `yes` on there is no way back. */
+        let marked = (finishing ? 'yes' : 'no') as 'no' | 'tried' | 'yes';
         try {
           // No step of sync runs on this device meanwhile, so nothing another tab was sending lands after the events are gone,
           // and nothing it writes down comes after the forgetting.
@@ -915,21 +970,20 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
             try {
               // Apple is told first, while nothing has been taken away. What it is told with is good once and for five minutes, and the
               // last sync and the wait for the lock have already spent some of that. If it can't be told, the account stands with all it holds.
-              // Written down, so a delete that stops after this can say that the way in will ask once more.
-              const told = await identity.revoke(was);
-              if (told) halt({ account: was, told: true });
-              // The account is marked as on its way out before anything is erased, so a device that is still signed in can put nothing
-              // back, now or in the hour its token lasts. Written down first: a mark whose answer was lost is still taken away if the account stays.
-              halt({ account: was, ...(told ? { told: true } : {}), marked: true });
-              await got.server.close(was);
-              // Forgotten next: if the delete is left half done, the next sync puts back on the server whatever was taken off it.
+              await identity.revoke(was);
+              // The account is marked as being deleted before anything is erased, so a device that is still signed in can put nothing
+              // back, now or in the hour its token lasts. This is the point of no return: the mark is never taken away.
+              if (marked === 'no') marked = 'tried';
+              await got.server.mark(was);
+              marked = 'yes';
+              halt({ account: was, marked: true });
               await forget(was).catch(() => {});
               await got.server.erase(was);
               asked = true;
-              halt({ account: was, ...(told ? { told: true } : {}), marked: true, asked: true });
+              halt({ account: was, marked: true, asked: true });
               await identity.remove(was);
             } catch (error) {
-              // A delete the server was slow to answer was given up on and may still land. The device stays held until it has, or sync would count as held what it is about to take.
+              // A request the server was slow to answer was given up on and may still land. The device stays held until it has.
               await settledOf(error);
               throw error;
             }
@@ -952,16 +1006,30 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
             // It can't be asked now.
           }
           if (standing === 'stands' || standing === null) {
-            // Asked again: the answer took a moment, and another tab may have signed somebody in meanwhile. The hint is then theirs.
+            // The answer to the mark can be lost the same way, and then the server is asked for it too.
+            if (marked === 'tried') {
+              try {
+                marked = (await got.server.marked(was)) ? 'yes' : 'no';
+              } catch {
+                // Not known yet. Sync waits, and the page asks before it starts one.
+              }
+            }
+            // Asked again: the answers took a moment, and another tab may have signed somebody in meanwhile. The hint is then theirs.
             if (stopped) return { ok: false, why };
             if (!theirs(mark)) {
               if (readHint() === mark) keep(null);
               return elsewhere(why);
             }
-            // The account stands, so things go back to as they were. When that isn't known, sync waits until it is.
             keep(was);
-            if (standing) start(got, was);
-            else waiting = 'offline';
+            if (marked === 'yes') {
+              // Marked, and not finished. There is no way back from the mark: the page says the delete didn't finish, and nothing syncs.
+              halt({ account: was, marked: true, ...(asked ? { asked: true } : {}) });
+              await hold(was, session);
+            } else if (marked === 'no' && standing) {
+              // It stopped before the mark, so the account is untouched, and things go back to as they were.
+              unhalt(was);
+              start(got, was);
+            } else waiting = 'offline';
             return { ok: false, why };
           }
           // Only the server's word that there is no such user, after this delete asked for just that, is a delete that went through.
@@ -970,8 +1038,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
             // out, or an account some other device deleted. A failed delete, said as one. Nobody is signed in, the mark has nobody
             // to come back as, and the device stays theirs, so another account that signs in here is asked before it takes this progress.
             if (stopped) return { ok: false, why };
-            if (standing === 'ended') halt({ account: was, left: true, ...(haltNow()?.marked ? { marked: true } : {}) });
-            else unhalt(was, true);
+            if (standing === 'ended') halt({ account: was, left: true, ...(marked === 'yes' ? { marked: true } : {}) });
+            else unhalt(was);
             if (readHint() === mark) keep(null);
             await leave(false);
             return { ok: false, why };
@@ -979,8 +1047,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         }
         // The next account to sign in here meets a device that has joined nobody. A device that had joined some other account still has.
         await device.clear(was).catch(() => {});
-        // The mark stays on the server: the account is gone, and the mark is what keeps another device's hour-long token out.
-        unhalt(was, true);
+        // The mark stays on the server: it is what keeps another device's hour-long token out of the place the account was.
+        unhalt(was);
         if (readHint() === mark) keep(null);
         await leave(true);
         return OK;
@@ -992,7 +1060,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         heard();
         // A start toward sync that came due while this ran was held off. With the account still here, it goes ahead now.
         // Not for an account whose earlier delete still can't be looked at: nothing starts for it until it has been.
-        if (who !== null && unfinished === null && !run && !beginning() && !stopped) void begin();
+        if (who !== null && unfinished === null && leaving !== who && !run && !beginning() && !stopped) void begin();
       }
     });
   };
@@ -1011,10 +1079,25 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     }
     // A delete that has not been looked at is looked at now, and nothing else starts for the account until it has been.
     if (unfinished !== null) return void inTurn(() => resume());
+    // A delete in another tab of this browser marked the account and stopped, and this page was kept aside and heard none of it.
+    if (leaving !== who && haltNow()?.account === who && haltNow()?.marked) void hold(who, session);
+    if (leaving === who) {
+      // Nothing syncs for an account that is marked. The server is asked only whether it is gone, as when another device finished the delete.
+      const asked = { account: who, session };
+      void loaded?.server.identity.confirm().then(
+        (standing) => {
+          if (standing !== 'stands') void inTurn(() => settle('gone', asked));
+        },
+        () => {},
+      );
+      return;
+    }
     if (!run) {
       if (!beginning()) void begin();
       return;
     }
+    // A sync that is still refused is looked into again: the mark of a delete on another device may be why by now.
+    run.look();
     // One question at a time for a session. One still out for a session that has ended holds nobody up.
     if (checking === turn) return;
     const mine = turn;
@@ -1050,6 +1133,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     quit();
     unwake();
     unhint();
+    unjoin();
     unwatch();
   }
   const unwake = options.wake?.(woke) ?? (() => {});
@@ -1058,6 +1142,11 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     hint.watch?.(() => {
       // Another tab's write got through, so storage is working again, and what is there is newer than what this tab meant to write.
       unwritten = null;
+      heard();
+    }) ?? (() => {});
+  const unjoin =
+    device.watch?.(() => {
+      joinedElsewhere = true;
       heard();
     }) ?? (() => {});
   if (who !== null) void (unfinished !== null ? inTurn(() => resume()) : begin());
@@ -1076,14 +1165,6 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       return inTurn(() => (asked !== null && asked === who ? join() : Promise.resolve()));
     },
     remove,
-    stay() {
-      const note = haltNow();
-      if (who === null || note?.account !== who) return;
-      // A mark that could not be taken off the server yet is still to go, so the learner's other devices are let in again.
-      halt(note.marked ? { account: who, marked: true } : null);
-      if (loaded) void lift(loaded, who);
-      tell();
-    },
     subscribe(changed) {
       listeners.add(changed);
       return () => void listeners.delete(changed);

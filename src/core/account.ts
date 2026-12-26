@@ -10,8 +10,10 @@
  * - `offline`: the server didn't answer. The next try may work.
  * - `trouble`: the server said no to something, or the device couldn't save. The next sync tries again.
  * - `asking`: this device's progress belongs to another account, and nothing syncs until the learner says it may join this one.
+ * - `leaving`: the account is marked as being deleted, and a delete of it didn't finish. Nothing syncs, and the account
+ *   can only be finished deleting, with `remove`.
  */
-export type AccountSync = 'starting' | 'ok' | 'offline' | 'trouble' | 'asking';
+export type AccountSync = 'starting' | 'ok' | 'offline' | 'trouble' | 'asking' | 'leaving';
 
 /**
  * A save to the account that has gone wrong for days: the server said no (`refused`) or the
@@ -29,12 +31,8 @@ export type AccountState =
   /** `undeleted` is there after a delete that didn't finish and left nobody signed in: the account was not known to be gone. It goes at the next sign-in. */
   | { readonly status: 'signed-out'; readonly undeleted?: true }
   | { readonly status: 'signing-in' }
-  /**
-   * `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown.
-   * `halted` is there after a delete that stopped once Apple was told the app's access is over: the account stands, and
-   * Apple asks once more at the next sign-in, and the learner is asked whether it stays. It goes when the learner deletes again or says the account stays.
-   */
-  | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting; readonly halted?: true };
+  /** `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown. */
+  | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting };
 
 /** Why a sign-in or a delete didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
 export type AccountFailure = 'cancelled' | 'offline' | 'failed';
@@ -76,11 +74,11 @@ export interface Account {
   join(): Promise<void>;
   /**
    * Deletes the account and its events on the server, after the learner has proved once more
-   * who they are. Progress stays on this device. Call it from a tap. Never rejects.
+   * who they are. Progress stays on this device. Call it from a tap. Never rejects. Deleting is
+   * one way from the moment the account is marked on the server: one that fails after that
+   * leaves the account `leaving`, and calling this again finishes it.
    */
   remove(): Promise<AccountResult>;
-  /** The learner's word that the account stays, after a delete that stopped: `halted` goes. */
-  stay(): void;
   /** Calls `changed` after the state or `asksAgain()` changes. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

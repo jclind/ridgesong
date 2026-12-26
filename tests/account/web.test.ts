@@ -134,7 +134,15 @@ function page(items = new Map<string, string>(), { locks = true } = {}) {
     addEventListener: (type: string, listener: (event: unknown) => void) => void (heard.get(type) ?? heard.set(type, new Set()).get(type))?.add(listener),
     removeEventListener: (type: string, listener: (event: unknown) => void) => void heard.get(type)?.delete(listener),
   } as unknown as Window;
-  return { win, items, asked, loads, tell: (event: Partial<StorageEvent>) => heard.get('storage')?.forEach((listener) => listener(event)) };
+  return {
+    win,
+    items,
+    asked,
+    loads,
+    tell: (event: Partial<StorageEvent>) => heard.get('storage')?.forEach((listener) => listener(event)),
+    /** The browser shows the page again: one it kept for Back and Forward when `kept`, or one it loaded. */
+    shown: (kept: boolean) => heard.get('pageshow')?.forEach((listener) => listener({ persisted: kept })),
+  };
 }
 
 /** The app's own files. `slow` makes each answer a moment late, as a file does beside `localStorage`. */
@@ -209,6 +217,45 @@ describe("the device's account, as the page wires it", () => {
     expect(await next.signIn()).toEqual({ ok: true });
     await until(() => syncOf(next) === 'asking', 'the second account is asked');
     expect(w.held('uid-bob')).toEqual([]);
+  });
+
+  it('looks at the account again when the browser puts the page back from the ones it keeps for Back and Forward, where no other news reaches it', async () => {
+    const w = world();
+    const tab = page();
+    const server = w.server(() => 'alice');
+    const account = webAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(account) === 'ok', 'the account syncs');
+    // The page as it is first shown says nothing new.
+    tab.shown(false);
+    expect(tab.loads.again).toBe(0);
+    // Another tab signed out while the page was kept aside. No storage event came, and the page is not told it is visible.
+    tab.items.delete('ridgesong.account');
+    tab.shown(true);
+    expect(tab.loads.again).toBe(1);
+  });
+
+  it('hears another tab join the device to an account, on the web, and starts over for it', async () => {
+    const w = world();
+    const store = await openStore();
+    store.record('theory', answer);
+    const tab = page();
+    const who = { name: 'alice' };
+    const server = w.server(() => who.name);
+    const account = webAccount({ win: tab.win, store, server: () => Promise.resolve(server) });
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(account) === 'ok', 'the first account syncs');
+    await account.signOut();
+    who.name = 'bob';
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(account) === 'asking', 'the second account is asked');
+    // The learner said yes in another tab.
+    tab.items.set('ridgesong.sync', 'uid-bob');
+    tab.tell({ key: 'ridgesong.sync' });
+    expect(tab.loads.again).toBe(1);
+    // Other keys of the page's are no news of the account.
+    tab.tell({ key: 'ridgesong.progress' });
+    expect(tab.loads.again).toBe(1);
   });
 
   it("keeps a sign-out it could not finish under a key of its own, and the next page on that storage finishes it as it opens", async () => {

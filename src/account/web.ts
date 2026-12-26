@@ -13,7 +13,7 @@
 import { AccountError } from '../core/account';
 import type { Account } from '../core/account';
 import type { StorageBackend, Store } from '../core/storage';
-import { backendSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
+import { SYNC_DEVICE_KEY, backendSyncDevice, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../sync/memory';
 import type { SyncLocks } from '../sync/sync';
 import type { Server } from './server';
 import { createAccount } from './session';
@@ -154,7 +154,19 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
       };
     },
     forget: (account) => forgetSyncMemory(storage, account),
-    device,
+    // On the web another tab can join the device to an account, or take it from one, and this page hears it. The app has one page.
+    device: files
+      ? device
+      : {
+          ...device,
+          watch(changed) {
+            const heard = (event: StorageEvent) => {
+              if (event.key === SYNC_DEVICE_KEY) changed();
+            };
+            win.addEventListener('storage', heard);
+            return () => win.removeEventListener('storage', heard);
+          },
+        },
     owed: {
       read: () => storage().getItem(OWED_KEY),
       write: (account) => (account === null ? storage().removeItem(OWED_KEY) : storage().setItem(OWED_KEY, account)),
@@ -185,11 +197,17 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
       const shown = () => {
         if (win.document.visibilityState === 'visible') again();
       };
+      // A page the browser put back from the ones it keeps for Back and Forward heard nothing while it was away, and is not always told it is visible again.
+      const back = (event: PageTransitionEvent) => {
+        if (event.persisted) again();
+      };
       win.document.addEventListener('visibilitychange', shown);
       win.addEventListener('online', again);
+      win.addEventListener('pageshow', back);
       return () => {
         win.document.removeEventListener('visibilitychange', shown);
         win.removeEventListener('online', again);
+        win.removeEventListener('pageshow', back);
       };
     },
   });

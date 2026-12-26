@@ -44,7 +44,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
   /** Set when another tab's step of sync never lets go of the device's lock. */
   const lock = { stuck: false };
   const starts: string[] = [];
-  const hooks = { wake: () => {}, hint: () => {} };
+  const hooks = { wake: () => {}, hint: () => {}, device: () => {} };
   /** The day, as the store would say it. A test moves it. */
   const day = { now: '2026-12-01' };
   const joined = {
@@ -55,6 +55,10 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
       w.log.push('clear device');
       keys.delete(DEVICE);
       return Promise.resolve();
+    },
+    watch(changed: () => void) {
+      hooks.device = changed;
+      return () => {};
     },
   };
   const account = createAccount({
@@ -148,6 +152,8 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
     wake: () => hooks.wake(),
     /** Another tab changed the hint. */
     hinted: () => hooks.hint(),
+    /** Another tab changed which account the device's progress has joined. */
+    joinedElsewhere: () => hooks.device(),
     ids: () => store.carried().map(({ event }) => event.id).sort(),
     synced: () => until(() => sync() === 'ok', 'sync is ok'),
   };
@@ -733,6 +739,57 @@ describe('while signed in', () => {
     expect(phone.loads.again).toBe(1);
   });
 
+  it("leaves another tab's sign-in its mark when this one's loses to it: a page that loads just then must not take that tab's session for one left behind", async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.account.prepare();
+    await rest();
+    const real = phone.server.identity.signIn.bind(phone.server.identity);
+    // Alice's sign-in comes back after another tab's session for bob is in, and before that tab has written its hint.
+    phone.server.identity.signIn = async () => {
+      const account = await real();
+      phone.server.set('uid-bob');
+      return account;
+    };
+    expect(await phone.account.signIn()).toEqual({ ok: false, why: 'failed' });
+    // The mark stands, for bob's tab to write over.
+    expect(phone.keys.get(HINT)).toBe('~');
+    // A third tab loads the server's side in that moment. It finds a session and a mark, and ends nothing.
+    const third = await device(w, 'bob', { keys: phone.keys, store: phone.store, session: 'uid-bob' });
+    third.account.prepare();
+    await rest();
+    expect(w.log).not.toContain('signOut');
+    expect(third.server.identity.current()).toBe('uid-bob');
+    third.account.stop();
+  });
+
+  it('starts over when another tab joins the device to an account, or takes it from one: a page asking whether to join goes by the old answer', async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.store.record('theory', answer);
+    await phone.account.signIn();
+    await phone.synced();
+    await phone.account.signOut();
+    phone.learner.name = 'bob';
+    await phone.account.signIn();
+    await until(() => phone.sync() === 'asking', 'bob to be asked');
+    // The learner says yes in another tab, which joins the device to bob. Nothing else tells this page.
+    phone.keys.set(DEVICE, 'uid-bob');
+    phone.joinedElsewhere();
+    expect(phone.loads.again).toBe(1);
+    // The page that loads then asks nothing, and syncs.
+    const next = await device(w, 'bob', { keys: phone.keys, store: phone.store, session: 'uid-bob' });
+    await next.synced();
+    expect(next.account.state()).toEqual({ status: 'signed-in', id: 'uid-bob', sync: 'ok' });
+    // A page that is syncing reads the record before every step, and one with nobody signed in has nothing to start over for.
+    next.joinedElsewhere();
+    expect(next.loads.again).toBe(0);
+    await next.account.signOut();
+    next.joinedElsewhere();
+    expect(next.loads.again).toBe(0);
+    next.account.stop();
+  });
+
   it('looks at the hint when the page comes back, since a page the browser kept aside hears nothing: it starts over then', async () => {
     const w = world();
     const phone = await device(w);
@@ -830,19 +887,53 @@ describe('a delete the app was closed in the middle of', () => {
     return { w, keys: phone.keys, store: phone.store };
   };
 
-  it('opens signed in as the account, never signed out, and once it has looked, is as it was: the key names the account and sync puts back what was erased', async () => {
+  it("opens signed in as the account, never signed out, and once it has looked, says the delete didn't finish: nothing syncs, nothing is put back, and finishing deletes the account", async () => {
     const { w, keys, store } = await cutShort(true);
     const phone = await device(w, 'alice', { keys, store, session: 'uid-alice' });
     // From the first moment. The account still exists, so the page never offers to sign in.
     expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
     const seen = states(phone.account);
-    await phone.synced();
+    await until(() => phone.sync() === 'leaving', "the page to say the delete didn't finish");
     expect(seen.some((state) => state.startsWith('signed-out'))).toBe(false);
     expect(phone.keys.get(HINT)).toBe('uid-alice');
-    expect(w.held('uid-alice')).toHaveLength(2);
     // It looked alone on the device, as the delete ran, and asked the server whether the account stands.
     expect(w.log.slice(0, 2)).toEqual(['alone', 'together']);
     expect(phone.server.calls.confirm).toBeGreaterThan(0);
+    // The account is marked, and there is no way back from that. What is played stays on the device, and what was erased stays erased.
+    phone.store.record('theory', answer);
+    phone.wake();
+    await rest();
+    expect(phone.starts).toEqual([]);
+    expect(w.held('uid-alice')).toEqual([]);
+    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'leaving' });
+    // Finishing shows the way in once more, then erases and removes. The mark is there already and is left as it is.
+    w.log.length = 0;
+    expect(await phone.account.remove()).toEqual({ ok: true });
+    expect(w.log.filter((line) => ['again', 'revoke', 'mark uid-alice', 'erase uid-alice', 'remove', 'start uid-alice'].includes(line))).toEqual(['again', 'revoke', 'mark uid-alice', 'erase uid-alice', 'remove']);
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
+    expect(w.uidOf('alice')).toBe('uid-alice-2');
+    // Progress stays on the device, and nothing of the account is left written down.
+    expect(phone.ids()).toHaveLength(3);
+    expect([...phone.keys.keys()]).toEqual([]);
+    phone.account.stop();
+  });
+
+  it('goes back to as it was when the delete stopped before it marked the account: nothing of the account was touched', async () => {
+    const w = world();
+    const first = await device(w);
+    first.store.record('theory', answer);
+    await first.account.signIn();
+    await first.synced();
+    // The page went while Apple was being told. The key holds the delete's mark, and the server holds none.
+    first.account.stop();
+    first.keys.set(HINT, '~uid-alice');
+    const phone = await device(w, 'alice', { keys: first.keys, store: first.store, session: 'uid-alice' });
+    expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    await phone.synced();
+    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    expect(phone.server.calls.marked).toBe(1);
+    expect(w.held('uid-alice')).toHaveLength(1);
+    expect(w.marked('uid-alice')).toBe(false);
     phone.account.stop();
   });
 
@@ -874,7 +965,7 @@ describe('a delete the app was closed in the middle of', () => {
   it('takes a session that ended for a delete that did not finish, not for an account that is gone: the device stays theirs, and the page says so until a sign-in', async () => {
     for (const removed of [false, true]) {
       const { w, keys, store } = await cutShort(false);
-      if (removed) keys.set(HALT, JSON.stringify({ account: 'uid-alice', told: true, marked: true, asked: true }));
+      if (removed) keys.set(HALT, JSON.stringify({ account: 'uid-alice', marked: true, asked: true }));
       const phone = await device(w, 'alice', { keys, store, session: 'uid-alice', unloaded: true });
       await rest();
       // The token ran out, or the account was shut out. The account stands.
@@ -886,34 +977,15 @@ describe('a delete the app was closed in the middle of', () => {
       expect(phone.keys.has(HINT)).toBe(false);
       expect(phone.account.state()).toEqual({ status: 'signed-out', undeleted: true });
       expect(w.held('uid-alice')).toHaveLength(2);
-      // Signing in again is the same account, with no question, and the words go.
+      // Signing in again is the same account, with no question. It is marked, so the page says the delete didn't finish, and nothing syncs.
       phone.server.fail.ended = false;
       expect(await phone.account.signIn()).toEqual({ ok: true });
-      await phone.synced();
-      expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
-      expect(phone.keys.has(HALT)).toBe(false);
+      await until(() => phone.sync() === 'leaving', "the page to say the delete didn't finish");
+      expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'leaving' });
+      expect(phone.starts).toEqual([]);
+      expect(w.held('uid-alice')).toHaveLength(2);
       phone.account.stop();
     }
-  });
-
-  it('says that Apple was told once it has looked and the account stands, until the learner says the account stays', async () => {
-    const { w, keys, store } = await cutShort(true);
-    const phone = await device(w, 'alice', { keys, store, session: 'uid-alice' });
-    // Not while it is still looking: the account may be gone.
-    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'starting' });
-    await phone.synced();
-    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok', halted: true });
-    // A later visit still says it.
-    phone.account.stop();
-    const later = await device(w, 'alice', { keys, store, session: 'uid-alice' });
-    await later.synced();
-    expect(later.account.state()).toMatchObject({ halted: true });
-    const seen = states(later.account);
-    later.account.stay();
-    expect(later.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
-    expect(seen).toHaveLength(1);
-    expect(later.keys.has(HALT)).toBe(false);
-    later.account.stop();
   });
 
   it('is looked at first by a tap on Delete account, which then deletes: the tap is not refused for good', async () => {
@@ -955,8 +1027,9 @@ describe('a delete the app was closed in the middle of', () => {
     expect(phone.starts).toEqual([]);
     phone.loads.fail = false;
     phone.wake();
-    await phone.synced();
+    await until(() => phone.sync() === 'leaving', "the page to say the delete didn't finish");
     expect(phone.keys.get(HINT)).toBe('uid-alice');
+    expect(phone.starts).toEqual([]);
     expect(w.held('uid-alice')).toHaveLength(2);
     phone.account.stop();
   });
@@ -1007,9 +1080,9 @@ describe('a delete the app was closed in the middle of', () => {
     one.account.stop();
     again.lock.stuck = false;
     again.wake();
-    await again.synced();
+    await until(() => again.sync() === 'leaving', "the page to say the delete didn't finish");
     expect(again.keys.get(HINT)).toBe('uid-alice');
-    expect(w.held('uid-alice')).toHaveLength(1);
+    expect(again.starts).toEqual([]);
     expect(two.starts).toHaveLength(starts);
     again.account.stop();
   });
@@ -1043,6 +1116,30 @@ describe('a delete the app was closed in the middle of', () => {
     expect(later.starts).toEqual([]);
     expect(w.uidOf('alice')).toBe('uid-alice');
     later.account.stop();
+  });
+});
+
+describe('a sign-out written down as owed, and then overtaken', () => {
+  it('is forgotten once the hint names somebody again, so it is never taken for a sign-out under a later delete that was cut short', async () => {
+    const w = world();
+    const first = await device(w);
+    first.store.record('theory', answer);
+    await first.account.signIn();
+    await first.synced();
+    first.account.stop();
+    // A sign-out in another tab was owed while a delete held the session. The delete failed, and the hint names the account again.
+    first.keys.set(OWED, 'uid-alice');
+    const second = await device(w, 'alice', { keys: first.keys, store: first.store, session: 'uid-alice' });
+    expect(second.keys.has(OWED)).toBe(false);
+    await second.synced();
+    second.account.stop();
+    // Later a delete is cut short, with its mark on the key. The page that opens comes back as the account, and ends no session.
+    first.keys.set(HINT, '~uid-alice');
+    const third = await device(w, 'alice', { keys: first.keys, store: first.store, session: 'uid-alice' });
+    expect(third.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    await third.synced();
+    expect(w.log).not.toContain('signOut');
+    third.account.stop();
   });
 });
 
@@ -1326,9 +1423,9 @@ describe('deleting an account', () => {
     expect(await removing).toEqual({ ok: true });
     // The erase and the delete run with every step of sync on the device held off.
     // What sync kept is forgotten inside the hold, after any step another tab had on its way has written its own down.
-    // The account is marked as on its way out after Apple is told and before anything is erased, and the mark is left on the server.
-    expect(w.log).toEqual(['again', 'stop uid-alice', 'alone', 'revoke', 'close uid-alice', 'forget uid-alice', 'erase uid-alice', 'remove', 'together', 'clear device', 'forget uid-alice']);
-    expect(w.closed('uid-alice')).toBe(true);
+    // The account is marked as being deleted after Apple is told and before anything is erased, and the mark is left on the server.
+    expect(w.log).toEqual(['again', 'stop uid-alice', 'alone', 'revoke', 'mark uid-alice', 'forget uid-alice', 'erase uid-alice', 'remove', 'together', 'clear device', 'forget uid-alice']);
+    expect(w.marked('uid-alice')).toBe(true);
     expect(phone.account.state()).toEqual({ status: 'signed-out' });
     expect(w.held('uid-alice')).toEqual([]);
     // Progress stays on the device.
@@ -1407,30 +1504,89 @@ describe('deleting an account', () => {
     await until(() => w.held('uid-alice').length === 3);
   });
 
-  it('puts back what a delete that failed partway took off the server, since the account still stands', async () => {
-    const { w, phone } = await signedIn();
-    phone.server.fail.erase = 'offline';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    // The account stays, so the mark that shut its other devices out is taken away as sync starts again.
-    expect(w.log).toEqual(['again', 'stop uid-alice', 'alone', 'revoke', 'close uid-alice', 'forget uid-alice', 'erase uid-alice', 'together', 'start uid-alice', 'reopen uid-alice']);
-    await until(() => !w.closed('uid-alice'), 'the mark to go');
-    // The hint is back, so another tab takes the account up again.
-    expect(phone.keys.get(HINT)).toBe('uid-alice');
-    await phone.synced();
-    expect(w.held('uid-alice')).toEqual(phone.ids());
-    expect(phone.keys.get(DEVICE)).toBe('uid-alice');
-    // And the next try goes through.
-    phone.server.fail.erase = null;
-    expect(await phone.account.remove()).toEqual({ ok: true });
-    expect(w.held('uid-alice')).toEqual([]);
+  it("has no way back once the account is marked: a delete that fails after that leaves it marked, the page says it didn't finish, nothing syncs or is put back, and finishing ends it", async () => {
+    for (const step of ['erase', 'remove'] as const) {
+      const { w, phone } = await signedIn();
+      if (step === 'erase') phone.server.fail.erase = 'offline';
+      else phone.server.fail.remove = 'failed';
+      expect(await phone.account.remove()).toEqual({ ok: false, why: step === 'erase' ? 'offline' : 'failed' });
+      // No sync starts again, and no mark is taken away: there is nothing to do either with.
+      expect(w.log).toEqual(['again', 'stop uid-alice', 'alone', 'revoke', 'mark uid-alice', 'forget uid-alice', 'erase uid-alice', ...(step === 'remove' ? ['remove'] : []), 'together']);
+      expect(w.marked('uid-alice')).toBe(true);
+      expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'leaving' });
+      expect(phone.keys.get(HINT)).toBe('uid-alice');
+      expect(phone.keys.get(DEVICE)).toBe('uid-alice');
+      // What the erase took stays gone, and what is played stays on the device.
+      const left = step === 'erase' ? 1 : 0;
+      phone.store.record('theory', answer);
+      phone.wake();
+      await rest();
+      expect(w.held('uid-alice')).toHaveLength(left);
+      expect(phone.starts).toEqual(['uid-alice']);
+      // A later visit is in the same place, and knows it without asking the server.
+      phone.account.stop();
+      const later = await device(w, 'alice', { keys: phone.keys, store: phone.store, session: 'uid-alice' });
+      await until(() => later.sync() === 'leaving', "the page to say the delete didn't finish");
+      expect(later.server.calls.marked).toBe(0);
+      expect(later.starts).toEqual([]);
+      // Finishing has the learner sign in again, then erases what is left and removes the account. Progress stays on the device.
+      w.log.length = 0;
+      expect(await later.account.remove()).toEqual({ ok: true });
+      expect(w.log).toEqual(['again', 'alone', 'revoke', 'mark uid-alice', 'forget uid-alice', 'erase uid-alice', 'remove', 'together', 'clear device', 'forget uid-alice']);
+      expect(later.account.state()).toEqual({ status: 'signed-out' });
+      expect(w.held('uid-alice')).toEqual([]);
+      expect(w.uidOf('alice')).toBe('uid-alice-2');
+      expect(later.ids()).toHaveLength(3);
+      expect([...later.keys.keys()]).toEqual([]);
+      later.account.stop();
+    }
   });
 
-  it('does the same when the account itself won\'t delete', async () => {
+  it('leaves the account untouched when the delete stops before the mark: Apple could not be told, the mark could not be written, or the last sync did not go through', async () => {
+    for (const stop of ['revoke', 'mark', 'refused'] as const) {
+      const { w, phone } = await signedIn();
+      if (stop === 'revoke') phone.server.fail.revoke = 'offline';
+      if (stop === 'mark') phone.server.fail.mark = 'offline';
+      // The server refuses the last sync, so the device may not hold everything the account does.
+      if (stop === 'refused') w.events('uid-alice').fail('refused');
+      expect(await phone.account.remove(), stop).toEqual({ ok: false, why: stop === 'refused' ? 'failed' : 'offline' });
+      expect(w.log, stop).not.toContain('erase uid-alice');
+      expect(w.marked('uid-alice'), stop).toBe(false);
+      w.events('uid-alice').fail(null);
+      phone.wake();
+      await phone.synced();
+      // As it was: signed in, saving, with everything on the server, and nothing written down about a delete.
+      expect(phone.account.state(), stop).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
+      expect(w.held('uid-alice'), stop).toEqual(phone.ids());
+      expect(phone.keys.has(HALT), stop).toBe(false);
+      phone.account.stop();
+    }
+  });
+
+  it('asks the server for the mark when its answer was lost, and starts nothing until it knows', async () => {
     const { w, phone } = await signedIn();
-    phone.server.fail.remove = 'failed';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'failed' });
-    await phone.synced();
-    expect(w.held('uid-alice')).toEqual(phone.ids());
+    // The mark landed, and the page never heard.
+    phone.server.fail.markLate = true;
+    const looks = phone.server.calls.marked;
+    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
+    expect(phone.server.calls.marked).toBe(looks + 1);
+    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'leaving' });
+    expect(w.held('uid-alice')).toHaveLength(2);
+    phone.account.stop();
+    // And when the server can't be asked that either, no sync starts until it can.
+    const again = await signedIn();
+    again.phone.server.fail.markLate = true;
+    again.phone.server.fail.marked = 'offline';
+    expect(await again.phone.account.remove()).toEqual({ ok: false, why: 'offline' });
+    expect(again.phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'offline' });
+    again.phone.store.record('theory', answer);
+    await rest();
+    expect(again.phone.starts).toEqual(['uid-alice']);
+    again.phone.server.fail.marked = null;
+    again.phone.wake();
+    await until(() => again.phone.sync() === 'leaving', "the page to say the delete didn't finish");
+    expect(again.phone.starts).toEqual(['uid-alice']);
+    again.phone.account.stop();
   });
 
   it('takes a session that ended partway for a failed delete, said as one: the account stands, the device stays theirs, and nobody is told it was deleted', async () => {
@@ -1467,52 +1623,7 @@ describe('deleting an account', () => {
     phone.account.stop();
   });
 
-  it('says that Apple was told when a delete fails after that, until the learner deletes again or says the account stays', async () => {
-    const { w, phone } = await signedIn();
-    phone.server.fail.erase = 'offline';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice', halted: true });
-    await phone.synced();
-    expect(w.held('uid-alice')).toEqual(phone.ids());
-    // The account stays: nothing more is said.
-    phone.account.stay();
-    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
-    // It fails again, and is said again. Then it goes through, and nothing is left written down.
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    expect(phone.account.state()).toMatchObject({ halted: true });
-    phone.server.fail.erase = null;
-    expect(await phone.account.remove()).toEqual({ ok: true });
-    expect(phone.account.state()).toEqual({ status: 'signed-out' });
-    expect([...phone.keys.keys()]).toEqual([]);
-  });
-
-  it('says nothing of Apple when the delete failed before Apple was told, or signing in again asked Apple anew', async () => {
-    const { phone } = await signedIn();
-    phone.server.fail.revoke = 'offline';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    await phone.synced();
-    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
-    // Told, and then the delete stops.
-    phone.server.fail.revoke = null;
-    phone.server.fail.erase = 'offline';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    await phone.synced();
-    expect(phone.account.state()).toMatchObject({ halted: true });
-    // The next try has the learner sign in again, which Apple answers, and then can't reach Apple to tell it: nothing is ended.
-    phone.server.fail.revoke = 'offline';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    await phone.synced();
-    expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
-    // A sign-out forgets it too.
-    phone.server.fail.revoke = null;
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    expect(phone.keys.has(HALT)).toBe(true);
-    await phone.account.signOut();
-    expect(phone.keys.has(HALT)).toBe(false);
-    phone.account.stop();
-  });
-
-  it('shuts the account to a device that is still signed in, from before the erase and for as long as its token lasts: it puts nothing back, and ends signed out with its progress and nothing said', async () => {
+  it('takes nothing more from a device that is still signed in, from the mark on: its sync is refused, it finds the mark, and it is signed out with its progress and nothing said', async () => {
     for (const during of [true, false]) {
       const { w, phone: laptop } = await signedIn();
       const phone = await device(w);
@@ -1522,74 +1633,103 @@ describe('deleting an account', () => {
       let finish: () => void = () => {};
       if (during) laptop.server.hold.erase = new Promise((resolve) => (finish = resolve));
       const deleting = laptop.account.remove();
-      if (during) {
-        await until(() => w.log.includes('erase uid-alice'), 'the erase to start');
-        // Played on the phone while the laptop erases. The server takes none of it, and the account still stands, so the phone stays as it is and says nothing.
-        phone.store.record('theory', answer);
-        await until(() => phone.sync() === 'trouble', 'the phone to be refused');
-        expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'trouble' });
-        finish();
-      }
-      expect(await deleting).toEqual({ ok: true });
-      expect(w.held('uid-alice')).toEqual([]);
-      // Played on the phone in the hour its token is still good. Refused, and then the server says the account is gone.
-      phone.store.record('theory', { type: 'end', run, result: 'completed' });
-      if (during) phone.wake();
+      if (during) await until(() => w.log.includes('erase uid-alice'), 'the erase to start');
+      else expect(await deleting).toEqual({ ok: true });
+      // Played on the phone, while the laptop erases or in the hour the phone's token is still good. The server takes none of it.
+      phone.store.record('theory', answer);
       await until(() => phone.account.state().status === 'signed-out', 'the phone to be signed out');
       expect(phone.account.state()).toEqual({ status: 'signed-out' });
+      finish();
+      expect(await deleting).toEqual({ ok: true });
       await rest();
       expect(w.held('uid-alice')).toEqual([]);
-      expect(phone.ids()).toHaveLength(during ? 4 : 3);
-      // The device is still theirs, as after any account deleted somewhere else.
+      expect(phone.ids()).toHaveLength(3);
+      // The device is still theirs, as after any account deleted somewhere else, and nothing about a delete is written down on it.
       expect(phone.keys.get(DEVICE)).toBe('uid-alice');
+      expect(phone.keys.has(HALT)).toBe(false);
       phone.account.stop();
     }
   });
 
-  it('erases nothing when the account can\'t be marked first, and the account stands as it was', async () => {
-    const { w, phone } = await signedIn();
-    phone.server.fail.close = 'offline';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    expect(w.log).not.toContain('erase uid-alice');
-    await phone.synced();
-    expect(w.held('uid-alice')).toEqual(phone.ids());
-    expect(w.closed('uid-alice')).toBe(false);
-    // Apple had been told by then, which the page says.
-    expect(phone.account.state()).toMatchObject({ status: 'signed-in', halted: true });
-    phone.account.stop();
-  });
-
-  it('takes the mark away when the account stays, and keeps trying on later visits until it has: the learner\'s other devices are shut out until then', async () => {
+  it('looks into a refusal each time there is one: refused for another reason first, it stays, and it is signed out when a delete on another device then marks the account', async () => {
     const { w, phone: laptop } = await signedIn();
     const phone = await device(w);
     await phone.account.signIn();
     await phone.synced();
-    // The delete stops with the server out of reach, so the mark can't be taken away either.
-    laptop.server.fail.erase = 'offline';
-    laptop.server.fail.reopen = 'offline';
-    expect(await laptop.account.remove()).toEqual({ ok: false, why: 'offline' });
-    await laptop.synced();
-    expect(w.closed('uid-alice')).toBe(true);
-    // The laptop's own sync is let through, and has put back what the delete took. The phone is shut out.
-    expect(w.held('uid-alice')).toEqual(laptop.ids());
+    // The server refuses what the phone sends, with the account as it was. The phone looks, finds no mark and an account that stands, and stays.
+    const looks = phone.server.calls.marked;
+    w.events('uid-alice').fail('refused');
     phone.store.record('theory', answer);
     await until(() => phone.sync() === 'trouble', 'the phone to be refused');
+    await rest();
+    expect(phone.server.calls.marked).toBe(looks + 1);
     expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'trouble' });
-    // The learner keeps the account. What the page says goes, and the mark is still written down as there.
-    laptop.account.stay();
-    expect(laptop.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'ok' });
-    expect(JSON.parse(laptop.keys.get(HALT) ?? 'null')).toEqual({ account: 'uid-alice', marked: true });
-    laptop.account.stop();
-    // The next visit, with the server in reach, takes it away.
-    const later = await device(w, 'alice', { keys: laptop.keys, store: laptop.store, session: 'uid-alice' });
-    await until(() => !w.closed('uid-alice'), 'the mark to go');
-    await until(() => !later.keys.has(HALT), 'nothing left written down');
-    // And the phone's next sync goes through, with what it played meanwhile.
+    w.events('uid-alice').fail(null);
     phone.wake();
     await phone.synced();
-    await until(() => w.held('uid-alice').length === 3, 'the phone\'s answer to arrive');
-    later.account.stop();
+    await laptop.synced();
+    // Now the laptop deletes the account, and is still erasing when the phone sends its next answer.
+    let finish: () => void = () => {};
+    laptop.server.hold.erase = new Promise((resolve) => (finish = resolve));
+    const deleting = laptop.account.remove();
+    await until(() => w.log.includes('erase uid-alice'), 'the erase to start');
+    phone.store.record('theory', { type: 'end', run, result: 'completed' });
+    await until(() => phone.account.state().status === 'signed-out', 'the phone to be signed out');
+    expect(phone.server.calls.marked).toBeGreaterThan(looks + 1);
+    finish();
+    expect(await deleting).toEqual({ ok: true });
+    expect(w.held('uid-alice')).toEqual([]);
     phone.account.stop();
+  });
+
+  it("lands a later sign-in to a marked account, on any device, on the delete that didn't finish, and finishes it from there", async () => {
+    const { w, phone: laptop } = await signedIn();
+    const phone = await device(w);
+    await phone.account.signIn();
+    await phone.synced();
+    // The laptop's delete stops after the mark.
+    laptop.server.fail.erase = 'offline';
+    expect(await laptop.account.remove()).toEqual({ ok: false, why: 'offline' });
+    laptop.server.fail.erase = null;
+    // The phone was signed in when that began. Its next save is refused, and it is signed out, saying nothing.
+    phone.store.record('theory', answer);
+    await until(() => phone.account.state().status === 'signed-out', 'the phone to be signed out');
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
+    // The learner signs in on it again. The account is marked, so nothing syncs, and the page offers to finish.
+    expect(await phone.account.signIn()).toEqual({ ok: true });
+    await until(() => phone.sync() === 'leaving', "the page to say the delete didn't finish");
+    expect(phone.starts).toEqual(['uid-alice']);
+    w.log.length = 0;
+    expect(await phone.account.remove()).toEqual({ ok: true });
+    expect(w.log.filter((line) => line.startsWith('start') || line === 'again' || line === 'remove')).toEqual(['again', 'remove']);
+    expect(w.held('uid-alice')).toEqual([]);
+    expect(w.uidOf('alice')).toBe('uid-alice-2');
+    expect(phone.ids()).toHaveLength(3);
+    // The laptop asks when it next comes back, hears the account is gone, and is signed out with nothing left written down.
+    laptop.wake();
+    await until(() => laptop.account.state().status === 'signed-out', 'the laptop to be signed out');
+    expect(laptop.keys.has(HALT)).toBe(false);
+    laptop.account.stop();
+    phone.account.stop();
+  });
+
+  it("shows the delete that didn't finish in another tab of the same browser that heard nothing of it: when it wakes, and when its own save is refused", async () => {
+    for (const how of ['wakes', 'refused'] as const) {
+      const { w, phone: one } = await signedIn();
+      const two = await device(w, 'alice', { keys: one.keys, store: one.store, session: 'uid-alice' });
+      await two.synced();
+      // The first tab's delete stops after the mark. The second was kept aside by the browser, and hears no news of the hint.
+      one.server.fail.erase = 'offline';
+      expect(await one.account.remove()).toEqual({ ok: false, why: 'offline' });
+      if (how === 'wakes') two.wake();
+      else two.store.record('theory', answer);
+      await until(() => two.sync() === 'leaving', `the second tab to say the delete didn't finish when it ${how}`);
+      // It is this browser's own delete, so nobody is signed out, and the hint is as the first tab left it.
+      expect(two.keys.get(HINT)).toBe('uid-alice');
+      expect(one.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'leaving' });
+      one.account.stop();
+      two.account.stop();
+    }
   });
 
   it('counts the account deleted when the delete went through and only its answer was lost', async () => {
@@ -1603,14 +1743,15 @@ describe('deleting an account', () => {
     expect([...phone.keys.keys()]).toEqual([]);
   });
 
-  it('sends nothing while it can\'t tell whether a failed delete went through, and settles it when the server can be asked', async () => {
+  it("sends nothing while it can't tell whether a failed delete went through, and when the server can be asked, an account that is gone leaves nothing of itself written down", async () => {
     for (const went of [true, false]) {
       const { w, phone } = await signedIn();
       phone.server.fail.removeLate = went;
       phone.server.fail.remove = went ? null : 'offline';
       phone.server.fail.confirm = 'offline';
       expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-      expect(phone.sync()).toBe('offline');
+      // Marked either way, so nothing syncs, whatever became of the account.
+      expect(phone.sync()).toBe('leaving');
       phone.store.record('theory', answer);
       await rest();
       expect(w.held('uid-alice')).toEqual([]);
@@ -1620,14 +1761,18 @@ describe('deleting an account', () => {
       phone.server.fail.remove = null;
       phone.wake();
       if (went) {
+        // The answer that was lost: the delete had gone through. The device is nobody's, and no key holds the account's ID.
         await until(() => phone.account.state().status === 'signed-out');
         await rest();
-        expect(w.held('uid-alice')).toEqual([]);
+        expect(phone.account.state()).toEqual({ status: 'signed-out' });
+        expect([...phone.keys.keys()]).toEqual([]);
       } else {
-        await phone.synced();
-        expect(w.held('uid-alice')).toEqual(phone.ids());
+        await rest();
+        expect(phone.account.state()).toEqual({ status: 'signed-in', id: 'uid-alice', sync: 'leaving' });
       }
+      expect(w.held('uid-alice')).toEqual([]);
       expect(phone.ids()).toHaveLength(3);
+      phone.account.stop();
     }
   });
 
@@ -1683,22 +1828,23 @@ describe('deleting an account', () => {
     expect(await phone.account.remove()).toEqual({ ok: true });
   });
 
-  it('waits out a delete the server was slow to answer before sync starts again, so sync counts nothing as held that is about to go', async () => {
+  it('waits out a delete the server was slow to answer before it says how the delete ended, holding the device meanwhile', async () => {
     const { w, phone } = await signedIn();
     let landed = () => {};
     phone.server.hold.settled = new Promise<void>((resolve) => (landed = resolve));
     phone.server.fail.erase = 'offline';
-    const removing = phone.account.remove();
+    let ended = false;
+    const removing = phone.account.remove().finally(() => (ended = true));
     await until(() => w.log.includes('erase uid-alice'));
     await rest();
     // The erase was given up on, and its requests are still on their way.
-    expect(w.log).not.toContain('start uid-alice');
-    expect(phone.starts).toHaveLength(1);
+    expect(ended).toBe(false);
+    expect(w.log).not.toContain('together');
     landed();
     expect(await removing).toEqual({ ok: false, why: 'offline' });
-    await phone.synced();
-    expect(phone.starts).toHaveLength(2);
-    expect(w.held('uid-alice')).toEqual(phone.ids());
+    expect(w.log).toContain('together');
+    expect(phone.sync()).toBe('leaving');
+    expect(phone.starts).toHaveLength(1);
   });
 
   it("deletes nothing when another tab's step of sync never lets go of the device, and leaves the account as it was", async () => {
@@ -1777,7 +1923,7 @@ describe('deleting an account', () => {
     next.account.stop();
   });
 
-  it("puts back another device's events too when a delete fails partway: it syncs once more before it erases", async () => {
+  it("syncs once more before it marks, so the device holds everything the account did: after a delete the device is the only place it stays", async () => {
     const w = world();
     const [phone, laptop] = [await device(w), await device(w)];
     phone.store.record('theory', answer);
@@ -1785,15 +1931,13 @@ describe('deleting an account', () => {
     await phone.synced();
     await laptop.account.signIn();
     await until(() => laptop.ids().length === 1 && laptop.sync() === 'ok');
-    // Played on the laptop, sent, and not yet pulled by the phone. The laptop counts it as sent, and will never send it again.
+    // Played on the laptop, sent, and not yet pulled by the phone.
     laptop.store.record('theory', answer);
     await until(() => w.held('uid-alice').length === 2);
     expect(phone.ids()).toHaveLength(1);
-    phone.server.fail.erase = 'offline';
-    expect(await phone.account.remove()).toEqual({ ok: false, why: 'offline' });
-    await phone.synced();
+    expect(await phone.account.remove()).toEqual({ ok: true });
     expect(phone.ids()).toEqual(laptop.ids());
-    expect(w.held('uid-alice')).toEqual(laptop.ids());
+    expect(w.held('uid-alice')).toEqual([]);
   });
 
   it("leaves the device with the account it joined when the account deleted is one that was only asking", async () => {

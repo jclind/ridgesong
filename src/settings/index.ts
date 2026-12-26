@@ -335,7 +335,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     const arrived = (): boolean => {
       const now = ctx.account.state();
       if (page !== 'played' || leaving || now.status !== 'signed-in' || now.sync === 'starting') return false;
-      const to: AppRoute | null = now.sync === 'asking' ? { name: 'you' } : now.sync === 'ok' && ctx.store.events(course.id).length > 0 ? HOME : null;
+      const to: AppRoute | null = now.sync === 'asking' || now.sync === 'leaving' ? { name: 'you' } : now.sync === 'ok' && ctx.store.events(course.id).length > 0 ? HOME : null;
       if (!to) return false;
       leaving = true;
       ctx.nav.go(to, { replace: true });
