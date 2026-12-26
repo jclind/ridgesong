@@ -460,11 +460,12 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const event: NameEvent = { type: 'name', name, edit: Math.min((newest?.edit ?? 0) + 1, EDIT_LIMIT), id: makeId(), day: dayOf(at, lastDay, timeZone), at };
       const entry = event as unknown as StoredEvent;
       known = withEvent(known, LEARNER_LOG, entry);
-      lastDay = event.day;
+      // The day of a name holds no day of progress, so `lastDay` stays as it is.
       toJournal(LEARNER_LOG, entry);
       tell();
       void sync();
-      return name;
+      // The name that stands now. It is the one just given, unless an edited code left a name no edit can count past and dated it ahead.
+      return newestName(known.courses[LEARNER_LOG]?.events ?? [])?.name ?? '';
     },
     settled,
     carried() {

@@ -139,6 +139,61 @@ describe("the learner's name, on one device", () => {
   });
 });
 
+describe("the learner's name and the days of progress", () => {
+  it('moves no day of progress when it comes from a device whose clock runs ahead: today stays, and no freeze is spent', async () => {
+    const phoneClock = { now: at('2026-12-25T15:00:00Z') };
+    const phone = await createStore({ backend: origin().tab(), now: () => phoneClock.now, timeZone: ZONE, locks: fakeLocks() });
+    phone.record('theory', finish);
+
+    // Next day on phone: 2026-12-26. Streak is 1 with 2 freezes intact.
+    phoneClock.now = at('2026-12-26T15:00:00Z');
+    expect(phone.today()).toBe('2026-12-26');
+    expect(streakOn(phone.events('theory'), phone.today())).toMatchObject({ current: 1, freezes: 2 });
+
+    // Second device has its clock 2 days ahead (2026-12-28, within the +2 day window firestore.rules allows)
+    // and only edits the learner's name.
+    const laptop = await createStore({ backend: origin().tab(), now: () => at('2026-12-28T15:00:00Z'), timeZone: ZONE, locks: fakeLocks() });
+    laptop.rename('Sam');
+
+    await phone.merge(laptop.carried());
+    expect(phone.name()).toBe('Sam');
+    // The learner log is no course; a name event must not move today forward or spend streak freezes.
+    expect(phone.today()).toBe('2026-12-26');
+    expect(streakOn(phone.events('theory'), phone.today())).toMatchObject({ current: 1, freezes: 2 });
+  });
+
+  it('holds no day once the clock is back, after a name given while the clock was two days ahead, now and after the app opens again', async () => {
+    const home = origin();
+    const clock = { now: at('2026-12-25T15:00:00Z') };
+    const store = await createStore({ backend: home.tab(), now: () => clock.now, timeZone: ZONE, locks: fakeLocks() });
+    store.record('theory', finish);
+
+    // Clock temporarily jumps two days ahead while learner only edits their name, then returns to Dec 26.
+    clock.now = at('2026-12-28T15:00:00Z');
+    store.rename('Sam');
+    await store.settled();
+
+    clock.now = at('2026-12-26T15:00:00Z');
+    expect(store.today()).toBe('2026-12-26');
+    expect(streakOn(store.events('theory'), store.today())).toMatchObject({ current: 1, freezes: 2 });
+
+    // Same after reopening from storage (lastDayStored must not count the learner log).
+    const reopened = await createStore({ backend: home.tab(), now: () => at('2026-12-26T15:00:00Z'), timeZone: ZONE, locks: fakeLocks() });
+    expect(reopened.today()).toBe('2026-12-26');
+    expect(streakOn(reopened.events('theory'), reopened.today())).toMatchObject({ current: 1, freezes: 2 });
+  });
+
+  it('says which name stands after an edit that could not beat a name at the limit dated ahead of the clock', async () => {
+    const home = origin();
+    const existing = { type: 'name', name: 'Eve', edit: EDIT_LIMIT, id: 'top', day: '2026-12-26', at: at('2026-12-26T15:01:00Z') };
+    home.texts.set(STORAGE_KEY, await encodeDocument({ version: 1, courses: { [LEARNER_LOG]: { events: [existing] } } }));
+    const store = await createStore({ backend: home.tab(), now: () => at('2026-12-26T15:00:00Z'), timeZone: ZONE, locks: fakeLocks() });
+
+    const kept = store.rename('Sam');
+    expect(kept).toBe(store.name());
+  });
+});
+
 describe("the learner's name, from elsewhere", () => {
   /** Two devices that have never met: each has its own storage and its own clock. */
   async function pair() {
@@ -240,6 +295,16 @@ describe("the learner's name, from elsewhere", () => {
     clock.now += 1000;
     store.rename('Samantha');
     expect(store.name()).toBe('Samantha');
+    // Dated ahead of the device as well, such a name can't be beaten yet, and the store says which name stands and not which was asked for.
+    const ahead = origin();
+    ahead.texts.set(STORAGE_KEY, await encodeDocument({ version: 1, courses: { [LEARNER_LOG]: { events: [{ type: 'name', name: 'Eve', edit: EDIT_LIMIT, id: 'top', day: '2026-12-26', at: at('2026-12-26T16:00:00Z') }] } } }));
+    const stuck = await open(ahead.tab(), '2026-12-26T15:00:00Z');
+    expect(stuck.store.rename('')).toBe('Eve');
+    expect(stuck.store.name()).toBe('Eve');
+    stuck.clock.now = at('2026-12-26T16:00:01Z');
+    expect(stuck.store.rename('Sam')).toBe('Sam');
+    stuck.clock.now += 1000;
+    expect(stuck.store.rename('')).toBe('');
   });
 
   it('a build from before names carries one it was handed: it reads no name and loses none', async () => {

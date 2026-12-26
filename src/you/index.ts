@@ -48,6 +48,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     let failed: string | null = null;
     /** What the page was last drawn from. Drawn again only when that has changed, so a look at the clock moves nothing and takes focus from nothing. */
     let drawn = '';
+    /** What is under the name's row, as last drawn. */
+    let drawnUnder = '';
 
     function draw() {
       const state = ctx.account.state();
@@ -73,17 +75,24 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       // The question answered, a learner who came here from the first visit goes back to it.
       if (asking && toFirstVisit(ctx, course)) return;
       asking = false;
-      // Whatever changed while the field is open is drawn when it closes.
-      if (editing && el.querySelector('#name-field')) return;
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();
       const push = offersAccount(state) ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${failed ? `<p class="said79 bad" id="said">${esc(failed)}</p>` : ''}</section>` : '';
       const problem = state.status === 'signed-in' && state.lasting ? `<div class="warn99" role="status"><p>${esc(problemLine(place))}</p><a id="report" href="${esc(reportHref(contact, state.lasting, build))}">Report it</a></div>` : '';
-      const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}</div>`;
+      const under = `${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
+      const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}<div class="under98">${under}</div></div>`;
+      // While the name's field is open it is left as it is, with what is typed, the keyboard, and a letter half composed. What is under it is
+      // still drawn, so a sign-in tapped meanwhile shows how it went. The row itself, the top row, and the tab bar wait for the field to close.
+      const open = editing && el.querySelector('#name-field') ? el.querySelector<HTMLElement>('.under98') : null;
+      if (open) {
+        if (under !== drawnUnder) open.innerHTML = drawnUnder = under;
+        return;
+      }
       // The tab bar's star and dot are part of what is drawn.
       const key = JSON.stringify([page, youSays(state), testWaiting(ctx, course)]);
       if (key === drawn) return;
       drawn = key;
+      drawnUnder = under;
       el.innerHTML = page;
       el.querySelector('.right60')?.append(round(doc, { label: 'Settings', icon: 'gear', id: 'gear', href: ctx.nav.href({ name: 'settings' }) }));
       addTabs(el, ctx, 'you', course);
@@ -134,7 +143,9 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       event.preventDefault();
       if (!editing) return;
       const before = ctx.store.name();
-      const kept = ctx.store.rename(el.querySelector<HTMLInputElement>('#name-field')?.value ?? before);
+      ctx.store.rename(el.querySelector<HTMLInputElement>('#name-field')?.value ?? before);
+      // What the page now shows, which is what the store says stands.
+      const kept = ctx.store.name();
       finishName();
       // Said only for a name that changed: the name itself is the learner's own words, and is not read back.
       if (kept !== before) ctx.live.say(kept ? 'Name saved' : 'Name removed');

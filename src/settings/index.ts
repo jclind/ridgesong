@@ -110,7 +110,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     /** True on the page a code is pasted into, so a change to what is saved doesn't redraw the box being typed in. */
     const pasting = page === 'backup';
     /** True when the page opened with nothing saved. It keeps that layout after a restore, so nothing moves under the learner. */
-    const startedEmpty = ctx.store.events(course.id).length === 0;
+    const startedEmpty = ctx.store.events(course.id).length === 0 && ctx.store.name() === '';
     let said: { readonly text: string; readonly good: boolean } | null = null;
     let restored = false;
     let restoring = false;

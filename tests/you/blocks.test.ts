@@ -31,6 +31,8 @@ describe('the name row', () => {
     const form = nameRow(name, true);
     expect(row).toContain(`>${safe}</h2>`);
     expect(form).toContain(`value="${safe}"`);
+    // The badge's one letter is text too.
+    for (const markup of [row, form]) expect(markup).toContain('<span class="badge98" aria-hidden="true">&lt;</span>');
     for (const markup of [row, form]) {
       expect(markup).not.toContain(name);
       for (const label of markup.matchAll(/aria-label="([^"]*)"/g)) expect(label[1]).not.toContain('<');

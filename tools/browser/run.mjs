@@ -979,6 +979,27 @@ try {
       );
     }
 
+    // A sign-in tapped while the name's field is open shows how it went, under the field, and the field keeps what is typed.
+    {
+      const state = () => a.evaluate(`return { field: document.querySelector('#name-field')?.value ?? null, focus: document.activeElement?.id ?? null, apple: document.querySelector('#apple')?.textContent.trim() ?? null, said: document.querySelector('#said')?.textContent ?? null, band: Boolean(document.querySelector('.band98')) }`);
+      await open('lesson-3-done', '&account=signin-fails#/you', '#apple');
+      await a.evaluate(`document.querySelector('#name-add').click()`);
+      await a.send('Input.insertText', { text: 'Sam' });
+      await a.evaluate(`document.querySelector('#apple').click()`);
+      await until(() => a.evaluate(`return Boolean(document.querySelector('#said'))`), 'the word that signing in failed, with the field open');
+      const failed = await state();
+      await open('lesson-3-done', '&account=out#/you', '#apple');
+      await a.evaluate(`document.querySelector('#name-add').click()`);
+      await a.send('Input.insertText', { text: 'Sam' });
+      await a.evaluate(`document.querySelector('#apple').click()`);
+      await until(() => a.evaluate(`return !document.querySelector('#apple')`), 'the push to go once signed in, with the field open');
+      const signedIn = await state();
+      await a.evaluate(`document.querySelector('#name-form').requestSubmit()`);
+      await sleep(80);
+      const named = await a.evaluate(`return document.querySelector('.name98')?.textContent ?? null`);
+      note(failed.field === 'Sam' && failed.said !== null && failed.band && signedIn.field === 'Sam' && signedIn.apple === null && signedIn.band && named === 'Sam', "with the name's field open, a sign-in that fails says so and one that works takes the push away, and the field keeps what was typed until it is saved", JSON.stringify({ failed, signedIn, named }));
+    }
+
     // The freezes held: a rest for each one there can be beside the count, and one on each frozen day's key.
     for (const [seed, held, frozen, said] of [['freeze-used', 1, 1, '1 rest day left. The next comes after 6 more days of lessons'], ['freezes-gone', 0, 2, 'No rest days left. The next comes after 3 more days of lessons'], ['lesson-3-done', 2, 0, '2 rest days left']]) {
       await open(seed, '#/streak', '.slots80');

@@ -210,8 +210,8 @@ class MiniElement {
     options?.signal?.addEventListener('abort', () => list.delete(listener));
   }
 
-  emit(type: string, target: MiniElement, key = ''): void {
-    const event = { target, key, preventDefault: () => {} };
+  emit(type: string, target: MiniElement, key = '', isComposing = false): void {
+    const event = { target, key, isComposing, preventDefault: () => {} };
     for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event);
   }
 
@@ -678,6 +678,9 @@ describe('editing the name on You', () => {
       const w = setup(initial);
       w.el.clickId(initial ? 'name-edit' : 'name-add');
       w.type('Discard this');
+      // While a letter is being composed, Escape belongs to the keyboard that composes it, and the field stays.
+      w.el.emit('keydown', w.control('name-field'), 'Escape', true);
+      expect(w.el.innerHTML).toContain('name-field');
       w.el.emit('keydown', w.control('name-field'), 'Escape');
       expect(w.renamed).toEqual([]);
       expect(w.el.innerHTML).not.toContain('name-field');
