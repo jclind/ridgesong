@@ -22,6 +22,8 @@ import { createAccount } from './session';
 export const ACCOUNT_KEY = 'ridgesong.account';
 /** Where the days a save to the account went wrong are kept, until something gets through. */
 export const TROUBLE_KEY = 'ridgesong.account.trouble';
+/** The account whose sign-out could not be finished, kept until it is. A page that is offline can't load the code that ends a session. */
+export const OWED_KEY = 'ridgesong.account.leaving';
 
 export interface WebAccountOptions {
   readonly win: Window;
@@ -113,6 +115,10 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
     },
     forget: (account) => forgetSyncMemory(storage, account),
     device,
+    owed: {
+      read: () => storage().getItem(OWED_KEY),
+      write: (account) => (account === null ? storage().removeItem(OWED_KEY) : storage().setItem(OWED_KEY, account)),
+    },
     hint: {
       read: () => storage().getItem(ACCOUNT_KEY),
       write: (account) => (account === null ? storage().removeItem(ACCOUNT_KEY) : storage().setItem(ACCOUNT_KEY, account)),

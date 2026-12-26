@@ -42,6 +42,11 @@ export interface AccountOptions {
    * signed in knows not to. `watch` hears another tab change it.
    */
   readonly hint: { read(): string | null; write(account: string | null): void; watch?(changed: () => void): () => void };
+  /**
+   * Where a sign-out that could not be finished is written down: the account whose session may still be in the browser's
+   * storage, because the code that ends it would not load. It is finished the next time that code loads. Left out, nothing is kept.
+   */
+  readonly owed?: { read(): string | null; write(account: string | null): void };
   /** Calls `again` when the page comes back to the front and when the network returns. Returns a function that stops it. */
   readonly wake?: (again: () => void) => () => void;
   /**
@@ -112,6 +117,29 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   /** Clears the hint only while it still names `account`. Another tab may have signed somebody in since, and then the hint is theirs. */
   const unkeep = (account: string) => {
     if (readHint() === account) keep(null);
+  };
+
+  /**
+   * True while the hint holds a marker that another tab set while this page was open: a sign-in or a delete is under
+   * way there. A marker that was already there when the page opened may be left by a tab that died, and this page
+   * can't tell, so that one counts for nothing here.
+   */
+  let othersChange = false;
+
+  /** The account whose sign-out is owed, or `null`. Storage that can't be read owes nothing it can say. */
+  const owedNow = (): string | null => {
+    try {
+      return options.owed?.read() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const owe = (account: string | null) => {
+    try {
+      options.owed?.write(account);
+    } catch {
+      // Not kept. The session is still ended at the first look after the server's side next loads.
+    }
   };
 
   /** Who the hint named when this page opened. A hint from before the page is the one that can be stale. */
@@ -427,6 +455,27 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (news === 'loaded' && current) await loaded?.server.identity.signOut().catch(() => {});
   };
 
+  /**
+   * Finishes a sign-out that couldn't be finished when it was asked for: the code that ends the session had not loaded,
+   * or wouldn't end it. Nobody is signed in on this device meanwhile, since the hint went at once and the hint is what
+   * says who is. What is left is the session's own record in the browser's storage, and this ends it: as the page opens,
+   * and each time the page comes back or the network does, until it is done.
+   */
+  const settleOwed = async () => {
+    const account = owedNow();
+    if (account === null || stopped || signing || ending) return;
+    // Somebody is signed in again, by a real sign-in here or in another tab. That session is a new one, and nothing is owed.
+    if (who !== null || readHint() !== null) return owe(null);
+    try {
+      const { identity } = (await load()).server;
+      // Only that learner's session, and only while still nobody is signed in: the code may have taken a while to load.
+      if (identity.current() === account && readHint() === null && who === null && !signing) await identity.signOut();
+      if (identity.current() !== account) owe(null);
+    } catch {
+      // Still owed.
+    }
+  };
+
   const join = async () => {
     if (who === null || !loaded || stopped) return;
     try {
@@ -440,6 +489,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const signIn = (): Promise<AccountResult> => {
     if (who !== null) return Promise.resolve(OK);
     if (signing || stopped) return Promise.resolve({ ok: false, why: 'failed' });
+    // Another tab is partway through a sign-in or a delete, and its marker says so. A sign-in from here would write over that
+    // marker, and a delete that then failed could no longer put back what it had erased. So none starts until the other tab is done.
+    if (othersChange && readHint() === HINT_CHANGING) return Promise.resolve({ ok: false, why: 'failed' });
     signing = true;
     tell();
     // The session changes a moment before this tab can write whose it is. Until then the hint says so, and no other tab takes the session for one left behind.
@@ -458,11 +510,14 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         }
         // The tab that signs somebody in is the one that writes the hint.
         keep(account);
+        // A session made by a real sign-in took the place of any that was left behind.
+        owe(null);
         adopt(account);
         return OK;
       } catch (error) {
         signing = false;
-        // Nothing changed, so the hint goes back to what it was, unless another tab has written it since.
+        // Nothing changed, so the hint goes back to what it was, unless another tab has written it since. A marker that was there
+        // before was no live one, or no sign-in would have started, so it is cleared: it was left by a tab that died.
         if (readHint() === HINT_CHANGING) keep(before === HINT_CHANGING ? null : before);
         tell();
         // Whatever the server's side now holds is looked at again, since news that came during the try was set aside.
@@ -487,7 +542,10 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
           // Only their session, and only while nobody has signed in since: the code may have taken a while to load, and another tab may have signed the same learner in again.
           if (identity.current() === was && readHint() === null) await identity.signOut();
         } catch {
-          // The session's code couldn't be loaded or wouldn't end it. With no hint, the next visit loads none of it, and its first look ends it.
+          // The session's code couldn't be loaded, as on a page that is offline, or wouldn't end it. The learner is signed out
+          // here all the same: the hint is gone, and nothing acts as them. The session's own record is still in the browser's
+          // storage, so the sign-out is written down as owed and finished the next time the code loads.
+          if (readHint() === null) owe(was);
         }
         // The state changes last. Whatever hears of it, a tap on Sign in among them, starts after everything here is over.
         joined.clear();
@@ -613,6 +671,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (who === null) {
       // Another tab signed somebody in while this one couldn't load the server's side. It tries again.
       if (!loaded && readHint() !== null) void load().catch(() => {});
+      // A sign-out still owed is tried again.
+      else if (owedNow() !== null) void inTurn(() => settleOwed());
       return;
     }
     if (!run) {
@@ -655,9 +715,13 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     hint.watch?.(() => {
       // Another tab's write got through, so storage is working again, and what is there is newer than what this tab meant to write.
       unwritten = null;
+      // Only another tab's write is heard here. A marker that arrives this way is a change under way now.
+      othersChange = readHint() === HINT_CHANGING;
       void inTurn(() => settle());
     }) ?? (() => {});
   if (who !== null) void begin();
+  // A sign-out an earlier visit couldn't finish is finished first, with no page asking for the server's side.
+  else if (owedNow() !== null) void inTurn(() => settleOwed());
 
   return {
     state: () => state,

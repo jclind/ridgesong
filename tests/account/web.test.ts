@@ -200,6 +200,25 @@ describe("the device's account, as the page wires it", () => {
     expect(new Set(handed.map((options) => options.device)).size).toBe(1);
   });
 
+  it("keeps a sign-out it could not finish under a key of its own, and the next page on that storage finishes it as it opens", async () => {
+    const w = world();
+    const tab = page();
+    const server = w.server(() => 'alice');
+    const first = webAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
+    expect(await first.signIn()).toEqual({ ok: true });
+    server.fail.signOut = true;
+    await first.signOut();
+    expect(first.state()).toEqual({ status: 'signed-out' });
+    expect(tab.items.get('ridgesong.account.leaving')).toBe('uid-alice');
+    expect(tab.items.has('ridgesong.account')).toBe(false);
+    expect(server.identity.current()).toBe('uid-alice');
+    server.fail.signOut = false;
+    const next = webAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
+    await until(() => server.identity.current() === null, 'the session to be ended');
+    await until(() => !tab.items.has('ridgesong.account.leaving'), 'nothing to be owed');
+    expect(next.state()).toEqual({ status: 'signed-out' });
+  });
+
   it("in the app always hands sync a lock, one the page keeps, whether or not the web view has a lock manager or will answer one", async () => {
     const w = world();
     /** A web view whose lock manager refuses every request, as one that won't let the page have it does. */

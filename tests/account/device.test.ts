@@ -352,7 +352,6 @@ describe("the device's account record across visits, cleared storage, and tabs",
     };
 
     const tab1 = await openTab({ pauseDeviceClear: true });
-    const tab2 = await openTab({ who: 'bob' });
 
     // Alice signs in on a bare device and syncs.
     await tab1.account.signIn();
@@ -363,6 +362,8 @@ describe("the device's account record across visits, cleared storage, and tabs",
     const removing = tab1.account.remove();
     await pauseBeforeClear.arrived;
 
+    // Tab 2 opens now, with the delete's marker already set. It can't tell that marker from one a dead tab left, so a sign-in starts there.
+    const tab2 = await openTab({ who: 'bob' });
     // Before the record is looked at, Tab 2 signs in as Bob. Device is bare, so Bob joins, pulls Bob's event onto the device, and signs out.
     expect(await tab2.account.signIn()).toEqual({ ok: true });
     await until(() => syncOf(tab2.account) === 'ok', 'bob synced');

@@ -22,6 +22,7 @@ const until = async (done: () => boolean, what = 'it') => {
 const rest = () => new Promise((resolve) => setTimeout(resolve, 25));
 
 const HINT = 'hint';
+const OWED = 'owed';
 const DEVICE = 'device';
 const memoryKey = (account: string) => `sync.${account}`;
 
@@ -92,6 +93,10 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
       return Promise.resolve();
     },
     device: joined,
+    owed: {
+      read: () => keys.get(OWED) ?? null,
+      write: (uid) => void (uid === null ? keys.delete(OWED) : keys.set(OWED, uid)),
+    },
     hint: {
       read: () => keys.get(HINT) ?? null,
       write: (uid) => void (uid === null ? keys.delete(HINT) : keys.set(HINT, uid)),
@@ -667,6 +672,102 @@ describe('signing out', () => {
     await rest();
     expect(w.held('uid-alice')).toEqual([]);
     expect(phone.keys.has(HINT)).toBe(false);
+  });
+});
+
+describe('a sign-out the device could not finish', () => {
+  /** A learner signed in on an earlier visit, on a page that is offline: the server's side won't load. */
+  const offline = async () => {
+    const w = world();
+    const before = await device(w);
+    before.store.record('theory', answer);
+    await before.account.signIn();
+    await before.synced();
+    before.account.stop();
+    const phone = await device(w, 'alice', { keys: before.keys, store: before.store, session: 'uid-alice', unloaded: true });
+    expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    return { w, phone };
+  };
+
+  it('is written down, and finished when the network is back, before anything else: the session is gone and nothing ran as the account', async () => {
+    const { w, phone } = await offline();
+    await phone.account.signOut();
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
+    expect(phone.keys.has(HINT)).toBe(false);
+    // The session's own record is still in the browser's storage, since the code that ends it never loaded. That is owed.
+    expect(phone.server.identity.current()).toBe('uid-alice');
+    expect(phone.keys.get(OWED)).toBe('uid-alice');
+    // The network returns.
+    phone.loads.fail = false;
+    phone.wake();
+    await until(() => phone.server.identity.current() === null, 'the session to be ended');
+    await rest();
+    expect(phone.keys.has(OWED)).toBe(false);
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
+    expect(phone.starts).toEqual([]);
+    expect(w.held('uid-alice')).toHaveLength(1);
+    phone.account.stop();
+  });
+
+  it('is finished by the next visit as it opens, with no page asking for the server\'s side', async () => {
+    const { phone } = await offline();
+    await phone.account.signOut();
+    phone.account.stop();
+    const later = await device(world(), 'alice', { keys: phone.keys, store: phone.store });
+    // The same browser storage: the session is still there as the page opens.
+    later.server.set('uid-alice');
+    expect(later.account.state()).toEqual({ status: 'signed-out' });
+    await until(() => later.server.identity.current() === null, 'the session to be ended');
+    await rest();
+    expect(later.loads.server).toBe(1);
+    expect(later.keys.has(OWED)).toBe(false);
+    expect(later.starts).toEqual([]);
+    later.account.stop();
+  });
+
+  it('stays owed while the code still will not load, and is tried again each time the page comes back', async () => {
+    const { phone } = await offline();
+    await phone.account.signOut();
+    phone.wake();
+    await rest();
+    expect(phone.keys.get(OWED)).toBe('uid-alice');
+    expect(phone.server.identity.current()).toBe('uid-alice');
+    phone.loads.fail = false;
+    phone.wake();
+    await until(() => phone.server.identity.current() === null, 'the session to be ended');
+    phone.account.stop();
+  });
+
+  it('is settled by a real sign-in, which makes a session of its own', async () => {
+    const { phone } = await offline();
+    await phone.account.signOut();
+    phone.loads.fail = false;
+    expect(await phone.account.signIn()).toEqual({ ok: true });
+    await phone.synced();
+    expect(phone.keys.has(OWED)).toBe(false);
+    expect(phone.server.identity.current()).toBe('uid-alice');
+    // And a sign-out that works leaves nothing owed.
+    await phone.account.signOut();
+    expect(phone.keys.has(OWED)).toBe(false);
+    expect(phone.server.identity.current()).toBeNull();
+    phone.account.stop();
+  });
+
+  it('is owed too when the session itself would not end', async () => {
+    const w = world();
+    const phone = await device(w);
+    await phone.account.signIn();
+    await phone.synced();
+    phone.server.fail.signOut = true;
+    await phone.account.signOut();
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
+    expect(phone.keys.get(OWED)).toBe('uid-alice');
+    phone.server.fail.signOut = false;
+    phone.wake();
+    await until(() => phone.server.identity.current() === null, 'the session to be ended');
+    await rest();
+    expect(phone.keys.has(OWED)).toBe(false);
+    phone.account.stop();
   });
 });
 

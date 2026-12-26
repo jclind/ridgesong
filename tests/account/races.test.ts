@@ -399,9 +399,11 @@ describe('a delete, at each of its waits', () => {
     await until(() => tab2.account.state().status === 'signed-out', 'tab2 signed out');
     await rest();
 
-    // Learner signs in as bob on Tab 2 while Tab 1's confirm() is in flight.
-    tab2.learner.name = 'bob';
-    expect(await tab2.account.signIn()).toEqual({ ok: true });
+    // Tab 2 heard the delete's marker, so no sign-in starts there. A tab opened now finds the marker already set, can't tell it
+    // from one a dead tab left, and does sign in: as bob, while Tab 1's confirm() is in flight.
+    expect(await tab2.account.signIn()).toEqual({ ok: false, why: 'failed' });
+    const tab3 = await openTab(w, { browser, storeOrigin, who: 'bob' });
+    expect(await tab3.account.signIn()).toEqual({ ok: true });
     tab1.server.set('uid-bob');
     await rest();
 
@@ -412,7 +414,7 @@ describe('a delete, at each of its waits', () => {
 
     // Tab 1 must NOT overwrite bob's hint with 'uid-alice' or undo Tab 2's sign-in.
     expect(browser.items.get(ACCOUNT_KEY)).toBe('uid-bob');
-    expect(tab2.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-bob' });
+    expect(tab3.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-bob' });
     expect(tab1.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-bob' });
   });
 
