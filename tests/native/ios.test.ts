@@ -64,15 +64,17 @@ describe('the iOS app, for Sign in with Apple', () => {
     const manifest = read(APP, 'PrivacyInfo.xcprivacy');
     expect(manifest).toMatch(/<key>NSPrivacyTracking<\/key>\s*<false\/>/);
     expect(manifest).toMatch(/<key>NSPrivacyTrackingDomains<\/key>\s*<array\/>/);
-    // The account's ID and the progress saved to it are tied to the learner. A report about a question is not.
+    // The account's ID, the name a learner types, and the progress saved to the account are tied to the learner. A report about a question is not.
+    // The name is the one the learner gives on the You page, which goes to the account with their progress. Apple hands over none.
     const types = [...manifest.matchAll(/<string>(NSPrivacyCollectedDataType[A-Z]\w+)<\/string>\s*<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<(true|false)\/>\s*<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<(true|false)\/>/g)].map((match) => [match[1], match[2], match[3]]);
     expect(types).toEqual([
       ['NSPrivacyCollectedDataTypeUserID', 'true', 'false'],
+      ['NSPrivacyCollectedDataTypeName', 'true', 'false'],
       ['NSPrivacyCollectedDataTypeProductInteraction', 'true', 'false'],
       ['NSPrivacyCollectedDataTypeOtherUserContent', 'false', 'false'],
     ]);
-    // No name, no email, and nothing else of the kind.
-    for (const word of ['Name', 'EmailAddress', 'PhoneNumber', 'DeviceID', 'Location', 'Contacts', 'Advertising']) expect(manifest.includes(`NSPrivacyCollectedDataType${word}`), word).toBe(false);
+    // No email, and nothing else of the kind.
+    for (const word of ['EmailAddress', 'PhoneNumber', 'DeviceID', 'Location', 'Contacts', 'Advertising']) expect(manifest.includes(`NSPrivacyCollectedDataType${word}`), word).toBe(false);
     for (const purpose of manifest.matchAll(/<string>(NSPrivacyCollectedDataTypePurpose\w+)<\/string>/g)) expect(purpose[1]).toBe('NSPrivacyCollectedDataTypePurposeAppFunctionality');
   });
 
