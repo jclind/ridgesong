@@ -12,7 +12,7 @@ import { isMidi, noteName, pitchClass } from './pitch';
 import { VOICINGS, cadence, isVoicing, voiceChord, voiceRooted } from './progressions';
 import type { VoicedChord, Voicing } from './progressions';
 import { TUNES, askableStops, chordUnder, isTuneId, spoken } from './tunes';
-import type { TuneId } from './tunes';
+import type { Tune, TuneId } from './tunes';
 import { nth } from './nth';
 
 export type QuestionSpec =
@@ -29,7 +29,7 @@ export type QuestionSpec =
   | { readonly kind: 'pickChange'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly given?: readonly number[] }
   | { readonly kind: 'readChart'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly bar: number }
   | { readonly kind: 'moveChart'; readonly sourceKey: Key; readonly targetKey: Key; readonly steps: readonly ChordNumber[] }
-  | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number }
+  | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number; readonly second?: true }
   | { readonly kind: 'findHomeChord'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly home: ChordNumber };
 
 /**
@@ -186,6 +186,8 @@ export interface TuneChordQuestion extends QuestionBase {
   readonly key: Key;
   readonly tune: TuneId;
   readonly stop: number;
+  /** True when the tune plays over its second set of chords, and the answer is the chord under the word there. */
+  readonly second?: true;
   readonly syllable: string;
   readonly answer: ChordNumber;
 }
@@ -226,6 +228,9 @@ const isBassVoicing = (value: unknown): value is BassVoicing => (BASS_VOICINGS a
 const isNoteOctave = (value: unknown): value is NoteOctave => (NOTE_OCTAVES as readonly unknown[]).includes(value);
 /** The spacing of a chord that is compared with its answers. */
 export const COMPARED: Voicing = 'mid';
+
+/** How an ID says a tune plays over its second set of chords. */
+const SECOND_SET = 'second';
 
 /** The lesson keyboard's lowest and highest notes, which a version 1 chord sounds on. */
 const KEYS_FROM = 60;
@@ -426,12 +431,19 @@ export function createQuestion(spec: QuestionSpec): Question {
     }
     case 'tuneChord': {
       if (!isTuneId(spec.tune)) throw new Error(`Unknown tune: ${String(spec.tune)}`);
-      const tune = TUNES[spec.tune];
-      const under = chordUnder(tune, spec.stop);
-      if (!askableStops(tune).includes(spec.stop) || !under) throw new Error(`Stop ${spec.stop} of ${spec.tune} can't be asked about`);
+      const tune: Tune = TUNES[spec.tune];
+      // Over the tune's second set of chords, the same word is another question with an ID of its own.
+      if (spec.second !== undefined && spec.second !== true) throw new Error('A tune plays over its own chords or its second set');
+      const second = spec.second === true;
+      if (second && !tune.second) throw new Error(`${spec.tune} has one set of chords`);
+      const under = chordUnder(tune, spec.stop, second);
+      if (!askableStops(tune, second).includes(spec.stop) || !under) throw new Error(`Stop ${spec.stop} of ${spec.tune} can't be asked about`);
       const syllable = spoken(nth(tune.stops, spec.stop).syllable);
       triad(spec.key, under);
-      return { kind: spec.kind, key: spec.key, tune: spec.tune, stop: spec.stop, id: questionId(spec.kind, spec.key, spec.tune, spec.stop), prompt: `Which chord is under "${syllable}"?`, syllable, answer: under };
+      return {
+        kind: spec.kind, key: spec.key, tune: spec.tune, stop: spec.stop, ...(second ? { second: true as const } : {}),
+        id: second ? questionId(spec.kind, spec.key, spec.tune, spec.stop, SECOND_SET) : questionId(spec.kind, spec.key, spec.tune, spec.stop), prompt: `Which chord is under "${syllable}"?`, syllable, answer: under,
+      };
     }
     case 'findHomeChord': {
       // A minor key has no 6m, and its home is not in question.
@@ -476,7 +488,7 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
     case 'pickChange': return only(2) && second ? { kind, key, steps: second.split('-') as ChordNumber[] } : only(3) && second && third ? { kind, key, steps: second.split('-') as ChordNumber[], given: third.split('.').map(Number) } : null;
     case 'readChart': return only(3) && second ? { kind, key, steps: second.split('-') as ChordNumber[], bar: Number(third) } : null;
     case 'moveChart': return only(3) && second && isKey(second) && third ? { kind, sourceKey: key, targetKey: second, steps: third.split('-') as ChordNumber[] } : null;
-    case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
+    case 'tuneChord': return second && isTuneId(second) && (only(3) || (only(4) && fourth === SECOND_SET)) ? { kind, key, tune: second, stop: Number(third), ...(only(4) ? { second: true as const } : {}) } : null;
     case 'findHomeChord': return only(3) && second && third ? { kind, key, steps: second.split('-') as ChordNumber[], home: third as ChordNumber } : null;
     default: return null;
   }
@@ -504,6 +516,19 @@ export function questionById(id: string): Question | null {
 export const HEARD_CHORD = 'hear';
 export const HEARD_NOTE = 'hearNote';
 export const HEARD_BASS = 'hearBass';
+/** A key's four-chord changes named whole, and its changes with two chords to name. */
+export const NAMED_CHANGE = 'change';
+export const NAMED_PART = 'changeGiven';
+/**
+ * The keys whose four-chord changes shipped each as a family of its own, before a key's
+ * changes were one family. Their saved answers keep the due days they have.
+ */
+const CHANGE_ALONE: readonly Key[] = ['C', 'G'];
+
+/** True for a family that can't be listed from its name: its questions are the ones a course's sections ask that are in it. */
+export function isPooledFamily(family: string): boolean {
+  return family.startsWith(`${NAMED_CHANGE}:`) || family.startsWith(`${NAMED_PART}:`);
+}
 
 /**
  * The family a question is reviewed in. A chord heard is `hear:4`, in any key and any
@@ -522,7 +547,11 @@ export function reviewKey(id: string): string {
   const family = question.kind === 'nameChord' && question.presentation === 'hear'
     ? `${HEARD_CHORD}:${question.chord}`
     : question.kind === 'hearNote' && question.presentation !== 'compare' ? `${HEARD_NOTE}:${question.degree}`
-      : question.kind === 'hearBass' ? `${HEARD_BASS}:${question.chord}` : id;
+      : question.kind === 'hearBass' ? `${HEARD_BASS}:${question.chord}`
+        // A key's four-chord changes are one family named whole and one with places given, in every key but the two whose changes shipped alone.
+        : question.kind === 'pickChange' && !CHANGE_ALONE.includes(question.key) ? `${question.given ? NAMED_PART : NAMED_CHANGE}:${question.key}`
+          // A word of a tune over its second set of chords is in the family of the same word over its own, which is named by that question's ID.
+          : question.kind === 'tuneChord' && question.second ? questionId(question.kind, question.key, question.tune, question.stop) : id;
   FAMILY_OF.set(id, family);
   return family;
 }
@@ -538,6 +567,8 @@ const FAMILY_OF = new Map<string, string>();
  * only where it has none. A version 1 ID in a saved log still names the family.
  */
 export function familyMembers(family: string): readonly Question[] | null {
+  const word = tuneWord(family);
+  if (word) return word;
   const [what, which, ...more] = family.split(':');
   if (more.length || !which || (what !== HEARD_CHORD && what !== HEARD_NOTE && what !== HEARD_BASS)) return null;
   const known = FAMILIES.get(family);
@@ -559,6 +590,23 @@ export function familyMembers(family: string): readonly Question[] | null {
   FAMILIES.set(family, members);
   return members;
 }
+/** Both questions about a word of a tune that has a second set of chords, for the family its own-set ID names. `null` for any other family. */
+function tuneWord(family: string): readonly Question[] | null {
+  if (!family.includes(':tuneChord:')) return null;
+  const known = FAMILIES.get(family);
+  if (known) return known;
+  const own = questionById(family);
+  if (own?.kind !== 'tuneChord' || own.second) return null;
+  try {
+    const members = [own, createQuestion({ kind: 'tuneChord', key: own.key, tune: own.tune, stop: own.stop, second: true })];
+    FAMILIES.set(family, members);
+    return members;
+  } catch {
+    // The tune has one set of chords, or this word has none under it in the second.
+    return null;
+  }
+}
+
 /**
  * A chord heard in one key: in each named spacing, and as version 1 where that has its own
  * number as its low note too, or where the chord has no spacing.

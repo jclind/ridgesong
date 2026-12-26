@@ -93,6 +93,8 @@ export interface SectionCard {
   readonly beat: number;
   /** The chords under the tune, each from its beat, as MIDI notes low to high. */
   readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+  /** The tune's second set of chords, laid out the same way, for a tune that has one. Only a question plays it. The card plays `chords`. */
+  readonly second?: readonly { readonly beat: number; readonly notes: readonly number[] }[];
   /** The names to pick from, the tune's own title among them, in the order shown. */
   readonly names: readonly string[];
   /** The tune as a mastered card plays it, in the order the notes start. Left out, it plays as the card always has. */
@@ -129,6 +131,12 @@ export interface SectionSpec {
   readonly lessons: readonly LessonSpec[];
   /** Questions only the mastery test asks. */
   readonly testOnly: readonly QuestionSpec[];
+  /**
+   * Questions the mastery test keeps places for, so a pass can't go around them: `bySight` of
+   * its places by sight are drawn from `pool`, whose questions the section's lessons ask too.
+   * Left out, a test shares its places out by skill alone.
+   */
+  readonly testKeeps?: { readonly pool: readonly QuestionSpec[]; readonly bySight: number };
   /** The ideas a question is about, or `null` when it isn't part of this section. */
   readonly ideasOf: (question: Question) => readonly IdeaId[] | null;
   /** Sections this one was rewritten from, which the course no longer holds. Their finished lessons count here. CONTRACTS.md, "Course changes", has the rules. */
@@ -186,6 +194,8 @@ export interface LessonTune {
   readonly beat: number;
   /** The chords under it, each from its beat, as MIDI notes low to high. */
   readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+  /** Its second set of chords, laid out the same way, for a tune that has one. */
+  readonly second?: readonly { readonly beat: number; readonly notes: readonly number[] }[];
 }
 
 /** A section nobody has written yet. The course lists it, and the songbook keeps its slot. */

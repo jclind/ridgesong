@@ -88,10 +88,10 @@ describe('the built site', () => {
 /** Words only the dev folder holds: the hook's name, the sound door's name, its storage key, a seed state, and a line from the remount check. */
 const DEV_WORDS = ['ridgesongDev', 'ridgesongSound', 'ridgesong.dev.clockOffset', 'checkpoint-failed', 'no seed state named', 'Shared parts'];
 
-/** Words only the tests' sample section holds: an ID, its tune two ways, a lesson, and a line of its teaching. */
-const SAMPLE_WORDS = ['stand-in-home', 'g-stand-in', 'come-thou-fount', 'Come, Thou Fount', 'Move it back to C', 'One step below home is 7'];
-/** Words of sections 2 and 3: each one's ID, a lesson, and its tune. */
-const SECTION_WORDS = ['key-of-g', 'tune-you-earned', 'Ode to Joy', 'six-minor-in-g', 'which-is-home', 'Auld Lang Syne'];
+/** Words only the tests' sample section holds: its ID, two lessons, and a line of its teaching. Its tune is section 4's too, so the tune says nothing. */
+const SAMPLE_WORDS = ['stand-in-home', 'g-stand-in', 'stand-in-checkpoint', 'Move it back to C', 'One step below home is 7'];
+/** Words of sections 2 to 4: each one's ID, a lesson, and its tune. */
+const SECTION_WORDS = ['key-of-g', 'tune-you-earned', 'Ode to Joy', 'six-minor-in-g', 'which-is-home', 'Auld Lang Syne', 'key-of-d', 'tunes-in-d', 'Come, Thou Fount'];
 
 describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');
@@ -131,7 +131,7 @@ describe('the dev hook, which replaces saved progress', () => {
     }
   });
 
-  it("holds sections 2 and 3 in every build, and the tests' sample section in none", () => {
+  it("holds sections 2 to 4 in every build, and the tests' sample section in none", () => {
     for (const built of [production, preview, checking]) {
       for (const word of SAMPLE_WORDS) expect(built.includes(word), word).toBe(false);
       for (const word of SECTION_WORDS) expect(built.includes(word), word).toBe(true);

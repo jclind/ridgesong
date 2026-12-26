@@ -224,8 +224,8 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await sleep(1200);
     const after = [await home(), await me.has('.card.closing')];
     return [
-      // Section 3 is written and not reached, so it waits above the line that says the rest is being written.
-      [rows.join() === `done,open,soon57,label57,${Array(9).fill('soon57').join()}`, 'the rows', rows],
+      // Sections 3 and 4 are written and not reached, so they wait above the line that says the rest is being written.
+      [rows.join() === `done,open,soon57,soon57,label57,${Array(8).fill('soon57').join()}`, 'the rows', rows],
       [now.join() === 'The key of GLesson 1 of 8,Start', 'the open row', now],
       [list.length === 7 && list[0] === '1The 1 chord', 'its lessons', list],
       [/lesson=one-chord/.test(at) && /section=three-chords/.test(at), 'the lesson', at],

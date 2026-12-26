@@ -19,8 +19,8 @@ const FOLDER = process.env.RECORD_FIXTURES;
 const NOW = Date.parse('2026-12-12T20:00:00Z');
 const ZONE = 'America/New_York';
 
-/** The learners kept, each a state from the seeder. */
-const STATES = ['warmed-up', 'lesson-3-open', 'freeze-used', 'checkpoint-failed', 'section-done', 'test-failed', 'mastered'] as const;
+/** The learners kept, each a state from the seeder. The last four came with the course of three sections: partway through sections 2 and 3, and every section finished. */
+const STATES = ['warmed-up', 'lesson-3-open', 'freeze-used', 'checkpoint-failed', 'section-done', 'test-failed', 'mastered', 'section-2-partway', 'section-3-lesson-5', 'section-3-done', 'review-done'] as const;
 
 it.skipIf(!FOLDER)('records saved progress from the current course', async () => {
   if (!FOLDER) return;

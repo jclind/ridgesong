@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
 import { STORAGE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
-import { SECTION_1, SECTION_2, SECTION_3 } from '../../src/courses/theory';
+import { SECTION_1, SECTION_2, SECTION_3, SECTION_4 } from '../../src/courses/theory';
 import { buildTest, dueQuestionIds, reviewKey } from '../../src/engine';
 import { nextUp } from '../../src/lesson/next';
 import { openRun } from '../../src/lesson/run';
@@ -148,12 +148,12 @@ describe('the seeded states', () => {
     expect(streak(seeded)).toMatchObject({ current: lessons.length + 1, todayDone: true });
   });
 
-  it('section-2-partway, and each lesson of sections 2 and 3 as the next one', async () => {
+  it('section-2-partway, and each lesson of sections 2 to 4 as the next one', async () => {
     const partway = await make('section-2-partway');
     expect(nextLesson(partway.events, SECTION_1)).toBeNull();
     expect(nextLesson(partway.events, SECTION_2)).toBe(SECTION_2.lessons[3]?.id);
     expect(streak(partway)).toMatchObject({ todayDone: true });
-    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3]] as const) {
+    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3], [4, SECTION_4]] as const) {
       for (const lesson of [1, 4, 7]) {
         const seeded = await make(`section-${number}-lesson-${lesson}`);
         expect(nextLesson(seeded.events, section), `${number} ${lesson}`).toBe(section.lessons[lesson - 1]?.id);
@@ -205,8 +205,8 @@ describe('the seeded states', () => {
     expect([home.answered, home.kinds[0]]).toEqual([0, 'findHomeChord']);
   });
 
-  it('section-2-checkpoint-next, section-2-last, section-2-done, and the same for section 3', async () => {
-    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3]] as const) {
+  it('section-2-checkpoint-next, section-2-last, section-2-done, and the same for sections 3 and 4', async () => {
+    for (const [number, section] of [[2, SECTION_2], [3, SECTION_3], [4, SECTION_4]] as const) {
       const atCheckpoint = await make(`section-${number}-checkpoint-next`);
       expect(nextLesson(atCheckpoint.events, section)).toBe(section.lessons.at(-1)?.id);
       expect(streak(atCheckpoint)).toMatchObject({ todayDone: false });
@@ -292,6 +292,45 @@ describe('the seeded states', () => {
     expect(mastered(seeded.events, SECTION_1.id, seeded.today)).toBe(true);
   });
 
+  it('section-4-test-ready: section 4 is finished and its mastery test opens today, with the streak whole', async () => {
+    const ready = await make('section-4-test-ready');
+    expect(nextLesson(ready.events, SECTION_4)).toBeNull();
+    expect(testStatus(ready.events, SECTION_4.id, ready.today)).toEqual({ state: 'ready' });
+    expect(testWaits(ready.events, SECTION_4, ready.today)).toBe(0);
+    expect(testWaits(ready.events, SECTION_4, day(-1))).toBe(1);
+    expect(streak(ready)).toMatchObject({ current: COURSE_DAYS + POLICY.test.opensAfterDays - 1, freezes: 2, todayDone: false });
+  });
+
+  it('chord-by-sight, section-4-chord-by-sight, section-4-loop-back: a lesson open on a chord shown on the keys, and on a missed loop that comes back as another', async () => {
+    const opened = async (name: string) => {
+      const seeded = await make(name);
+      const start = seeded.events.filter((event) => event.type === 'start').at(-1);
+      const answered = seeded.events.filter((event) => event.type === 'answer' && event.run.id === start?.run.id).length;
+      return { seeded, run: start?.run, ids: start?.type === 'start' ? start.questions.map(({ id }) => id) : [], reviews: start?.type === 'start' ? start.questions.map(({ review }) => review === true) : [], answered };
+    };
+    const first = await opened('chord-by-sight');
+    expect(first.run).toMatchObject({ kind: 'lesson', section: SECTION_1.id, lesson: 'five-chord' });
+    expect([first.answered, first.ids[0]]).toEqual([0, 'v1:nameChord:C:5:see']);
+    const fourth = await opened('section-4-chord-by-sight');
+    expect(fourth.run).toMatchObject({ kind: 'lesson', section: SECTION_4.id, lesson: 'three-keys' });
+    expect(fourth.answered).toBe(0);
+    expect(fourth.ids[0]).toMatch(/^v1:nameChord:[CG]:(1|4|5|6m):see$/);
+    const back = await opened('section-4-loop-back');
+    expect(back.run).toMatchObject({ kind: 'lesson', section: SECTION_4.id, lesson: 'three-keys' });
+    expect(back.answered).toBe(7);
+    // The two loops missed in lesson 5, and what the review places hold: a loop of each kind, and neither the one that was missed.
+    const missed = back.seeded.events.flatMap((event) => (event.type === 'answer' && !event.correct && event.day === day(-1) ? [event.questionId] : []));
+    expect(missed.map((id) => id.split(':').slice(0, 3).join(':'))).toEqual(['v1:pickChange:D', 'v1:pickChange:D']);
+    // Far more is due than a lesson has places for, and the two loops are the newest misses, so they come first.
+    expect(dueQuestionIds(back.seeded.events.flatMap((event) => (event.type === 'answer' && event.run.id !== back.run?.id ? [event] : [])), back.seeded.today).length).toBeGreaterThan(50);
+    expect(back.reviews.slice(7, 9)).toEqual([true, true]);
+    const [whole, given] = [back.ids[7] ?? '', back.ids[8] ?? ''];
+    expect(whole).toMatch(/^v1:pickChange:D:[0-9m-]+$/);
+    expect(given).toMatch(/^v1:pickChange:D:[0-9m-]+:\d\.\d$/);
+    expect(missed).not.toContain(whole);
+    expect(missed).not.toContain(given);
+  });
+
   it('miss-comes-first: lesson 7 is open on its first review place, which holds yesterday\'s miss ahead of what has waited longer', async () => {
     const seeded = await make('miss-comes-first');
     const start = seeded.events.filter((event) => event.type === 'start').at(-1);
@@ -321,7 +360,7 @@ describe('the seeded states', () => {
   }, 60_000);
 
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'miss-comes-first', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3, 4].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3, 4].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'section-4-test-ready', 'chord-by-sight', 'section-4-chord-by-sight', 'section-4-loop-back', 'miss-comes-first', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

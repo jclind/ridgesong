@@ -14,6 +14,7 @@ import { chordByNumber } from './chords';
 import { scale } from './keys';
 import { isMidi, pitchClass } from './pitch';
 import { TUNES, chordUnder, isTuneId, stopBeats } from './tunes';
+import type { Tune } from './tunes';
 
 /** The lowest and highest notes of the lesson keyboard. */
 const KEYBOARD = [60, 76] as const;
@@ -28,6 +29,29 @@ function built(spec: QuestionSpec): Question | null {
 
 function repeats(values: readonly string[]): string[] {
   return [...new Set(values.filter((value, index) => values.indexOf(value) !== index))];
+}
+
+type Played = readonly { readonly beat: number; readonly notes: readonly number[] }[];
+
+/**
+ * What is wrong with a tune's second set of chords as it is played: the tune and what plays
+ * it have one or neither, its chords are in order, and under each word a question can ask
+ * about, the chord that sounds is the chord the answer names. `where` starts each sentence.
+ */
+function secondSetProblems(where: string, tune: Tune, key: Parameters<typeof chordByNumber>[0], played: Played | undefined): string[] {
+  if (Boolean(tune.second) !== Boolean(played)) return [`${where} and its tune don't both have a second set of chords.`];
+  if (!played) return [];
+  const beats = tune.stops.reduce((sum, stop) => sum + stop.beats, 0);
+  if (played.some((chord, i) => chord.beat < 0 || chord.beat >= beats || chord.beat <= (played[i - 1]?.beat ?? -1) || !chord.notes.length || !chord.notes.every(isMidi))) return [`${where} has a chord of its second set out of order, past its end, or with a note that can't be played.`];
+  const problems: string[] = [];
+  stopBeats(tune).forEach((starts, i) => {
+    const under = chordUnder(tune, i, true);
+    if (!under || !tune.stops[i]?.syllable) return;
+    const want = new Set(chordByNumber(key, under).pitchClasses);
+    const got = new Set((played.filter((chord) => chord.beat <= starts).at(-1)?.notes ?? []).map(pitchClass));
+    if (got.size !== want.size || [...want].some((pc) => !got.has(pc))) problems.push(`${where} doesn't play the ${under} chord under its tune's note ${i}, in its second set of chords.`);
+  });
+  return problems;
 }
 
 /** A ridge this short has no halves to tell apart. */
@@ -134,6 +158,7 @@ export function sectionProblems(section: SectionSpec): string[] {
       if (got.size !== want.size || [...want].some((pc) => !got.has(pc))) problems.push(`${where}'s card doesn't play the ${under} chord under its tune's note ${i}.`);
     });
   }
+  problems.push(...secondSetProblems(`${where}'s card`, tune, section.key, section.card.second));
 
   const { mastered } = section.card;
   if (mastered) {
@@ -148,6 +173,17 @@ export function sectionProblems(section: SectionSpec): string[] {
     if (!question) problems.push(`${where}'s test holds a ${spec.kind} question that can't be built.`);
     else if (!section.ideasOf(question)?.length) problems.push(`${where}'s test asks ${question.id}, which isn't about any idea in the section.`);
     else if (!isTested(question)) problems.push(`${where}'s test asks ${question.id}, which only teaches.`);
+  }
+  if (section.testKeeps) {
+    const { pool, bySight } = section.testKeeps;
+    const asked = new Set(sectionPool(section).map((question) => question.id));
+    if (!(Number.isInteger(bySight) && bySight > 0)) problems.push(`${where}'s test keeps no whole number of places.`);
+    for (const spec of pool) {
+      const question = built(spec);
+      if (!question) problems.push(`${where}'s test keeps a place for a ${spec.kind} question that can't be built.`);
+      else if (isListening(question)) problems.push(`${where}'s test keeps a place by sight for ${question.id}, which is by ear.`);
+      else if (!asked.has(question.id)) problems.push(`${where}'s test keeps a place for ${question.id}, which no lesson of the section asks.`);
+    }
   }
   if (!problems.length && !sectionPool(section).length) problems.push(`${where} has no questions at all.`);
   return problems;
@@ -218,9 +254,10 @@ function lessonTuneProblems(course: CourseSpec): string[] {
       problems.push(`${here} is a tune no question can ask about.`);
       continue;
     }
-    const known = TUNES[tune.id];
+    const known: Tune = TUNES[tune.id];
     const beats = known.stops.reduce((sum, stop) => sum + stop.beats, 0);
     if (tune.beat <= 0) problems.push(`${here} plays at no speed.`);
+    problems.push(...secondSetProblems(here, known, tune.key, tune.second));
     if (tune.chords.some((chord, i) => chord.beat < 0 || chord.beat >= beats || chord.beat <= (tune.chords[i - 1]?.beat ?? -1) || !chord.notes.length || !chord.notes.every(isMidi))) {
       problems.push(`${here} has a chord out of order, past its end, or with a note that can't be played.`);
       continue;
