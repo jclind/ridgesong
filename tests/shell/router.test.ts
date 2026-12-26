@@ -204,3 +204,28 @@ describe('the router', () => {
     expect(listening()).toBe(false);
   });
 });
+
+
+describe('run IDs from addresses', () => {
+  for (const name of ['lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review']) {
+    it(`drops malformed run and streak IDs on ${name}`, () => {
+      for (const run of ['', 'short', 'a'.repeat(13), 'a'.repeat(11) + '+']) {
+        const route: Route = appRoute({ name, params: { run, streak: run } });
+        expect(route.params?.['run']).toBeUndefined();
+        expect(route.params?.['streak']).toBeUndefined();
+      }
+    });
+    it(`keeps a generated ID on ${name}`, () => {
+      expect((appRoute({ name, params: { run: 'Ab01_cd-Ef23' } }) as Route).params?.['run']).toBe('Ab01_cd-Ef23');
+    });
+  }
+});
+
+
+it('does not turn an inherited page name into a route or a function', () => {
+  for (const page of ['toString', 'constructor', 'valueOf', 'hasOwnProperty']) {
+    const route = appRoute({ name: 'about', params: { page } });
+    expect(route).toEqual({ name: 'about', params: { page } });
+    expect(addressOf(route)).toBe(`#/about?page=${page}`);
+  }
+});

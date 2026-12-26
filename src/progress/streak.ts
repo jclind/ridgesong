@@ -78,8 +78,11 @@ export function streakOn(events: readonly ProgressEvent[], today: LocalDate, pol
   let frozenDays: LocalDate[] = [];
   const coveredDays: LocalDate[] = [];
   const first = days[0];
-  for (let day = first; day !== undefined && day <= today; day = addDays(day, 1)) {
+  // Once a streak ends, skip empty dates straight to the next lesson day.
+  let next = 0;
+  for (let day = first; day !== undefined && day <= today; day = current === 0 ? days[next] : addDays(day, 1)) {
     if (withLesson.has(day)) {
+      next += 1;
       current += 1;
       best = Math.max(best, current);
       if (freezes < rule.most) {

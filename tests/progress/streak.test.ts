@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as dayMath from '../../src/core/day';
 import type { ProgressEvent } from '../../src/core/events';
 import { POLICY, countsAsDayLesson, keepsTheDay, lessonDays, firstDay, streakOn } from '../../src/progress';
 import type { ProgressPolicy } from '../../src/progress';
@@ -214,4 +215,20 @@ describe('freezes', () => {
     expect(streakOn(lessonsOn(0), day(4), generous)).toMatchObject({ current: 1, freezes: 0 });
     expect(streakOn(lessonsOn(0, 4, 5), day(5), generous)).toMatchObject({ current: 3, freezes: 1, nextFreezeIn: 2 });
   });
+});
+
+
+it('jumps empty centuries after a streak ends', () => {
+  const add = dayMath.addDays;
+  let calls = 0;
+  const spy = vi.spyOn(dayMath, 'addDays').mockImplementation((day, count) => {
+    if (++calls > 50) throw new Error('too many day steps');
+    return add(day, count);
+  });
+  try {
+    expect(streakOn([done.lesson('1970-01-01'), done.lesson('2999-12-31')], '2999-12-31')).toMatchObject({ current: 1, best: 1 });
+    expect(calls).toBeLessThan(50);
+  } finally {
+    spy.mockRestore();
+  }
 });

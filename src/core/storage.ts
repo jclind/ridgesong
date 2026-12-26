@@ -8,6 +8,9 @@ import type { EventDraft, EventId, ProgressEvent } from './events';
 /** A course's ID, such as `theory`. The document is keyed by it. */
 export type CourseId = string;
 
+/** Course IDs this build can read. The course registry must match these. */
+export const COURSE_IDS: readonly CourseId[] = ['theory'];
+
 export const STORAGE_VERSION = 1;
 
 /** Everything a course stores. Append-only: an event is never changed or removed. */

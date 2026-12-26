@@ -69,6 +69,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
   };
   const host = createHost<AppRoute>({
     el: screen,
+    home: HOME,
     nav,
     store,
     clock,

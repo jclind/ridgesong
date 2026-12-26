@@ -38,7 +38,7 @@ function rig() {
   const recorded: string[] = [];
   const store = { record: (course: string) => (recorded.push(course), {}) } as unknown as Store;
   const problems: string[] = [];
-  const host = createHost<AppRoute>({ el, nav, store, clock, sound, live, haptics, reminders: webReminders, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
+  const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store, clock, sound, live, haptics, reminders: webReminders, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
   return { host, log, clock, el, lines, recorded, problems };
 }
 
@@ -147,13 +147,29 @@ describe('the host', () => {
     expect(problems).toEqual(['dispose: Error: boom']);
   });
 
-  it('a screen that throws from mount is reported, torn down at the next change, and the host carries on', () => {
+  it('a screen that throws from mount is reported, torn down, and the host carries on', () => {
     const { host, log, problems } = rig();
     host.show(() => { throw new Error('no'); }, { name: 'home' });
     expect(problems).toEqual(['mount: Error: no']);
     host.show(screen('b', log), { name: 'credits' });
     expect(log).toEqual(['sound 1 hush', 'haptics stop', 'el emptied', 'b mounted for credits']);
     expect(host.route()).toEqual({ name: 'credits' });
+  });
+
+  it('replaces a failed screen with home once, and stops when home throws', () => {
+    const { host, log, clock } = rig();
+    const keep: { ctx?: AnyCtx } = {};
+    host.show((_el, ctx) => {
+      keep.ctx = ctx;
+      ctx.clock.after(1, () => log.push('late timer'));
+      throw new Error('bad screen');
+    }, { name: 'lesson' });
+    expect(log).toContain('go home replace');
+    expect(keep.ctx?.signal.aborted).toBe(true);
+    host.show(() => { throw new Error('bad home'); }, { name: 'home' });
+    expect(log.filter((line) => line === 'go home replace')).toHaveLength(1);
+    clock.advance(10);
+    expect(log).not.toContain('late timer');
   });
 
   it('a screen that moves on while it is still mounting is disposed once, and the screen it went to stays', () => {

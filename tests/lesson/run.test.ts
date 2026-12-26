@@ -9,7 +9,7 @@ import type { AnswerEvent, ListedQuestion, ProgressEvent, Run, RunStartEvent } f
 import type { QuestionId } from '../../src/core/question-id';
 import { SECTION_1 } from '../../src/courses/theory';
 import { buildLesson, sectionPool } from '../../src/engine';
-import { openRun } from '../../src/lesson/run';
+import { openList, openRun } from '../../src/lesson/run';
 
 const DAY: LocalDate = '2026-12-07';
 const section = SECTION_1;
@@ -126,4 +126,27 @@ describe('a run with a saved list', () => {
     expect(elsewhere.toSave).not.toBeNull();
     expect(elsewhere.started).toBe(false);
   });
+});
+
+
+describe('saved choices', () => {
+  for (const kind of ['lesson', 'checkpoint', 'test', 'practice', 'review'] as const) {
+    it(`rebuilds unreadable choices for ${kind} without changing the start`, () => {
+      const run: Run = { kind, id: 'saved-run', section: section.id, lesson: 'one-chord' };
+      const fallback = openRun([], section, 'five-chord', run.id, DAY).items;
+      for (const listed of [
+        { id: 'v1:nameChord:C:1:hear', choices: ['not-a-chord'] },
+        { id: 'v1:nameChord:C:1:hear', choices: ['4', '5'] },
+        { id: 'v1:nameNote:C:1', choices: ['1', '99'] },
+        { id: 'v1:moveChart:C:G:1-4-5-1', choices: ['"'] },
+      ] as const) {
+        const saved = start(run, DAY, [listed]);
+        const before = JSON.stringify(saved);
+        const opened = openList([saved], run.id, () => fallback);
+        expect(opened.items).toEqual(fallback);
+        expect(opened.toSave).toBeNull();
+        expect(JSON.stringify(saved)).toBe(before);
+      }
+    });
+  }
 });

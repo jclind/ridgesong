@@ -8,7 +8,8 @@ import type { QuestionId } from '../core/question-id';
 import type { SectionSpec } from '../engine/course';
 import { buildLesson } from '../engine/lesson';
 import type { LessonItem } from '../engine/lesson';
-import { questionById } from '../engine/questions';
+import { DEGREES, diatonicChords } from '../engine/chords';
+import { answerMode, questionById } from '../engine/questions';
 import { inputsForRun } from '../engine/review';
 import { eventsForReview } from '../progress/checkpoint';
 
@@ -35,6 +36,19 @@ function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
   for (const listed of start.questions) {
     const question = questionById(listed.id);
     if (!question) return null;
+    const mode = answerMode(question);
+    if (mode === 'label' || mode === 'labels') {
+      const choices = listed.choices;
+      if (!choices) return null;
+      const legal: readonly string[] = question.kind === 'moveChart'
+        ? diatonicChords(question.targetKey).map((chord) => chord.name)
+        : question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass'
+          ? DEGREES.map(String)
+          : question.kind === 'findHomeChord' ? question.endings
+            : 'key' in question ? [...diatonicChords(question.key), ...diatonicChords(question.key, 4)].map((chord) => chord.number) : [];
+      const answers = typeof question.answer === 'string' ? [question.answer] : question.answer;
+      if (!choices.every((choice) => legal.includes(choice)) || !answers.every((answer) => choices.includes(answer as string))) return null;
+    } else if (listed.choices !== undefined) return null;
     const review = listed.review === true;
     items.push(listed.choices ? { question, choices: listed.choices, review } : { question, review });
   }

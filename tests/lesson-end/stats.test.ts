@@ -76,3 +76,11 @@ describe("a finished lesson's numbers", () => {
     expect([0, 9, 60, 125, 3600].map(clockTime)).toEqual(['0:00', '0:09', '1:00', '2:05', '60:00']);
   });
 });
+
+
+it('has no lesson stats for unknown run kinds', () => {
+  for (const kind of ['toString', 'constructor', 'valueOf', 'hasOwnProperty', 'future']) {
+    const run = { kind, id: 'unknown-run' } as Run;
+    expect(statsOf([end(run, day(0))], run.id)).toBeNull();
+  }
+});

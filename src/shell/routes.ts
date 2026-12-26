@@ -2,6 +2,7 @@
  * Every place in the app, as data. The router turns a route into an address and back, and
  * no other code builds or reads one.
  */
+import { isNewId } from '../core/events';
 import type { Route } from '../core/controller';
 
 export type HomeRoute = { readonly name: 'home' };
@@ -69,6 +70,11 @@ export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as 
 
 /** Narrows a parsed address to a route the app has. Anything else is home. */
 export function appRoute(route: Route): AppRoute {
+  if (route.params) {
+    route = { ...route, params: Object.fromEntries(Object.entries(route.params).filter(([key, value]) =>
+      (key !== 'run' && key !== 'streak') || isNewId(value),
+    )) };
+  }
   if (!isRouteName(route.name)) return HOME;
   if (route.name === 'parts') return route.params ? { name: 'parts', params: route.params } : { name: 'parts' };
   if (route.name === 'edge') return route.params ? { name: 'edge', params: route.params } : { name: 'edge' };

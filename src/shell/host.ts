@@ -20,6 +20,8 @@ export interface HostElement {
 export interface HostDeps<Any extends Route> {
   readonly el: HostElement;
   readonly nav: Navigation<Any>;
+  /** Where a failed mount lands. A failure there stops recovery. */
+  readonly home: Any;
   readonly store: Store;
   /** The app's clock. Each screen gets its own view of it. */
   readonly clock: Clock;
@@ -117,6 +119,10 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         else disposeScreen = made;
       } catch (error) {
         deps.problem?.(gone ? 'dispose' : 'mount', error);
+        if (!gone) {
+          dispose();
+          if (route.name !== deps.home.name) deps.nav.go(deps.home, { replace: true });
+        }
       }
     },
     dispose,

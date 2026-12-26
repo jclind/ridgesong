@@ -11,7 +11,7 @@
  * Locks and hands the lock over within `LOCK_WAIT`. The store never forgets an event it has seen, and merges all of them into every
  * write, so an event another tab overwrote returns to storage at the next write.
  */
-import { dayOf } from '../core/day';
+import { addDays, calendarDay, dayOf, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
@@ -488,7 +488,14 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
       const before = countStored(known);
-      const fresh = learn(decoded.document);
+      const latest = addDays(calendarDay(now(), timeZone), 2);
+      // No bound on the past: a device whose clock was once far behind made honest events with
+      // old days, and the server takes those too. Only a day ahead of the real one can hold
+      // the app's day there.
+      const document = { ...decoded.document, courses: Object.fromEntries(Object.entries(decoded.document.courses).map(([course, log]) =>
+        [course, { events: log.events.filter((event) => !isLocalDate(event.day) || event.day <= latest) }],
+      )) };
+      const fresh = learn(document);
       // Counted now: the write that follows may also bring in another tab's events, and those are not the code's.
       const added = countStored(known) - before;
       if (fresh) {
