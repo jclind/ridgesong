@@ -53,7 +53,7 @@ export const LOCK_WAIT = 30_000;
 /** How many refusals one push looks into before it gives up. Finding one refused event among 400 takes about nine. */
 export const REFUSALS = 64;
 /**
- * How long sync leaves the refused events alone before it sends them again, in ms. A visit
+ * How long sync waits before retrying refused events or a pull whose save failed, in ms. A visit
  * can last for days in the app, and an event can be refused for a moment: its day comes, or
  * the sign-in ended for one push and was back before sync could tell.
  */
@@ -99,6 +99,8 @@ export interface Sync {
 }
 
 interface Known {
+  /** The last pull whose page could not be saved. Kept across visits to give storage time to recover. */
+  blockedAt: number | null;
   /** Every entry up to here is in the store, and the server will show none before it that it hasn't shown. A pull starts just after it. */
   settled: Cursor | null;
   /** The newest stamp any pull read, and the device's time when it was read. The server's clock was at least `t` then. */
@@ -113,20 +115,21 @@ function readMemory(text: string | null): Known | null {
   try {
     const value: unknown = text === null ? null : JSON.parse(text);
     if (typeof value !== 'object' || value === null || !('version' in value) || value.version !== MEMORY_VERSION) return null;
-    const { settled, seen, sent, refused } = value as { settled?: unknown; seen?: unknown; sent?: unknown; refused?: unknown };
+    const { settled, seen, sent, refused, blockedAt = null } = value as { settled?: unknown; seen?: unknown; sent?: unknown; refused?: unknown; blockedAt?: unknown };
+    if (blockedAt !== null && (typeof blockedAt !== 'number' || !Number.isFinite(blockedAt))) return null;
     const ids = (list: unknown): list is string[] => Array.isArray(list) && list.every((id) => typeof id === 'string');
     if ((settled !== null && typeof settled !== 'string') || !ids(sent) || !ids(refused)) return null;
-    if (seen === null) return { settled, seen: null, sent: new Set(sent), refused: new Set(refused) };
+    if (seen === null) return { blockedAt, settled, seen: null, sent: new Set(sent), refused: new Set(refused) };
     if (!Array.isArray(seen) || seen.length !== 2) return null;
     const [t, at]: unknown[] = seen;
     if (typeof t !== 'number' || typeof at !== 'number' || !Number.isFinite(t) || !Number.isFinite(at)) return null;
-    return { settled, seen: { t, at }, sent: new Set(sent), refused: new Set(refused) };
+    return { blockedAt, settled, seen: { t, at }, sent: new Set(sent), refused: new Set(refused) };
   } catch {
     return null;
   }
 }
 
-const memoryText = (known: Known) => JSON.stringify({ version: MEMORY_VERSION, settled: known.settled, seen: known.seen ? [known.seen.t, known.seen.at] : null, sent: [...known.sent], refused: [...known.refused] });
+const memoryText = (known: Known) => JSON.stringify({ version: MEMORY_VERSION, blockedAt: known.blockedAt, settled: known.settled, seen: known.seen ? [known.seen.t, known.seen.at] : null, sent: [...known.sent], refused: [...known.refused] });
 
 /** Thrown inside a run that `stop` ended, to leave it where it stands. */
 class Stopped extends Error {}
@@ -147,7 +150,7 @@ export function startSync(options: SyncOptions): Sync {
   const lockWait = options.lockWait ?? LOCK_WAIT;
   const pushBatch = options.pushBatch ?? PUSH_BATCH;
   const pullPage = options.pullPage ?? PULL_PAGE;
-  const known: Known = { settled: null, seen: null, sent: new Set(), refused: new Set() };
+  const known: Known = { blockedAt: null, settled: null, seen: null, sent: new Set(), refused: new Set() };
   /** Pulled in this visit and not saved by the store. The server holds them, so they are never pushed. The device may not after a reload, so they are not remembered. */
   const unsaved = new Set<string>();
 
@@ -243,6 +246,7 @@ export function startSync(options: SyncOptions): Sync {
       // As if nothing were kept.
     }
     const kept = readMemory(text);
+    if (kept && kept.blockedAt !== null) known.blockedAt = kept.blockedAt;
     for (const id of kept?.sent ?? []) {
       known.sent.add(id);
       // Another tab got it through, so it is refused no longer.
@@ -304,7 +308,10 @@ export function startSync(options: SyncOptions): Sync {
       live();
       // Held only in this page's memory, the events would be gone after a reload, and a place kept past them would never pull them again.
       const kept = store.problem();
-      if (kept === 'write-failed' || kept === 'newer-build') saved = false;
+      if (kept === 'write-failed' || kept === 'newer-build') {
+        saved = false;
+        known.blockedAt = now();
+      }
       for (const { event } of events) {
         (saved ? known.sent : unsaved).add(event.id);
         known.refused.delete(event.id);
@@ -320,10 +327,11 @@ export function startSync(options: SyncOptions): Sync {
       await remember();
       live();
       const last = entries[entries.length - 1];
-      if (!last || entries.length < pullPage) break;
+      if (!saved || !last || entries.length < pullPage) break;
       after = last.cursor;
     }
     if (newest > (known.seen?.t ?? -Infinity)) known.seen = { t: newest, at: now() };
+    if (saved) known.blockedAt = null;
     if (whole && saved) {
       // The whole log came down and was saved. An ID still missing is on neither side, and kept, it would bring the whole log down on every visit.
       const held = holds();
@@ -474,7 +482,8 @@ export function startSync(options: SyncOptions): Sync {
       live();
       if (pulling) {
         try {
-          const saved = await pull();
+          const waiting = known.blockedAt !== null && now() >= known.blockedAt && now() - known.blockedAt < RETRY_MS;
+          const saved = waiting ? false : await pull();
           owed = false;
           fail('pull', saved ? null : 'failed');
           live();

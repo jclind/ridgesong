@@ -20,6 +20,18 @@ async function firstBroken(options: PlayOptions) {
 }
 
 group('the model of sync', () => {
+  it('stops when storage refuses the middle page of a pull and recovers after a wait', async () => {
+    const outcome = await play({ seed: 0,
+      setup: { devices: 2, accounts: 1, noLocks: 0, pullPage: 1, pushBatch: 400 },
+      ops: [ ['open', 0, 0], ['drain'],
+        ['record', 0], ['record', 0], ['record', 0], ['record', 0], ['drain'],
+        ['diskOnPull', 1, 1], ['open', 1, 0], ['drain'],
+        ['ask', 1], ['drain'], ['reload', 1], ['drain'], ['ask', 1], ['drain'] ],
+    }, { trace: true });
+    expect(outcome.ok, outcome.message + '\n' + outcome.trace.join('\n')).toBe(true);
+    expect(outcome.stats['saves refused during pulls']).toBe(1);
+  });
+
   it(`holds every rule on seeds 0 to ${SEEDS - 1}`, async () => {
     for (let seed = 0; seed < SEEDS; seed++) {
       const script = scriptOf(seed);

@@ -1,9 +1,10 @@
 # The tests of sync
 
-Four kinds, from the fastest to the slowest.
+From the fastest to the slowest.
 
 - `sync.test.ts` holds one named case for each rule in `src/core/CONTRACTS.md`, Sync, against the server in memory in `tests/support/account.ts`. A fault that is fixed gets a case here that fails without the fix.
-- `model.test.ts` plays 300 random scripts through the model below. `npm run check` runs both.
+- `firestore-size.test.ts` checks UTF-8 byte weights and the limits before batching, without a server.
+- `model.test.ts` plays 300 random scripts through the model below. `npm run check` runs the unit tests and model.
 - `npm run stress:sync` plays the model on as many seeds as it is asked for. It is not part of `npm run check`.
 - `rules.emulator.ts` and `firestore.emulator.ts` run the rules and the Firestore side against Firebase's emulator: `npm run check:sync`, which needs Java.
 
@@ -17,7 +18,7 @@ The world:
 - One to three devices. Each is a browser: one saved progress, one `localStorage` for what sync keeps, one set of named locks or none, and up to three tabs. A tab is a store and maybe a sync, signed in to an account or to none.
 - Its own time. `setTimeout` is replaced while a script plays, so a 30 second wait for a lock takes no real time and a script plays the same way every time.
 
-What a step can do: record an answer, ask for a sync, let time pass, hold requests and let one go (answered, answered with the answer still on its way, or lost), open, close, or reload a tab, go offline and back, make saving fail and work again, block `localStorage`, lose what sync kept, the device's account, the saved progress, or all of it, with the tabs open or between two visits, refuse an event and take it later, hand a tab an event the server can never hold, restore one device's backup code on another, end a sign-in and bring it back, stop a sync, have a listener stop it on its first word, sign out, sign in as another account, have the learner say yes, set the device's clock back, and keep a tab from hearing of another tab's saves for a while.
+What a step can do: record an answer, ask for a sync, let time pass, hold requests and let one go (answered, answered with the answer still on its way, or lost), open, close, or reload a tab, go offline and back, make saving fail and work again, arm `diskOnPull` to refuse a save on one of the next three nonempty pull pages, block `localStorage`, lose what sync kept, the device's account, the saved progress, or all of it, with the tabs open or between two visits, refuse an event and take it later, hand a tab an event the server can never hold, restore one device's backup code on another, end a sign-in and bring it back, stop a sync, have a listener stop it on its first word, sign out, sign in as another account, have the learner say yes, set the device's clock back, and keep a tab from hearing of another tab's saves for a while.
 
 ## The rules it checks
 
@@ -29,6 +30,7 @@ After every step:
 - `lost-own-event`: an event a device made and saved stays in its saved progress.
 - `after-stop`: after `stop()` nothing is merged, written down, said, or asked of the server.
 - `unfit-sent`: an event the server can never hold is never sent.
+- `unsaved-page-read`: after an unsaved merge, the same sync asks for no more pages before the hour-long retry is due. A named script fails on the middle page, asks again, reloads, then recovers at rest.
 - `owed-pull`: once a device's steps have ended, a sync that was asked to pull says nothing is wrong only if a pull reached the end of the log.
 
 At rest, with every device online, saving, and signed in, after nine syncs each more than a minute apart and one of them an hour on:
@@ -67,3 +69,9 @@ npm run stress:sync -- --script broken.json
 `--script` takes the line of JSON a failure prints. `--seeds`, `--from`, and `--jobs` set how many seeds, the first one, and how many processes. `--stats` prints how often each thing happened.
 
 A script is plain data, and every number in a step is read against what is there when it plays, so a script with steps taken out still plays. Changing the list of steps in `sync-world.ts`, or their weights, changes what every seed plays.
+
+## Rules and save failures
+
+Only Apple sign-in (`apple.com`) may read or write the owner's events. Course names allow 64 UTF-8 bytes and event JSON allows 65,536. The sender weighs the same bytes. The emulator cases check exact byte limits and one byte over for two-, three-, and four-byte characters. They also check another provider and a token without a provider. Dates still allow `0` for carried events with no real day and old dates from a device clock set back before its first event.
+
+A page that cannot be saved ends the pull. Its events stay out of the saved cursor and sent list. Sync says `failed` and keeps `blockedAt` beside its cursor. Requests wait `RETRY_MS`, one hour, even after a reload. Own answers may still be sent. The next successful pull clears the delay. Lost or unwritable sync memory cannot preserve the delay across reloads.

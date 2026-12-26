@@ -94,6 +94,7 @@ const STEPS: readonly (readonly [name: string, weight: number, args: number])[] 
   ['reload', 4, 2],
   ['net', 3, 2],
   ['disk', 2, 2],
+  ['diskOnPull', 2, 2],
   ['local', 1, 2],
   ['lose', 2, 2],
   ['refuse', 2, 2],
@@ -451,6 +452,8 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
     };
   };
 
+  const diskOnPull = new Map<Device, number>();
+
   const startOn = (tab: TabState, name: string) => {
     const { device } = tab;
     const store = tab.store as Store;
@@ -472,15 +475,27 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
         return tab.dead ? never() : kept.device.write(next);
       },
     };
+    let unsavedAt: number | null = null;
     const watched: Store = {
       ...store,
-      merge(events) {
+      async merge(events) {
         if (synced.stopped) fault('after-stop', `${tab.name} merged after stop`);
         if (keyOf(device) !== name) fault('mixed-accounts', `${tab.name} merged ${name}'s events into a device that is ${String(keyOf(device))}'s`);
         if (events.length > 0) count('merges');
         if (synced.short) synced.owes = false;
         synced.short = false;
-        return store.merge(events);
+        const left = diskOnPull.get(device);
+        if (events.length > 0 && left !== undefined) {
+          if (left <= 1) {
+            diskOnPull.delete(device);
+            device.diskFails = true;
+            for (const other of device.tabs) other.raw.failWrites = true;
+            count('saves refused during pulls');
+          } else diskOnPull.set(device, left - 1);
+        }
+        const result = await store.merge(events);
+        if (store.problem() === 'write-failed' || store.problem() === 'newer-build') unsavedAt = clock.now + tab.offset;
+        return result;
       },
     };
     const issue = <Value>(label: string, serve: () => Promise<Value>): Promise<Value> => {
@@ -517,6 +532,8 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
         });
       },
       pull(after, page) {
+        const elapsed = unsavedAt === null ? Infinity : clock.now + tab.offset - unsavedAt;
+        if (elapsed >= 0 && elapsed < RETRY_MS) fault('unsaved-page-read', `${tab.name} pulled again before storage's retry was due`);
         return issue(`pull ${name} after ${String(after)}`, async () => {
           count(after === null ? 'pulls from the start' : 'pulls');
           const entries = await inner.pull(after, page);
@@ -763,6 +780,11 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       for (const tab of device.tabs) tab.raw.failWrites = device.diskFails;
       say(`  device ${device.index} ${device.diskFails ? 'can\'t save' : 'can save'}`);
     },
+    diskOnPull(d = 0, page = 0) {
+      const device = devices[d % devices.length] as Device;
+      diskOnPull.set(device, 1 + page % 3);
+      say(`  device ${device.index} will refuse a save on pull page ${1 + page % 3}`);
+    },
     local(d = 0, ok = 0) {
       const device = devices[d % devices.length] as Device;
       device.blocked = ok % 3 === 0;
@@ -924,6 +946,7 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
   const rest = async () => {
     say('rest');
     hold = false;
+    diskOnPull.clear();
     for (const device of devices) {
       device.online = true;
       device.blocked = false;

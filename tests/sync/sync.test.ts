@@ -268,6 +268,55 @@ describe('sync', () => {
 });
 
 describe('what a pull keeps', () => {
+  it('stops at the first unsaved page and waits across requests and reloads before retrying', async () => {
+    const server = account();
+    await server.remote().push(['one', 'two', 'three'].map((id) => made(id)));
+    server.world.now += 2 * MINUTE;
+    await server.remote().push([made('four')]);
+    const home = origin();
+    const tab = home.tab();
+    const store = await openStore(tab);
+    const kept = memory();
+    const remote = server.remote();
+    let pages = 0;
+    const fault: Remote = { ...remote, async pull(after, page) {
+      pages += 1;
+      if (pages === 2) tab.failWrites = true;
+      return remote.pull(after, page);
+    } };
+    const sync = start(server, store, { remote: fault, memory: kept, pullPage: 1 });
+    await sync.now();
+    expect(server.calls.pulls).toBe(2);
+    expect(sync.problem()).toBe('failed');
+    const cursor = JSON.parse(kept.text ?? '') as { settled: string };
+    expect(cursor.settled).toBe(`${server.held[0]?.at}.0`);
+    await sync.now();
+    expect(server.calls.pulls).toBe(2);
+    sync.stop();
+    const nextTab = home.tab();
+    nextTab.failWrites = true;
+    const next = await openStore(nextTab);
+    const reloaded = start(server, next, { memory: kept, pullPage: 1 });
+    await reloaded.now();
+    expect(server.calls.pulls).toBe(2);
+    expect(reloaded.problem()).toBe('failed');
+    server.world.now += RETRY_MS - 1;
+    await reloaded.now();
+    expect(server.calls.pulls).toBe(2);
+    server.world.now += 1;
+    await reloaded.now();
+    expect(server.calls.pulls).toBe(3);
+    expect(reloaded.problem()).toBe('failed');
+    await reloaded.now();
+    expect(server.calls.pulls).toBe(3);
+    nextTab.failWrites = false;
+    server.world.now += RETRY_MS;
+    await reloaded.now();
+    expect(ids(next)).toEqual(['four', 'one', 'three', 'two']);
+    expect(reloaded.problem()).toBeNull();
+    expect(ids(await openStore(home.tab()))).toEqual(ids(next));
+  });
+
   it('keeps its place only once the events it pulled are saved, so a pull whose save failed comes again after a reload', async () => {
     const server = account();
     const phone = await openStore();
@@ -291,6 +340,7 @@ describe('what a pull keeps', () => {
     // The page is reloaded once storage works again: the pull starts where it did, and brings the events back.
     const after = await openStore(laptop.tab());
     expect(after.carried()).toEqual([]);
+    server.world.now += RETRY_MS;
     await start(server, after, { memory: kept }).now();
     expect(ids(after)).toEqual(ids(phone));
   });
@@ -342,6 +392,7 @@ describe('what a pull keeps', () => {
     await sync.now();
     expect(sync.problem()).toBe('failed');
     tab.failWrites = false;
+    server.world.now += RETRY_MS;
     await sync.now();
     expect(sync.problem()).toBeNull();
     expect(ids(await openStore(home.tab()))).toEqual(ids(phone));
