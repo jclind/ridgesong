@@ -274,4 +274,6 @@ it('keeps the sitting named by every preview link after saved progress loads', a
     expect(router.current().name).toBe(wanted.name);
     router.stop();
   }
-});
+  // Every link seeds its own progress and opens a store on it, a year of it for one of them. With the account's links that is
+  // some forty stores, which takes about eight seconds here and ran past twenty on a slower machine.
+}, 90_000);
