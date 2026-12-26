@@ -62,13 +62,14 @@ export function testWaiting(ctx: TabCtx, course: CourseSpec): boolean {
 
 /**
  * What the You tab's dot stands for, or nothing when it wears none. It wears one while the
- * device's progress is in no account, and while a save to the account has kept going wrong:
- * the two things the You page has for a learner to see to. A build with no accounts has neither.
+ * device's progress is in no account, while a save to the account has kept going wrong, and
+ * after a delete that stopped partway: the things the You page has for a learner to see to. A build with no accounts has neither.
  */
 export function youSays(state: AccountState): string {
   if (state.status === 'signed-out' || state.status === 'signing-in') return 'No account yet';
   if (state.status !== 'signed-in') return '';
   if (state.sync === 'asking') return 'A question about your account';
+  if (state.halted) return "Your account wasn't deleted";
   return state.lasting ? 'A problem with your account' : '';
 }
 

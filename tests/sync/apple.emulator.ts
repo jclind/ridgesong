@@ -84,7 +84,8 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     const alice = await it.server.identity.signIn();
     await it.server.identity.again(alice);
     expect(it.shown()).toBe(2);
-    await it.server.identity.revoke(alice);
+    // It says Apple was told, which is what a delete that stops after this goes by.
+    expect(await it.server.identity.revoke(alice)).toBe(true);
     // Apple is told while the account still stands, so whatever comes between this and the delete can still be put back.
     expect(it.server.identity.current()).toBe(alice);
     await it.server.identity.remove(alice);
@@ -106,7 +107,7 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent).toEqual([]);
     expect(it.server.identity.current()).toBe(alice);
-    expect(await it.server.identity.confirm()).toBe(true);
+    expect(await it.server.identity.confirm()).toBe('stands');
   });
 
   it("leaves the account standing when Apple's access could not be ended, and a second try shows the sheet again", async () => {
@@ -115,7 +116,7 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     await it.server.identity.again(alice);
     await expect(it.server.identity.revoke(alice)).rejects.toMatchObject({ why: 'failed' });
     await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
-    expect(await it.server.identity.confirm()).toBe(true);
+    expect(await it.server.identity.confirm()).toBe('stands');
     // The code was spent on the try, so nothing is sent again without a new sheet.
     await expect(it.server.identity.revoke(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent).toHaveLength(1);

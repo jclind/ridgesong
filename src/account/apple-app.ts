@@ -10,7 +10,7 @@ import { OAuthProvider, reauthenticateWithCredential, signInWithCredential } fro
 import type { Auth } from 'firebase/auth';
 import { AccountError } from '../core/account';
 import type { FirebaseConfig } from './config';
-import { firebaseServer } from './firebase';
+import { authBase, firebaseServer } from './firebase';
 import type { Way } from './firebase';
 import type { Server } from './server';
 
@@ -66,8 +66,7 @@ export async function revokeByCode(auth: Auth, proof: AppleProof, send: Send): P
   }
   const app = madeFor(proof.identityToken);
   // On the emulators the request goes to them, as every request of Firebase's own does, and never to Google with a made-up key.
-  const emulator = auth.emulatorConfig;
-  const base = emulator ? `${emulator.protocol}://${emulator.host}${emulator.port === null ? '' : `:${emulator.port}`}/${auth.config.apiHost}` : `https://${auth.config.apiHost}`;
+  const base = authBase(auth);
   let answer: Awaited<ReturnType<Send>>;
   // A request that never gets an answer would hold the delete, and the lock it holds, for good. So it is given up on, as every request to the server is.
   const stop = new AbortController();

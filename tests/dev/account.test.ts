@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APPLE_KEY, EVENTS_PREFIX, FAULTS_KEY, SESSION_KEY, STAND_IN_STATES, devServer, resetStandIn, standInServer, standInUid } from '../../src/dev/account';
 import type { CarriedEvent } from '../../src/core/storage';
-import { ACCOUNT_KEY } from '../../src/account/web';
+import { ACCOUNT_KEY, HALT_KEY } from '../../src/account/web';
 import { SYNC_DEVICE_KEY, SYNC_PREFIX } from '../../src/sync/memory';
 
 function storage() {
@@ -28,7 +28,7 @@ describe('the stand-in for the server', () => {
     expect(server.identity.current()).toBeNull();
     expect(await server.identity.signIn()).toBe('stand-in-first');
     expect(server.identity.current()).toBe('stand-in-first');
-    expect(await server.identity.confirm()).toBe(true);
+    expect(await server.identity.confirm()).toBe('stands');
     await server.identity.signOut();
     expect(seen).toEqual(['stand-in-first', null]);
   });
@@ -96,7 +96,15 @@ describe('putting the stand-in in a state', () => {
     resetStandIn(tab, STAND_IN_STATES['offline']);
     expect(tab.localStorage.getItem(SYNC_DEVICE_KEY)).toBeNull();
     expect(JSON.parse(tab.sessionStorage.getItem(FAULTS_KEY) ?? '{}')).toEqual({ sync: 'offline' });
-    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'asks', 'delete-fails', 'in', 'lasting', 'offline', 'out', 'signin-fails', 'trouble']);
+    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'asks', 'delete-fails', 'halted', 'in', 'lasting', 'offline', 'out', 'signin-fails', 'trouble', 'undeleted']);
+    // What a delete wrote down before it stopped, for the two states that come after one.
+    resetStandIn(tab, STAND_IN_STATES['halted']);
+    expect(JSON.parse(tab.localStorage.getItem(HALT_KEY) ?? 'null')).toEqual({ account: 'stand-in-first', told: true });
+    resetStandIn(tab, STAND_IN_STATES['undeleted']);
+    expect(tab.localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(JSON.parse(tab.localStorage.getItem(HALT_KEY) ?? 'null')).toEqual({ account: 'stand-in-first', left: true });
+    resetStandIn(tab);
+    expect(tab.localStorage.getItem(HALT_KEY)).toBeNull();
   });
 });
 

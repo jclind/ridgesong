@@ -247,6 +247,28 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     tab2Win.close();
   });
 
+  it('webAccount without Web Locks hands over no lock to wait behind, so a page that left a mark alone never flashes signed in when it wakes', async () => {
+    const w = world();
+    const browser = sharedStorage();
+    browser.items.set(ACCOUNT_KEY, deleting('uid-alice'));
+    const auth = w.server(() => 'alice');
+    auth.set('uid-alice');
+    const tabWin = browser.makeWindow(Symbol('tab'));
+    const tab = webAccount({ win: tabWin.win, store: await openStore(), server: () => Promise.resolve(auth) });
+    await rest();
+    expect(tab.state()).toEqual({ status: 'signed-out' });
+    const seen: string[] = [];
+    tab.subscribe(() => seen.push(tab.state().status));
+    // The network comes back, twice. The session is still on the device, and the mark still names it.
+    tabWin.wake();
+    await rest();
+    tabWin.wake();
+    await rest();
+    expect(seen).toEqual([]);
+    expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
+    tabWin.close();
+  });
+
   it('stop() called during a failing remove() preserves the ~<id> mark so the next visit recovers the erased events', async () => {
     const w = world();
     const browser = sharedStorage();
@@ -314,7 +336,7 @@ describe("a delete's mark, where a review found it could go wrong", () => {
               holdFirstConfirm = false;
               await pauseConfirm.hold();
               // Alice's account still stands on the server.
-              return true;
+              return 'stands' as const;
             }
             return base.identity.confirm();
           },

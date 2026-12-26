@@ -14,7 +14,7 @@ import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf, savedSaid } from '../offer/saved';
 import type { Saved } from '../offer/saved';
-import { ASKS_AGAIN, SIGNED_IN, placeName, placeOn, removeLine, removeSaid, signOutLine } from '../offer/words';
+import { ASKS_AGAIN, SIGNED_IN, UNDELETED, placeName, placeOn, removeLine, removeSaid, signOutLine } from '../offer/words';
 import type { Place } from '../offer/words';
 import { esc, pill, pillLink, round } from '../shell/parts';
 import { HOME } from '../shell/routes';
@@ -372,9 +372,12 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       const result = await ctx.account.remove();
       if (ctx.signal.aborted) return;
       if (result.ok) return toYou(`Account deleted. Your progress is still ${placeOn(place)}.`);
+      const now = ctx.account.state();
+      // The session ended with the delete unfinished. Nobody is signed in, and You says so by the button that signs in.
+      if (now.status === 'signed-out' && now.undeleted) return toYou(UNDELETED);
       // Signed out, or somebody else signed in, from another tab while the delete ran: there is no account here to try again on.
       if (!stillTheirs()) return away();
-      failed = removeSaid(result.why);
+      failed = removeSaid(result.why, now.status === 'signed-in' && now.halted === true);
       if (failed) ctx.live.say(failed, 'assertive');
     });
 

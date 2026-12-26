@@ -10,7 +10,8 @@ import { webReminders } from '../../src/core/web';
 import { THEORY } from '../../src/courses';
 import { createFakeClock } from '../../src/dev/clocks';
 import { offerPage } from '../../src/lesson-end/offer';
-import { ASKS_AGAIN } from '../../src/offer/words';
+import { ASKS_AGAIN, HALTED, UNDELETED, removeSaid } from '../../src/offer/words';
+import { esc } from '../../src/shell/parts';
 import { footMarkup, settingsMount } from '../../src/settings';
 import { createHost } from '../../src/shell/host';
 import { LIVE_GAP, createLive } from '../../src/shell/live';
@@ -22,6 +23,7 @@ import { SLIDE, slideOn } from '../../src/shell/slide';
 import { CUE_TIMES } from '../../src/sound/cues';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
+import { youSays } from '../../src/tabs';
 import { youMount } from '../../src/you';
 import { day, done } from '../support/log';
 import { fakeLocks, origin } from '../support/origin';
@@ -250,7 +252,7 @@ function fakeSound(): Sound {
 
 const fakeHaptics: Haptics = { tap: () => {}, notify: () => {}, play: () => {}, stop: () => {} };
 
-function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
+function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain' | 'stay'>> = {}) {
   let current = initial;
   const listeners = new Set<() => void>();
   const set = (next: AccountState) => {
@@ -265,6 +267,7 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
     signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
     join: overrides.join ?? (() => Promise.resolve()),
     remove: overrides.remove ?? (async () => (set({ status: 'signed-out' }), { ok: true })),
+    stay: overrides.stay ?? (() => {}),
     subscribe(changed) {
       listeners.add(changed);
       return () => void listeners.delete(changed);
@@ -592,6 +595,72 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     clock.advance(30_000);
     expect({ hasId: /\bid="[^"]+"/.test(reportAnchor), writesAfter30s: el.htmlWrites }).toEqual({ hasId: true, writesAfter30s: writesAfterMount });
     host.dispose();
+  });
+
+  it('You says a delete stopped after Apple was told, with the two answers, and says nothing once the learner keeps the account', () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    let stays = 0;
+    const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok', halted: true }, {
+      stay: () => {
+        stays += 1;
+        set({ status: 'signed-in', id: 'alice', sync: 'ok' });
+      },
+    });
+    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}${'params' in to && to.params && 'page' in to.params ? `?page=${to.params.page}` : ''}` }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
+    expect(el.innerHTML).toContain(esc(HALTED));
+    expect(el.innerHTML).toContain('<a id="redelete" href="#/settings?page=delete">Delete account</a>');
+    expect(youSays(account.state())).toBe("Your account wasn't deleted");
+    el.clickId('stay');
+    expect(stays).toBe(1);
+    expect(el.innerHTML).not.toContain('id="stay"');
+    expect(el.innerHTML).not.toContain("wasn't deleted");
+    host.dispose();
+  });
+
+  it('a delete that fails says what Apple was told when it was, and one that ends signed out goes to You, which says so by the button', async () => {
+    for (const ends of ['halted', 'signed-out'] as const) {
+      const doc = new MiniDocument();
+      const el = new MiniElement('div', doc);
+      const clock = createFakeClock(NOW);
+      const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };
+      const live = createLive(lines, clock);
+      const after: AccountState = ends === 'halted' ? { status: 'signed-in', id: 'alice', sync: 'ok', halted: true } : { status: 'signed-out', undeleted: true };
+      const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok' }, { remove: async () => (set(after), { ok: false, why: 'failed' }) });
+      const said = createHandoff<string>();
+      const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true), said });
+      const you = youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', said });
+      const asked: string[] = [];
+      const nav: Navigation<AppRoute> = {
+        go: () => {},
+        back(to) {
+          asked.push(`back ${to?.name ?? ''}`);
+          if (to?.name === 'you') host.show(you, to);
+        },
+        href: (to) => `#/${to.name}`,
+      };
+      const host = createHost<AppRoute>({ el, nav, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+      host.show(settings, { name: 'settings', params: { page: 'delete' } });
+      el.clickId('delete');
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+      clock.advance(LIVE_GAP + 10);
+      if (ends === 'halted') {
+        expect(asked).toEqual([]);
+        expect(el.children.map((child) => child.innerHTML).join('')).toContain(esc(removeSaid('failed', true) ?? ''));
+        expect(lines.assertive.textContent).toContain('Apple was already told');
+      } else {
+        expect(asked).toEqual(['back you']);
+        expect(el.innerHTML).toContain(esc(UNDELETED));
+        expect(lines.polite.textContent).toContain(UNDELETED);
+        expect(lines.polite.textContent).not.toContain('Account deleted');
+      }
+      host.dispose();
+    }
   });
 
   it('You clears a prior sign-in failure once the account signs in and later signs out again', async () => {

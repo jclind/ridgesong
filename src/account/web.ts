@@ -24,6 +24,8 @@ export const ACCOUNT_KEY = 'ridgesong.account';
 export const TROUBLE_KEY = 'ridgesong.account.trouble';
 /** The account whose sign-out could not be finished, kept until it is. A page that is offline can't load the code that ends a session. */
 export const OWED_KEY = 'ridgesong.account.leaving';
+/** What a delete did before it stopped, kept until the account is deleted, signed in again, or said to stay. */
+export const HALT_KEY = 'ridgesong.account.halt';
 
 export interface WebAccountOptions {
   readonly win: Window;
@@ -147,7 +149,8 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
       return {
         start: (account, remote) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks }),
         alone: (work) => heldAlone(locks, SYNC_LOCK, LOCK_WAIT, work),
-        behind: (work) => heldBehind(locks, SYNC_LOCK, LOCK_WAIT, work),
+        // Handed over only where there is a lock. The account reads its absence as nothing to wait behind, and leaves a delete's mark alone.
+        ...(locks ? { behind: (work: () => Promise<void>) => heldBehind(locks, SYNC_LOCK, LOCK_WAIT, work) } : {}),
       };
     },
     forget: (account) => forgetSyncMemory(storage, account),
@@ -155,6 +158,10 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
     owed: {
       read: () => storage().getItem(OWED_KEY),
       write: (account) => (account === null ? storage().removeItem(OWED_KEY) : storage().setItem(OWED_KEY, account)),
+    },
+    halt: {
+      read: () => storage().getItem(HALT_KEY),
+      write: (text) => (text === null ? storage().removeItem(HALT_KEY) : storage().setItem(HALT_KEY, text)),
     },
     hint: {
       read: () => storage().getItem(ACCOUNT_KEY),

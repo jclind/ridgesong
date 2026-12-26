@@ -29,6 +29,7 @@ export const noAccount: Account = {
   signOut: () => Promise.resolve(),
   join: () => Promise.resolve(),
   remove: () => Promise.resolve({ ok: false, why: 'failed' }),
+  stay() {},
   subscribe: () => () => {},
 };
 

@@ -134,10 +134,12 @@ describe('an account on Firebase', () => {
     await expect(phone.identity.remove('somebody-else')).rejects.toMatchObject({ why: 'failed' });
     expect(phone.identity.current()).toBe(alice);
     await phone.identity.again(alice);
-    await phone.identity.revoke(alice);
+    // The emulators' way has nobody to tell, and says so.
+    expect(await phone.identity.revoke(alice)).toBe(false);
     await phone.identity.remove(alice);
     expect(phone.identity.current()).toBeNull();
-    expect(await phone.identity.confirm()).toBe(false);
+    // With no session on the device there is nobody to ask about.
+    expect(await phone.identity.confirm()).toBe('ended');
     const again = await phone.identity.signIn();
     expect(again).not.toBe(alice);
   });
@@ -146,7 +148,7 @@ describe('an account on Firebase', () => {
     const [phone, laptop] = [await device('alice'), await device('alice')];
     const alice = await phone.identity.signIn();
     await laptop.identity.signIn();
-    expect(await laptop.identity.confirm()).toBe(true);
+    expect(await laptop.identity.confirm()).toBe('stands');
     await phone.identity.again(alice);
     await phone.identity.revoke(alice);
     await phone.erase(alice);
@@ -155,7 +157,8 @@ describe('an account on Firebase', () => {
     expect(laptop.identity.current()).toBe(alice);
     const seen: (string | null)[] = [];
     laptop.identity.watch((account) => seen.push(account));
-    expect(await laptop.identity.confirm()).toBe(false);
+    // The server is asked in its own words, and says there is no such user.
+    expect(await laptop.identity.confirm()).toBe('gone');
     expect(laptop.identity.current()).toBeNull();
     expect(seen.at(-1)).toBeNull();
     await refused(laptop.remote(alice).push([made('late')]));
@@ -189,7 +192,7 @@ describe('an account on Firebase', () => {
       },
     });
     const alice = await phone.identity.signIn();
-    expect(await phone.identity.confirm()).toBe(true);
+    expect(await phone.identity.confirm()).toBe('stands');
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => door.close(resolve));
     await expect(phone.identity.confirm()).rejects.toMatchObject({ why: 'offline' });

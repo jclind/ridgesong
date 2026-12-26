@@ -63,6 +63,35 @@ const CANCELLED = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 
 /** The server says the session is over: the account was deleted, shut out, or signed out everywhere. */
 const ENDED = ['auth/user-token-expired', 'auth/user-disabled', 'auth/user-not-found', 'auth/invalid-user-token'];
 
+/** Where Firebase Auth's own requests go: Google's address, or the emulator's when Auth is on it. */
+export function authBase(auth: Auth): string {
+  const emulator = auth.emulatorConfig;
+  return emulator ? `${emulator.protocol}://${emulator.host}${emulator.port === null ? '' : `:${emulator.port}`}/${auth.config.apiHost}` : `https://${auth.config.apiHost}`;
+}
+
+/**
+ * True only when the server itself says there is no such user. Asked with the token the user
+ * still holds, which is good for up to an hour after the account is deleted. Anything else,
+ * a token that has run out or a server that can't be reached among it, is not a yes.
+ */
+async function noSuchUser(auth: Auth, user: User): Promise<boolean> {
+  try {
+    const idToken = await user.getIdToken();
+    const answer = await fetch(`${authBase(auth)}/v1/accounts:lookup?key=${encodeURIComponent(auth.config.apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (answer.ok) return false;
+    const said: unknown = await answer.json();
+    const message: unknown = typeof said === 'object' && said !== null && 'error' in said && typeof said.error === 'object' && said.error !== null && 'message' in said.error ? said.error.message : '';
+    return typeof message === 'string' && message.split(' ')[0] === 'USER_NOT_FOUND';
+  } catch {
+    return false;
+  }
+}
+
 /** A failure by its name here. */
 export function accountError(error: unknown): AccountError {
   if (error instanceof AccountError) return error;
@@ -112,16 +141,18 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
         }),
       async confirm() {
         const user = auth.currentUser;
-        if (!user) return false;
+        if (!user) return 'ended';
         try {
           await reload(user);
-          return true;
+          return 'stands';
         } catch (error) {
           if (!ENDED.includes(codeOf(error))) throw accountError(error);
+          // Firebase gives one name to a user who is no more and to a token that has run out. So the server is asked once more, in its own words.
+          const gone = await noSuchUser(auth, user);
           // Firebase signs out by itself for most of these. This covers the rest.
           // Only the session that was asked about. The same learner may have signed in again since, and that session is another.
           if (auth.currentUser === user) await signOut(auth).catch(() => {});
-          return false;
+          return gone ? 'gone' : 'ended';
         }
       },
       again: (account) =>
@@ -137,6 +168,7 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
           await way.revoke?.(auth);
           // Told of this session alone. If it ended while Apple was being told, nobody is marked as told.
           if (auth.currentUser === user) told = account;
+          return way.revoke !== undefined;
         }),
       remove: (account) =>
         ask(async () => {

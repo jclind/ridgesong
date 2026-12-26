@@ -5,6 +5,9 @@
  */
 import type { Remote } from '../sync/remote';
 
+/** What the server says of the account signed in. Only `gone` says the account itself is no more. */
+export type Standing = 'stands' | 'gone' | 'ended';
+
 /** Who is signed in, as whatever keeps accounts says. Every rejection is an `AccountError`. */
 export interface Identity {
   /** True when `again` shows the way in once more, so a page can say so before the tap. */
@@ -18,11 +21,13 @@ export interface Identity {
   /** Forgets who is signed in on this device. The account itself stays. */
   signOut(): Promise<void>;
   /**
-   * Asks the server whether the account signed in is still there. Resolves to false when it
-   * is gone, deleted on another device or shut out, having signed out here. Rejects when the
-   * server can't be asked.
+   * Asks the server whether the account signed in is still there. `stands`: it is. `gone`:
+   * the server says there is no such user. `ended`: the session is over for another reason,
+   * such as a token that has run out or an account shut out, or there is none on this device.
+   * The account may well still exist then. With either of the last two it has signed out
+   * here. Rejects when the server can't be asked.
    */
-  confirm(): Promise<boolean>;
+  confirm(): Promise<Standing>;
   /**
    * Has the learner prove once more that they are `account`, which deleting an account asks
    * for. Called inside a tap. Rejects when somebody else is signed in by then.
@@ -31,9 +36,10 @@ export interface Identity {
   /**
    * Tells whoever signed the learner in that the app's access is over, with what `again` handed back. Apple asks it of
    * any app that deletes an account. It comes before anything of the account is erased: when it rejects, nothing has
-   * changed, the account stands with all it holds, and the next try calls `again` first. A way in with nobody to tell resolves.
+   * changed, the account stands with all it holds, and the next try calls `again` first. Resolves `true` once somebody was
+   * told, after which the way in asks the learner once more at the next sign-in, and `false` for a way in with nobody to tell.
    */
-  revoke(account: string): Promise<void>;
+  revoke(account: string): Promise<boolean>;
   /** Deletes `account`, after `again` and `revoke`. Rejects, having deleted nothing, when it is not the account signed in: another tab may have signed somebody else in. */
   remove(account: string): Promise<void>;
 }

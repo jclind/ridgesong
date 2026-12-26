@@ -85,8 +85,20 @@ export function signInSaid(why: AccountFailure): string | null {
   return why === 'offline' ? "Couldn't reach the server. Check your connection, then try again." : "Signing in didn't work. Try again.";
 }
 
-/** What a page says after a delete that didn't go through. Backing out of signing in again says nothing. */
-export function removeSaid(why: AccountFailure): string | null {
+/** What Apple being told means for a learner whose account then wasn't deleted. */
+const ASKS_ONCE_MORE = 'Apple will ask you once more the next time you sign in.';
+/**
+ * What a page says after a delete that didn't go through. Backing out of signing in again says nothing.
+ * With `halted`, Apple was told before the delete stopped, and the page says what that changes.
+ */
+export function removeSaid(why: AccountFailure, halted = false): string | null {
   if (why === 'cancelled') return null;
-  return why === 'offline' ? "Couldn't delete your account. Check your connection, then try again." : "Couldn't delete your account. Try again.";
+  const said = why === 'offline' ? "Couldn't delete your account. Check your connection, then try again." : "Couldn't delete your account. Try again.";
+  return halted ? `${said} Apple was already told you were leaving. If you keep your account, ${ASKS_ONCE_MORE}` : said;
 }
+/** What You says while a delete that stopped after Apple was told has not been answered, and its two answers. */
+export const HALTED = `Your account wasn't deleted. Apple was already told you were leaving, so if you keep your account, ${ASKS_ONCE_MORE}`;
+export const HALTED_STAY = 'Keep my account';
+export const HALTED_DELETE = 'Delete account';
+/** What You says by the button that signs in, after a delete that didn't finish and left nobody signed in. */
+export const UNDELETED = "Deleting your account didn't finish, and you've been signed out. Sign in to try again.";
