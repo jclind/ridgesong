@@ -86,7 +86,8 @@ describe('the rules', () => {
     await assertFails(setDoc(place(alice, 'alice'), { c: 'theory', d: day(), e: event('abc') }));
     await assertFails(setDoc(place(alice, 'alice'), { c: 'theory', e: event('abc'), t: serverTimestamp() }));
     await assertFails(setDoc(place(alice, 'alice'), { ...good(), t: Timestamp.fromMillis(Date.parse('2030-01-01')) }));
-    await assertFails(setDoc(place(alice, 'alice'), { ...good(), t: Timestamp.now() }));
+    // The device's own clock, a second behind. Its time this very instant can be the server's to the millisecond, on one machine.
+    await assertFails(setDoc(place(alice, 'alice'), { ...good(), t: Timestamp.fromMillis(Date.now() - 1000) }));
     await assertFails(setDoc(place(alice, 'alice'), { ...good(), c: '' }));
     await assertFails(setDoc(place(alice, 'alice'), { ...good(), c: 'x'.repeat(65) }));
     await assertFails(setDoc(place(alice, 'alice'), { ...good(), e: { id: 'abc' } }));
