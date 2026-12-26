@@ -165,6 +165,37 @@ describe('an account on Firebase', () => {
     expect(await held(alice)).toEqual([]);
   });
 
+  it('marks the account as on its way out with the time its own token gives, which shuts out the device that signed in before and lets the one deleting through', async () => {
+    const [phone, laptop] = [await device('alice'), await device('alice')];
+    const alice = await laptop.identity.signIn();
+    await phone.identity.signIn();
+    await laptop.remote(alice).push([made('one')]);
+    // A token's sign-in time is in whole seconds, and signing in again has to give a later one than the laptop's.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    await phone.identity.again(alice);
+    await phone.identity.revoke(alice);
+    await phone.close(alice);
+    // The laptop's token is as good as ever. It reads nothing and adds nothing.
+    await refused(laptop.remote(alice).push([made('late')]));
+    await refused(laptop.remote(alice).pull(null, 10));
+    await refused(laptop.remote(alice).latest());
+    // Nor can it take the mark away, or mark the account as its own to delete.
+    await refused(laptop.reopen(alice));
+    await refused(laptop.close(alice));
+    // The phone reads what is there and erases it.
+    expect((await phone.remote(alice).pull(null, 10)).map(({ event }) => event?.event.id)).toEqual(['one']);
+    await phone.erase(alice);
+    expect(await held(alice)).toEqual([]);
+    await refused(laptop.remote(alice).push([made('after')]));
+    expect(await held(alice)).toEqual([]);
+    // The delete stops there and the account stays: the phone takes the mark away, and the laptop is let in again.
+    await phone.reopen(alice);
+    await laptop.remote(alice).push([made('back')]);
+    expect(await held(alice)).toEqual(['eback']);
+    // Nobody marks an account that is not the one signed in.
+    await expect(phone.close('somebody-else')).rejects.toMatchObject({ why: 'failed' });
+  });
+
   it("can't ask whether the account stands when the server is out of reach, and says so", async () => {
     // The Auth emulator behind a door this test can shut.
     const sockets = new Set<Socket>();

@@ -7,7 +7,7 @@
  * full client holds a write until the network is back and its promise never settles, so sync
  * could not say it was offline. The device's own log is the queue here.
  */
-import { collection, doc, documentId, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, writeBatch } from 'firebase/firestore/lite';
+import { collection, deleteDoc, doc, documentId, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, writeBatch } from 'firebase/firestore/lite';
 import type { Firestore, QueryConstraint } from 'firebase/firestore/lite';
 import { isLocalDate } from '../core/day';
 import type { CarriedEvent } from '../core/storage';
@@ -170,6 +170,34 @@ export function firestoreRemote(db: Firestore, uid: string, timeLimit = TIME_LIM
       return time ? time.toMillis() : null;
     },
   };
+}
+
+/** Where the mark of an account on its way out is kept: `leaving/{uid}`. */
+export const LEAVING = 'leaving';
+
+/**
+ * Marks the account `uid` as on its way out, which Delete account does before it erases anything. From then on the
+ * rules shut the account's events to every session but this one, so a device that is still signed in, whose token is
+ * good for up to an hour, can put nothing back. `authTime` is when this session signed in, in seconds, as its token
+ * says. The mark holds that and the server's time, and nothing else. Rejects with a `RemoteError`.
+ */
+export async function markLeaving(db: Firestore, uid: string, authTime: number, timeLimit = TIME_LIMIT): Promise<void> {
+  // A request given up on may still be on its way, one that takes a mark away among them. It lands first.
+  await requestsSettled(db);
+  try {
+    await limited(tracked(db, setDoc(doc(db, LEAVING, uid), { t: authTime, at: serverTimestamp() })), timeLimit);
+  } catch (error) {
+    throw new RemoteError(failureOf(error), error, requestsSettled(db));
+  }
+}
+
+/** Takes the mark away, for an account whose delete stopped and that still stands. One that isn't there is no error. Rejects with a `RemoteError`. */
+export async function liftLeaving(db: Firestore, uid: string, timeLimit = TIME_LIMIT): Promise<void> {
+  try {
+    await limited(tracked(db, deleteDoc(doc(db, LEAVING, uid))), timeLimit);
+  } catch (error) {
+    throw new RemoteError(failureOf(error), error, requestsSettled(db));
+  }
 }
 
 /** How many documents one pass of `eraseEvents` deletes. A batch holds 500 at most. */

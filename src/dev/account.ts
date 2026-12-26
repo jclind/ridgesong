@@ -174,6 +174,9 @@ export function standInServer(page: StandInPage): Server {
       },
     },
     remote,
+    // The stand-in has one device and one session, so there is nobody to shut out.
+    close: () => Promise.resolve(),
+    reopen: () => Promise.resolve(),
     erase(uid) {
       return Promise.resolve().then(() => {
         allowed(uid);

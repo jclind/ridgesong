@@ -16,6 +16,10 @@ afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());
 
 const as = (uid: string | null): Firestore => (uid === null ? env.unauthenticatedContext() : env.authenticatedContext(uid)).firestore() as unknown as Firestore;
+/** A session of `uid` that signed in at `authTime`, in seconds, as a token says it. */
+const session = (uid: string, authTime: number): Firestore => env.authenticatedContext(uid, { auth_time: authTime }).firestore() as unknown as Firestore;
+/** The mark of an account on its way out. */
+const mark = (db: Firestore, uid: string) => doc(db, 'leaving', uid);
 /** The day `days` from now, in UTC, as the rules count it: 20261223. */
 const day = (days = 0) => Number(new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10).replaceAll('-', ''));
 const event = (id: string) => JSON.stringify({ id, type: 'answer', day: '2026-12-23', at: 1 });
@@ -102,5 +106,78 @@ describe('the rules', () => {
     expect((await getDocs(collection(alice, 'learners', 'alice', 'events'))).docs.map((document) => document.id)).toEqual(['esecond']);
     // Nothing but an event is anyone's to delete.
     await assertFails(deleteDoc(doc(alice, 'learners', 'alice')));
+  });
+});
+
+describe('the mark of an account on its way out', () => {
+  /** The phone signed in long ago, and the laptop a moment ago, as the one that deletes has just done. */
+  const [THEN, NOW] = [1_800_000_000, 1_800_009_000];
+  const leaving = (authTime: number) => ({ t: authTime, at: serverTimestamp() });
+
+  it('shuts the events to every session but the one that wrote it: no read, no new event, and nothing sent again', async () => {
+    const [phone, laptop] = [session('alice', THEN), session('alice', NOW)];
+    await assertSucceeds(setDoc(place(phone, 'alice'), good()));
+    await assertSucceeds(setDoc(mark(laptop, 'alice'), leaving(NOW)));
+    // The phone's token is still good. It gets nothing in and nothing out.
+    await assertFails(setDoc(place(phone, 'alice', 'elate'), good('late')));
+    await assertFails(setDoc(place(phone, 'alice'), good()));
+    await assertFails(getDoc(place(phone, 'alice')));
+    await assertFails(getDocs(collection(phone, 'learners', 'alice', 'events')));
+    // The learner's name is an event like any other.
+    await assertFails(setDoc(place(phone, 'alice', 'ename'), { c: 'learner', d: day(), e: JSON.stringify({ id: 'name', type: 'name', name: 'Sam', edit: 2, day: '2026-12-23', at: 1 }), t: serverTimestamp() }));
+    // The laptop still reads what is there, which is how it finds what to erase, and erases it.
+    expect((await assertSucceeds(getDocs(collection(laptop, 'learners', 'alice', 'events')))).docs.map((document) => document.id)).toEqual(['eabc']);
+    await assertSucceeds(deleteDoc(place(laptop, 'alice')));
+    expect((await getDocs(collection(laptop, 'learners', 'alice', 'events'))).empty).toBe(true);
+    // And a session that signs in later, on any device, is as shut as the phone until the mark is gone.
+    await assertFails(setDoc(place(session('alice', NOW + 60), 'alice', 'elater'), good('later')));
+    // Bob is not touched by Alice's mark.
+    await assertSucceeds(setDoc(place(session('bob', THEN), 'bob'), good()));
+  });
+
+  it('is written only by the account itself, with its own sign-in time and the server\'s time, and nothing else', async () => {
+    const laptop = session('alice', NOW);
+    for (const db of [session('bob', NOW), as(null)]) await assertFails(setDoc(mark(db, 'alice'), leaving(NOW)));
+    // Not another session's time, which would let that session through.
+    await assertFails(setDoc(mark(laptop, 'alice'), leaving(THEN)));
+    await assertFails(setDoc(mark(laptop, 'alice'), { t: NOW, at: Timestamp.fromMillis(Date.now() + 86_400_000 * 365) }));
+    await assertFails(setDoc(mark(laptop, 'alice'), { t: NOW }));
+    await assertFails(setDoc(mark(laptop, 'alice'), { ...leaving(NOW), name: 'Alice' }));
+    await assertSucceeds(setDoc(mark(laptop, 'alice'), leaving(NOW)));
+    // Nobody reads it, the account among them.
+    for (const db of [laptop, session('bob', NOW), as(null)]) {
+      await assertFails(getDoc(mark(db, 'alice')));
+      await assertFails(getDocs(collection(db, 'leaving')));
+    }
+  });
+
+  it('is not taken away or written over by a device that signed in before it, and is by the session that wrote it or a later one', async () => {
+    const [phone, laptop] = [session('alice', THEN), session('alice', NOW)];
+    await assertSucceeds(setDoc(mark(laptop, 'alice'), leaving(NOW)));
+    await assertFails(deleteDoc(mark(phone, 'alice')));
+    await assertFails(setDoc(mark(phone, 'alice'), leaving(THEN)));
+    await assertFails(setDoc(mark(phone, 'alice'), leaving(NOW)));
+    for (const db of [session('bob', NOW + 60), as(null)]) await assertFails(deleteDoc(mark(db, 'alice')));
+    // Still shut.
+    await assertFails(setDoc(place(phone, 'alice'), good()));
+    // A second try at the delete, after signing in again, writes it over with its own time.
+    const again = session('alice', NOW + 60);
+    await assertSucceeds(setDoc(mark(again, 'alice'), leaving(NOW + 60)));
+    await assertSucceeds(setDoc(place(again, 'alice'), good()));
+    await assertFails(setDoc(place(laptop, 'alice', 'eold'), good('old')));
+    // The delete stopped and the account stays: the mark is taken away, and every session is let in again.
+    await assertSucceeds(deleteDoc(mark(again, 'alice')));
+    await assertSucceeds(setDoc(place(phone, 'alice', 'eback'), good('back')));
+    // Taking away a mark that isn't there is no error, since the answer to the first try can be lost.
+    await assertSucceeds(deleteDoc(mark(again, 'alice')));
+  });
+
+  it('shuts nobody out past a day, so one left by a delete that stopped mends itself', async () => {
+    const phone = session('alice', THEN);
+    // Written as the server would have a day and a minute ago, past the rules, as nothing else can.
+    await env.withSecurityRulesDisabled((admin) => setDoc(doc(admin.firestore() as unknown as Firestore, 'leaving', 'alice'), { t: NOW, at: Timestamp.fromMillis(Date.now() - 86_460_000) }));
+    await assertSucceeds(setDoc(place(phone, 'alice'), good()));
+    await env.withSecurityRulesDisabled((admin) => setDoc(doc(admin.firestore() as unknown as Firestore, 'leaving', 'alice'), { t: NOW, at: Timestamp.fromMillis(Date.now() - 86_340_000) }));
+    await assertFails(setDoc(place(phone, 'alice', 'eshut'), good('shut')));
   });
 });

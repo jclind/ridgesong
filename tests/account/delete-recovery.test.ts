@@ -141,7 +141,8 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const storeOrigin = opts.storeOrigin ?? origin();
   const store = await openStore(storeOrigin.tab());
   const learner = { name: opts.who ?? 'alice' };
-  const baseServer = opts.sharedServer ?? w.server(() => learner.name);
+  // The browser stands for the device: every tab of it, and a later visit, has the one session.
+  const baseServer = opts.sharedServer ?? w.server(() => learner.name, browser);
   if (opts.session && !opts.sharedServer) baseServer.set(opts.session);
   const server: Server = opts.wrapServer ? opts.wrapServer(baseServer) : baseServer;
   const storage = () => browser.storage(id);

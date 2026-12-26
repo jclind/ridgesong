@@ -6,11 +6,42 @@ rules_version = '2';
 // A learner may delete their own, which only Delete account does, on its way to deleting the
 // account itself. src/sync/firestore.ts writes and deletes them, and
 // tests/sync/rules.emulator.ts holds these rules.
+//
+// A device that is still signed in holds a token that is good for up to an hour after its
+// account is deleted. So Delete account first writes a mark, leaving/{uid}, and from then on
+// the events are shut to every session but the one that is deleting.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // The mark of an account on its way out. It holds the sign-in time of the session that is
+    // deleting, in seconds as the token has it, and the server's time, and nothing else. Only
+    // that session, or one that signed in after it, may write it or take it away, so a device
+    // signed in from before can do neither. Nobody reads it but these rules.
+    match /leaving/{uid} {
+      function own() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function marks() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['t', 'at']) && data.keys().hasAll(['t', 'at'])
+          && data.t == request.auth.token.auth_time
+          && data.at == request.time;
+      }
+      allow create: if own() && marks();
+      allow update: if own() && marks() && request.auth.token.auth_time >= resource.data.t;
+      allow delete: if own() && (resource == null || request.auth.token.auth_time >= resource.data.t);
+    }
     match /learners/{uid}/events/{id} {
       function owner() {
         return request.auth != null && request.auth.uid == uid;
+      }
+      // True while the account is marked as on its way out, for every session but the one
+      // that marked it. A mark is good for a day, which is well past the hour a token lasts,
+      // so one left behind by a delete that stopped shuts nobody out for longer.
+      function shut() {
+        let mark = /databases/$(database)/documents/leaving/$(uid);
+        return exists(mark)
+          && get(mark).data.t != request.auth.token.auth_time
+          && request.time < get(mark).data.at + duration.value(1, 'd');
       }
       // A day as a number, 20261223, in UTC.
       function dayNumber(time) {
@@ -29,9 +60,9 @@ service cloud.firestore {
           && data.t == request.time
           && id.matches('^e[A-Za-z0-9_-]{1,48}$');
       }
-      allow read: if owner();
-      allow create: if owner() && wellFormed();
-      allow update: if owner() && wellFormed()
+      allow read: if owner() && !shut();
+      allow create: if owner() && !shut() && wellFormed();
+      allow update: if owner() && !shut() && wellFormed()
         && request.resource.data.c == resource.data.c && request.resource.data.d == resource.data.d && request.resource.data.e == resource.data.e;
       allow delete: if owner();
     }

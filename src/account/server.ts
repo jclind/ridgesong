@@ -48,6 +48,15 @@ export interface Server {
   readonly identity: Identity;
   /** The events of one account, for sync. */
   remote(account: string): Remote;
+  /**
+   * Marks the account as on its way out, which a delete does before it erases anything. From then on the server takes
+   * nothing for the account, and gives nothing of it, from any session but this one: a device that is still signed in
+   * holds a token that is good for up to an hour, and could otherwise put events back while they are erased or after
+   * the account is gone. Rejects with a `RemoteError`, or an `AccountError` when `account` is not who is signed in.
+   */
+  close(account: string): Promise<void>;
+  /** Takes that mark away, for an account whose delete stopped and that still stands. No mark is no error. Rejects with a `RemoteError`. */
+  reopen(account: string): Promise<void>;
   /** Deletes every event the server holds for the account. Rejects with a `RemoteError`. */
   erase(account: string): Promise<void>;
 }

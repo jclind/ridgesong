@@ -17,7 +17,8 @@ import { getFirestore } from 'firebase/firestore/lite';
 import type { Firestore } from 'firebase/firestore/lite';
 import { AccountError } from '../core/account';
 import type { AccountFailure } from '../core/account';
-import { eraseEvents, firestoreRemote } from '../sync/firestore';
+import { eraseEvents, failureOf, firestoreRemote, liftLeaving, markLeaving } from '../sync/firestore';
+import { RemoteError } from '../sync/remote';
 import type { FirebaseConfig } from './config';
 import type { Server } from './server';
 
@@ -181,6 +182,19 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
         }),
     },
     remote: (account) => firestoreRemote(db, account),
+    close: async (account) => {
+      const user = signedIn(account);
+      // When this session signed in, as its token says, which is what the rules know a session by. Signing in again for the delete made it now.
+      let authTime: number;
+      try {
+        authTime = Number((await user.getIdTokenResult()).claims['auth_time']);
+      } catch (error) {
+        throw new RemoteError(failureOf(error), error);
+      }
+      if (!Number.isInteger(authTime)) throw new RemoteError('failed');
+      await markLeaving(db, account, authTime);
+    },
+    reopen: (account) => liftLeaving(db, account),
     erase: (account) => eraseEvents(db, account),
   };
 }
