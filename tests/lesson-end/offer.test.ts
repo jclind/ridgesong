@@ -7,7 +7,7 @@ describe('the offer of an account after a lesson', () => {
   it('shows what there is to lose, the one thing to do, the button, and Not now', () => {
     const page = offerMarkup(card, { cards: 1 });
     expect(page).toContain(`${card}<h1>Don't lose your card</h1><p>Create an account to keep it.</p>`);
-    expect(page).toContain('<button type="button" class="apple99" id="apple">Continue with Apple</button><button type="button" class="plain99" id="notnow">Not now</button>');
+    expect(page).toContain('<button type="button" class="apple99" id="apple"><span class="logo99" aria-hidden="true">&#xF8FF;</span>Continue with Apple</button><button type="button" class="plain99" id="notnow">Not now</button>');
     expect(page).not.toContain('said79');
   });
 

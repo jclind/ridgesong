@@ -3,6 +3,7 @@ import '@fontsource/onest/latin-500.css';
 import '@fontsource/onest/latin-700.css';
 import './screens.css';
 import './app.css';
+import { APPLE_LOGO_MARK, showsAppleLogo } from './offer/apple';
 import { settingsMount } from './settings';
 import { youMount } from './you';
 import { firebaseConfig } from './account/config';
@@ -65,6 +66,8 @@ if (firebase) console.warn('ridgesong: this build has a Firebase config and no w
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
+// Apple's logo on the button is a character of the system's font, which only an Apple device draws.
+document.documentElement.toggleAttribute(APPLE_LOGO_MARK, showsAppleLogo({ inApp, userAgent: window.navigator.userAgent }));
 const course = THEORY;
 /** Where a learner writes to. */
 const CONTACT = 'apps@jesselind.com';

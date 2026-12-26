@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { APPLE, appleButton } from '../../src/offer/apple';
+import { readFileSync } from 'node:fs';
+import { APPLE, APPLE_LOGO_MARK, appleButton, showsAppleLogo } from '../../src/offer/apple';
 import { ASK_NO, ASK_YES, SIGNED_IN, askLine, askTitle, countedLine, offerWords, offersAccount, onlyLine, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
 
 describe('the push to make an account', () => {
@@ -50,9 +51,46 @@ describe('the push to make an account', () => {
   });
 
   it('has one button, which says so while a sign-in is under way and takes no tap then', () => {
-    expect(appleButton()).toBe(`<button type="button" class="apple99" id="apple">${APPLE}</button>`);
+    expect(appleButton()).toBe(`<button type="button" class="apple99" id="apple"><span class="logo99" aria-hidden="true">&#xF8FF;</span>${APPLE}</button>`);
     expect(APPLE).toBe('Continue with Apple');
     expect(appleButton(true)).toBe('<button type="button" class="apple99" id="apple" disabled>Signing in</button>');
+  });
+});
+
+describe("Apple's logo on the button", () => {
+  it('is drawn in the iOS app always, and on the site on an iPhone, an iPad, or a Mac, in any browser', () => {
+    const android = 'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36';
+    expect(showsAppleLogo({ inApp: true, userAgent: '' })).toBe(true);
+    expect(showsAppleLogo({ inApp: true, userAgent: android })).toBe(true);
+    for (const userAgent of [
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1',
+      'Mozilla/5.0 (iPad; CPU OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Safari/605.1.15',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:140.0) Gecko/20100101 Firefox/140.0',
+    ]) expect(showsAppleLogo({ inApp: false, userAgent }), userAgent).toBe(true);
+  });
+
+  it('is left out anywhere else, where the character would be an empty box', () => {
+    for (const userAgent of [
+      'Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36',
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+      'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0',
+      'Mozilla/5.0 (X11; CrOS x86_64 16000.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36',
+      '',
+    ]) expect(showsAppleLogo({ inApp: false, userAgent }), userAgent).toBe(false);
+  });
+
+  it('is hidden unless the page is marked, is decoration to a screen reader, and is gone while a sign-in is under way', () => {
+    const css = readFileSync('src/screens.css', 'utf8');
+    expect(css).toContain('.logo99 { display: none;');
+    expect(css).toContain(`html[${APPLE_LOGO_MARK}] .logo99 { display: inline; }`);
+    // Nothing else may show it: one rule turns it on.
+    expect(css.match(/\.logo99[^{]*\{[^}]*display: inline/g)).toHaveLength(1);
+    expect(appleButton()).toContain('<span class="logo99" aria-hidden="true">&#xF8FF;</span>Continue with Apple');
+    expect(appleButton(true)).not.toContain('logo99');
+    // The entry marks the page, once, by what this part says.
+    expect(readFileSync('src/main.ts', 'utf8')).toContain('document.documentElement.toggleAttribute(APPLE_LOGO_MARK, showsAppleLogo({ inApp, userAgent: window.navigator.userAgent }));');
   });
 });
 

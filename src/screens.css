@@ -1982,6 +1982,9 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 /* Continue with Apple, to Apple's guidelines for a button of an app's own: black on a light page, in the system's font. */
 .apple99 { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 52px; padding: 0 22px; border-radius: 26px; background: #000; color: #fff; font: 500 19px/52px -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif; letter-spacing: -0.01em; white-space: nowrap; }
 .apple99:disabled { background: var(--card); color: var(--muted); cursor: default; }
+/* Apple's logo, as the system font's own character, the size of the title and a hair above its line, as the mark sits in Apple's own button. An Apple device draws it and nothing else does, so it shows only on a page the entry has marked. */
+.logo99 { display: none; font-size: 19px; line-height: 52px; translate: 0 -1.5px; }
+html[data-apple-logo] .logo99 { display: inline; }
 .apple99:focus-visible, .plain99:focus-visible, .keep99:focus-visible, .foot99 a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* The push to make an account: butter, the color of what the learner has earned, with the app's ink outline. */
 .push99 { padding: 18px 16px 16px; border-radius: 24px; background: var(--butter); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); display: flex; flex-direction: column; gap: 16px; }

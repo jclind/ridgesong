@@ -512,7 +512,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
 
     // The in-flight sign-in fails or is cancelled, returning the account to signed-out.
     set({ status: 'signed-out' });
-    expect(el.innerHTML).toContain('id="apple">Continue with Apple</button>');
+    expect(el.innerHTML).toContain('Continue with Apple</button>');
     expect(el.innerHTML).not.toContain('id="apple" disabled');
     stop();
     abort.abort();
