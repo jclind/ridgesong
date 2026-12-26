@@ -4,10 +4,12 @@
  */
 import type { LocalDate } from './day';
 import type { EventDraft, EventId, ProgressEvent } from './events';
-import { LEARNER_LOG } from './name';
 
 /** A course's ID, such as `theory`. The document is keyed by it. */
 export type CourseId = string;
+
+/** Course IDs this build can read. The course registry must match these. */
+export const COURSE_IDS: readonly CourseId[] = ['theory'];
 
 export const STORAGE_VERSION = 1;
 
@@ -65,11 +67,11 @@ export function emptyDocument(): StorageDocument {
   return { version: STORAGE_VERSION, courses: {} };
 }
 
-/** The latest `day` of any event in any course, or `null` for a document with no events. `dayOf` takes this. The learner's name is in no course, and its day is no part of it. */
+/** The latest event day in a course this build has, or `null`. `dayOf` takes this. The learner's name is in no course, and its day is no part of it. */
 export function lastStoredDay(document: StorageDocument): LocalDate | null {
   let last: LocalDate | null = null;
   for (const [course, log] of Object.entries(document.courses)) {
-    if (course === LEARNER_LOG) continue;
+    if (!COURSE_IDS.includes(course)) continue;
     for (const event of log.events) if (last === null || event.day > last) last = event.day;
   }
   return last;

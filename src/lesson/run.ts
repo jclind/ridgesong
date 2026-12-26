@@ -6,9 +6,10 @@ import type { LocalDate } from '../core/day';
 import type { LessonId, ListedQuestion, ProgressEvent, RunStartEvent } from '../core/events';
 import type { QuestionId } from '../core/question-id';
 import type { SectionSpec } from '../engine/course';
-import { buildLesson } from '../engine/lesson';
+import { buildLesson, FEWEST_CHOICES } from '../engine/lesson';
 import type { LessonItem } from '../engine/lesson';
-import { questionById } from '../engine/questions';
+import { DEGREES, diatonicChords } from '../engine/chords';
+import { answerMode, questionById } from '../engine/questions';
 import { inputsForRun } from '../engine/review';
 import { eventsForReview } from '../progress/checkpoint';
 
@@ -35,6 +36,22 @@ function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
   for (const listed of start.questions) {
     const question = questionById(listed.id);
     if (!question) return null;
+    // A shown chord is drawn from its root, which the screen can do only for a triad.
+    if (question.kind === 'nameChord' && question.presentation === 'see' && !diatonicChords(question.key).some((chord) => chord.number === question.chord)) return null;
+    const mode = answerMode(question);
+    if (mode === 'label' || mode === 'labels') {
+      const choices = listed.choices;
+      if (!choices || choices.length < FEWEST_CHOICES || new Set(choices).size !== choices.length) return null;
+      const legal: readonly string[] = question.kind === 'moveChart'
+        ? diatonicChords(question.targetKey).map((chord) => chord.name)
+        : question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass'
+          ? DEGREES.map(String)
+          : question.kind === 'findHomeChord' ? question.endings
+            : 'key' in question ? [...diatonicChords(question.key), ...(question.kind === 'nameChord' && question.presentation === 'compare' ? [] : diatonicChords(question.key, 4))].map((chord) => chord.number) : [];
+      if (question.kind === 'findHomeChord' && !question.endings.every((ending) => choices.includes(ending))) return null;
+      const answers = typeof question.answer === 'string' ? [question.answer] : question.answer;
+      if (!choices.every((choice) => legal.includes(choice)) || !answers.every((answer) => choices.includes(answer as string))) return null;
+    } else if (listed.choices !== undefined) return null;
     const review = listed.review === true;
     items.push(listed.choices ? { question, choices: listed.choices, review } : { question, review });
   }

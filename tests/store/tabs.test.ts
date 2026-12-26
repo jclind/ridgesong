@@ -262,3 +262,30 @@ describe('two tabs', () => {
     }
   });
 });
+
+
+it('settles when two tabs already hold the same event ID under different courses', async () => {
+  const home = origin();
+  const text = (course: string) => JSON.stringify({ version: 1, courses: { [course]: { events: [{
+    ...draft, id: 'shared', day: '2026-12-07', at: Date.parse('2026-12-07T15:00:00Z'),
+  }] } } });
+  const a = text('theory'), b = text('other');
+  const tabA = home.tab(), tabB = home.tab();
+  let writes = 0;
+  const bounded = (tab: StorageBackend): StorageBackend => ({ ...tab, write(key, value) {
+    if (key === STORAGE_KEY && ++writes > 8) return Promise.reject(new Error('tabs did not settle'));
+    return tab.write(key, value);
+  } });
+  home.texts.set(STORAGE_KEY, a);
+  const storeA = await open(bounded(tabA), null);
+  home.texts.set(STORAGE_KEY, b);
+  const storeB = await open(bounded(tabB), null);
+  await tabA.write(STORAGE_KEY, a);
+  await quiet(storeA, storeB);
+  expect(writes).toBe(0);
+  expect(storeA.problem()).toBeNull();
+  expect(storeB.problem()).toBeNull();
+  expect(await idsIn(home.texts.get(STORAGE_KEY))).toEqual(['shared']);
+  expect(storeA.carried().map(({ event }) => event.id)).toEqual(['shared']);
+  expect(storeB.carried().map(({ event }) => event.id)).toEqual(['shared']);
+});

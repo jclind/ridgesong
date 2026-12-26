@@ -351,7 +351,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     let asks = false;
     const signedIn = { status: 'signed-in', id: 'alice', sync: 'ok' } as const;
     const { account, set } = fakeAccount(signedIn, { asksAgain: () => asks });
-    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) });
     const markup = () => el.children.map((child) => child.innerHTML).join('');
     host.show(settings, { name: 'settings', params: { page: 'delete' } });
@@ -395,7 +395,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
         },
         href: (to) => `#/${to.name}`,
       };
-      const host = createHost<AppRoute>({ el, nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+      const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
       host.show(settings, { name: 'settings', params: { page } });
 
       el.clickId(page);
@@ -500,7 +500,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
         else if (route.name === 'settings') host.show(settings, route);
       },
     });
-    const host = createHost<AppRoute>({ el, nav: router.nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: router.nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(you, { name: 'you' });
 
     // Learner opens Settings from You, then opens Sign out.
@@ -587,7 +587,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     const clock = createFakeClock(NOW);
     const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
     const { account } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'trouble', lasting: { kind: 'refused', days: 3 } });
-    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
 
     const reportAnchor = /<a\b[^>]*>Report it<\/a>/.exec(el.innerHTML)?.[0] ?? '';
@@ -609,7 +609,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
         set({ status: 'signed-in', id: 'alice', sync: 'ok' });
       },
     });
-    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}${'params' in to && to.params && 'page' in to.params ? `?page=${to.params.page}` : ''}` }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}${'params' in to && to.params && 'page' in to.params ? `?page=${to.params.page}` : ''}` }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
     expect(el.innerHTML).toContain(esc(HALTED));
     expect(el.innerHTML).toContain('<a id="redelete" href="#/settings?page=delete">Delete account</a>');
@@ -642,7 +642,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
         },
         href: (to) => `#/${to.name}`,
       };
-      const host = createHost<AppRoute>({ el, nav, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+      const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
       host.show(settings, { name: 'settings', params: { page: 'delete' } });
       el.clickId('delete');
       await Promise.resolve();
@@ -670,7 +670,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
     const failSignIn = (): Promise<AccountResult> => Promise.resolve({ ok: false, why: 'failed' });
     const { account, set } = fakeAccount({ status: 'signed-out' }, { signIn: failSignIn });
-    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
 
     // Sign-in fails on You, showing the error line.
@@ -712,7 +712,7 @@ describe('editing the name on You', () => {
       },
       subscribe(listener) { changed = listener; return () => {}; },
     };
-    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}` }, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}` }, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
     const control = (id: string) => {
       const found = el.querySelector(`#${id}`);

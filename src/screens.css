@@ -2054,8 +2054,13 @@ html[data-apple-logo] .logo99 { display: inline; }
 .badge98 { flex: none; display: grid; place-items: center; width: 84px; height: 56px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink); font-size: 32px; line-height: 1; font-weight: 500; }
 .badge98 svg { width: 28px; height: 28px; }
 .line98 { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.name98 { margin: 0; min-width: 0; font-size: 34px; line-height: 40px; font-weight: 500; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.name98.long98 { font-size: 24px; line-height: 30px; letter-spacing: -0.01em; }
+/* The name is one line, large, and ends in an ellipsis where the row is too short for it. `fitName` in `src/you/blocks.ts` makes
+   it small where it doesn't fit large. Small, a name of one word stays on one line, and one of several wraps at its spaces to two
+   lines at most. Only a word longer than a whole line is broken, and what still doesn't fit ends in an ellipsis. */
+.name98 { margin: 0; min-width: 0; padding-right: 6px; font-size: 34px; line-height: 40px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 24 px, and a little less on a page narrower than 384 px, where a row is too short for a word of eleven letters at 24. */
+.name98.long98 { font-size: min(24px, 6.25vw); line-height: 1.25; letter-spacing: -0.01em; }
+.name98.long98.words98 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .pen98 { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; background: none; color: var(--ink); }
 .add98 { min-height: 44px; min-width: 0; padding: 0; background: none; color: var(--ink); font-size: 20px; line-height: 26px; font-weight: 500; text-align: left; text-decoration: underline; text-underline-offset: 4px; }
 .form98 { display: flex; gap: 8px; min-width: 0; flex: 1; }

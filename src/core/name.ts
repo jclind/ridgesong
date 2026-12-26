@@ -7,7 +7,7 @@ import { isLocalDate } from './day';
 import type { EventStamp } from './events';
 
 /** The most characters a name holds, counted as a reader would count letters of most scripts: by code point. */
-export const NAME_LIMIT = 40;
+export const NAME_LIMIT = 24;
 
 /**
  * The log a name is kept in. It is no course: it sits beside the courses in the stored
@@ -38,6 +38,12 @@ export interface NameEvent extends EventStamp {
 export function cleanName(text: unknown): string {
   if (typeof text !== 'string') return '';
   return Array.from(text.trim()).slice(0, NAME_LIMIT).join('').trim();
+}
+
+/** What a field holds while a name is typed: the text as it is, spaces and all, cut to `NAME_LIMIT` characters without cutting one in half. */
+export function typedName(text: string): string {
+  const letters = Array.from(text);
+  return letters.length > NAME_LIMIT ? letters.slice(0, NAME_LIMIT).join('') : text;
 }
 
 /** The most milliseconds from 1970 a `Date` can hold. */

@@ -324,7 +324,7 @@ describe('the page for a learner who has played before, leaving an account page,
       back() {},
       href: (to) => `#/${to.name}`,
     };
-    const host = createHost<AppRoute>({ el, nav, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), { name: 'settings', params: { page: 'played' } });
 
     el.clickId('apple');
@@ -354,7 +354,7 @@ describe('the page for a learner who has played before, leaving an account page,
       back() {},
       href: (to) => `#/${to.name}`,
     };
-    const host = createHost<AppRoute>({ el, nav, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), { name: 'settings', params: { page: 'played' } });
 
     // Learner taps Continue with Apple on Played before while already signed in (or sync settles before the tap's .then).
@@ -392,7 +392,7 @@ describe('the page for a learner who has played before, leaving an account page,
       back() {},
       href: (to) => `#/${to.name}`,
     };
-    const host = createHost<AppRoute>({ el, nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(settings, { name: 'settings', params: { page: 'played' } });
 
     el.clickId('apple');
@@ -414,7 +414,7 @@ describe('the page for a learner who has played before, leaving an account page,
     const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
     const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'starting' });
     const routes: AppRoute[] = [];
-    const host = createHost<AppRoute>({ el, nav: { go: (to) => void routes.push(to), back() {}, href: (to) => `#/${to.name}` }, store: fakeStore([]), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: (to) => void routes.push(to), back() {}, href: (to) => `#/${to.name}` }, store: fakeStore([]), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), { name: 'settings', params: { page: 'played' } });
     expect(fullMarkup(el)).toContain(PLAYED.wait);
     // The account is reached, and holds nothing.
@@ -437,7 +437,7 @@ describe('the page for a learner who has played before, leaving an account page,
     const { account, set } = fakeAccount({ status: 'signed-in', id: 'bob', sync: 'asking' });
     const routes: AppRoute[] = [];
     // Nothing finished on the device: the first visit is not over.
-    const host = createHost<AppRoute>({ el, nav: { go: (to) => void routes.push(to), back() {}, href: (to) => `#/${to.name}` }, store: fakeStore([]), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: (to) => void routes.push(to), back() {}, href: (to) => `#/${to.name}` }, store: fakeStore([]), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
     expect(routes).toEqual([]);
     expect(fullMarkup(el)).toContain("Add this browser's progress?");
@@ -467,7 +467,7 @@ describe('the page for a learner who has played before, leaving an account page,
         else if (route.name === 'settings') host.show(settings, route);
       },
     });
-    const host = createHost<AppRoute>({ el, nav: router.nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: router.nav, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(you, { name: 'you' });
 
     visit('#/settings');

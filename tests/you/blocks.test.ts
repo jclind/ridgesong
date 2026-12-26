@@ -4,7 +4,7 @@ import { THEORY } from '../../src/courses';
 import { cardRidge } from '../../src/cards/ridge';
 import { ridgeNotes } from '../../src/cards/tune';
 import { slotsOf } from '../../src/songbook/slots';
-import { earnedCards, nameRow, progressBand } from '../../src/you/blocks';
+import { earnedCards, fitName, nameRow, progressBand } from '../../src/you/blocks';
 import { answer, day, done, end, range, runs } from '../support/log';
 
 const first = THEORY.sections[0];
@@ -37,15 +37,38 @@ describe('the name row', () => {
       expect(markup).not.toContain(name);
       for (const label of markup.matchAll(/aria-label="([^"]*)"/g)) expect(label[1]).not.toContain('<');
     }
-    for (const attr of ['aria-label="Your name"', 'placeholder="Your name"', 'autocomplete="nickname"', 'enterkeyhint="done"', 'autocapitalize="words"', 'maxlength="80"']) expect(form).toContain(attr);
+    for (const attr of ['aria-label="Your name"', 'placeholder="Your name"', 'autocomplete="nickname"', 'enterkeyhint="done"', 'autocapitalize="words"', 'maxlength="48"']) expect(form).toContain(attr);
     expect(form).toContain('id="name-save"');
   });
 
-  it('counts long names by code point, with the smaller size starting at thirteen', () => {
-    for (const letter of ['a', '𐐀']) {
-      expect(nameRow(letter.repeat(12))).not.toContain('long98');
-      expect(nameRow(letter.repeat(13))).toContain('name98 long98');
+  it('draws every name large, and marks one of several words, which may wrap where one word may not', () => {
+    for (const name of ['Sam', 'W'.repeat(24)]) {
+      expect(nameRow(name)).toContain('<h2 class="name98">');
+      expect(nameRow(name)).not.toContain('long98');
     }
+    expect(nameRow('Alexandria Montgomery')).toContain('<h2 class="name98 words98">');
+    expect(nameRow('山田\u3000太郎')).toContain('<h2 class="name98 words98">');
+  });
+
+  it('picks the size by whether the name fits its row on one line, not by a count of letters', () => {
+    const box = (scrollWidth: number, clientWidth: number, classes: string[]) => ({
+      scrollWidth,
+      clientWidth,
+      classList: { add: (name: string) => void classes.push(name), remove: (name: string) => void classes.splice(0, classes.length, ...classes.filter((held) => held !== name)) },
+    });
+    // It fits: large, and a size picked for a longer name before is taken back.
+    const fits = ['name98', 'long98'];
+    fitName(box(204, 204, fits));
+    expect(fits).toEqual(['name98']);
+    // One pixel too long: small.
+    const long = ['name98'];
+    fitName(box(205, 204, long));
+    expect(long).toEqual(['name98', 'long98']);
+    // No name on the page, or a page that measures nothing, as in a test: nothing happens.
+    fitName(null);
+    const unmeasured = ['name98'];
+    fitName(box(Number.NaN, Number.NaN, unmeasured));
+    expect(unmeasured).toEqual(['name98']);
   });
 });
 

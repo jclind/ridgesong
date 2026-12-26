@@ -16,13 +16,36 @@ const PEN = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
 const NOTE = '<svg width="20" height="25" viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="7.5" cy="23.5" rx="5.6" ry="4.2" transform="rotate(-22 7.5 23.5)" fill="currentColor"/><path d="M12.7 21.7V3.5c.9 4.8 7.4 5.4 5.9 11.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const num = (n: number) => n.toLocaleString('en-US');
 
-/** The name's row: the badge, then the name and its pencil, or the field that changes it, which opens holding the name. */
+/**
+ * The name's row: the badge, then the name and its pencil, or the field that changes it, which opens holding the name.
+ * The name is drawn large on one line, and `fitName` makes it smaller where that doesn't fit. The field's `maxlength`
+ * counts units of text, two for some characters, so it is only a ceiling: the page cuts what is typed with `typedName`.
+ */
 export function nameRow(name: string, editing = false): string {
   const row = name
-    ? `<div class="line98"><h2 class="name98${Array.from(name).length > 12 ? ' long98' : ''}">${esc(name)}</h2><button class="pen98" type="button" aria-label="Edit name" id="name-edit">${PEN}</button></div>`
+    ? `<div class="line98"><h2 class="name98${/\s/.test(name) ? ' words98' : ''}">${esc(name)}</h2><button class="pen98" type="button" aria-label="Edit name" id="name-edit">${PEN}</button></div>`
     : '<button class="add98" type="button" id="name-add">Add your name</button>';
   const form = `<form class="form98" id="name-form"><input class="input98" id="name-field" aria-label="Your name" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" autocapitalize="words" maxlength="${NAME_LIMIT * 2}" value="${esc(name)}"><button class="save98" type="submit" id="name-save">Save</button></form>`;
   return `<section class="who98" aria-label="Your name"><span class="badge98" aria-hidden="true">${name ? esc(initialOf(name)) : ICONS.you}</span>${editing ? form : row}</section>`;
+}
+
+/** What `fitName` reads and changes of the name's heading. */
+export interface NameBox {
+  readonly classList: { add(name: string): void; remove(name: string): void };
+  readonly scrollWidth: number;
+  readonly clientWidth: number;
+}
+
+/**
+ * Picks the name's size by whether it fits, once it is on the page: large on one line if that fits the row, else small.
+ * Small, a name of several words wraps at its spaces to two lines at most, and a name of one word stays on one line. What
+ * still doesn't fit ends in an ellipsis. The styles do the rest: `long98` is the small size.
+ */
+export function fitName(name: NameBox | null): void {
+  if (!name) return;
+  // Measured at the large size, on one line.
+  name.classList.remove('long98');
+  if (name.scrollWidth > name.clientWidth) name.classList.add('long98');
 }
 
 export function progressBand({ events, streak, lessons, streakHref, courseHref }: {

@@ -2,6 +2,7 @@
  * XP, worked out from the log. Nothing about it is saved, so a changed rule scores every
  * lesson again, and anything that brings the log across devices brings the XP with it.
  */
+import { isRunKind } from '../core/events';
 import type { ProgressEvent, RunId, RunKind } from '../core/events';
 import { POLICY } from './policy';
 import type { XpRule } from './policy';
@@ -50,7 +51,7 @@ export interface RunXp {
 /** What one finished run earned, or `null` for a run that hasn't finished. A failed run earns nothing. */
 export function runXp(events: readonly ProgressEvent[], runId: RunId, rule: XpRule = POLICY.xp): RunXp | null {
   const ended = events.find((event) => event.type === 'end' && event.run.id === runId);
-  if (!ended || ended.type !== 'end') return null;
+  if (!ended || ended.type !== 'end' || !isRunKind(ended.run.kind)) return null;
   const kind = ended.run.kind;
   const { asked, right } = firstTries(events, runId);
   const parts: XpPart[] = [];
