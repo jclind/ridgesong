@@ -38,8 +38,8 @@ function rig() {
   const recorded: string[] = [];
   const store = { record: (course: string) => (recorded.push(course), {}) } as unknown as Store;
   const problems: string[] = [];
-  const host = createHost<AppRoute>({ el, nav, store, clock, sound, live, haptics, reminders: webReminders, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
-  return { host, log, clock, el, lines, recorded, problems };
+  const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store, clock, sound, live, haptics, reminders: webReminders, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
+  return { host, nav, log, clock, el, lines, recorded, problems };
 }
 
 type AnyCtx = Ctx<AppRoute, AppRoute>;
@@ -147,13 +147,29 @@ describe('the host', () => {
     expect(problems).toEqual(['dispose: Error: boom']);
   });
 
-  it('a screen that throws from mount is reported, torn down at the next change, and the host carries on', () => {
+  it('a screen that throws from mount is reported, torn down, and the host carries on', () => {
     const { host, log, problems } = rig();
     host.show(() => { throw new Error('no'); }, { name: 'home' });
     expect(problems).toEqual(['mount: Error: no']);
     host.show(screen('b', log), { name: 'credits' });
     expect(log).toEqual(['sound 1 hush', 'haptics stop', 'el emptied', 'b mounted for credits']);
     expect(host.route()).toEqual({ name: 'credits' });
+  });
+
+  it('replaces a failed screen with home once, and stops when home throws', () => {
+    const { host, log, clock } = rig();
+    const keep: { ctx?: AnyCtx } = {};
+    host.show((_el, ctx) => {
+      keep.ctx = ctx;
+      ctx.clock.after(1, () => log.push('late timer'));
+      throw new Error('bad screen');
+    }, { name: 'lesson' });
+    expect(log).toContain('go home replace');
+    expect(keep.ctx?.signal.aborted).toBe(true);
+    host.show(() => { throw new Error('bad home'); }, { name: 'home' });
+    expect(log.filter((line) => line === 'go home replace')).toHaveLength(1);
+    clock.advance(10);
+    expect(log).not.toContain('late timer');
   });
 
   it('a screen that moves on while it is still mounting is disposed once, and the screen it went to stays', () => {
@@ -186,4 +202,29 @@ describe('the host', () => {
     mine.play('tap');
     expect(log).toEqual([]);
   });
+});
+
+
+it('tries home once when home sends a new learner to a failing first visit', () => {
+  const { host, nav, problems } = rig();
+  let homes = 0;
+  const first: Mount<AppRoute, AppRoute> = () => { throw new Error('first failed'); };
+  nav.go = (route) => {
+    if (route.name === 'home') {
+      homes += 1;
+      // Bound the old loop so a failure is a count, not an exhausted stack.
+      if (homes > 3) return;
+      host.show((_el, ctx) => {
+        ctx.nav.go({ name: 'first' }, { replace: true });
+        return () => {};
+      }, route);
+    } else host.show(first, route);
+  };
+  host.show(first, { name: 'first' });
+  expect(homes).toBe(1);
+  expect(problems).toHaveLength(2);
+  expect(host.route()).toBeNull();
+  // A later independent failure gets its own single recovery attempt.
+  host.show(first, { name: 'first' });
+  expect(homes).toBe(2);
 });

@@ -20,6 +20,8 @@ export interface HostElement {
 export interface HostDeps<Any extends Route> {
   readonly el: HostElement;
   readonly nav: Navigation<Any>;
+  /** Where a failed mount lands. A failure there stops recovery. */
+  readonly home: Any;
   readonly store: Store;
   /** The app's clock. Each screen gets its own view of it. */
   readonly clock: Clock;
@@ -59,6 +61,7 @@ function untilGone<T extends object>(target: T, gone: () => boolean): T {
 
 export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
   let teardown: Dispose | null = null;
+  let recovering = false;
   let onShow: Any | null = null;
   let haptics: Haptics = { tap: NOTHING, notify: NOTHING, play: NOTHING, stop: NOTHING };
 
@@ -117,6 +120,17 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         else disposeScreen = made;
       } catch (error) {
         deps.problem?.(gone ? 'dispose' : 'mount', error);
+        if (!gone) {
+          dispose();
+          if (!recovering && route.name !== deps.home.name) {
+            recovering = true;
+            try {
+              deps.nav.go(deps.home, { replace: true });
+            } finally {
+              recovering = false;
+            }
+          }
+        }
       }
     },
     dispose,

@@ -178,7 +178,8 @@ describe('sync on Firestore', () => {
   it('keeps an event dated far ahead on the device that made it, and sends the rest', async () => {
     const [phone, laptop] = [await openStore(), await openStore()];
     for (let index = 0; index < 5; index++) phone.record('theory', answer(index));
-    await phone.merge([made('next-year', { day: '2031-01-01' })]);
+    // A finished lesson, since an event this build can't read never holds the day.
+    await phone.merge([made('next-year', { day: '2031-01-01', type: 'end', run: { kind: 'lesson', id: 'far-run', section: 'three-chords', lesson: 'one-chord' }, result: 'completed' })]);
     const sync = start(phone);
     await sync.now();
     expect(sync.problem()).toBe('refused');

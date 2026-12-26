@@ -109,7 +109,7 @@ describe('a pasted code', () => {
     expect((await decodeDocument('rs2.AAAA')).kind).toBe('newer-build');
   });
 
-  it('with days and times no phone could give is carried but never counted, so the rules still run and today stays today', async () => {
+  it('drops backup dates ahead of the real one, and carries days and times no phone could give without counting them', async () => {
     const lesson = (id: string, day: string, at: number) => ({ id, day, at, type: 'end', run: { kind: 'lesson', id: `run-${id}`, section: '1', lesson: 'chord-1' }, result: 'completed' });
     const answer = (id: string, day: string) => ({ id, day, at: 1, type: 'answer', run: { kind: 'lesson', id: `run-${id}`, section: '1', lesson: 'chord-1' }, questionId: 'v1:spellChord:C:1', correct: false });
     const edited = [
@@ -120,14 +120,15 @@ describe('a pasted code', () => {
     ];
     const store = await open(origin().tab());
     const code = await encodeDocument({ version: 1, courses: { theory: { events: edited } } });
-    expect(await store.restore(code)).toEqual({ ok: true, added: edited.length });
+    expect(await store.restore(code)).toEqual({ ok: true, added: 9 });
     expect(store.today()).toBe('2026-12-22');
     const events = store.events('theory');
     expect(events).toEqual([]);
     expect(() => streakOn(events, store.today())).not.toThrow();
     expect(() => reviewSchedule([], store.today())).not.toThrow();
     expect(() => automaticMinute(events, POLICY, 'UTC')).not.toThrow();
-    // Carried: an older build reading the same text keeps them, as it keeps anything it doesn't count.
-    expect(await decodeDocument(await store.backupCode())).toMatchObject({ kind: 'document', document: { courses: { theory: { events: expect.arrayContaining([expect.objectContaining({ id: 'far' })]) } } } });
+    // A day long past and unreadable times are still carried. A date ahead of the real one never enters.
+    const restored = await decodeDocument(await store.backupCode());
+    expect(restored).toMatchObject({ kind: 'document', document: { courses: { theory: { events: [edited[1], ...edited.slice(3)] } } } });
   });
 });

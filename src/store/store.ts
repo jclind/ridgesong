@@ -11,11 +11,11 @@
  * Locks and hands the lock over within `LOCK_WAIT`. The store never forgets an event it has seen, and merges all of them into every
  * write, so an event another tab overwrote returns to storage at the next write.
  */
-import { dayOf } from '../core/day';
+import { addDays, calendarDay, dayOf, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
-import { JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
+import { COURSE_IDS, JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
 import type { BackupCode, CarriedEvent, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
 import type { Streams } from './codec';
@@ -435,7 +435,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const event = { ...draft, id: makeId(), day: dayOf(at, lastDay, timeZone), at } as ProgressEvent;
       const entry = event as unknown as StoredEvent;
       known = withEvent(known, course, entry);
-      lastDay = event.day;
+      // Only a course this build has moves the stored day, as when the document is read.
+      if (COURSE_IDS.includes(course)) lastDay = event.day;
       toJournal(course, entry);
       // The course's list is kept when the new event simply goes on its end, so a screen that reads the events after every answer doesn't pay for the whole log each time.
       const listed = cache.get(course);
@@ -488,7 +489,14 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
       const before = countStored(known);
-      const fresh = learn(decoded.document);
+      const latest = addDays(calendarDay(now(), timeZone), 2);
+      // No bound on the past: a device whose clock was once far behind made honest events with
+      // old days, and the server takes those too. Only a day ahead of the real one can hold
+      // the app's day there.
+      const document = { ...decoded.document, courses: Object.fromEntries(Object.entries(decoded.document.courses).map(([course, log]) =>
+        [course, { events: log.events.filter((event) => !isLocalDate(event.day) || event.day <= latest) }],
+      )) };
+      const fresh = learn(document);
       // Counted now: the write that follows may also bring in another tab's events, and those are not the code's.
       const added = countStored(known) - before;
       if (fresh) {

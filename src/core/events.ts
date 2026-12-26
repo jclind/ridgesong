@@ -35,6 +35,11 @@ export interface Replaced {
 
 const ID_BYTES = 9;
 
+/** True for the exact shape of an ID made by `newId`. Used for IDs from addresses. */
+export function isNewId(value: string): boolean {
+  return /^[A-Za-z0-9_-]{12}$/.test(value);
+}
+
 /**
  * A new event or run ID: 72 random bits as 12 URL-safe characters.
  * `fill` exists so a test can make IDs it can predict.

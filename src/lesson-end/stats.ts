@@ -3,6 +3,7 @@
  * the same numbers.
  */
 import type { LocalDate } from '../core/day';
+import { isRunKind } from '../core/events';
 import type { LessonId, ProgressEvent, RunId, SectionId } from '../core/events';
 import { firstTries } from '../progress/xp';
 
@@ -29,7 +30,7 @@ export const LONGEST = 120_000;
 export function statsOf(events: readonly ProgressEvent[], runId: RunId): LessonStats | null {
   const own = events.filter((event) => event.run.id === runId);
   const ended = own.find((event) => event.type === 'end');
-  if (!ended || ended.run.kind === 'warmup' || ended.run.kind === 'test') return null;
+  if (!ended || !isRunKind(ended.run.kind) || ended.run.kind === 'warmup' || ended.run.kind === 'test') return null;
   const { asked, right } = firstTries(own, runId);
   // In clock order, so a clock set back partway can't take time off. The guess at a card's
   // tune is saved on its checkpoint's run too, and isn't one of its questions.
