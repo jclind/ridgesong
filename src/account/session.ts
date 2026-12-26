@@ -854,7 +854,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const signIn = (): Promise<AccountResult> => {
     if (who !== null) return Promise.resolve(OK);
     if (signing || stopped) return Promise.resolve({ ok: false, why: 'failed' });
-    // A delete's mark never meets a sign-in from here: a page that hears one, or opens on one, comes back as that account, and somebody is signed in.
+    // A delete's mark meets a sign-in from here in one case only: a learner who signed out under it. Any other page that hears one, or
+    // opens on one, comes back as that account, and somebody is signed in.
     signing = true;
     tell();
     // The session changes a moment before this tab can write whose it is. Until then the hint says so, and no other tab takes the session for one left behind.
@@ -890,9 +891,11 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         return OK;
       } catch (error) {
         signing = false;
-        // Nothing changed, so the hint goes back to what it was, unless another tab has written it since. A marker that was there
-        // before was no live one, or no sign-in would have started, so it is cleared: it was left by a tab that died.
-        if (readHint() === HINT_CHANGING) keep(changing(before) ? null : before);
+        // Nothing changed, so the hint goes back to what it was, unless another tab has written it since. A sign-in's mark that
+        // was there before was no live one, or no sign-in would have started, so it is cleared: it was left by a tab that died.
+        // A delete's mark is put back. A learner who signed out under it could start this sign-in, and the delete it names may
+        // still be running in another tab, which goes by the mark when it ends.
+        if (readHint() === HINT_CHANGING) keep(before === HINT_CHANGING ? null : before);
         tell();
         // Whatever the server's side now holds is looked at again, since news that came during the try was set aside.
         if (loaded) await settle();

@@ -7,6 +7,7 @@ import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
+import { RemoteError } from '../../src/sync/remote';
 import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
 import type { SyncLocks } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
@@ -457,7 +458,7 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     tab.account.stop();
   });
 
-  it('a cancelled signIn() over a ~<id> delete mark, by a learner who signed out under it, clears the mark instead of restoring it', async () => {
+  it("a signIn() that is backed out of over a ~<id> delete mark, by a learner who signed out under it, puts the mark back: the delete it names may still be running", async () => {
     const w = world();
     const browser = sharedStorage();
     const locks = sharedLocks();
@@ -475,11 +476,59 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     expect(tab.account.state()).toEqual({ status: 'signed-out' });
     expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
 
-    tab.server.fail.signIn = 'cancelled';
-    expect(await tab.account.signIn()).toEqual({ ok: false, why: 'cancelled' });
-    // Like '~', a delete mark that was there before signIn started is cleared on cancel, not written back.
-    expect(browser.items.get(ACCOUNT_KEY) ?? null).toBeNull();
+    for (const why of ['cancelled', 'offline', 'failed'] as const) {
+      tab.server.fail.signIn = why;
+      expect(await tab.account.signIn()).toEqual({ ok: false, why });
+      // Nothing changed, so the key holds what it held. A sign-in's own mark, '~', is cleared. A delete's is not.
+      expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
+    }
     holdLock.release();
     tab.account.stop();
+  });
+
+  it("a sign-out in a second tab while the first is deleting, then a sign-in there that is backed out of, leaves the delete its mark: when the delete then fails after the account is marked, the first tab says it didn't finish", async () => {
+    const w = world();
+    const browser = sharedStorage();
+    const storeOrigin = origin();
+    const pauseErase = gate();
+    const tab1 = await openTab(w, {
+      browser,
+      storeOrigin,
+      wrapServer: (base) => ({
+        ...base,
+        // The erase waits, then fails: the account is marked by then, and its delete stops there.
+        async erase() {
+          await pauseErase.hold();
+          throw new RemoteError('offline');
+        },
+      }),
+    });
+    tab1.store.record('theory', answer);
+    await tab1.store.settled();
+    expect(await tab1.account.signIn()).toEqual({ ok: true });
+    await tab1.synced();
+    const removing = tab1.account.remove();
+    await pauseErase.arrived;
+    expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
+    expect(w.marked('uid-alice')).toBe(true);
+
+    // A second tab, which came back as the account on finding the mark. The lock is the delete's, so it can't look.
+    const tab2 = await openTab(w, { browser, storeOrigin, lockWait: 10, session: 'uid-alice' });
+    await rest();
+    expect(tab2.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    // The learner signs out there, starts to sign in again, and backs out.
+    await tab2.account.signOut();
+    expect(tab2.account.state().status).toBe('signed-out');
+    tab2.server.fail.signIn = 'cancelled';
+    expect(await tab2.account.signIn()).toEqual({ ok: false, why: 'cancelled' });
+    expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
+
+    // The first tab's delete fails. The key is still its own, so it puts the account back and says the delete didn't finish.
+    pauseErase.release();
+    expect(await removing).toEqual({ ok: false, why: 'offline' });
+    expect(tab1.sync()).toBe('leaving');
+    expect(browser.items.get(ACCOUNT_KEY)).toBe('uid-alice');
+    tab1.account.stop();
+    tab2.account.stop();
   });
 });
