@@ -123,8 +123,10 @@ public class RidgeRemindersPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             group.notify(queue: .global()) {
                 UserDefaults.standard.set(due, forKey: Self.setKey)
-                // The simulator check reads this from the log.
+                // The simulator check reads this from the log. A phone's log never holds a reminder's words.
+                #if targetEnvironment(simulator)
                 NSLog("RidgeReminders set %d: %@", wanted.count, wanted.map { "\($0.identifier.dropFirst(Self.prefix.count)) \($0.content.body)" }.joined(separator: " | "))
+                #endif
                 if let failed { return call.reject("add: \(failed.localizedDescription)") }
                 call.resolve()
             }

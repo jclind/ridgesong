@@ -294,9 +294,11 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## Saved progress
 
 - No accounts in the first release. Progress is saved in the browser, or on the phone in the app, where About says "this phone" in place of "this browser", as an append-only log of answers, keyed by course. The streak, the freezes, and test attempts are worked out from that log.
-- The About page is behind the small About link at the end of the course. It draws what is saved, the section's ridge and the lessons, cards, and streak as three numbers, over four rows: Back up progress, Restore from a code, Credits, and Contact, and in the app a Daily reminder row after Restore, with the address at that row's right end. With nothing saved, one line stands where the numbers go and there is no backup row.
+- The About page is behind the small About link at the end of the course. It draws what is saved, the section's ridge and the lessons, cards, and streak as three numbers, over five rows: Back up progress, Restore from a code, Credits, Privacy, and Contact, and in the app a Daily reminder row after Restore, with the address at that row's right end. With nothing saved, one line stands where the numbers go and there is no backup row.
 - Back up progress copies a backup code, about 1,100 characters after three lessons. The code is made before the tap, since Safari refuses a copy that waited on anything. Where a browser refuses the copy, the page shows the code, selected.
 - Restore from a code adds a code's events to what is saved and never replaces any. A code that added something leaves its result where the box was, with a button home. The opening page has an "I have a backup code" link to it.
+- The privacy policy is one list of words in `src/privacy.ts`, drawn two ways: a page in the app at `#/privacy`, behind About's Privacy row, and `privacy.html`, which the build fills with the same words. The app's page works inside the iOS app with no network. `privacy.html` is the address a store listing links to: an ordinary address with nothing after a `#`, whole with no script, and it doesn't load the app. It is a file in the build, so no redirect serves it.
+- The policy says only what the code does, and `tests/privacy.test.ts` holds the claims a test can check. `ACCOUNTS_ON` in `src/privacy.ts` picks the words about signing in. It is off while there are no accounts, and the change that starts sync turns it on: a test fails while the entry and the switch disagree.
 
 ## The look
 
