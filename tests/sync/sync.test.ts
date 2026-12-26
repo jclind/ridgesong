@@ -268,34 +268,7 @@ describe('sync', () => {
 });
 
 describe('what a pull keeps', () => {
-  it('keeps a newer wait when its memory write failed and an older time is read back', async () => {
-    const server = account(0);
-    await server.remote().push([made('remote')]);
-    const tab = origin().tab();
-    const store = await openStore(tab);
-    tab.failWrites = true;
-    const kept = memory();
-    const sync = start(server, store, { memory: kept });
-    await sync.now();
-    const write = kept.write;
-    kept.write = () => Promise.reject(new Error('full'));
-    server.world.now += RETRY_MS;
-    await sync.now();
-    const pulls = server.calls.pulls;
-    server.world.now += 1000;
-    await sync.now();
-    expect(server.calls.pulls).toBe(pulls);
-    kept.text = JSON.stringify({ ...JSON.parse(kept.text ?? '{}') as object, blockedAt: null });
-    await sync.now();
-    expect(server.calls.pulls).toBe(pulls);
-    kept.write = write;
-    store.record('theory', answer());
-    await until(() => (JSON.parse(kept.text ?? '{}') as { blockedAt?: number }).blockedAt === RETRY_MS);
-    expect(JSON.parse(kept.text ?? '')).toMatchObject({ blockedAt: RETRY_MS });
-    sync.stop();
-  });
-
-  it('accepts another tab clearing a wait before its own answer writes memory', async () => {
+  it('keeps the wait out of memory and lets a second sync pull at once', async () => {
     const server = account();
     await server.remote().push([made('remote')]);
     const tab = origin().tab();
@@ -304,18 +277,46 @@ describe('what a pull keeps', () => {
     const shared = { memory: memory(), device: device() };
     const first = start(server, store, shared);
     await first.now();
-    const second = start(server, await openStore(), { ...shared, now: () => server.world.now - MINUTE });
+    expect(first.problem()).toBe('failed');
+    const text = JSON.parse(shared.memory.text ?? '') as object;
+    expect(text).toMatchObject({ version: 1, settled: null, sent: [] });
+    expect(text).not.toHaveProperty('blockedAt');
+    expect(text).not.toHaveProperty('unsaved');
+    server.world.now += RETRY_MS - 1;
+    await first.now();
+    expect(server.calls.pulls).toBe(1);
+    const second = start(server, await openStore(), shared);
     await second.now();
-    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ blockedAt: null });
-    const own = store.record('theory', answer());
-    await until(() => server.held.some(({ id }) => id === own.id));
-    await until(() => (JSON.parse(shared.memory.text ?? '{}') as { sent?: string[] }).sent?.includes(own.id) ?? false);
-    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ blockedAt: null });
+    expect(server.calls.pulls).toBe(2);
+    expect(second.problem()).toBeNull();
+    // The second sync's saved pull does not end the first sync's wait.
+    await first.now();
+    expect(server.calls.pulls).toBe(2);
+    expect(first.problem()).toBe('failed');
     first.stop();
     second.stop();
   });
 
-  it.each(['reload', 'another tab'])('keeps an unsaved pull out of pushes after storage recovers and %s opens', async (visit) => {
+  it.each([false, true])('ignores old wait fields without losing the stored place, malformed: %s', async (malformed) => {
+    const server = account();
+    await server.remote().push([made('known'), made('remote')]);
+    const store = await openStore();
+    await store.merge([made('known')]);
+    const kept = memory();
+    kept.text = JSON.stringify({ version: 1, settled: `${server.held[0]?.at}.0`, seen: null, sent: ['known'], refused: [],
+      blockedAt: malformed ? 'ignored' : server.world.now, unsaved: malformed ? 7 : ['remote'] });
+    const sync = start(server, store, { memory: kept });
+    await sync.now();
+    expect(server.calls.read).toBe(1);
+    expect(server.calls.pushes).toEqual([2]);
+    expect(ids(store)).toEqual(['known', 'remote']);
+    expect(sync.problem()).toBeNull();
+    expect(JSON.parse(kept.text ?? '')).not.toHaveProperty('blockedAt');
+    expect(JSON.parse(kept.text ?? '')).not.toHaveProperty('unsaved');
+    sync.stop();
+  });
+
+  it.each(['reload', 'another tab'])('pulls an unsaved page at once after storage recovers and %s opens', async (visit) => {
     const server = account();
     await server.remote().push([made('saved')]);
     server.world.now += 2 * MINUTE;
@@ -336,15 +337,17 @@ describe('what a pull keeps', () => {
     await store.settled();
     await first.now();
     expect(server.held.some(({ id }) => id === own.id)).toBe(true);
+    expect(pages).toBe(2);
+    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ sent: expect.not.arrayContaining(['unsaved']) });
     if (visit === 'reload') first.stop();
     const before = server.calls.pushes.length;
+    const pulls = server.calls.pulls;
     const next = start(server, await openStore(home.tab()), shared);
     await next.now();
     expect(server.calls.pushes.length).toBe(before);
-    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ sent: expect.not.arrayContaining(['unsaved']) });
-    server.world.now += RETRY_MS;
-    await next.now();
+    expect(server.calls.pulls).toBeGreaterThan(pulls);
     expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ sent: expect.arrayContaining(['unsaved']) });
+    expect(next.problem()).toBeNull();
     first.stop();
     next.stop();
   });
@@ -379,7 +382,68 @@ describe('what a pull keeps', () => {
     sync.stop();
   });
 
-  it('stops at the first unsaved page and waits across requests and reloads before retrying', async () => {
+  it.each(['network', 'waiting', 'signed-out'])('can repeat a previously unsaved event after reload when the new pull is %s', async (reason) => {
+    const server = account();
+    await server.remote().push([made('one'), made('two')]);
+    const home = origin();
+    const tab = home.tab();
+    const store = await openStore(tab);
+    tab.failWrites = true;
+    const shared = { memory: memory(), device: device() };
+    const first = start(server, store, shared);
+    await first.now();
+    tab.failWrites = false;
+    store.record('theory', answer());
+    await store.settled();
+    await first.now();
+    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ sent: expect.not.arrayContaining(['one', 'two']) });
+    first.stop();
+
+    const nextTab = home.tab();
+    const next = await openStore(nextTab);
+    if (reason !== 'network') {
+      // An answer made before sync starts leaves a failed write, even though both old events are saved.
+      nextTab.failWrites = true;
+      next.record('theory', answer());
+      await next.settled();
+    }
+    const before = server.held.map(({ id, course, text }) => ({ id, course, text }));
+    const remote = server.remote();
+    let pages = 0;
+    const sent: (readonly CarriedEvent[])[] = [];
+    const interrupted: Remote = { ...remote,
+      async pull(after, page) {
+        if (++pages === 2 && reason === 'network') throw new RemoteError('offline');
+        const entries = await remote.pull(after, page);
+        if (reason === 'signed-out') server.fail('refused');
+        return entries;
+      },
+      push(list) {
+        sent.push(list);
+        return remote.push(list);
+      },
+    };
+    const sync = start(server, next, { ...shared, remote: interrupted, pullPage: 1 });
+    await sync.now();
+    if (reason === 'network') {
+      expect(sent).toEqual([]);
+      expect(sync.problem()).toBe('offline');
+      // A later answer asks only for a push, before the next pull reaches the second event.
+      next.record('theory', answer());
+      await until(() => sent.length > 0);
+      await until(() => (JSON.parse(shared.memory.text ?? '{}') as { sent?: string[] }).sent?.includes('two') ?? false);
+    } else {
+      expect(pages).toBe(1);
+      expect(sync.problem()).toBe('failed');
+    }
+    expect(sent[0]).toContainEqual(made('two'));
+    expect(sent.flat().some(({ event }) => event.id === 'one')).toBe(false);
+    // A repeat changes only its server stamp. A refused batch changes nothing.
+    for (const held of before) expect(server.held.find(({ id }) => id === held.id)).toMatchObject(held);
+    sync.stop();
+  });
+
+  it('stops at the first unsaved page, restarts the wait on failure, and retries when the clock goes back', async () => {
     const server = account();
     await server.remote().push(['one', 'two', 'three'].map((id) => made(id)));
     server.world.now += 2 * MINUTE;
@@ -403,29 +467,34 @@ describe('what a pull keeps', () => {
     expect(cursor.settled).toBe(`${server.held[0]?.at}.0`);
     await sync.now();
     expect(server.calls.pulls).toBe(2);
-    sync.stop();
-    const nextTab = home.tab();
-    nextTab.failWrites = true;
-    const next = await openStore(nextTab);
-    const reloaded = start(server, next, { memory: kept, pullPage: 1 });
-    await reloaded.now();
-    expect(server.calls.pulls).toBe(2);
-    expect(reloaded.problem()).toBe('failed');
     server.world.now += RETRY_MS - 1;
-    await reloaded.now();
+    await sync.now();
     expect(server.calls.pulls).toBe(2);
     server.world.now += 1;
-    await reloaded.now();
+    await sync.now();
     expect(server.calls.pulls).toBe(3);
-    expect(reloaded.problem()).toBe('failed');
-    await reloaded.now();
+    expect(sync.problem()).toBe('failed');
+    await sync.now();
     expect(server.calls.pulls).toBe(3);
-    nextTab.failWrites = false;
+    server.world.now += RETRY_MS - 1;
+    await sync.now();
+    expect(server.calls.pulls).toBe(3);
+    server.world.now -= RETRY_MS;
+    await sync.now();
+    expect(server.calls.pulls).toBe(4);
+    await sync.now();
+    expect(server.calls.pulls).toBe(4);
+    tab.failWrites = false;
     server.world.now += RETRY_MS;
-    await reloaded.now();
-    expect(ids(next)).toEqual(['four', 'one', 'three', 'two']);
-    expect(reloaded.problem()).toBeNull();
-    expect(ids(await openStore(home.tab()))).toEqual(ids(next));
+    await sync.now();
+    expect(ids(store)).toEqual(['four', 'one', 'three', 'two']);
+    expect(sync.problem()).toBeNull();
+    expect(ids(await openStore(home.tab()))).toEqual(ids(store));
+    // A saved pull ended the wait, so a new event comes down without another hour.
+    await server.remote().push([made('five')]);
+    await sync.now();
+    expect(ids(store)).toContain('five');
+    sync.stop();
   });
 
   it('keeps its place only once the events it pulled are saved, so a pull whose save failed comes again after a reload', async () => {
@@ -451,7 +520,6 @@ describe('what a pull keeps', () => {
     // The page is reloaded once storage works again: the pull starts where it did, and brings the events back.
     const after = await openStore(laptop.tab());
     expect(after.carried()).toEqual([]);
-    server.world.now += RETRY_MS;
     await start(server, after, { memory: kept }).now();
     expect(ids(after)).toEqual(ids(phone));
   });
@@ -499,14 +567,22 @@ describe('what a pull keeps', () => {
     const tab = home.tab();
     const laptop = await openStore(tab);
     tab.failWrites = true;
-    const sync = start(server, laptop);
+    const kept = memory();
+    const sync = start(server, laptop, { memory: kept });
     await sync.now();
     expect(sync.problem()).toBe('failed');
     tab.failWrites = false;
+    // This saves the pulled events too, but only a pull may take them out of this sync's unsaved list.
+    const own = laptop.record('theory', answer());
+    await laptop.settled();
+    await sync.now();
+    expect(JSON.parse(kept.text ?? '')).toMatchObject({ sent: [own.id] });
     server.world.now += RETRY_MS;
     await sync.now();
     expect(sync.problem()).toBeNull();
-    expect(ids(await openStore(home.tab()))).toEqual(ids(phone));
+    expect(ids(await openStore(home.tab()))).toEqual([...ids(phone), own.id].sort());
+    expect((JSON.parse(kept.text ?? '') as { sent: string[] }).sent.sort()).toEqual(ids(laptop));
+    sync.stop();
   });
 
   it('pulls everything again on a device that lost its saved progress and kept what sync knew', async () => {
