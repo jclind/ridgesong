@@ -27,6 +27,9 @@
  *    Content-Security-Policy a build with a Firebase config gets, pointed at the emulators
  *    where it names Firebase's own hosts, and nothing the page does is refused by it. This
  *    step needs the internet: Firebase loads a script of Google's to hear from its window.
+ * 9. Two tabs of one browser, the second in the middle of a lesson. When the first signs in,
+ *    signs out, or deletes the account, the second loads again and starts from what is
+ *    saved: on the same question, with every answer kept, as whoever is signed in then.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -79,8 +82,9 @@ for (const mode of ['production', 'check']) await build({ root, mode, logLevel: 
 const [live, check] = [await serve(path.join(out, 'production')), await serve(path.join(out, 'check'))];
 
 /** A device: a Chrome with its own profile, one tab, and every address that tab has asked for. */
-async function device(url, before) {
-  const chrome = await launchChrome();
+const device = async (url, before) => tabOf(await launchChrome(), url, before);
+/** A tab of `chrome`, which a second one shares its storage, its locks, and its session with. */
+async function tabOf(chrome, url, before) {
   const tab = await chrome.newTab('about:blank');
   await tab.send('Network.enable');
   await before?.(tab);
@@ -102,7 +106,9 @@ async function device(url, before) {
   const signedIn = () => until(async () => (await has('.band98')) && !(await has('#apple')), 'the You page to be signed in', 20_000);
   /** The page comes back to the front, as far as the page can tell. */
   const wake = () => tab.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
-  return { chrome, tab, asked, text, has, click, go, stored, keys, signedIn, wake, me: await learner(tab) };
+  /** How many times the tab has loaded a page. */
+  const loads = () => tab.events.filter((event) => event.method === 'Page.loadEventFired').length;
+  return { chrome, tab, asked, text, has, click, go, stored, keys, signedIn, wake, loads, me: await learner(tab) };
 }
 /** What was asked of Firebase or Google: the emulators, or a host of theirs. A file of the site's own is not, whatever its name. */
 const firebaseAsked = (urls) => urls.filter((url) => url.includes(':9099') || url.includes(':8085') || /google|firebase/.test(new URL(url).hostname));
@@ -350,7 +356,99 @@ const site = await device(`${guarded.url}/?seed=lesson-3-next&server=window#/you
   );
 }
 
-const errors = [...phone.tab.errors, ...laptop.tab.errors, ...site.tab.errors];
+// 9. Two tabs of one browser. What one does to the account, the other starts over on, from what is saved: it follows
+// nothing while it runs. The second tab is in the middle of a lesson each time, and loses no answer and no place.
+const pair = [];
+{
+  const one = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=carol#/you`);
+  await until(() => one.has('#apple'), 'the button that signs in');
+  // The second tab takes what the first one seeded, and names the same server and learner, which a tab keeps for itself.
+  const two = await tabOf(one.chrome, `${check.url}/?server=emulator&apple=carol#/`);
+  pair.push(one, two);
+  await until(() => two.tab.evaluate('const el = document.querySelector("#start"); return Boolean(el && !el.closest("[inert]") && getComputedStyle(el).opacity !== "0")'), 'home, in the second tab');
+  await sleep(600);
+  await two.me.press('#start');
+  await until(async () => (await two.tab.evaluate('return location.hash')).startsWith('#/lesson?'), 'the lesson, in the second tab', 20_000);
+  await sleep(700);
+  if (await two.has('.newidea')) {
+    await two.me.press('#go');
+    await until(() => two.has('.go12 #go:disabled'), 'question 1');
+    await sleep(500);
+  }
+  /** Answers the question on the screen and goes on, so the next one is showing with nothing answered on it. */
+  const play = async () => {
+    const before = (await ids(two)).length;
+    const ask = await two.me.answer(true);
+    await until(async () => (await ids(two)).length > before, 'the answer to be saved', 15_000);
+    await two.me.goOn(ask);
+    await until(async () => (await two.has('.prompt')) && !(await two.has('#sheet')), 'the next question');
+    await sleep(700);
+  };
+  /** Where the second tab is: its address, with the run in it, the question it asks, and what the device holds. */
+  const place = async () => ({ ...(await two.tab.evaluate('return { hash: location.hash, asks: document.querySelector(".prompt")?.textContent ?? null }')), held: await ids(two) });
+  /** Waits for the second tab to have loaded `more` times since `from`, and for its lesson to be back on the screen. */
+  const startedOver = async (from, more, what) => {
+    await until(() => two.loads() >= from + more, what, 30_000);
+    await until(() => two.has('.prompt'), 'the lesson, after the page loaded again', 20_000);
+    await sleep(900);
+  };
+  const said = (at) => JSON.stringify({ hash: at.hash, asks: at.asks, held: at.held.length });
+
+  // Signing in, in the first tab.
+  await play();
+  let [was, loaded] = [await place(), two.loads()];
+  await one.click('#apple');
+  await one.signedIn();
+  const carol = await one.stored('ridgesong.account');
+  await startedOver(loaded, 1, 'the second tab to start over on the sign-in');
+  let now = await place();
+  const signedIn = { same: same(was, now) && was.hash.includes('run=') && was.asks !== null, loads: two.loads() - loaded };
+  // The page that loaded is signed in: what it answers next goes up, with everything from before.
+  await play();
+  await until(async () => same(await held(carol), await ids(two)), 'an answer given after the page loaded again to reach the server', 20_000);
+  note(signedIn.same && signedIn.loads === 1, 'two tabs, signing in: the other tab loads again once, on the same question of the same lesson with every answer kept, and is signed in', [`it was at ${said(was)}`, `it is at ${said(now)}`, `loads: ${signedIn.loads}`]);
+
+  // Signing out, in the first tab.
+  [was, loaded] = [await place(), two.loads()];
+  await one.go('#/settings?page=signout');
+  await until(() => one.text('.lead79'), 'the page that asks');
+  await one.click('#signout');
+  await until(async () => (await one.tab.evaluate('return location.hash')) === '#/you' && (await one.has('#apple')), 'You, signed out');
+  await startedOver(loaded, 1, 'the second tab to start over on the sign-out');
+  now = await place();
+  const signedOut = { same: same(was, now), loads: two.loads() - loaded, hint: await two.stored('ridgesong.account') };
+  // The page that loaded has nobody signed in: what it answers next stays on the device.
+  const onServer = await held(carol);
+  await play();
+  await sleep(1500);
+  note(signedOut.same && signedOut.loads === 1 && signedOut.hint === null && same(await held(carol), onServer) && (await ids(two)).length > onServer.length, 'two tabs, signing out: the other tab loads again once, on the same question with every answer kept, and sends nothing more', [`it is at ${said(now)}`, `loads: ${signedOut.loads}`, `the server holds ${onServer.length}, the device ${(await ids(two)).length}`]);
+
+  // Deleting the account, in the first tab, once it has signed in again.
+  loaded = two.loads();
+  await one.click('#apple');
+  await one.signedIn();
+  await startedOver(loaded, 1, 'the second tab to start over on the second sign-in');
+  await until(async () => same(await held(carol), await ids(two)), 'what was answered while signed out to reach the server', 20_000);
+  [was, loaded] = [await place(), two.loads()];
+  await one.go('#/settings?page=delete');
+  await until(() => one.text('.lead79'), 'the page that asks');
+  await one.click('#delete');
+  await until(async () => (await one.tab.evaluate('return location.hash')) === '#/you' && (await one.has('#apple')), 'You, with the account gone', 30_000);
+  // Once for the delete's mark, and once for its end.
+  await startedOver(loaded, 2, 'the second tab to start over on the delete, twice');
+  now = await place();
+  const deleted = { same: same(was, now), loads: two.loads() - loaded, hint: await two.stored('ridgesong.account') };
+  await play();
+  await sleep(1500);
+  const left = { server: await held(carol), accounts: await accounts(), device: (await ids(two)).length };
+  await two.go('#/you');
+  await until(() => two.has('#apple'), 'You, in the second tab, with nobody signed in');
+  note(deleted.same && deleted.loads === 2 && deleted.hint === null && same(left.server, []) && !left.accounts.includes(carol) && left.device > was.held.length, 'two tabs, deleting the account: the other tab loads again for the delete and for its end, on the same question with every answer kept, and ends signed out with nothing put back on the server', [`it is at ${said(now)}`, `loads: ${deleted.loads}`, `the server holds ${left.server.length}, the device ${left.device}`]);
+  await one.chrome.close();
+}
+
+const errors = [...phone.tab.errors, ...laptop.tab.errors, ...site.tab.errors, ...pair.flatMap((each) => each.tab.errors)];
+
 note(errors.length === 0, 'no page threw', errors);
 await phone.chrome.close();
 await laptop.chrome.close();

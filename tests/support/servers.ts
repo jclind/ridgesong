@@ -37,6 +37,8 @@ export interface FakeServer extends Server {
   readonly calls: { signIn: number; confirm: number; again: number; revoke: number; reopen: number };
   /** Signs this device in or out with no call from the account, as another tab on the same session does. */
   set(uid: string | null): void;
+  /** Reads the session the device holds, as a page does when it loads: whoever any tab of the device last signed in, or nobody after a sign-out. */
+  fresh(): void;
 }
 
 export function world() {
@@ -49,6 +51,8 @@ export function world() {
   const closed = new Map<string, number>();
   /** When each device's session for an account signed in, as a count that only goes up. A device is whatever object a test hands in. */
   const devices = new WeakMap<object, Map<string, number>>();
+  /** The session each device holds where a page that loads reads it. A tab that is open hears of a change a moment later, which a test does by hand with `set`. */
+  const sessions = new WeakMap<object, { uid: string | null }>();
   let tick = 0;
   /** What happened, in order, on every device. */
   const log: string[] = [];
@@ -76,6 +80,8 @@ export function world() {
     let current: string | null = null;
     const times = devices.get(device) ?? new Map<string, number>();
     devices.set(device, times);
+    const kept = sessions.get(device) ?? { uid: null };
+    sessions.set(device, kept);
     /** True when the account is marked as on its way out by some other session than this device's. */
     const shut = (uid: string) => closed.has(uid) && closed.get(uid) !== times.get(uid);
     const watchers = new Set<(account: string | null) => void>();
@@ -87,6 +93,7 @@ export function world() {
       if (next !== null && !times.has(next)) times.set(next, ++tick);
       if (next === current) return;
       current = next;
+      kept.uid = next;
       for (const changed of [...watchers]) changed(next);
     };
     /** The account's events, as the rules let this device at them: only while it is signed in as that account. */
@@ -113,6 +120,7 @@ export function world() {
       hold,
       calls,
       set,
+      fresh: () => set(kept.uid),
       identity: {
         asks: false,
         current: () => current,

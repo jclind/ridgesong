@@ -119,7 +119,10 @@ function page(items = new Map<string, string>(), { locks = true } = {}) {
       return result;
     },
   };
+  const loads = { again: 0 };
   const win = {
+    // Counts each time the page is asked to load again.
+    location: { reload: () => void (loads.again += 1) },
     localStorage: {
       getItem: (key: string) => items.get(key) ?? null,
       setItem: (key: string, text: string) => void items.set(key, text),
@@ -131,7 +134,7 @@ function page(items = new Map<string, string>(), { locks = true } = {}) {
     addEventListener: (type: string, listener: (event: unknown) => void) => void (heard.get(type) ?? heard.set(type, new Set()).get(type))?.add(listener),
     removeEventListener: (type: string, listener: (event: unknown) => void) => void heard.get(type)?.delete(listener),
   } as unknown as Window;
-  return { win, items, asked, tell: (event: Partial<StorageEvent>) => heard.get('storage')?.forEach((listener) => listener(event)) };
+  return { win, items, asked, loads, tell: (event: Partial<StorageEvent>) => heard.get('storage')?.forEach((listener) => listener(event)) };
 }
 
 /** The app's own files. `slow` makes each answer a moment late, as a file does beside `localStorage`. */
@@ -176,28 +179,36 @@ describe("the device's account, as the page wires it", () => {
     expect(second.items.has('ridgesong.sync')).toBe(false);
   });
 
-  it('on the web is one record for the page, handed to every sync, that hears the window: a localStorage cleared under the page gets the account back at once', async () => {
+  it('on the web is one record for the page, handed to every sync, that hears the window: a localStorage cleared under the page gets the account back at once, before the page starts over', async () => {
     const w = world();
     const store = await openStore();
     store.record('theory', answer);
     const tab = page();
     const who = { name: 'alice' };
-    const account = webAccount({ win: tab.win, store, server: () => Promise.resolve(w.server(() => who.name)) });
+    const server = w.server(() => who.name);
+    const account = webAccount({ win: tab.win, store, server: () => Promise.resolve(server) });
     expect(await account.signIn()).toEqual({ ok: true });
     await until(() => syncOf(account) === 'ok', 'the first account syncs');
     expect(tab.items.get('ridgesong.sync')).toBe('uid-alice');
-    // The browser clears the site's localStorage under the open page, and the page hears of it.
+    // Signed out and in again in the same page, the record is the same one.
+    await account.signOut();
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(account) === 'ok', 'the account syncs again');
+    expect(handed.length).toBeGreaterThan(1);
+    expect(new Set(handed.map((options) => options.device)).size).toBe(1);
+    // The browser clears the site's localStorage under the open page, and the page hears of it. The record is put back at once.
     tab.items.clear();
     tab.tell({ key: null });
     expect(tab.items.get('ridgesong.sync')).toBe('uid-alice');
-    // Whoever signs in next in this page is asked, by a sync handed the same record.
-    await account.signOut();
+    // The hint went with the rest, which is as if another tab had signed out: the page starts over, once.
+    expect(tab.loads.again).toBe(1);
+    // Whoever signs in next, in the page that loads, is asked: the record was back in storage before it loaded.
     who.name = 'bob';
-    expect(await account.signIn()).toEqual({ ok: true });
-    await until(() => syncOf(account) === 'asking', 'the second account is asked');
+    const next = webAccount({ win: tab.win, store, server: () => Promise.resolve(server) });
+    expect(next.state()).toEqual({ status: 'signed-out' });
+    expect(await next.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(next) === 'asking', 'the second account is asked');
     expect(w.held('uid-bob')).toEqual([]);
-    expect(handed.length).toBeGreaterThan(1);
-    expect(new Set(handed.map((options) => options.device)).size).toBe(1);
   });
 
   it("keeps a sign-out it could not finish under a key of its own, and the next page on that storage finishes it as it opens", async () => {

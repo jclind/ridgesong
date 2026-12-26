@@ -179,6 +179,8 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
       write: (text) => (text === null ? storage().removeItem(TROUBLE_KEY) : storage().setItem(TROUBLE_KEY, text)),
       today: () => store.today(),
     },
+    // Another tab changed who is signed in. This page starts over from what is saved.
+    reload: () => win.location.reload(),
     wake(again) {
       const shown = () => {
         if (win.document.visibilityState === 'visible') again();

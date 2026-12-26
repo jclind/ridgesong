@@ -106,7 +106,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const storeOrigin = opts.storeOrigin ?? origin();
   const store = opts.store ?? (await openStore(storeOrigin.tab()));
   const learner = { name: opts.who ?? 'alice' };
-  const baseServer = w.server(() => learner.name);
+  const baseServer = w.server(() => learner.name, browser);
   if (opts.session) baseServer.set(opts.session);
   const server: Server = opts.serverOverride ?? (opts.wrapServer ? opts.wrapServer(baseServer) : baseServer);
   const storage = () => browser.storage(id);
@@ -118,7 +118,10 @@ async function openTab(w: World, opts: TabOptions = {}) {
   };
   const starts: string[] = [];
   const hooks = { wake: () => {} };
-  const account = createAccount({
+  /** How many times the page has loaded again. Each time, the account on it is a new one, on the same storage and the same session, as in a browser. */
+  let reloads = 0;
+  const make = (): ReturnType<typeof createAccount> =>
+    createAccount({
     store,
     server: () => Promise.resolve(server),
     sync: () =>
@@ -143,7 +146,14 @@ async function openTab(w: World, opts: TabOptions = {}) {
       hooks.wake = again;
       return () => {};
     },
-  });
+      reload: () => {
+        reloads += 1;
+        // The page that loads reads the session the browser holds, whatever this tab had heard of it.
+        baseServer.fresh();
+        account = make();
+      },
+    });
+  let account = make();
   const sync = (): AccountSync | null => {
     const s = account.state();
     return s.status === 'signed-in' ? s.sync : null;
@@ -155,7 +165,10 @@ async function openTab(w: World, opts: TabOptions = {}) {
     learner,
     server: baseServer,
     starts,
-    account,
+    get account() {
+      return account;
+    },
+    reloads: () => reloads,
     sync,
     wake: () => hooks.wake(),
     ids: () => store.carried().map(({ event }) => event.id).sort(),
@@ -399,10 +412,10 @@ describe('a delete, at each of its waits', () => {
     await until(() => tab2.account.state().status === 'signed-out', 'tab2 signed out');
     await rest();
 
-    // Tab 2 heard the delete's mark, so no sign-in starts there. A tab opened now finds the mark already set. These tabs have no lock
-    // to wait behind, so it can't tell a delete still running from one cut short: it falls back to signed out, and a sign-in does
-    // start there, as bob, while Tab 1's confirm() is in flight.
-    expect(await tab2.account.signIn()).toEqual({ ok: false, why: 'failed' });
+    // Tab 2 heard the delete's mark and started over. These tabs have no lock to wait behind, so a page that finds the mark can't tell a
+    // delete still running from one cut short: it falls back to signed out. So does a tab opened now, and a sign-in does start
+    // there, as bob, while Tab 1's confirm() is in flight.
+    expect(tab2.reloads()).toBe(2);
     const tab3 = await openTab(w, { browser, storeOrigin, who: 'bob' });
     await until(() => tab3.account.state().status === 'signed-out', 'tab3 signed out');
     expect(await tab3.account.signIn()).toEqual({ ok: true });

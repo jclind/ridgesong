@@ -102,7 +102,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const storeOrigin = opts.storeOrigin ?? origin();
   const store = await openStore(storeOrigin.tab());
   const learner = { name: opts.who ?? 'alice' };
-  const baseServer = w.server(() => learner.name);
+  const baseServer = w.server(() => learner.name, browser);
   const server: Server = opts.wrapServer ? opts.wrapServer(baseServer) : baseServer;
   const storage = () => browser.storage(id);
   const webDevice = webSyncDevice(storage);
@@ -115,7 +115,10 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const starts: string[] = [];
   const hooks = { wake: () => {} };
   const rawForget = (uid: string) => forgetSyncMemory(storage, uid);
-  const account = createAccount({
+  /** How many times the page has loaded again. Each time, the account on it is a new one, on the same storage and the same session, as in a browser. */
+  let reloads = 0;
+  const make = (): ReturnType<typeof createAccount> =>
+    createAccount({
     store,
     server: () => Promise.resolve(server),
     sync: () =>
@@ -136,7 +139,14 @@ async function openTab(w: World, opts: TabOptions = {}) {
       hooks.wake = again;
       return () => {};
     },
-  });
+      reload: () => {
+        reloads += 1;
+        // The page that loads reads the session the browser holds, whatever this tab had heard of it.
+        baseServer.fresh();
+        account = make();
+      },
+    });
+  let account = make();
   const sync = (): AccountSync | null => {
     const s = account.state();
     return s.status === 'signed-in' ? s.sync : null;
@@ -148,7 +158,10 @@ async function openTab(w: World, opts: TabOptions = {}) {
     learner,
     server: baseServer,
     starts,
-    account,
+    get account() {
+      return account;
+    },
+    reloads: () => reloads,
     sync,
     wake: () => hooks.wake(),
     ids: () => store.carried().map(({ event }) => event.id).sort(),
@@ -208,12 +221,16 @@ describe('two tabs, and one account after another', () => {
     await tab2.account.signIn();
     await rest();
 
-    // Tab 1 must NOT overwrite the hint back to Alice, ping-pong with Tab 2, or restart Alice's sync.
+    // Tab 1 starts over on each of Tab 2's changes. It must NOT overwrite the hint back to Alice, ping-pong with Tab 2, or restart Alice's sync.
+    expect(tab1.reloads()).toBe(2);
+    // Tab 2 started over once, when Tab 1 first signed in, and not again: nothing Tab 1 did since was a change of its own.
+    expect(tab2.reloads()).toBe(1);
+    expect(tab1.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-bob' });
     tab1.account.stop();
     tab2.account.stop();
     expect(browser.hintEvents()).toBeLessThan(10);
     expect(browser.items.get('ridgesong.account')).toBe('uid-bob');
-    expect(tab1.starts).toEqual(['uid-alice']);
+    expect(tab1.starts).toEqual(['uid-alice', 'uid-bob']);
     expect(tab2.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-bob' });
   });
 
@@ -242,24 +259,11 @@ describe('two tabs, and one account after another', () => {
     expect(phone.sync()).toBe('asking');
   });
 
-  it('a queued join meant for Bob does not silently join Charlie if the account switches first', async () => {
+  it('a join meant for Bob does not silently join Charlie if the account switches first: the page that was asked is gone, and the one that loads asks Charlie', async () => {
     const w = world();
     const browser = sharedStorage();
     const storeOrigin = origin();
-    const pauseForget = gate();
-    let gateNextForget = false;
-    const tab1 = await openTab(w, {
-      browser,
-      storeOrigin,
-      who: 'alice',
-      wrapForget: (forget) => async (uid) => {
-        if (gateNextForget) {
-          gateNextForget = false;
-          await pauseForget.hold();
-        }
-        return forget(uid);
-      },
-    });
+    const tab1 = await openTab(w, { browser, storeOrigin, who: 'alice' });
     tab1.store.record('theory', answer);
     await tab1.account.signIn();
     await tab1.synced();
@@ -269,23 +273,23 @@ describe('two tabs, and one account after another', () => {
     tab1.learner.name = 'bob';
     await tab1.account.signIn();
     await until(() => tab1.sync() === 'asking', 'bob asking');
+    const asked = tab1.account;
 
-    // Another tab switches from Bob to Charlie: hint changes to Charlie, triggering Tab 1's hint.watch (which awaits forget('uid-bob')).
-    gateNextForget = true;
+    // Another tab switches from Bob to Charlie: the session and then the hint change, and Tab 1 starts over.
     tab1.server.set('uid-charlie');
     browser.storage(Symbol('tab2')).setItem('ridgesong.account', 'uid-charlie');
-    await pauseForget.arrived;
+    expect(tab1.reloads()).toBe(1);
 
-    // Meanwhile the learner in Tab 1 taps "Add it" (meant for Bob!), queued behind hint.watch.
-    const joining = tab1.account.join();
-    pauseForget.release();
-    await joining;
+    // Meanwhile the learner's tap on "Add it" (meant for Bob!) lands on the page that was asked.
+    await asked.join();
     await rest();
 
     // Charlie was never asked and never consented! Alice's events must NOT reach Charlie.
     expect(w.held('uid-charlie')).toEqual([]);
     expect(browser.items.get('ridgesong.sync')).toBe('uid-alice');
-    expect(tab1.sync()).toBe('asking');
+    // The page that loaded asks Charlie.
+    await until(() => tab1.sync() === 'asking', 'charlie asking');
+    expect(tab1.account.state()).toMatchObject({ id: 'uid-charlie' });
   });
 
   it('quick signOut followed by signIn does not let signOut kill the new session', async () => {

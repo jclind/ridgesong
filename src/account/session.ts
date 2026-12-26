@@ -61,6 +61,12 @@ export interface AccountOptions {
   /** Calls `again` when the page comes back to the front and when the network returns. Returns a function that stops it. */
   readonly wake?: (again: () => void) => () => void;
   /**
+   * Loads the page again. It is called when another tab has signed somebody in, signed out, or begun or ended a
+   * delete: this page stops, and starts over from what is saved, in place of following the change while it runs.
+   * Left out, the account only stops.
+   */
+  readonly reload?: () => void;
+  /**
    * Where the days a save went wrong are kept, and what day it is. Left out, no failure is
    * ever said to have lasted. `lasting.ts` has the rule.
    */
@@ -122,9 +128,9 @@ const haltFrom = (text: string | null): Halt | null => {
 };
 
 /**
- * What the hint holds while a sign-in or a delete is under way in some tab: no account, and
- * not nothing. A tab that reads it stops sync for whoever it had, takes nobody up, and ends
- * no session, since who is signed in is about to change and the session may be ahead of the hint.
+ * What the hint holds while a sign-in is under way in some tab: no account, and not nothing.
+ * A page that opens on it has nobody signed in and ends no session, since who is signed in
+ * is about to change and the session may be ahead of the hint.
  */
 export const HINT_CHANGING = '~';
 /**
@@ -155,6 +161,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     }
   };
   const keep = (account: string | null) => {
+    // What this page writes is what it goes by.
+    seen = account;
     try {
       hint.write(account);
       unwritten = null;
@@ -169,11 +177,12 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   };
 
   /**
-   * True while the hint holds a marker that another tab set while this page was open: a sign-in or a delete is under
-   * way there. A marker that was already there when the page opened may be left by a tab that died, and this page
-   * can't tell, so that one counts for nothing here.
+   * What a page that opens on `value` starts as: the account it names, an account whose delete is to be looked at, or
+   * nobody. A sign-in's mark names nobody, so a page with nobody signed in is the same page before and after it.
    */
-  let othersChange = false;
+  const startsAs = (value: string | null): string => (value === null || value === HINT_CHANGING ? '' : value);
+  /** The hint as this page last went by it: what it opened on, what it wrote, or what it heard and had no need to start over for. */
+  let seen: string | null = readHint();
 
   /** The account whose sign-out is owed, or `null`. Storage that can't be read owes nothing it can say. */
   const owedNow = (): string | null => {
@@ -544,16 +553,38 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   };
 
   /**
-   * Looks at who is signed in after news of it from outside: from the server's side, or from another tab's hint.
-   * `loaded` is the first look after the server's side loads. `gone` is the server's word that `about` is no more.
+   * Another tab wrote the hint, or may have: it signed somebody in, signed out, or began or ended a delete. This page
+   * does not follow that while it runs. It stops, and the page loads again and starts from what is saved, as any page
+   * opened then would. Nothing is lost by it: what was played is saved as it is played.
    *
-   * There are two records, the hint and the session the server's side keeps, and another tab changes both, one a
-   * moment before the other. So a learner is signed in here only while both name them. Either one saying otherwise
-   * stops sync for them, and nobody new is taken up until both agree.
+   * A change that leaves this page what it is asks for nothing: another tab's sign-in under way, with nobody signed in
+   * here, is one. While this page is itself signing in, signing out, or deleting, the look waits until that is over.
+   */
+  const heard = () => {
+    if (stopped) return;
+    if (signing || ending || removing) return;
+    const now = readHint();
+    if (now === seen) return;
+    if (startsAs(now) === startsAs(seen)) return void (seen = now);
+    startOver();
+  };
+  /** Stops this page's account and loads the page again. */
+  const startOver = () => {
+    stop();
+    options.reload?.();
+  };
+
+  /**
+   * Looks at who is signed in after news of it from the server's side. `loaded` is the first look after the server's
+   * side loads. `gone` is the server's word that `about` is no more.
    *
-   * The hint is written only by the tab that acted: a sign-in writes it, and a sign-out or a delete clears it. A tab
-   * that only hears news never writes it, since it can't tell which record is behind. The one hint a tab clears on its
-   * own is the one it opened with, when the server's side loads and has no such session: a hint left by a visit long over.
+   * There are two records, the hint and the session the server's side keeps. A learner is signed in here only while
+   * both name them, and either one saying otherwise stops sync for them. Nobody is taken up here: a sign-in in this
+   * page takes its own learner up, and one in another tab writes the hint, which starts this page over (`heard`).
+   *
+   * The hint is written only by the tab that acted: a sign-in writes it, and a sign-out or a delete clears it. The one
+   * hint a page clears on its own is the one it opened with, when the server's side loads and has no such session: a
+   * hint left by a visit long over.
    */
   const settle = async (news?: 'loaded' | 'gone', about?: { readonly account: string; readonly session: number }) => {
     if (stopped) return;
@@ -568,8 +599,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       if (who === null) unkeep(about.account);
       return;
     }
-    // A delete this page is waiting to look at: once its mark is gone, another tab has said how it ended, and the hint is read as usual.
-    if (unfinished !== null && readHint() !== deleting(unfinished)) unfinished = null;
+    // A delete that has not been looked at: nothing starts or stops for the account until it has been.
     if (who !== null && unfinished === who) return;
     const current = loaded ? loaded.server.identity.current() : undefined;
     if (who !== null) {
@@ -579,19 +609,14 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       }
       await leave(news === 'loaded' && who === startupHint && current !== who);
     }
-    // A sign-in under way in this tab takes it from here.
-    if (signing) return;
+    if (signing || stopped) return;
+    // The hint and the session agree on somebody, and this page has nobody: it stopped for them on news that was a moment
+    // behind. It takes nobody up while it runs, so it starts over, and the page that loads is theirs.
     const hinted = readHint();
-    // Another tab is signing somebody in, or deleting an account. Nobody is taken up and no session is ended until it is done.
-    if (changing(hinted)) return;
-    if (hinted !== null) {
-      if (current === hinted) return adopt(hinted);
-      // Somebody signed in from another tab, and this one has none of the server's side yet. It loads, and looks again when it has.
-      if (current === undefined) void load().catch(() => {});
-      return;
-    }
+    if (who === null && current && hinted === current) return startOver();
     // A session with no hint, found as the server's side loads: one a sign-out couldn't reach. It ends here, and is never taken up.
-    if (news === 'loaded' && current) await loaded?.server.identity.signOut().catch(() => {});
+    // Under a mark it is left alone: a sign-in or a delete may be under way in another tab, and the session is that tab's.
+    if (news === 'loaded' && hinted === null && current) await loaded?.server.identity.signOut().catch(() => {});
   };
 
   /**
@@ -608,9 +633,15 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     // Somebody is signed in again, by a real sign-in here or in another tab. That session is a new one, and nothing is owed.
     if (who !== null || !nobody()) return owe(null);
     try {
-      const { identity } = (await load()).server;
+      const got = await load();
+      const { identity } = got.server;
       // Only that learner's session, and only while still nobody is signed in: the code may have taken a while to load.
-      if (identity.current() === account && nobody() && who === null && !signing) await identity.signOut();
+      const end = async () => {
+        if (identity.current() === account && nobody() && who === null && !signing) await identity.signOut();
+      };
+      // Under a delete's mark the session is ended only behind the lock the delete holds, so a delete still running in another tab is never cut off. With no lock to be had, it stays owed.
+      if (readHint() !== deleting(account)) await end();
+      else if (!got.kit.behind || (await got.kit.behind(end)) !== 'ran') return;
       if (identity.current() !== account) {
         owe(null);
         // With their session ended, a delete of theirs that was cut short has nobody to come back as.
@@ -635,7 +666,10 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     const was = unfinished;
     if (was === null || who !== was || stopped || ending) return false;
     const mark = deleting(was);
-    if (readHint() !== mark) return settle().then(() => false);
+    if (readHint() !== mark) {
+      heard();
+      return false;
+    }
     let got: Loaded;
     try {
       got = await load();
@@ -680,7 +714,11 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       tell();
       return false;
     }
-    if (found === 'moved') return settle().then(() => false);
+    // Another tab changed the hint or the session while this looked. The page starts over on what it wrote.
+    if (found === 'moved' || !still()) {
+      heard();
+      return false;
+    }
     unfinished = null;
     if (found === 'stands') {
       keep(was);
@@ -713,9 +751,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   const signIn = (): Promise<AccountResult> => {
     if (who !== null) return Promise.resolve(OK);
     if (signing || stopped) return Promise.resolve({ ok: false, why: 'failed' });
-    // Another tab is partway through a sign-in or a delete, and its marker says so. A sign-in from here would write over that
-    // marker, and a delete that then failed could no longer put back what it had erased. So none starts until the other tab is done.
-    if (othersChange && changing(readHint())) return Promise.resolve({ ok: false, why: 'failed' });
+    // A delete's mark never meets a sign-in from here: a page that hears one, or opens on one, comes back as that account, and somebody is signed in.
     signing = true;
     tell();
     // The session changes a moment before this tab can write whose it is. Until then the hint says so, and no other tab takes the session for one left behind.
@@ -730,6 +766,12 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         signing = false;
         if (stopped) {
           if (readHint() === HINT_CHANGING) keep(before);
+          return { ok: false, why: 'failed' };
+        }
+        // Another tab signed somebody else in while this one was at it, and the session is theirs now. So is the hint, which that tab writes.
+        if (loaded && loaded.server.identity.current() !== account) {
+          if (readHint() === HINT_CHANGING) keep(changing(before) ? null : before);
+          tell();
           return { ok: false, why: 'failed' };
         }
         // The tab that signs somebody in is the one that writes the hint.
@@ -750,6 +792,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         // Whatever the server's side now holds is looked at again, since news that came during the try was set aside.
         if (loaded) await settle();
         return { ok: false, why: whyOf(error) };
+      } finally {
+        // What another tab wrote meanwhile was set aside too.
+        heard();
       }
     });
   };
@@ -760,8 +805,12 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       if (unfinished !== null) await resume();
       const was = who;
       if (was === null) return;
+      /** True for a page that opened on the mark of their delete and still could not look at it. Only that page signs out under the mark. */
+      const marked = unfinished === was;
       unfinished = null;
       ending = true;
+      /** Nobody is signed in by the hint: it is empty, or holds that mark, which names nobody signed in. A mark another tab set meanwhile is that tab's, and the session with it. */
+      const nobody = () => readHint() === null || (marked && readHint() === deleting(was));
       try {
         // Sync stops first, then what it kept goes, then the session.
         quit();
@@ -770,18 +819,23 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         // The next sign-in asks whatever a delete that stopped left to ask.
         unhalt(was);
         try {
-          const { identity } = (await load()).server;
+          const got = await load();
+          const { identity } = got.server;
           // Only their session, and only while nobody has signed in since: the code may have taken a while to load, and another tab may have signed the same learner in again.
-          // A delete's mark for them that couldn't be looked at names nobody signed in either, and it stays for the next visit.
-          if (identity.current() === was && (readHint() === null || readHint() === deleting(was))) await identity.signOut();
+          const end = async () => {
+            if (identity.current() === was && nobody()) await identity.signOut();
+          };
+          // Under a delete's mark the session is ended only behind the lock the delete holds. A delete still running in another tab
+          // is never cut off: the sign-out is owed, and finished when the lock is free.
+          if (readHint() !== deleting(was)) await end();
+          else if (!marked || !got.kit.behind || (await got.kit.behind(end)) !== 'ran') throw new Error('The session is another tab\'s for now');
           // With their session ended, a delete of theirs that couldn't be looked at has nobody to come back as, and its mark goes.
-          // A delete still running in another tab finds no session and ends the same way.
-          if (identity.current() !== was && readHint() === deleting(was)) keep(null);
+          if (identity.current() !== was && marked && readHint() === deleting(was)) keep(null);
         } catch {
           // The session's code couldn't be loaded, as on a page that is offline, or wouldn't end it. The learner is signed out
           // here all the same: the hint is gone, and nothing acts as them. The session's own record is still in the browser's
           // storage, so the sign-out is written down as owed and finished the next time the code loads.
-          if (readHint() === null || readHint() === deleting(was)) owe(was);
+          if (nobody()) owe(was);
         }
         // The state changes last. Whatever hears of it, a tap on Sign in among them, starts after everything here is over.
         joined.clear();
@@ -791,6 +845,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       } finally {
         ending = false;
         tell();
+        // What another tab wrote meanwhile was set aside until this was over.
+        heard();
       }
     });
 
@@ -829,10 +885,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         const { identity } = got.server;
         /** True while the account is still this tab's to delete: no other tab has signed it out, or signed somebody else in. */
         const theirs = (hinted: string) => !stopped && identity.current() === was && readHint() === hinted;
-        const elsewhere = async (why: AccountFailure): Promise<AccountResult> => {
-          await settle();
-          return { ok: false, why };
-        };
+        // When it is not, the delete stops where it is and says it failed. The page then starts over on what the other tab wrote.
+        const elsewhere = (why: AccountFailure): AccountResult => ({ ok: false, why });
         if (!theirs(was)) return elsewhere('failed');
         // No sync has started for them in this page, so this device may not hold what the server does. Nothing is deleted until one has.
         const last = run;
@@ -848,7 +902,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         // This tab's sync stops, and a request it had on its way is waited for.
         await quitAndWait();
         if (!theirs(was)) return elsewhere('failed');
-        // The hint says a change is under way, so another tab stops its own sync and ends no session meanwhile. It says whose, so a
+        // The hint says a delete is under way, so another tab starts over on it, with nothing running for the account. It says whose, so a
         // page that opens after this one was closed partway comes back as the account and looks at how far this got.
         const mark = deleting(was);
         keep(mark);
@@ -934,6 +988,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         ending = false;
         removing = false;
         tell();
+        // What another tab wrote meanwhile was set aside until this was over.
+        heard();
         // A start toward sync that came due while this ran was held off. With the account still here, it goes ahead now.
         // Not for an account whose earlier delete still can't be looked at: nothing starts for it until it has been.
         if (who !== null && unfinished === null && !run && !beginning() && !stopped) void begin();
@@ -945,24 +1001,12 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   let checking = -1;
   const woke = () => {
     if (stopped || ending) return;
+    // A page the browser kept aside hears nothing of what other tabs write meanwhile. So the hint is looked at as the page comes back.
+    heard();
+    if (stopped) return;
     if (who === null) {
-      // A delete's mark this page heard another tab set, and that tab never said how it ended: it may have been closed. This page
-      // comes back as the account and looks. A delete still running there holds the lock, and then this waits for its word.
-      // Only where there is a lock to wait behind. With none, a delete still running can't be told from one cut short, and this page waits for a reload.
-      const left = signing || !loaded?.kit.behind ? null : deletedIn(readHint());
-      // And only while their session is still on the device, and they have not signed out. Otherwise there is nobody to come back as.
-      if (left !== null && loaded?.server.identity.current() === left && owedNow() !== left) {
-        unfinished = left;
-        session += 1;
-        who = left;
-        waiting = null;
-        tell();
-        return void inTurn(() => resume());
-      }
       // A sign-out still owed is tried again, whatever the hint holds.
       if (owedNow() !== null) void inTurn(() => settleOwed());
-      // Another tab signed somebody in while this one couldn't load the server's side. It tries again.
-      else if (!loaded && readHint() !== null) void load().catch(() => {});
       return;
     }
     // A delete that has not been looked at is looked at now, and nothing else starts for the account until it has been.
@@ -1001,15 +1045,20 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     })();
   };
 
+  function stop() {
+    stopped = true;
+    quit();
+    unwake();
+    unhint();
+    unwatch();
+  }
   const unwake = options.wake?.(woke) ?? (() => {});
   // Another tab signed in or out.
   const unhint =
     hint.watch?.(() => {
       // Another tab's write got through, so storage is working again, and what is there is newer than what this tab meant to write.
       unwritten = null;
-      // Only another tab's write is heard here. A marker that arrives this way is a change under way now.
-      othersChange = changing(readHint());
-      void inTurn(() => settle());
+      heard();
     }) ?? (() => {});
   if (who !== null) void (unfinished !== null ? inTurn(() => resume()) : begin());
   // A sign-out an earlier visit couldn't finish is finished first, with no page asking for the server's side.
@@ -1039,12 +1088,6 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       listeners.add(changed);
       return () => void listeners.delete(changed);
     },
-    stop() {
-      stopped = true;
-      quit();
-      unwake();
-      unhint();
-      unwatch();
-    },
+    stop,
   };
 }

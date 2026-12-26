@@ -40,7 +40,7 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
   // The session the server's side kept from the visit before.
   if (kept.session) server.set(kept.session);
   const learner = { name: who };
-  const loads = { server: 0, sync: 0, fail: kept.unloaded === true, failSync: false };
+  const loads = { server: 0, sync: 0, again: 0, fail: kept.unloaded === true, failSync: false };
   /** Set when another tab's step of sync never lets go of the device's lock. */
   const lock = { stuck: false };
   const starts: string[] = [];
@@ -126,6 +126,8 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
       hooks.wake = again;
       return () => {};
     },
+    // The page loads again. A test opens the page that loads then, with `device` and the same keys.
+    reload: () => void (loads.again += 1),
     trouble: { read: () => keys.get('trouble') ?? null, write: (text) => void (text === null ? keys.delete('trouble') : keys.set('trouble', text)), today: () => day.now },
   });
   const sync = (): AccountSync | null => {
@@ -608,26 +610,35 @@ describe('while signed in', () => {
     expect(phone.keys.get(HINT)).toBe('uid-bob');
   });
 
-  it("takes nobody up on another tab's hint alone, and never undoes that tab's sign-in while its own session is a moment behind", async () => {
+  it('starts over when another tab signs somebody in: it takes nobody up while it runs, and the page that loads then is signed in as them', async () => {
     const w = world();
     const phone = await device(w);
     phone.account.prepare();
     await rest();
-    // The other tab signed alice in and wrote the hint. This tab's copy of the session has not heard yet.
+    // The other tab is signing alice in, and its mark says so. Nobody is signed in here either way, so nothing changes for this page.
+    phone.keys.set(HINT, '~');
+    phone.hinted();
+    expect(phone.loads.again).toBe(0);
+    // It signed her in and wrote the hint. This tab's copy of the session has not heard yet.
     phone.keys.set(HINT, 'uid-alice');
     phone.hinted();
+    expect(phone.loads.again).toBe(1);
     await rest();
+    // The page that is on its way out took nobody up, wrote nothing, and ended no session.
     expect(phone.account.state()).toEqual({ status: 'signed-out' });
     expect(phone.keys.get(HINT)).toBe('uid-alice');
     expect(w.log).not.toContain('signOut');
-    // Now it hears.
-    phone.server.set('uid-alice');
-    await phone.synced();
-    expect(phone.keys.get(HINT)).toBe('uid-alice');
-    expect(phone.starts).toEqual(['uid-alice']);
+    expect(phone.starts).toEqual([]);
+    // The page that loads in its place is signed in from its first moment.
+    const next = await device(w, 'alice', { keys: phone.keys, store: phone.store, session: 'uid-alice' });
+    expect(next.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    await next.synced();
+    expect(next.starts).toEqual(['uid-alice']);
+    expect(next.loads.again).toBe(0);
+    next.account.stop();
   });
 
-  it('stops for an account another tab signed out, and leaves the hint to whoever that tab signed in next', async () => {
+  it('stops for an account another tab signed out, starts over on whoever that tab signed in next, and leaves the hint to them', async () => {
     for (const order of ['hint first', 'session first'] as const) {
       const w = world();
       const phone = await device(w);
@@ -636,19 +647,25 @@ describe('while signed in', () => {
       await phone.synced();
       // The other tab signed alice out and bob in. Its hint says bob.
       phone.keys.set(HINT, 'uid-bob');
-      if (order === 'hint first') phone.hinted();
-      // This tab's session hears of alice's sign-out first, then of bob.
-      else phone.server.set(null);
-      await until(() => phone.account.state().status === 'signed-out', order);
+      if (order === 'session first') {
+        // This tab's session hears of alice's sign-out before the hint is heard. It stops for her, and takes nobody up.
+        phone.server.set(null);
+        await until(() => phone.account.state().status === 'signed-out', order);
+        expect(phone.loads.again, order).toBe(0);
+      }
+      phone.hinted();
+      expect(phone.loads.again, order).toBe(1);
       await rest();
       expect(phone.keys.get(HINT), order).toBe('uid-bob');
       expect(phone.starts, order).toEqual(['uid-alice']);
-      phone.server.set('uid-bob');
-      // The device is alice's and has her progress on it, so bob is asked.
-      await until(() => phone.sync() === 'asking', order);
-      expect(phone.account.state(), order).toMatchObject({ id: 'uid-bob' });
-      expect(phone.keys.get(HINT), order).toBe('uid-bob');
+      expect(w.log.filter((line) => line === 'signOut'), order).toEqual([]);
+      // The page that loads then. The device is alice's and has her progress on it, so bob is asked.
+      const next = await device(w, 'bob', { keys: phone.keys, store: phone.store, session: 'uid-bob' });
+      await until(() => next.sync() === 'asking', order);
+      expect(next.account.state(), order).toMatchObject({ id: 'uid-bob' });
+      expect(next.keys.get(HINT), order).toBe('uid-bob');
       expect(w.held('uid-bob'), order).toEqual([]);
+      next.account.stop();
     }
   });
 
@@ -671,21 +688,67 @@ describe('while signed in', () => {
     expect(phone.starts).toEqual(['uid-alice', 'uid-alice']);
   });
 
-  it('follows another tab that signs out, and one that signs in', async () => {
+  it('starts over when another tab signs out, and again when it signs in', async () => {
     const w = world();
     const phone = await device(w);
     await phone.account.signIn();
     await phone.synced();
+    w.log.length = 0;
     // The other tab signed out and cleared the hint. This tab's copy of the session hears later.
     phone.keys.delete(HINT);
     phone.hinted();
-    await until(() => phone.account.state().status === 'signed-out');
-    expect(w.log.at(-1)).toBe('forget uid-alice');
+    expect(phone.loads.again).toBe(1);
+    // It stops sync and does nothing else: the sign-out was the other tab's to do.
+    expect(w.log).toEqual(['stop uid-alice']);
+    // The page that loads then has nobody signed in.
+    const out = await device(w, 'alice', { keys: phone.keys, store: phone.store });
+    expect(out.account.state()).toEqual({ status: 'signed-out' });
     // The other tab signed in again.
-    phone.keys.set(HINT, 'uid-alice');
-    phone.hinted();
+    out.server.set('uid-alice');
+    out.keys.set(HINT, 'uid-alice');
+    out.hinted();
+    expect(out.loads.again).toBe(1);
+    const back = await device(w, 'alice', { keys: phone.keys, store: phone.store, session: 'uid-alice' });
+    await back.synced();
+    expect(back.starts).toEqual(['uid-alice']);
+    back.account.stop();
+  });
+
+  it('does not write its own learner over the hint when another tab signed somebody else in while its sign-in was under way: the sign-in fails, and the page starts over on theirs', async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.account.prepare();
+    await rest();
+    const real = phone.server.identity.signIn.bind(phone.server.identity);
+    // Alice's sign-in comes back a moment after another tab signed bob in: the session and the hint are his by then.
+    phone.server.identity.signIn = async () => {
+      const account = await real();
+      phone.server.set('uid-bob');
+      phone.keys.set(HINT, 'uid-bob');
+      return account;
+    };
+    expect(await phone.account.signIn()).toEqual({ ok: false, why: 'failed' });
+    expect(phone.keys.get(HINT)).toBe('uid-bob');
+    expect(phone.starts).toEqual([]);
+    expect(phone.loads.again).toBe(1);
+  });
+
+  it('looks at the hint when the page comes back, since a page the browser kept aside hears nothing: it starts over then', async () => {
+    const w = world();
+    const phone = await device(w);
+    await phone.account.signIn();
     await phone.synced();
-    expect(phone.starts).toEqual(['uid-alice', 'uid-alice']);
+    // Signed out in another tab while this page was kept aside. No news of it came.
+    phone.keys.delete(HINT);
+    phone.server.set(null);
+    phone.wake();
+    expect(phone.loads.again).toBe(1);
+    // A page with nothing changed under it starts over for nothing.
+    const still = await device(w, 'alice', { keys: phone.keys, store: phone.store });
+    still.wake();
+    still.hinted();
+    expect(still.loads.again).toBe(0);
+    still.account.stop();
   });
 });
 
@@ -913,7 +976,7 @@ describe('a delete the app was closed in the middle of', () => {
     phone.account.stop();
   });
 
-  it('heard of by a second tab that was open, and then never heard to end: when that tab comes back it looks, and is signed in as it was', async () => {
+  it('heard of by a second tab that was open: that tab starts over, and the page that loads comes back as the account, signs nobody else in, and looks once the first tab is gone', async () => {
     const w = world();
     const one = await device(w);
     one.store.record('theory', answer);
@@ -924,33 +987,59 @@ describe('a delete the app was closed in the middle of', () => {
     one.server.hold.erase = new Promise(() => {});
     void one.account.remove();
     await until(() => w.log.includes('erase uid-alice'), 'the erase to start');
-    // The second tab hears the mark and stops, as it does for any delete. Then the first tab is closed.
+    // The second tab hears the mark and starts over, as it does for any change another tab makes.
     two.hinted();
-    await until(() => two.account.state().status === 'signed-out', 'the second tab to stop');
-    expect(await two.account.signIn()).toEqual({ ok: false, why: 'failed' });
+    expect(two.loads.again).toBe(1);
+    const starts = two.starts.length;
+    // The page that loads in its place finds the mark, with the first tab still at its delete and holding the lock.
+    const again = await device(w, 'alice', { keys: one.keys, store: one.store, session: 'uid-alice', unloaded: true });
+    again.lock.stuck = true;
+    again.loads.fail = false;
+    again.wake();
+    await rest();
+    expect(again.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    // Somebody is signed in there, so Continue with Apple does nothing, and the mark is never written over.
+    expect(await again.account.signIn()).toEqual({ ok: true });
+    expect(again.server.calls.signIn).toBe(0);
+    expect(again.keys.get(HINT)).toBe('~uid-alice');
+    expect(again.starts).toEqual([]);
+    // The first tab is closed with its delete cut short, and the lock is free. The page looks when it next comes back.
     one.account.stop();
-    two.wake();
-    expect(two.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
-    await two.synced();
-    expect(two.keys.get(HINT)).toBe('uid-alice');
+    again.lock.stuck = false;
+    again.wake();
+    await again.synced();
+    expect(again.keys.get(HINT)).toBe('uid-alice');
     expect(w.held('uid-alice')).toHaveLength(1);
-    two.account.stop();
+    expect(two.starts).toHaveLength(starts);
+    again.account.stop();
   });
 
-  it('signed out of while it still can not look, stays signed out: the next visit finds no session and clears the mark', async () => {
+  it('signed out of while another tab may still be at it: nobody is signed in here from then on, and the session is ended only once the lock is free, so that delete is never cut off', async () => {
     const { w, keys, store } = await cutShort(false);
-    const phone = await device(w, 'alice', { keys, store, session: 'uid-alice' });
+    const phone = await device(w, 'alice', { keys, store, session: 'uid-alice', unloaded: true });
     phone.lock.stuck = true;
+    phone.loads.fail = false;
+    phone.wake();
     await rest();
     expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
     await phone.account.signOut();
     expect(phone.account.state()).toEqual({ status: 'signed-out' });
-    expect(phone.server.identity.current()).toBeNull();
+    // The session is whoever holds the lock's until that is over. The sign-out is written down, and the mark stays.
+    expect(phone.server.identity.current()).toBe('uid-alice');
+    expect(phone.keys.get(OWED)).toBe('uid-alice');
+    expect(phone.keys.get(HINT)).toBe('~uid-alice');
+    expect(w.log).not.toContain('signOut');
+    // The lock is free. The next time the page comes back, the sign-out is finished and takes the mark with it.
+    phone.lock.stuck = false;
+    phone.wake();
+    await until(() => phone.server.identity.current() === null, 'the session to end');
+    await until(() => !phone.keys.has(OWED), 'nothing to be owed');
+    expect(phone.keys.has(HINT)).toBe(false);
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
     phone.account.stop();
     const later = await device(w, 'alice', { keys, store });
-    await until(() => later.account.state().status === 'signed-out', 'signed out');
     await rest();
-    expect(later.keys.has(HINT)).toBe(false);
+    expect(later.account.state()).toEqual({ status: 'signed-out' });
     expect(later.starts).toEqual([]);
     expect(w.uidOf('alice')).toBe('uid-alice');
     later.account.stop();
@@ -1170,12 +1259,19 @@ describe('a second account on one device', () => {
     phone.server.set('uid-carol');
     phone.keys.set(HINT, 'uid-carol');
     phone.hinted();
+    // The page starts over, and the yes that was meant for bob joins the device to nobody.
+    expect(phone.loads.again).toBe(1);
     await phone.account.join();
-    await until(() => phone.sync() === 'asking');
-    expect(phone.account.state()).toMatchObject({ id: 'uid-carol' });
+    await rest();
     expect(phone.keys.get(DEVICE)).toBe('uid-alice');
     expect(w.held('uid-carol')).toEqual([]);
     expect(w.held('uid-bob')).toEqual([]);
+    // The page that loads then asks carol, as it asked bob.
+    const next = await device(w, 'carol', { keys: phone.keys, store: phone.store, session: 'uid-carol' });
+    await until(() => next.sync() === 'asking');
+    expect(next.account.state()).toMatchObject({ id: 'uid-carol' });
+    expect(w.held('uid-carol')).toEqual([]);
+    next.account.stop();
   });
 
   it('is not asked on a bare device however often the same account comes back to it', async () => {
@@ -1645,6 +1741,8 @@ describe('deleting an account', () => {
     phone.server.set(null);
     go();
     expect(await removing).toMatchObject({ ok: false });
+    // The session's own news of its end is looked at once the delete is over.
+    await until(() => phone.account.state().status === 'signed-out', 'signed out');
     expect(phone.account.state()).toEqual({ status: 'signed-out' });
     // The account stands, with its events, and the device is still its device.
     expect(w.log).not.toContain('remove');
@@ -1668,10 +1766,15 @@ describe('deleting an account', () => {
     expect(w.uidOf('bob')).toBe('uid-bob');
     expect(w.uidOf('alice')).toBe('uid-alice');
     expect(w.held('uid-alice')).toHaveLength(2);
-    // This tab follows the session: bob is signed in, on a device that is alice's, so he is asked.
-    await until(() => phone.sync() === 'asking');
-    expect(phone.account.state()).toMatchObject({ id: 'uid-bob' });
+    // The hint is bob's now, and this page starts over on it once its delete has stopped.
+    expect(phone.loads.again).toBe(1);
+    expect(phone.keys.get(HINT)).toBe('uid-bob');
+    // The page that loads then: bob is signed in, on a device that is alice's, so he is asked.
+    const next = await device(w, 'bob', { keys: phone.keys, store: phone.store, session: 'uid-bob' });
+    await until(() => next.sync() === 'asking');
+    expect(next.account.state()).toMatchObject({ id: 'uid-bob' });
     expect(w.held('uid-bob')).toEqual([]);
+    next.account.stop();
   });
 
   it("puts back another device's events too when a delete fails partway: it syncs once more before it erases", async () => {
