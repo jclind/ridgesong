@@ -19,7 +19,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined; /** A name the learner has given. */ readonly named?: string }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -76,8 +76,10 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Mastered card', state: 'mastered', opens: 'songbook' },
   { label: 'Practice lesson', state: 'test-failed', opens: 'practice' },
   { label: 'You, no account', state: 'section-2-partway', word: 'you', at: '#/you' },
-  { label: 'You, signed in', state: 'section-2-partway', word: 'you-in', at: '#/you', account: STAND_IN_STATES['in'] },
-  { label: 'You, a save that keeps going wrong', state: 'section-2-partway', word: 'you-problem', at: '#/you', account: STAND_IN_STATES['lasting'] },
+  { label: 'You, signed in, with a name', state: 'section-2-partway', word: 'you-in', at: '#/you', account: STAND_IN_STATES['in'], named: 'Sam' },
+  { label: 'You, a save that keeps going wrong', state: 'section-2-partway', word: 'you-problem', at: '#/you', account: STAND_IN_STATES['lasting'], named: 'Sam' },
+  { label: 'You, a long name', state: 'section-2-partway', word: 'you-long', at: '#/you', account: STAND_IN_STATES['in'], named: 'Alexandria Montgomery-Whitfield' },
+  { label: 'You, a year in', state: 'year', word: 'you-far', at: '#/you', account: STAND_IN_STATES['in'], named: 'Sam' },
   { label: 'You, another account was here', state: 'section-2-partway', word: 'you-ask', at: '#/you', account: STAND_IN_STATES['ask'] },
   { label: "You, signing in doesn't work", state: 'section-2-partway', word: 'you-signin-fails', at: '#/you', account: STAND_IN_STATES['signin-fails'] },
   { label: 'You, nothing yet but the first visit', state: 'warmed-up', word: 'you-new', at: '#/you' },
@@ -186,7 +188,7 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     else win.sessionStorage.removeItem(REMINDER);
     // Every link starts from nobody signed in and nothing on the stand-in's server. Sync would bring the last link's progress back into this one's.
     resetStandIn(win, wanted.account);
-    const events = await tools.seed(wanted.state);
+    const events = await tools.seed(wanted.state, wanted.named);
     const ended = events.filter((event) => event.type === 'end').at(-1);
     // The section a place is opened for: the one whose checkpoint was passed last, or whose card was last tried or practiced. Lessons of the next section can come after either.
     const about = events.filter((event) => event.type === 'end' && (event.run.kind === 'test' || event.run.kind === 'practice' || (event.run.kind === 'checkpoint' && event.result === 'passed'))).at(-1);

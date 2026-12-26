@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { STORAGE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
+import { memoryBackend } from '../../src/dev/memory-backend';
+import { createStore } from '../../src/store/store';
 import { SECTION_1 } from '../../src/courses/theory';
 import { applyTry, tryLinks } from '../../src/dev/preview';
 
@@ -91,6 +94,20 @@ describe("a deploy preview's links", () => {
     await applyTry(signedIn.win, THEORY);
     for (const key of ['ridgesong.account', 'ridgesong.account.trouble', 'ridgesong.standin.session', 'ridgesong.standin.events.stand-in-first', 'ridgesong.sync']) expect(signedIn.win.localStorage.getItem(key), key).toBeNull();
     expect(signedIn.win.localStorage.getItem('ridgesong.progress')).not.toBeNull();
+  });
+
+  it('give the learner a name where the link says one, saved as the store saves it, and none anywhere else', async () => {
+    const nameAt = async (word: string) => {
+      const it = page(word);
+      await applyTry(it.win, THEORY);
+      const store = await createStore({ backend: memoryBackend({ [STORAGE_KEY]: it.win.localStorage.getItem(STORAGE_KEY) ?? '' }), now: () => Date.now(), locks: null });
+      return store.name();
+    };
+    expect(await nameAt('you-in')).toBe('Sam');
+    expect(await nameAt('you-long')).toBe('Alexandria Montgomery-Whitfield');
+    expect(await nameAt('you-far')).toBe('Sam');
+    expect(await nameAt('you')).toBe('');
+    expect(await nameAt('lesson-3-next')).toBe('');
   });
 
   it('a word no link has opens the app where it would open anyway, and seeds nothing', async () => {

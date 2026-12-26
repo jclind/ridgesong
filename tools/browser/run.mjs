@@ -924,10 +924,60 @@ try {
     const after = await a.evaluate(`return { hash: location.hash, streak: document.querySelector('.hdr60 .chip')?.textContent.trim() };`);
     note((after.hash === '#/' || after.hash === '') && after.streak === '3', 'Go home opens home with the restored streak', JSON.stringify(after));
 
-    // You, in a build with no accounts: the three blocks, each a way into its page, and nothing about an account.
-    await open('lesson-3-done', '#/you', '.block99');
-    const you = await a.evaluate(`return { title: document.querySelector('h1')?.textContent, blocks: [...document.querySelectorAll('.block99')].map((block) => block.getAttribute('aria-label') + ' ' + block.getAttribute('href')), push: Boolean(document.querySelector('.push99, .warn99, .kept99, #apple')), dot: Boolean(document.querySelector('.dot99')), tabs: [...document.querySelectorAll('.tabs57 a')].map((tab) => tab.textContent).join() };`);
-    note(you.title === 'You' && you.blocks.join('|') === '3 day streak. Open the streak #/streak|1 card. Open the songbook #/songbook|3 lessons. Open the course #/course' && !you.push && !you.dot && you.tabs === 'Home,Course,Songbook,You', 'You shows the streak, the cards, and the lessons, each a link to its page, with no push, no dot, and no word about an account in a build that has none', JSON.stringify(you));
+    // You, in a build with no accounts: the name, the three numbers, and the cards, with nothing about an account.
+    await open('lesson-3-done', '#/you', '.band98');
+    const you = await a.evaluate(`return { title: document.querySelector('h1')?.textContent, add: document.querySelector('#name-add')?.textContent, numbers: [...document.querySelectorAll('.band98 > *')].map((item) => item.getAttribute('aria-label') + ' ' + (item.getAttribute('href') ?? 'no link')), cards: document.querySelector('.count98')?.getAttribute('aria-label') + ' ' + document.querySelectorAll('.owned98 a[href="#/songbook"]').length, book: document.querySelector('#you-songbook')?.getAttribute('href'), push: Boolean(document.querySelector('.push99, .warn99, #apple')), dot: Boolean(document.querySelector('.dot99')), tabs: [...document.querySelectorAll('.tabs57 a')].map((tab) => tab.textContent.trim()).join(',') }`);
+    note(you.title === 'You' && you.add === 'Add your name' && /^3 day streak\. Open the streak #\/streak\|[1-9]\d* XP no link\|3 lessons\. Open the course #\/course$/.test(you.numbers.join('|')) && you.cards === '1 earned 1' && you.book === '#/songbook' && !you.push && !you.dot && you.tabs === 'Home,Course,Songbook,You', 'You shows a place for a name, the streak, the XP, and the lessons, and the cards, each but the XP a link to its page, with no push, no dot, and no word about an account in a build that has none', JSON.stringify(you));
+
+    // The name: typed, saved, there after a reload, and never read as markup.
+    {
+      const focused = () => a.evaluate('return document.activeElement?.id ?? null');
+      const type = (text) => a.send('Input.insertText', { text });
+      const key = async (name, code) => {
+        for (const kind of ['keyDown', 'keyUp']) await a.send('Input.dispatchKeyEvent', { type: kind, key: name, code: name, windowsVirtualKeyCode: code, ...(kind === 'keyDown' && name === 'Enter' ? { text: '\r' } : {}) });
+      };
+      const shown = () => a.evaluate(`return { name: document.querySelector('.name98')?.textContent ?? null, badge: document.querySelector('.badge98')?.textContent.trim() ?? null, field: document.querySelector('#name-field')?.value ?? null, wide: document.documentElement.scrollWidth > innerWidth }`);
+      await a.evaluate(`document.querySelector('#name-add').click()`);
+      const opened = await focused();
+      await type('  <b>Sam</b> & "co"  ');
+      // The page hears of something saved elsewhere while the field is open. The field and what is typed stay as they are.
+      await a.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
+      await sleep(80);
+      const typing = { ...(await shown()), focus: await focused() };
+      await key('Enter', 13);
+      await sleep(80);
+      const saved = { ...(await shown()), focus: await focused(), markup: await a.evaluate(`return document.querySelectorAll('.who98 b').length`), said: await a.evaluate(`return [...document.querySelectorAll('[aria-live]')].map((region) => region.textContent).join('')`) };
+      // Escape leaves the name as it was.
+      await a.evaluate(`document.querySelector('#name-edit').click()`);
+      await type('Somebody else');
+      await key('Escape', 27);
+      await sleep(80);
+      const escaped = { ...(await shown()), focus: await focused() };
+      await a.evaluate('await new Promise((resolve) => setTimeout(resolve, 300)); location.reload()');
+      await until(() => a.evaluate(`return Boolean(document.querySelector('.band98'))`), 'You after a reload');
+      const reloaded = await shown();
+      // A name of forty letters in one word stays on the page.
+      await a.evaluate(`document.querySelector('#name-edit').click()`);
+      await a.evaluate(`document.querySelector('#name-field').select()`);
+      await type('W'.repeat(60));
+      await key('Enter', 13);
+      await sleep(80);
+      const long = await shown();
+      // An empty field takes the name away.
+      await a.evaluate(`document.querySelector('#name-edit').click()`);
+      await a.evaluate(`document.querySelector('#name-field').select()`);
+      await key('Backspace', 8);
+      await key('Enter', 13);
+      await sleep(80);
+      const gone = { ...(await shown()), add: await a.evaluate(`return document.querySelector('#name-add')?.textContent ?? null`), focus: await focused() };
+      const text = '<b>Sam</b> & "co"';
+      note(
+        opened === 'name-field' && typing.field === '  <b>Sam</b> & "co"  ' && typing.focus === 'name-field' && saved.name === text && saved.badge === '<' && saved.markup === 0 && saved.focus === 'name-edit' && saved.said.includes('Name saved') &&
+          escaped.name === text && escaped.focus === 'name-edit' && reloaded.name === text && long.name === 'W'.repeat(40) && !long.wide && gone.name === null && gone.add === 'Add your name' && gone.focus === 'name-add',
+        'the name on You: typed in a field that a change elsewhere leaves alone, saved trimmed and as text, kept across a reload, left alone by Escape, cut at forty letters without running off the side, and taken away by an empty field',
+        JSON.stringify({ opened, typing, saved, escaped, reloaded, long, gone }),
+      );
+    }
 
     // The freezes held: a rest for each one there can be beside the count, and one on each frozen day's key.
     for (const [seed, held, frozen, said] of [['freeze-used', 1, 1, '1 rest day left. The next comes after 6 more days of lessons'], ['freezes-gone', 0, 2, 'No rest days left. The next comes after 3 more days of lessons'], ['lesson-3-done', 2, 0, '2 rest days left']]) {

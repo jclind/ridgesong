@@ -89,6 +89,30 @@ describe('sync on Firestore', () => {
     expect(ids(phone)).toEqual(ids(laptop));
   });
 
+  it("carries the learner's name between two devices under the rules as they stand, the newest edit standing on both, and erases it with the account", async () => {
+    const [phone, laptop] = [await openStore(), await openStore()];
+    phone.rename('Sam');
+    phone.record('theory', { type: 'end', run, result: 'completed' });
+    const [onPhone, onLaptop] = [start(phone), start(laptop)];
+    await onPhone.now();
+    expect(onPhone.problem()).toBeNull();
+    await onLaptop.now();
+    expect(laptop.name()).toBe('Sam');
+    // Changed on the second device, in any script, and the first has it after its next sync.
+    laptop.rename('山田 太郎 <b>&');
+    await laptop.settled();
+    await onLaptop.now();
+    await onPhone.now();
+    expect([phone.name(), laptop.name()]).toEqual(['山田 太郎 <b>&', '山田 太郎 <b>&']);
+    // On the server a name is an event like any other, in the log that is no course.
+    const held = await firestoreRemote(as('alice'), 'alice').pull(null, 50);
+    expect(held.map(({ event }) => `${event?.course}:${String(event?.event['type'])}`).sort()).toEqual(['learner:name', 'learner:name', 'theory:end']);
+    // Deleting the account's events takes the name with them.
+    await eraseEvents(as('alice'), 'alice');
+    expect(await firestoreRemote(as('alice'), 'alice').pull(null, 50)).toEqual([]);
+    expect(phone.name()).toBe('山田 太郎 <b>&');
+  });
+
   it('pulls in pages, reads a first push again a minute on, and after that reads nothing until there is something new', async () => {
     const [phone, laptop] = [await openStore(), await openStore()];
     for (let index = 0; index < 12; index++) phone.record('theory', answer(index));

@@ -49,7 +49,7 @@ The layout is `v<version>:<kind>:<part>:<part>...`, such as `v1:spellChord:C:1`,
 
 File: `events.ts`.
 
-The log holds three kinds of event. A `start` is the list of questions a run asks, saved once. An `answer` is one question settled. An `end` is one run finished. A run is one sitting: the warm-up, a lesson, a checkpoint, a review lesson, a practice lesson, or a test try.
+A course's log holds three kinds of event. A `start` is the list of questions a run asks, saved once. An `answer` is one question settled. An `end` is one run finished. A run is one sitting: the warm-up, a lesson, a checkpoint, a review lesson, a practice lesson, or a test try. A fourth kind, `name`, is the learner's name. It is in a log of its own and no rule of progress reads it: see The learner's name below.
 
 Every event carries three fields the store adds at the moment it happens:
 
@@ -107,15 +107,37 @@ export function missThenFinish(store: Store): readonly ProgressEvent[] {
 }
 ```
 
+## The learner's name
+
+File: `name.ts`.
+
+The name is the one thing saved that is about the person and not their playing. A learner types it on the You page. It is kept as events, so everything that holds for an event holds for it with no rule of its own: it is saved inside the tap, it merges by ID, a backup code carries it, sync sends it, and deleting the account takes it off the server.
+
+```json
+{ "id": "…", "day": "2026-12-26", "at": 1798300800000, "type": "name", "name": "Sam", "edit": 1 }
+```
+
+- A name is a `name` event in the log called `learner` (`LEARNER_LOG`), which sits beside the courses in the stored document and is no course. A build from before names carries that log as it carries any course it has never heard of, and an event type it doesn't know, so it loses no name and shows none.
+- Nothing edits or removes a name event. A new name is a new event. An event whose `name` is empty takes the name away.
+- `name` is trimmed and holds at most `NAME_LIMIT` characters, 40, counted by code point so no character is cut in half. It is any script, and nothing else about it is checked. `cleanName` makes text into a name that way.
+- The name is text everywhere: on the page, in a field's value, in a label, and in anything said to a screen reader. It is never read as markup.
+- The newest edit stands, on every device. `edit` is one more than the highest the device had seen when the edit was made, and the highest stands. So an edit made after another always beats it, whatever either clock said: a clock set back, or two devices whose clocks disagree, can't bring an old name back. Two edits made on two devices that had not met carry the same count, and then the later one stands by the log's own order, `day`, then `at`, then `id`. `newestName` works it out, and every device that holds the same events picks the same one.
+- An entry that is not laid out as a name counts for nothing and is carried on like any entry this build can't read: a name with space around it or more than 40 characters, an `edit` that is no whole number from 1 to `EDIT_LIMIT`, a day or a time no clock gives. An edit at `EDIT_LIMIT`, which only an edited code holds, ties with the edits after it, and they go by the log's order.
+- `Store.name()` is the name that stands, or empty text. `Store.rename(text)` cleans the text and records the event, the way `record` does: journal first, then the document. It records nothing when that is the name already. `Store.events` never hands a name over, for any log.
+- With no account the name stays on the device and is sent nowhere. With one it goes to the server as an event like any other, as a document under `learners/{uid}/events` whose course field says `learner`. The rules in `firestore.rules` did not change for it, and `tests/sync/rules.emulator.ts` holds that they take it. Signing out leaves it on the device. Deleting the account deletes it from the server with every other event, and leaves it on the device.
+- Nothing else reads the name: no report carries it, and no page but You shows it.
+
+`tests/core/name.test.ts` holds the rules, `tests/store/name.test.ts` the store's side, two devices and a backup code among it, and `tests/account/session.test.ts` the account's. `tests/fixtures/progress/2026-12-named` holds saved progress with a name as the build of its day wrote it, and `tests/progress/lineage.test.ts` reads the name from it under every later build.
+
 ## The storage document
 
 File: `storage.ts`.
 
 ```json
-{ "version": 1, "courses": { "theory": { "events": [] } } }
+{ "version": 1, "courses": { "theory": { "events": [] }, "learner": { "events": [] } } }
 ```
 
-- The document is keyed by course and holds events. Nothing worked out from events is stored: no streak, no freeze count, no attempts. Two tabs then have nothing to disagree about except which events exist, and merging settles that.
+- The document is keyed by course and holds events. `learner` is the one key that is no course: the log of the learner's name. Nothing worked out from events is stored: no streak, no freeze count, no attempts, and no name apart from its events. Two tabs then have nothing to disagree about except which events exist, and merging settles that.
 - Merging two documents is the union of their events by `id`. Events never change, so where both sides hold an ID either copy will do. Merging the same document twice changes nothing.
 - A merge keeps what it doesn't understand: a course this build has never heard of, and an event whose `type` it doesn't know. An older tab must not erase what a newer one wrote. A build from before step 8 keeps a `start` this way, and reads the run's list the older way. The stored text carries those events through every write, and `Store.events` leaves them out, so the rules only ever see the three types they know.
 - An entry of a known type that isn't laid out as that type, such as an answer with no day or a lesson run with no lesson, is carried the same way and left out the same way. So is one whose day is outside 1970 to 2999 or whose `at` is past what a `Date` holds, which no phone's clock gives and only an edited code can: a streak counted from the year 100 would take seconds, and 9999-12-31 has no day after it. Such a day doesn't count toward today either. An entry with no `id` can't be merged, and it is dropped.
@@ -193,6 +215,8 @@ The journal narrows this further. Two tabs that each record before either starts
 A subscriber that throws stops nothing. The other subscribers are still called, the write still starts, and the error goes to `onError`, which by default throws it again from a timer so the page's own error handling sees it.
 
 The code is in `src/store`: `createStore` takes the backend, the clock, and the locks, and `openWebStore` wires the browser's own. `openWebStore` takes another clock in place of the device's, for a scripted run that moves the date.
+
+`name` and `rename` are the learner's name, above. `rename` is the one other way an event is recorded, and it goes the way `record` goes.
 
 `carried` and `merge` are for sync. `carried` hands over every stored event of every course as it was stored, the ones this build can't read among them, so a newer build's events reach the learner's other devices. `merge` takes events from elsewhere by ID, the way `restore` takes a code: it reads them as a stored document is read, leaves out an entry with no ID or no course, saves the rest, and says how many were new. Called while a write has failed, it tries the write again, so events it was handed before and holds only in the page get saved.
 
@@ -283,19 +307,20 @@ Signing in and syncing:
 What a learner sees:
 
 - The words are in `src/offer/words.ts`, and every screen that says anything about an account takes them from there. None of them says "sync": a learner saves progress to an account, or has it only on this iPhone, which the site calls this browser. `tests/offer/words.test.ts` holds that.
-- With no account, the You page leads with the push: a heading, one line that says progress is saved only here, and the button. The page's blocks show the numbers, so the line doesn't. The row after a lesson has no blocks under it, so its line counts the learner's own lessons and streak, and counts only what there is. Either heading promises to save a streak only when there is one. The You tab wears a dot on every tab page while there is no account, while the account has a question, and while a save has kept going wrong, and at no other time. `youSays` in `src/tabs` says which, for a screen reader.
+- The You page is, from the top: the learner's name, the box for a save that keeps going wrong, a band of three numbers, the push for an account, and the earned cards. The name's row holds the name and a pencil, or "Add your name", and either opens a field in the row's place. Saving an empty field takes the name away and Escape leaves it as it was. A screen reader hears "Name saved" or "Name removed", and never the name read back. While the field is open the page is not drawn again under it, so what is typed, the keyboard, and a letter half composed all stay, and whatever changed meanwhile is drawn when the field closes. The band's streak opens the streak page and its lessons open the course. XP has no page and is no link. Nothing of an unearned tune shows among the cards.
+- With no account, the You page has the push under the band: a heading, one line that says progress is saved only here, and the button. The band shows the numbers, so the line doesn't. The row after a lesson has no blocks under it, so its line counts the learner's own lessons and streak, and counts only what there is. Either heading promises to save a streak only when there is one. The You tab wears a dot on every tab page while there is no account, while the account has a question, and while a save has kept going wrong, and at no other time. `youSays` in `src/tabs` says which, for a screen reader.
 - The offer comes after a lesson too, and is never a wall. The page of its own comes once by itself, between the page about the mastery test and the stats, for the checkpoint that wins the first section's card, and shows the newest card the learner has. After any other lesson it is one row over the stats page's Continue, with no button of its own, that opens the same page. Not now and Continue always go on, also while a sign-in is under way, so one that hangs is no wall. A sign-in from that page goes on as Not now does, and so does one made in another tab while the page is up. The row follows the account too. The checkpoint's stats leave the row out only for the pass that won the card: passed again, it is a lesson like any other.
 - A page that offers the button calls `prepare` as it opens: the You page while signed out, the offer's page, and the page for a learner who has played before.
 - The page for a learner who has played before, which the app's first page links to, never sends a learner on with no word. Signed in, it waits for the first look at the account. With progress on the device then, home shows it. With a question to answer, You asks it, and asks it in the middle of the first visit too, when there are no tabs. With nothing here, the page stays and says why: the account holds nothing, or couldn't be reached. Either way it has a way on and the backup code.
 - The question a second account is asked is the You page itself, with no header, no tab bar, and no way on but its two answers. It names what the device holds, in the learner's own numbers when there are both.
-- A save that keeps going wrong is one box on top of the You page, and nowhere else: one line, and Report it, which opens a message to the contact address with a code and the build in its subject. The code is `R` for refused or `F` for failed, and the count of days.
+- A save that keeps going wrong is one box on the You page, under the name, and nowhere else: one line, and Report it, which opens a message to the contact address with a code and the build in its subject. The code is `R` for refused or `F` for failed, and the count of days.
 - Sign out and Delete account are rows of Settings, there only while signed in. Each opens a page that says what the tap leaves and what it takes, and asks once. Both end on the You page, signed out, with Settings and the page that asked under it no more, so Back from You opens neither: the page asks the router to go back to You, with `nav.back(route)`. Where You is not under Settings, as after an address typed by hand, You takes the place of Settings and its page. You says what happened to a screen reader on arriving: Settings' own words go when it does, so it leaves them in a handoff. A page that acts on an account goes back, to Settings under it, once, when that account is signed out from under it. Settings keeps the keyboard's place when the account or the reminder changes under it.
 - An address written for About, which Settings replaced, lands on Settings: `appRoute` maps it, and each of About's pages to the page that holds what it held.
 
 One device, one account:
 
 - When sync says `other-account`, the state is `asking`, and nothing goes up or comes down until the learner answers. `join` is yes: it writes the account to `ridgesong.sync` and starts sync again. `signOut` is no. A yes is to the account that asked. If somebody else is signed in by the time it is acted on, it does nothing.
-- A device with nothing saved is never asked, however often an account comes back to it. It has nothing to add to the wrong account, so it joins. A store that couldn't read what is saved, or found a newer build's, may hold progress it can't show, and counts as having some. Whether it has anything is looked at once it is known who asks and the store has settled, since what another tab saved may still be on its way into this tab's store, which looks empty until it is in. Until then the state is `starting`, not `asking`. One thing is past this: an answer another tab put in the journal and never got into the document, because that tab closed within a moment of it. This tab never hears of a journal entry, so if that answer was all the device held, the device still looks bare here, and the answer goes to the account that joins.
+- A device with nothing saved is never asked, however often an account comes back to it. It has nothing to add to the wrong account, so it joins. A name alone is something saved, and such a device is asked. A store that couldn't read what is saved, or found a newer build's, may hold progress it can't show, and counts as having some. Whether it has anything is looked at once it is known who asks and the store has settled, since what another tab saved may still be on its way into this tab's store, which looks empty until it is in. Until then the state is `starting`, not `asking`. One thing is past this: an answer another tab put in the journal and never got into the document, because that tab closed within a moment of it. This tab never hears of a journal entry, so if that answer was all the device held, the device still looks bare here, and the answer goes to the account that joins.
 
 Signing out:
 
@@ -326,7 +351,7 @@ The server's side:
 Tests:
 
 - `tests/account/session.test.ts` runs the account against a stand-in server, in `npm run check`, with the real sync loop and a real store. `tests/account/tabs.test.ts`, `tests/account/races.test.ts`, and `tests/account/crossings.test.ts` run two tabs on storage they share, with the web's own keys, and `tests/account/web.test.ts` holds `heldAlone` and what `webAccount` hands sync on the web and in the app: the record, and the lock. `tests/account/boundaries.test.ts` holds what the folder imports, that nothing loaded with the page leads to the server, the sync loop, or Firebase, and that only a preview and a dev build are handed a server. `tests/pipeline.test.ts` holds the same of every built site.
-- `tests/account/lasting.test.ts` holds the rule for a save that keeps going wrong, and `tests/account/session.test.ts` plays it over days. `tests/offer/words.test.ts` holds every word a learner reads about an account, `tests/tabs/you-dot.test.ts` the dot, `tests/screens/account-pages.test.ts` the pages run as the host runs them, `tests/you/blocks.test.ts` the three blocks, `tests/settings/said.test.ts` Settings' rows and pages, `tests/lesson-end/offer.test.ts` the offer after a lesson, and `tests/shell/behind-you.test.ts` About's old addresses and the slide.
+- `tests/account/lasting.test.ts` holds the rule for a save that keeps going wrong, and `tests/account/session.test.ts` plays it over days. `tests/offer/words.test.ts` holds every word a learner reads about an account, `tests/tabs/you-dot.test.ts` the dot, `tests/screens/account-pages.test.ts` the pages run as the host runs them, `tests/you/blocks.test.ts` the name's row, the band, and the cards, `tests/settings/said.test.ts` Settings' rows and pages, `tests/lesson-end/offer.test.ts` the offer after a lesson, and `tests/shell/behind-you.test.ts` About's old addresses and the slide.
 - `tests/sync/auth.emulator.ts` runs the account on Firebase against the Auth and Firestore emulators with the real rules. `npm run check:accounts` drives it in two real browsers. Neither is part of `npm run check`.
 
 ## Controllers
@@ -341,7 +366,7 @@ A screen is a module with one export, `mount(el, ctx)`. It builds the screen ins
 |---|---|
 | `route` | The route this screen was mounted for, with its params. |
 | `nav` | `go`, `back`, and `href`. Routes are data. |
-| `store` | Saved progress: `today`, `events`, `record`, and `settled`, `problem`, `subscribe` for a screen that shows whether saving worked. |
+| `store` | Saved progress: `today`, `events`, `record`, the learner's `name` and `rename`, and `settled`, `problem`, `subscribe` for a screen that shows whether saving worked. |
 | `clock` | `now`, `elapsed`, and the timers `after`, `every`, `frame`. |
 | `sound` | The piano, the cues, `wake`, `awake`, `now`, `hush`, and `latency`. See Sound below. |
 | `live` | The page's one live region. |

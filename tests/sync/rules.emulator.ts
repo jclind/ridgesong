@@ -30,6 +30,15 @@ describe('the rules', () => {
     await assertSucceeds(getDocs(collection(alice, 'learners', 'alice', 'events')));
   });
 
+  it("take the learner's name as they take any event, in the log that is no course, and keep it from everyone else", async () => {
+    const name = { c: 'learner', d: day(), e: JSON.stringify({ id: 'abc', type: 'name', name: 'Sam', edit: 1, day: '2026-12-23', at: 1 }), t: serverTimestamp() };
+    await assertSucceeds(setDoc(place(as('alice'), 'alice'), name));
+    for (const db of [as('bob'), as(null)]) await assertFails(getDoc(place(db, 'alice')));
+    // A name is never changed in place either: a new name is a new event.
+    await assertFails(updateDoc(place(as('alice'), 'alice'), { e: JSON.stringify({ id: 'abc', type: 'name', name: 'Eve', edit: 1, day: '2026-12-23', at: 1 }), t: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(place(as('alice'), 'alice')));
+  });
+
   it('keep every other account, and nobody signed in, out of them', async () => {
     await assertSucceeds(setDoc(place(as('alice'), 'alice'), good()));
     for (const db of [as('bob'), as(null)]) {

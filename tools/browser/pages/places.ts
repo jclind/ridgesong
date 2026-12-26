@@ -197,8 +197,8 @@ window.provePlaces = async () => {
     tap('#back');
     await wait(60);
     const backAt = at();
-    // The streak's block on You opens the streak page, as home's chip does.
-    await follow('.block99[href="#/streak"]');
+    // The streak's number on You opens the streak page, as home's chip does.
+    await follow('#you-streak[href="#/streak"]');
     tap('#back');
     await wait(60);
     const again = at();

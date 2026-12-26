@@ -609,6 +609,8 @@ export interface SeedOptions {
   readonly now: number;
   /** An IANA zone. Leave it out for the device's own. */
   readonly timeZone?: string;
+  /** A name the learner gives once the state has been played. Left out, they have given none. */
+  readonly name?: string;
 }
 
 export interface Seeded {
@@ -660,6 +662,7 @@ export async function seed(name: string, options: SeedOptions): Promise<Seeded> 
     };
     const played = await createLearner({ course: options.course, clockFor, gap, tag: `seed:${state.name}:${today}`, ...zone });
     state.play(played.learner);
+    if (options.name) played.learner.store.rename(options.name);
     await played.learner.store.settled();
     const events = played.learner.events();
     const onItsDay = events.every((event) => event.day === dateOf(played.dayIndexOf(event.id) ?? -1));

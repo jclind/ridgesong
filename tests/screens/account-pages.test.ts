@@ -4,6 +4,7 @@ import type { Account, AccountResult, AccountState } from '../../src/core/accoun
 import type { Ctx, Haptics, Navigation, Sound } from '../../src/core/controller';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
+import { cleanName } from '../../src/core/name';
 import { createHandoff } from '../../src/core/handoff';
 import { webReminders } from '../../src/core/web';
 import { THEORY } from '../../src/courses';
@@ -40,6 +41,9 @@ class MiniElement {
   id = '';
   className = '';
   type = '';
+  value = '';
+  selectionStart = 0;
+  selectionEnd = 0;
   href = '';
   disabled = false;
   inert = false;
@@ -65,6 +69,13 @@ class MiniElement {
     this.htmlWrites += 1;
     this.html = value;
     this.children.length = 0;
+    // Only the name controls need parsed markup in these mount checks.
+    for (const match of value.matchAll(/<(input|form|button)[^>]*id="(name-[^"]+)"[^>]*>/g)) {
+      const node = new MiniElement(match[1] ?? '', this.ownerDocument);
+      node.id = match[2] ?? '';
+      node.value = (/value="([^"]*)"/.exec(match[0])?.[1] ?? '').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      this.append(node);
+    }
   }
 
   readonly classList = {
@@ -122,6 +133,16 @@ class MiniElement {
 
   focus(): void {
     this.ownerDocument.activeElement = this;
+  }
+
+  select(): void {
+    this.selectionStart = 0;
+    this.selectionEnd = this.value.length;
+  }
+
+  setSelectionRange(start: number, end: number): void {
+    this.selectionStart = start;
+    this.selectionEnd = end;
   }
 
   closest(selector: string): MiniElement | null {
@@ -187,6 +208,11 @@ class MiniElement {
     if (!list) this.listeners.set(type, (list = new Set()));
     list.add(listener);
     options?.signal?.addEventListener('abort', () => list.delete(listener));
+  }
+
+  emit(type: string, target: MiniElement, key = ''): void {
+    const event = { target, key, preventDefault: () => {} };
+    for (const listener of [...(this.listeners.get(type) ?? [])]) listener(event);
   }
 
   clickId(id: string): void {
@@ -290,6 +316,8 @@ function fakeStore(events = [done.warmup(day(14)), done.lesson(day(14))]): Store
     record: () => {
       throw new Error('unexpected record');
     },
+    name: () => '',
+    rename: (name) => name,
     carried: () => [],
     merge: () => Promise.resolve(0),
     backupCode: () => Promise.resolve('rs1.code'),
@@ -564,5 +592,114 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     // The old sign-in error must not reappear on the freshly signed-out You page.
     expect(el.innerHTML).not.toContain("Signing in didn't work. Try again.");
     host.dispose();
+  });
+});
+
+
+describe('editing the name on You', () => {
+  function setup(initial = 'Sam') {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };
+    const live = createLive(lines, clock);
+    const { account, set } = fakeAccount({ status: 'signed-in', id: 'alice', sync: 'ok' });
+    let name = initial;
+    const renamed: string[] = [];
+    let changed = () => {};
+    const store: Store = {
+      ...fakeStore(),
+      name: () => name,
+      rename(text) {
+        renamed.push(text);
+        name = cleanName(text);
+        changed();
+        return name;
+      },
+      subscribe(listener) { changed = listener; return () => {}; },
+    };
+    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: (to) => `#/${to.name}` }, store, clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
+    const control = (id: string) => {
+      const found = el.querySelector(`#${id}`);
+      if (!found) throw new Error(`Missing ${id}`);
+      return found;
+    };
+    const type = (text: string) => {
+      const input = control('name-field');
+      input.value = text;
+      el.emit('input', input);
+    };
+    const save = () => {
+      el.emit('submit', control('name-form'));
+      clock.advance(LIVE_GAP + 10);
+    };
+    return { doc, el, clock, lines, set, host, renamed, control, type, save, changed: (outsideName?: string) => { if (outsideName !== undefined) name = outsideName; changed(); } };
+  }
+
+  it('saves the typed text through the store and announces the kept name', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    const field = w.control('name-field');
+    expect(w.doc.activeElement).toBe(field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, 3]);
+    w.type('  Robin  ');
+    w.save();
+    expect(w.renamed).toEqual(['  Robin  ']);
+    expect(w.el.innerHTML).toContain('>Robin</h2>');
+    expect(w.lines.polite.textContent).toContain('Name saved');
+    expect(w.doc.activeElement?.id).toBe('name-edit');
+    w.host.dispose();
+  });
+
+  it('removes an empty name and returns focus to Add your name', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    w.type('');
+    w.save();
+    expect(w.renamed).toEqual(['']);
+    expect(w.lines.polite.textContent).toContain('Name removed');
+    expect(w.doc.activeElement?.id).toBe('name-add');
+    w.host.dispose();
+  });
+
+  it('says nothing when the kept name is unchanged', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    w.type('  Sam  ');
+    w.save();
+    expect(w.renamed).toEqual(['  Sam  ']);
+    expect(w.lines.polite.textContent).toBe('');
+    w.host.dispose();
+  });
+
+  it('Escape saves nothing and returns focus to the row', () => {
+    for (const initial of ['Sam', '']) {
+      const w = setup(initial);
+      w.el.clickId(initial ? 'name-edit' : 'name-add');
+      w.type('Discard this');
+      w.el.emit('keydown', w.control('name-field'), 'Escape');
+      expect(w.renamed).toEqual([]);
+      expect(w.el.innerHTML).not.toContain('name-field');
+      expect(w.doc.activeElement?.id).toBe(initial ? 'name-edit' : 'name-add');
+      w.host.dispose();
+    }
+  });
+
+  it('keeps typed text and focus through account, store, and clock redraws', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    w.type(`<b>&"' draft`);
+    w.control('name-field').setSelectionRange(2, 5);
+    w.set({ status: 'signed-in', id: 'alice', sync: 'trouble', lasting: { kind: 'refused', days: 3 } });
+    w.changed('Another name');
+    w.clock.advance(30_000);
+    expect(w.control('name-field').value).toBe(`<b>&"' draft`);
+    expect(w.doc.activeElement).toBe(w.control('name-field'));
+    expect([w.control('name-field').selectionStart, w.control('name-field').selectionEnd]).toEqual([2, 5]);
+    expect(w.renamed).toEqual([]);
+    w.save();
+    expect(w.renamed).toEqual([`<b>&"' draft`]);
+    w.host.dispose();
   });
 });

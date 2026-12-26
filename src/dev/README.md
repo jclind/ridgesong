@@ -67,7 +67,7 @@ ridgesongDev.reset()                 // back to the real date
 ridgesongDev.clear()                 // forget saved progress
 ```
 
-The address does the same before the app starts: `?seed=review-due`, `?days=3`, `?now=2026-12-25T09:00`. A state it doesn't have stops the app from starting, with the reason in the console. The date is applied first, so `?now=...&seed=...` seeds a state that ends at that moment. The hook takes those words out of the address once used, so a reload doesn't seed again.
+The address does the same before the app starts: `?seed=review-due`, `?days=3`, `?now=2026-12-25T09:00`. With `?seed=`, `?name=Sam` gives the seeded learner that name. A state it doesn't have stops the app from starting, with the reason in the console. The date is applied first, so `?now=...&seed=...` seeds a state that ends at that moment. The hook takes those words out of the address once used, so a reload doesn't seed again.
 
 The date offset is kept in `sessionStorage`. It lasts through reloads in one tab and never reaches another tab.
 
@@ -136,7 +136,8 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 
 A deploy preview always has it. Its try links, at the end of the course, open each page in each state:
 
-- You: `you` with no account, `you-in` signed in, `you-problem` with a save that has kept going wrong, `you-ask` on a device another account was saved to before, and `you-signin-fails`.
+- You: `you` with no account and no name, `you-in` signed in with a name, `you-problem` with a save that has kept going wrong, `you-ask` on a device another account was saved to before, and `you-signin-fails`.
+- You, the name and the numbers: `you-long` with a name of 31 letters, and `you-far` a year in, with a streak in the hundreds and XP in the thousands.
 - You, for other learners: `you-new` after the first visit alone, `you-one` with one lesson, `you-streak-lost`, `you-froze` with a day a freeze covered, `you-three` with three sections reached, and `you-mastered` with a foil card.
 - Settings: `settings` with no account, `settings-in` signed in, and `settings-reminder` with the app's daily reminder row. `signout`, `delete`, and `delete-fails` are the pages that ask once. `backup` is the backup code's page, `backup-new` the same with nothing saved, and `played` the page the first page's link opens, with `played-none` for an account that holds nothing and `played-away` for one that couldn't be reached.
 - After a lesson: `offer` is the page after the first section's card, and `after` the stats page with the offer's row over Continue.

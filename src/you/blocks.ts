@@ -1,58 +1,55 @@
-/**
- * The three blocks on You, each the app's own drawing of one thing and a link to the page
- * that holds the rest: two weeks of the streak's keys, the cards the learner has, and a
- * ridge for each section they have reached, with a stop inked for each lesson done.
- * Nothing here names or draws a tune that isn't earned.
- */
+/** The name, progress band, and earned cards on You. Nothing here draws an unearned tune. */
 import { cardRidge } from '../cards/ridge';
 import { ridgeNotes } from '../cards/tune';
 import type { LocalDate } from '../core/day';
 import type { ProgressEvent } from '../core/events';
+import { initialOf, NAME_LIMIT } from '../core/name';
 import type { CourseSpec } from '../engine/course';
-import { stopNotes } from '../home/ridge';
-import { firstVisitOver, lessonsDone } from '../progress/path';
+import { firstVisitOver } from '../progress/path';
+import { totalXp } from '../progress/xp';
 import { ICONS, esc } from '../shell/parts';
 import { slotsOf } from '../songbook/slots';
-import { octave } from '../streak/octave';
-import { weekSaid, weekday, weeksTo } from '../streak/weeks';
 import type { Streak } from '../tabs';
 
-const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CHEVRON = '<svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PEN = '<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l.9-3.9L14.3 2.7a1.7 1.7 0 0 1 2.4 0l.6.6a1.7 1.7 0 0 1 0 2.4L6.9 16.1z"/><path d="M12.6 4.4l3 3"/></g></svg>';
+const NOTE = '<svg width="20" height="25" viewBox="0 0 24 30" aria-hidden="true"><ellipse cx="7.5" cy="23.5" rx="5.6" ry="4.2" transform="rotate(-22 7.5 23.5)" fill="currentColor"/><path d="M12.7 21.7V3.5c.9 4.8 7.4 5.4 5.9 11.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const num = (n: number) => n.toLocaleString('en-US');
 
-interface BlockData {
+/** The name's row: the badge, then the name and its pencil, or the field that changes it, which opens holding the name. */
+export function nameRow(name: string, editing = false): string {
+  const row = name
+    ? `<div class="line98"><h2 class="name98${Array.from(name).length > 12 ? ' long98' : ''}">${esc(name)}</h2><button class="pen98" type="button" aria-label="Edit name" id="name-edit">${PEN}</button></div>`
+    : '<button class="add98" type="button" id="name-add">Add your name</button>';
+  const form = `<form class="form98" id="name-form"><input class="input98" id="name-field" aria-label="Your name" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" autocapitalize="words" maxlength="${NAME_LIMIT * 2}" value="${esc(name)}"><button class="save98" type="submit" id="name-save">Save</button></form>`;
+  return `<section class="who98" aria-label="Your name"><span class="badge98" aria-hidden="true">${name ? esc(initialOf(name)) : ICONS.you}</span>${editing ? form : row}</section>`;
+}
+
+export function progressBand({ events, streak, lessons, streakHref, courseHref }: {
+  readonly events: readonly ProgressEvent[];
+  readonly streak: Streak;
+  readonly lessons: number;
+  readonly streakHref: string;
+  readonly courseHref: string;
+}): string {
+  const tile = (kind: string, count: number, word: string, icon: string, href?: string, looks = '') => {
+    const label = `${num(count)} ${word}${href ? `. Open the ${kind === 'streak' ? 'streak' : 'course'}` : ''}`;
+    const attrs = `class="number98 ${kind}98${looks}${count === 0 ? ' zero98' : ''}" id="you-${kind}"${href ? ` href="${esc(href)}"` : ' role="group"'} aria-label="${label}"`;
+    return `<${href ? 'a' : 'div'} ${attrs}><span class="icon98">${icon}</span><b>${num(count)}</b><span class="word98">${word}</span></${href ? 'a' : 'div'}>`;
+  };
+  return `<nav class="band98" aria-label="Your progress">${tile('streak', streak.count, 'day streak', ICONS.streak, streakHref, streak.todayDone ? ' on' : streak.headStart ? ' begun63' : '')}${tile('xp', totalXp(events), 'XP', NOTE)}${tile('lessons', lessons, lessons === 1 ? 'lesson' : 'lessons', ICONS.course, courseHref)}</nav>`;
+}
+
+export function earnedCards({ events, course, today, href }: {
   readonly events: readonly ProgressEvent[];
   readonly course: CourseSpec;
   readonly today: LocalDate;
   readonly href: string;
-}
-
-const head = (icon: string, count: number, word: string, looks = ''): string =>
-  `<div class="head99${looks}"><span class="icon99">${icon}</span><b>${count}</b><span>${word}</span>${CHEVRON}</div>`;
-
-export function streakBlock({ events, today, href, streak }: Omit<BlockData, 'course'> & { readonly streak: Streak }): string {
-  const weeks = weeksTo(events, today, 2).map((week, at) => {
-    const now = at === 1;
-    return `<svg viewBox="0 0 352 ${now ? 84 : 66}" role="img" aria-label="${esc(weekSaid(week, 1 - at, now ? weekday(today) + 1 : 7))}">${octave(week, now ? { letters: true, today: weekday(today) } : {})}</svg>`;
-  }).join('');
-  return `<a class="block99" id="you-streak" href="${esc(href)}" aria-label="${streak.count} day streak. Open the streak">${head(ICONS.streak, streak.count, 'day streak', streak.todayDone ? ' on' : streak.headStart ? ' begun63' : '')}<div class="weeks99">${weeks}</div></a>`;
-}
-
-export function cardsBlock({ events, course, today, href, count }: BlockData & { readonly count: number }): string {
-  const word = count === 1 ? 'card' : 'cards';
-  const earned = count === 0 || (course.warmup && !firstVisitOver(events)) ? [] : slotsOf(events, course, today).filter((slot) => slot.kind === 'earned');
-  const shelf = earned.map((slot, at) => {
+}): string {
+  const earned = course.warmup && !firstVisitOver(events) ? [] : slotsOf(events, course, today).filter((slot) => slot.kind === 'earned');
+  const cards = earned.map((slot, at) => {
     const foil = slot.test?.mastery.state === 'mastered';
-    return `<span class="thumb57c${foil ? ' foil62' : ''}" style="--at:${at}">${cardRidge(ridgeNotes(slot), { width: 60, height: 36, radius: 0, pad: 4 })}${foil ? '<i class="gleam65"></i>' : ''}</span>`;
+    return `<a class="thumb57c card98${foil ? ' foil62' : ''}" id="you-card-${at}" href="${esc(href)}" aria-label="${esc(foil ? `${slot.title}, mastered` : slot.title)}" style="--at:${at}">${cardRidge(ridgeNotes(slot), { width: 148, height: 90, radius: 0, pad: 6 })}${foil ? '<i class="gleam65"></i>' : ''}</a>`;
   }).join('');
-  return `<a class="block99" id="you-cards" href="${esc(href)}" aria-label="${count} ${word}. Open the songbook">${head(ICONS.songbook, count, word)}${shelf ? `<div class="shelf99 f-m">${shelf}</div>` : '<p class="none99">Pass a section\'s checkpoint to win its card.</p>'}</a>`;
-}
-
-export function lessonsBlock({ events, course, href, count }: Omit<BlockData, 'today'> & { readonly count: number }): string {
-  const word = count === 1 ? 'lesson' : 'lessons';
-  const sections = course.sections.map((section) => ({ section, done: lessonsDone(events, section).size }));
-  const now = sections.find(({ section, done }) => done < section.lessons.length);
-  const reached = sections.filter((item) => item.done > 0 || item === now);
-  // A section with every lesson done is inked and filled to its far side, as its card's ridge is.
-  const trail = reached.map(({ section, done }) => cardRidge(stopNotes(section), { width: 310, height: 96, state: done >= section.lessons.length ? 'earned' : done })).join('');
-  return `<a class="block99" id="you-lessons" href="${esc(href)}" aria-label="${count} ${word}. Open the course">${head(ICONS.course, count, word)}<div class="trail99${reached.length === 1 ? ' one99' : ''}">${trail}</div></a>`;
+  return `<section class="cards98" aria-label="Earned cards"><div class="heading98"><h2>Your cards<span class="count98" aria-label="${num(earned.length)} earned">${num(earned.length)}</span></h2><a class="book98" id="you-songbook" href="${esc(href)}">Songbook ${CHEVRON}</a></div>${cards ? `<div class="owned98">${cards}</div>` : '<p class="none98">Pass a section\'s checkpoint to win its card.</p>'}</section>`;
 }

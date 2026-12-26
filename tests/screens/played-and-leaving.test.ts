@@ -232,6 +232,8 @@ function fakeStore(events = [done.warmup(day(14)), done.lesson(day(14))]): Store
     record: () => {
       throw new Error('unexpected record');
     },
+    name: () => '',
+    rename: (name) => name,
     carried: () => [],
     merge: () => Promise.resolve(0),
     backupCode: () => Promise.resolve('rs1.code'),

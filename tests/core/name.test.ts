@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { EDIT_LIMIT, NAME_LIMIT, cleanName, initialOf, isNameEvent, newestName } from '../../src/core/name';
+import type { NameEvent } from '../../src/core/name';
+
+const named = (name: string, edit: number, more: Partial<NameEvent> = {}): NameEvent => ({ type: 'name', id: `id-${name}-${edit}`, day: '2026-12-26', at: 1_000, name, edit, ...more });
+
+describe('a name as it is kept', () => {
+  it('is trimmed, and is any script', () => {
+    expect(cleanName('  Sam \n')).toBe('Sam');
+    expect(cleanName('Αλεξάνδρα')).toBe('Αλεξάνδρα');
+    expect(cleanName('山田 太郎')).toBe('山田 太郎');
+    expect(cleanName('   ')).toBe('');
+  });
+
+  it(`is cut to ${NAME_LIMIT} characters, counted so that none is cut in half, and trimmed again where the cut leaves a space`, () => {
+    expect(cleanName('a'.repeat(41))).toBe('a'.repeat(40));
+    // Each of these is two units of text and one character.
+    const long = '𝄞'.repeat(41);
+    expect(Array.from(cleanName(long))).toHaveLength(40);
+    expect(cleanName(long)).toBe('𝄞'.repeat(40));
+    expect(cleanName(`${'a'.repeat(39)} b`)).toBe('a'.repeat(39));
+  });
+
+  it('is nothing when it is no text', () => {
+    for (const odd of [null, undefined, 5, {}, ['Sam']]) expect(cleanName(odd)).toBe('');
+  });
+
+  it('has a first letter, in capitals, whatever the script', () => {
+    expect(initialOf('sam')).toBe('S');
+    expect(initialOf('  émile')).toBe('É');
+    expect(initialOf('𝄞 clef')).toBe('𝄞');
+    expect(initialOf('山田')).toBe('山');
+    expect(initialOf('')).toBe('');
+  });
+});
+
+describe('a stored entry that is a name', () => {
+  it('is one laid out as a name, and an empty name is one: it takes the name away', () => {
+    expect(isNameEvent(named('Sam', 1))).toBe(true);
+    expect(isNameEvent(named('', 2))).toBe(true);
+    expect(isNameEvent(named('a'.repeat(40), EDIT_LIMIT))).toBe(true);
+  });
+
+  it('is not one with a name too long, with space around it, or that is no text', () => {
+    for (const name of ['a'.repeat(41), ' Sam', 'Sam ', 5, null, undefined, ['Sam'], { name: 'Sam' }]) expect(isNameEvent({ ...named('x', 1), name }), JSON.stringify(name)).toBe(false);
+  });
+
+  it('is not one with an edit that is no count, a day or a time no clock gives, no ID, or another type', () => {
+    for (const edit of [0, -1, 1.5, EDIT_LIMIT + 1, Number.MAX_SAFE_INTEGER, Infinity, NaN, '2', null, undefined]) expect(isNameEvent({ ...named('Sam', 1), edit }), String(edit)).toBe(false);
+    for (const day of ['0100-01-01', '9999-12-31', '2026-13-01', 'today', 20261226, undefined]) expect(isNameEvent({ ...named('Sam', 1), day }), String(day)).toBe(false);
+    for (const at of [9e15, -9e15, NaN, '1000', undefined]) expect(isNameEvent({ ...named('Sam', 1), at }), String(at)).toBe(false);
+    expect(isNameEvent({ ...named('Sam', 1), id: '' })).toBe(false);
+    expect(isNameEvent({ ...named('Sam', 1), type: 'answer' })).toBe(false);
+    for (const odd of [null, undefined, 'name', 5, []]) expect(isNameEvent(odd)).toBe(false);
+  });
+});
+
+describe('the name that stands', () => {
+  it('is none in a log with no name', () => {
+    expect(newestName([])).toBeNull();
+    expect(newestName([{ id: 'a', type: 'answer' }, { id: 'b', type: 'name', name: ' not laid out ' }])).toBeNull();
+  });
+
+  it('is the highest edit, whatever the clocks said and whatever order the entries are in', () => {
+    const [first, second] = [named('Sam', 1, { at: 9_000, day: '2026-12-30' }), named('Samantha', 2, { at: 1_000, day: '2026-12-01' })];
+    expect(newestName([first, second])?.name).toBe('Samantha');
+    expect(newestName([second, first])?.name).toBe('Samantha');
+  });
+
+  it('is, of two edits made apart with the same count, the later by day, then by clock, then by ID, the same on every device', () => {
+    const here = named('Sam', 2, { id: 'a', at: 5_000 });
+    for (const [there, wins] of [
+      [named('Sami', 2, { id: 'b', at: 4_000, day: '2026-12-27' }), 'Sami'],
+      [named('Sami', 2, { id: 'b', at: 6_000 }), 'Sami'],
+      [named('Sami', 2, { id: 'b', at: 4_000 }), 'Sam'],
+      [named('Sami', 2, { id: 'b', at: 5_000 }), 'Sami'],
+    ] as const) {
+      expect(newestName([here, there])?.name).toBe(wins);
+      expect(newestName([there, here])?.name).toBe(wins);
+    }
+  });
+
+  it('can be an empty one, which is a name taken away', () => {
+    expect(newestName([named('Sam', 1), named('', 2)])?.name).toBe('');
+  });
+
+  it('passes over entries that are not laid out as a name, however high they count', () => {
+    expect(newestName([named('Sam', 1), { ...named('a'.repeat(41), 9) }, { ...named('Eve', 1), edit: Number.MAX_SAFE_INTEGER }])?.name).toBe('Sam');
+  });
+});

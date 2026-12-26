@@ -2040,27 +2040,44 @@ html[data-apple-logo] .logo99 { display: inline; }
   .go12.late:not(.ready) .keep99 { visibility: hidden; }
 }
 /* -- You: the page's own rules go between this line and the next. -- */
-.you99 { display: flex; flex-direction: column; gap: 12px; padding: 12px 0 16px; }
-.you99 > .push99, .you99 > .warn99, .you99 > .warn99 + * { margin-top: 0; }
-.block99 { display: block; padding: 16px 14px 14px; border-radius: 24px; background: var(--card); color: var(--ink); text-decoration: none; }
-.block99:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.head99 { display: flex; align-items: center; gap: 10px; margin: 0 4px 14px; min-height: 34px; }
-.head99 b { font-size: 30px; line-height: 34px; font-weight: 500; letter-spacing: -0.02em; }
-.head99 span { font-size: 17px; line-height: 24px; color: var(--muted); }
-.head99 .icon99 { width: 32px; height: 32px; display: grid; place-items: center; color: var(--ink); }
-.head99 .icon99 svg { display: block; height: 26px; width: auto; overflow: visible; }
-.head99 .icon99 .ic { height: 30px; }
-.head99.begun63 .ic .g:nth-child(-n + 2) { fill: var(--butter); stroke: var(--ink); }
-.head99.begun63 .ic .d:nth-child(4) { fill: var(--ink); }
-.head99 .go79 { margin-left: auto; color: var(--muted); }
-.weeks99 { display: grid; gap: 0; margin-bottom: -12px; }
-.weeks99 svg { display: block; width: 100%; height: auto; }
-.shelf99 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
-.trail99 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 4px; }
-.trail99.one99 { grid-template-columns: 1fr; }
-.trail99 svg.mini { display: block; width: 100%; height: auto; overflow: visible; }
-.trail99 circle { r: 6.5px; }
-.trail99.one99 circle { r: 4px; }
-.kept99 { margin: 10px 0 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; line-height: 20px; color: var(--muted); }
-.none99 { margin: 0 4px; font-size: 15px; line-height: 21px; color: var(--muted); }
+.you98 { display: flex; flex-direction: column; gap: 18px; padding: 12px 0 16px; min-width: 0; }
+.you98 > .push99, .you98 > .warn99 { margin-top: 0; }
+.you98 .warn99 a { min-height: 44px; }
+.who98 { display: flex; align-items: center; gap: 16px; min-height: 92px; padding: 4px 0; }
+.badge98 { flex: none; display: grid; place-items: center; width: 84px; height: 56px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink); font-size: 32px; line-height: 1; font-weight: 500; }
+.badge98 svg { width: 28px; height: 28px; }
+.line98 { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.name98 { margin: 0; min-width: 0; font-size: 34px; line-height: 40px; font-weight: 500; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.name98.long98 { font-size: 24px; line-height: 30px; letter-spacing: -0.01em; }
+.pen98 { flex: none; width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; background: none; color: var(--ink); }
+.add98 { min-height: 44px; min-width: 0; padding: 0; background: none; color: var(--ink); font-size: 20px; line-height: 26px; font-weight: 500; text-align: left; text-decoration: underline; text-underline-offset: 4px; }
+.form98 { display: flex; gap: 8px; min-width: 0; flex: 1; }
+.input98 { min-width: 0; flex: 1; width: 100%; height: 48px; padding: 0 14px; border: 1.5px solid var(--ink); border-radius: 14px; color: var(--ink); background: var(--paper); font: inherit; font-size: 22px; letter-spacing: -0.01em; }
+.save98 { flex: none; height: 48px; padding: 0 18px; border-radius: 24px; background: var(--ink); color: var(--paper); font-size: 16px; font-weight: 500; }
+.band98 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 16px 0 14px; background: var(--card); border-radius: 20px; }
+.number98 { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; min-height: 44px; color: var(--ink); text-decoration: none; }
+.number98 + .number98 { border-left: 1px solid #d0cfc6; }
+.number98 b { font-size: clamp(24px, 6.15vw, 28px); line-height: 32px; font-weight: 500; letter-spacing: -0.02em; }
+.icon98 { display: grid; place-items: center; height: 26px; }
+.icon98 svg { height: 24px; width: auto; }
+.icon98 .ic { height: 26px; }
+.word98 { color: var(--muted); font-size: 13px; line-height: 20px; }
+.xp98 .icon98, .xp98 b { color: var(--xp); }
+.zero98 .icon98, .zero98 b { color: var(--muted); }
+.streak98.begun63 .ic .g:nth-child(-n + 2) { fill: var(--butter); stroke: var(--ink); }
+.streak98.begun63 .ic .d:nth-child(4) { fill: var(--ink); }
+.streak98.zero98:not(.begun63):not(.on) .ic .g { fill: var(--muted); stroke: var(--muted); }
+.streak98.zero98:not(.begun63):not(.on) .ic .d { fill: var(--muted); }
+.cards98 { margin-top: 4px; min-width: 0; }
+.heading98 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.heading98 h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; letter-spacing: -0.02em; }
+.count98 { padding: 1px 10px; border-radius: 12px; background: var(--card); font-size: 15px; line-height: 22px; letter-spacing: 0; }
+.book98 { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--muted); font-size: 15px; text-decoration: none; }
+.owned98 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 14px; }
+/* The drawing sits in the middle of the card, sized by its width alone. WebKit gives a height of 100% nothing to measure in a box sized by its ratio, and the drawing ran out of the card's foot. */
+.you98 .card98 { width: 100%; height: auto; min-height: 44px; aspect-ratio: 164 / 104; border-radius: 20px; }
+.you98 .card98 svg.mini { width: 90%; height: auto; display: block; }
+.you98 .card98 .gleam65 { border-radius: 18.5px; }
+.none98 { margin: 0; font-size: 15px; line-height: 21px; color: var(--muted); }
+.you98 :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* -- end of You -- */

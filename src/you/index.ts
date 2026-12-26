@@ -1,7 +1,7 @@
 /**
  * You, the fourth tab: what the learner has, in the app's own drawings, and the way to an
- * account that keeps it. With no account it leads with the push to make one. With one whose
- * saves keep going wrong, it leads with the one box that says so. A second account is asked
+ * account that keeps it. The name comes first, then a lasting problem, the progress band,
+ * the push for an account, and the earned cards. A second account is asked
  * its question here, alone on the page, before it takes what the device holds.
  */
 import type { Ctx, Mount } from '../core/controller';
@@ -9,12 +9,12 @@ import type { Handoff } from '../core/handoff';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf } from '../offer/saved';
-import { ASK_NO, ASK_YES, SIGNED_IN, askLine, askTitle, offersAccount, onlyLine, problemLine, pushHead, reportHref } from '../offer/words';
+import { ASK_NO, ASK_YES, askLine, askTitle, offersAccount, onlyLine, problemLine, pushHead, reportHref } from '../offer/words';
 import type { Place } from '../offer/words';
 import { esc, pill, round } from '../shell/parts';
 import type { AppRoute, YouRoute } from '../shell/routes';
 import { addTabs, keepFocus, streakNow, testWaiting, toFirstVisit, watchTab, youSays } from '../tabs';
-import { cardsBlock, lessonsBlock, streakBlock } from './blocks';
+import { earnedCards, nameRow, progressBand } from './blocks';
 
 export interface YouOptions {
   readonly course: CourseSpec;
@@ -40,6 +40,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     // A learner in the middle of the first visit has no tabs yet, unless there is a question to answer first.
     if (!questioned() && toFirstVisit(ctx, course)) return () => {};
     const doc = el.ownerDocument;
+    /** True while the name's field is open. The page is not drawn again under it: what is typed, the keyboard, and a letter half composed all stay. */
+    let editing = false;
     let signing = false;
     let acting = false;
     let asking = false;
@@ -52,6 +54,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       const saved = savedOf(ctx, course);
       const question = state.status === 'signed-in' && state.sync === 'asking';
       if (question) {
+        // The question takes the whole page, the name's field with it.
+        editing = false;
         const title = askTitle(place);
         const line = askLine(saved, place);
         const key = JSON.stringify(['asking', title, line, acting]);
@@ -69,11 +73,13 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       // The question answered, a learner who came here from the first visit goes back to it.
       if (asking && toFirstVisit(ctx, course)) return;
       asking = false;
+      // Whatever changed while the field is open is drawn when it closes.
+      if (editing && el.querySelector('#name-field')) return;
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();
       const push = offersAccount(state) ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${failed ? `<p class="said79 bad" id="said">${esc(failed)}</p>` : ''}</section>` : '';
       const problem = state.status === 'signed-in' && state.lasting ? `<div class="warn99" role="status"><p>${esc(problemLine(place))}</p><a id="report" href="${esc(reportHref(contact, state.lasting, build))}">Report it</a></div>` : '';
-      const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you99">${push || problem}${streakBlock({ events, today, streak: streakNow(ctx, course), href: ctx.nav.href({ name: 'streak' }) })}${cardsBlock({ events, today, course, count: saved.cards, href: ctx.nav.href({ name: 'songbook' }) })}${lessonsBlock({ events, course, count: saved.lessons, href: ctx.nav.href({ name: 'course' }) })}${state.status === 'signed-in' ? `<p class="kept99">${SIGNED_IN}</p>` : ''}</div>`;
+      const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}</div>`;
       // The tab bar's star and dot are part of what is drawn.
       const key = JSON.stringify([page, youSays(state), testWaiting(ctx, course)]);
       if (key === drawn) return;
@@ -97,6 +103,14 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     });
     el.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('#name-edit') || target?.closest('#name-add')) {
+        editing = true;
+        redraw();
+        const input = el.querySelector<HTMLInputElement>('#name-field');
+        input?.focus();
+        input?.select();
+        return;
+      }
       const join = target?.closest('#join');
       if (!join && !target?.closest('#signout')) return;
       const state = ctx.account.state();
@@ -108,6 +122,28 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
         acting = false;
         redraw();
       });
+    }, { signal: ctx.signal });
+    /** Closes the field and puts the keyboard's place on whatever opens it again. */
+    const finishName = () => {
+      editing = false;
+      redraw();
+      el.querySelector<HTMLElement>(ctx.store.name() ? '#name-edit' : '#name-add')?.focus();
+    };
+    el.addEventListener('submit', (event) => {
+      if (!(event.target instanceof Element) || event.target.id !== 'name-form') return;
+      event.preventDefault();
+      if (!editing) return;
+      const before = ctx.store.name();
+      const kept = ctx.store.rename(el.querySelector<HTMLInputElement>('#name-field')?.value ?? before);
+      finishName();
+      // Said only for a name that changed: the name itself is the learner's own words, and is not read back.
+      if (kept !== before) ctx.live.say(kept ? 'Name saved' : 'Name removed');
+    }, { signal: ctx.signal });
+    el.addEventListener('keydown', (event) => {
+      // While a letter is being composed, Escape belongs to the keyboard that composes it.
+      if (!editing || event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      finishName();
     }, { signal: ctx.signal });
     redraw();
     const stopTab = watchTab(el, ctx, refresh);

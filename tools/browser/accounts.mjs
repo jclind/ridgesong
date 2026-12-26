@@ -88,8 +88,8 @@ async function device(url) {
   };
   const stored = (key) => tab.evaluate('return localStorage.getItem(args)', key);
   const keys = () => tab.evaluate('return Object.keys(localStorage).filter((key) => key.startsWith("ridgesong.sync") || key === "ridgesong.account").sort()');
-  /** The You page says who is signed in only once somebody is, and has no question to ask. */
-  const signedIn = () => until(() => has('.kept99'), 'the You page to say signed in', 20_000);
+  /** The You page is past its push only once somebody is signed in, and has no question to ask: the numbers show and the button is gone. */
+  const signedIn = () => until(async () => (await has('.band98')) && !(await has('#apple')), 'the You page to be signed in', 20_000);
   /** The page comes back to the front, as far as the page can tell. */
   const wake = () => tab.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
   return { chrome, tab, asked, text, has, click, go, stored, keys, signedIn, wake, me: await learner(tab) };

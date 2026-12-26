@@ -670,6 +670,74 @@ describe('signing out', () => {
   });
 });
 
+describe("the learner's name, with an account", () => {
+  it('stays on the device, sent nowhere, for a learner who never signs in', async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.store.rename('Sam');
+    await phone.store.settled();
+    phone.wake();
+    await rest();
+    expect(phone.loads).toMatchObject({ server: 0, sync: 0 });
+    expect(w.held('uid-alice')).toEqual([]);
+    expect(phone.store.name()).toBe('Sam');
+  });
+
+  it('goes up on signing in, comes down on a second device, and a change made there comes back', async () => {
+    const w = world();
+    const [phone, laptop] = [await device(w), await device(w)];
+    phone.store.rename('Sam');
+    await phone.account.signIn();
+    await phone.synced();
+    expect(w.held('uid-alice')).toHaveLength(1);
+    await laptop.account.signIn();
+    await until(() => laptop.store.name() === 'Sam', 'the name to reach the second device');
+    await laptop.synced();
+    // Changed there, and the first device has it the next time it comes to the front.
+    laptop.store.rename('Samantha');
+    await until(() => w.held('uid-alice').length === 2, 'the new name to go up');
+    phone.wake();
+    await until(() => phone.store.name() === 'Samantha', 'the new name to come back');
+    // Taken away on one is taken away on the other.
+    phone.store.rename('');
+    await until(() => w.held('uid-alice').length === 3, 'the empty name to go up');
+    laptop.wake();
+    await until(() => laptop.store.name() === '', 'the name to be gone from the second device');
+  });
+
+  it('stays on the device and in the account after signing out, and a change made signed out is not sent', async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.store.rename('Sam');
+    await phone.account.signIn();
+    await phone.synced();
+    await phone.account.signOut();
+    expect(phone.store.name()).toBe('Sam');
+    expect(w.held('uid-alice')).toHaveLength(1);
+    phone.store.rename('Samantha');
+    phone.wake();
+    await rest();
+    expect(w.held('uid-alice')).toHaveLength(1);
+    expect(phone.store.name()).toBe('Samantha');
+  });
+
+  it('is taken off the server with the account when the account is deleted, and stays on the device', async () => {
+    const w = world();
+    const phone = await device(w);
+    phone.store.record('theory', answer);
+    phone.store.rename('Sam');
+    await phone.account.signIn();
+    await phone.synced();
+    expect(w.held('uid-alice')).toHaveLength(2);
+    expect(await phone.account.remove()).toEqual({ ok: true });
+    expect(w.held('uid-alice')).toEqual([]);
+    expect(phone.store.name()).toBe('Sam');
+    // The answer and the name, both still here.
+    expect(phone.ids()).toHaveLength(2);
+    expect(phone.store.events('theory')).toHaveLength(1);
+  });
+});
+
 describe('a second account on one device', () => {
   const second = async () => {
     const w = world();
