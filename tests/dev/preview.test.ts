@@ -23,18 +23,31 @@ function page(word: string) {
     };
   };
   const went: string[] = [];
-  const heard: ((event: { key: string | null }) => void)[] = [];
+  /** What listens to the window, by event and in the order a browser calls them: those that asked to hear first, then the rest. */
+  type Heard = { key?: string | null; persisted?: boolean; stopImmediatePropagation(): void };
+  const heard: { name: string; first: boolean; listener: (event: Heard) => void }[] = [];
   let reloads = 0;
   const win = {
     location: { search: `?try=${word}`, pathname: '/', reload: () => void reloads++ },
     localStorage: store(),
     sessionStorage: store(),
     history: { replaceState: (_state: unknown, _title: string, address: string) => void went.push(address) },
-    addEventListener: (_name: 'storage', listener: (event: { key: string | null }) => void) => void heard.push(listener),
+    addEventListener: (name: string, listener: (event: Heard) => void, first: boolean | { capture?: boolean } = false) => void heard.push({ name, listener, first: first === true || (typeof first === 'object' && first.capture === true) }),
+  };
+  /** Hands an event to whoever listens for it, until one of them stops it. */
+  const send = (name: string, fields: { key?: string | null; persisted?: boolean }) => {
+    let stopped = false;
+    const event: Heard = { ...fields, stopImmediatePropagation: () => void (stopped = true) };
+    for (const { listener } of [...heard.filter((item) => item.name === name && item.first), ...heard.filter((item) => item.name === name && !item.first)]) {
+      if (stopped) break;
+      listener(event);
+    }
   };
   /** News of another tab's write to `key`, as the browser gives it. */
-  const told = (key: string | null) => heard.forEach((listener) => listener({ key }));
-  return { win: win as unknown as Window, at: () => went.at(-1) ?? '', told, reloads: () => reloads };
+  const told = (key: string | null) => send('storage', { key });
+  /** The page is shown: loaded, or with `kept`, put back from the browser's store of pages for Back and Forward. */
+  const shown = (kept: boolean) => send('pageshow', { persisted: kept });
+  return { win: win as unknown as Window, at: () => went.at(-1) ?? '', told, shown, reloads: () => reloads };
 }
 
 describe("a deploy preview's links", () => {
@@ -161,13 +174,56 @@ describe("a deploy preview's links", () => {
     expect(it.reloads()).toBe(0);
     it.told(REAL_KEY);
     it.told(null);
-    expect(it.reloads()).toBe(2);
+    expect(it.reloads()).toBe(1);
     // A preview with no real side stays on the stand-in whatever the link says.
     const plain = page('apple');
     await applyTry(plain.win, THEORY);
     expect((await previewServer(plain.win)()).identity.asks).toBe(false);
     // And it listens for nothing, having only the one side.
     plain.told(REAL_KEY);
+    expect(plain.reloads()).toBe(0);
+  });
+
+  it("once a page has heard the preview move to the other side, nothing else on it hears storage again: its store can't write its own progress back before the reload lands", () => {
+    const it = page('you');
+    // The store listens too, and was told to after the preview's server was made, as the entry does it.
+    const store: (string | null)[] = [];
+    previewServer(it.win, () => Promise.resolve({} as Server));
+    it.win.addEventListener('storage', (event) => void store.push(event.key));
+    it.told('ridgesong.progress');
+    expect(store).toEqual(['ridgesong.progress']);
+    // Another tab opens the real link: the key that says so changes, and then the progress it cleared.
+    it.told(REAL_KEY);
+    it.told('ridgesong.progress');
+    it.told('ridgesong.account');
+    it.told(null);
+    expect(store).toEqual(['ridgesong.progress']);
+    expect(it.reloads()).toBe(1);
+    // A preview with one side has nothing to keep apart, and stops nothing.
+    const plain = page('you');
+    const heard: (string | null)[] = [];
+    previewServer(plain.win);
+    plain.win.addEventListener('storage', (event) => void heard.push(event.key));
+    plain.told(REAL_KEY);
+    plain.told('ridgesong.progress');
+    expect(heard).toEqual([REAL_KEY, 'ridgesong.progress']);
+  });
+
+  it('a page put back by Back or Forward loads again on a preview with a real side: it may hold the other side, and heard nothing while it was away', () => {
+    const it = page('you');
+    previewServer(it.win, () => Promise.resolve({} as Server));
+    it.shown(false);
+    expect(it.reloads()).toBe(0);
+    it.shown(true);
+    expect(it.reloads()).toBe(1);
+    // And it hears no storage on its way out.
+    const store: (string | null)[] = [];
+    it.win.addEventListener('storage', (event) => void store.push(event.key));
+    it.told('ridgesong.progress');
+    expect(store).toEqual([]);
+    const plain = page('you');
+    previewServer(plain.win);
+    plain.shown(true);
     expect(plain.reloads()).toBe(0);
   });
 

@@ -171,8 +171,27 @@ export function previewServer(win: Window, real?: () => Promise<Server>): () => 
   // A page keeps the side it loaded. So when a link opened in another tab moves the preview to the other side, this page loads again
   // on it, and never signs in to a real account with the progress that link made up.
   if (real) {
-    win.addEventListener('storage', (event) => {
-      if (event.key === REAL_KEY || event.key === null) win.location.reload();
+    /** True once this page is on its way out. A reload takes a moment to land, and the page's code runs on until it does. */
+    let leaving = false;
+    const leave = () => {
+      if (leaving) return;
+      leaving = true;
+      win.location.reload();
+    };
+    // Heard before anything else on the page, and from then on nothing else hears storage at all. The link that moved the preview
+    // also changed saved progress, and a store that heard of that would write its own progress back, onto the other side.
+    win.addEventListener(
+      'storage',
+      (event) => {
+        if (!leaving && event.key !== REAL_KEY && event.key !== null) return;
+        event.stopImmediatePropagation();
+        leave();
+      },
+      true,
+    );
+    // A page the browser kept for Back or Forward heard nothing while it was away, and may hold the other side. It loads again too.
+    win.addEventListener('pageshow', (event) => {
+      if (event.persisted) leave();
     });
   }
   return () => {

@@ -10,7 +10,14 @@ import { appWay } from '../../src/account/apple-app';
 import type { AppleProof, Send } from '../../src/account/apple-app';
 import { AUTH_EMULATOR, EMULATOR_PROJECT, FIRESTORE_EMULATOR } from '../../src/account/emulator';
 import { firebaseServer } from '../../src/account/firebase';
+import type { Server } from '../../src/account/server';
+import { createAccount } from '../../src/account/session';
 import { AccountError } from '../../src/core/account';
+import type { EventDraft, Run } from '../../src/core/events';
+import { createStore } from '../../src/store/store';
+import { startSync } from '../../src/sync';
+import type { SyncDevice, SyncMemory } from '../../src/sync';
+import { fakeLocks, origin } from '../support/origin';
 
 beforeEach(async () => {
   await fetch(`${AUTH_EMULATOR}/emulator/v1/projects/${EMULATOR_PROJECT}/accounts`, { method: 'DELETE' });
@@ -77,6 +84,9 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     const alice = await it.server.identity.signIn();
     await it.server.identity.again(alice);
     expect(it.shown()).toBe(2);
+    await it.server.identity.revoke(alice);
+    // Apple is told while the account still stands, so whatever comes between this and the delete can still be put back.
+    expect(it.server.identity.current()).toBe(alice);
     await it.server.identity.remove(alice);
     expect(it.server.identity.current()).toBeNull();
     // One request, to the emulator, with the code of the second sheet and the learner's own session.
@@ -91,6 +101,8 @@ describe("the app's Sign in with Apple, on Firebase", () => {
   it('deletes nothing until the sheet has shown once more: there is no code to tell Apple with', async () => {
     const it = await phone(() => 'alice');
     const alice = await it.server.identity.signIn();
+    await expect(it.server.identity.revoke(alice)).rejects.toMatchObject({ why: 'failed' });
+    // And nobody is deleted whose way in was not told first.
     await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent).toEqual([]);
     expect(it.server.identity.current()).toBe(alice);
@@ -101,13 +113,14 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     const it = await phone(() => 'alice', { ok: false, status: 400 });
     const alice = await it.server.identity.signIn();
     await it.server.identity.again(alice);
+    await expect(it.server.identity.revoke(alice)).rejects.toMatchObject({ why: 'failed' });
     await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(await it.server.identity.confirm()).toBe(true);
     // The code was spent on the try, so nothing is sent again without a new sheet.
-    await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
+    await expect(it.server.identity.revoke(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent).toHaveLength(1);
     await it.server.identity.again(alice);
-    await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
+    await expect(it.server.identity.revoke(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent.map(({ body }) => body['token'])).toEqual(['code-2', 'code-3']);
   });
 
@@ -117,6 +130,7 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     await it.server.identity.again(alice);
     // Another tab's sign-out lands while the request is on its way.
     it.during.revoke = () => it.server.identity.signOut();
+    await it.server.identity.revoke(alice);
     await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent).toHaveLength(1);
     // The account stands: the same learner signs in to it again.
@@ -130,9 +144,88 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     const alice = await it.server.identity.signIn();
     who = 'bob';
     await expect(it.server.identity.again(alice)).rejects.toBeInstanceOf(AccountError);
-    // Nothing was proved, so nothing is deleted.
+    // Nothing was proved, so Apple is told nothing and nothing is deleted.
+    await expect(it.server.identity.revoke(alice)).rejects.toMatchObject({ why: 'failed' });
     await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent).toEqual([]);
     expect(it.server.identity.current()).toBe(alice);
   });
 });
+
+describe("deleting an account from the app, with Apple's access ended first", () => {
+  const run: Run = { kind: 'lesson', id: 'run-1', section: '1', lesson: 'chord-1' };
+  const answer: EventDraft = { type: 'answer', run, questionId: 'v1:spellChord:C:1', correct: true };
+
+  /** The account on an iPhone as the app wires it, on the emulators, counting what was erased and when Apple was told. */
+  async function app(answerFromApple: { ok: boolean; status: number }) {
+    const made = await phone(() => 'alice', answerFromApple);
+    const order: string[] = [];
+    const server: Server = {
+      ...made.server,
+      identity: { ...made.server.identity, current: made.server.identity.current },
+      erase: (account) => {
+        order.push(`erase, with ${made.sent.length} told to Apple`);
+        return made.server.erase(account);
+      },
+    };
+    const store = await createStore({ backend: origin().tab(), now: () => Date.now(), timeZone: 'America/New_York', locks: fakeLocks() });
+    const keys = new Map<string, string>();
+    const memory = (account: string): SyncMemory => ({ read: () => Promise.resolve(keys.get(`sync.${account}`) ?? null), write: (text) => Promise.resolve(void keys.set(`sync.${account}`, text)) });
+    const joined: SyncDevice & { clear(): Promise<void> } = {
+      read: () => Promise.resolve(keys.get('device') ?? null),
+      write: (account) => Promise.resolve(void keys.set('device', account)),
+      clear: () => Promise.resolve(void keys.delete('device')),
+    };
+    const account = createAccount({
+      store,
+      server: () => Promise.resolve(server),
+      sync: () => Promise.resolve({ start: (uid, remote) => startSync({ store, remote, account: uid, memory: memory(uid), device: joined, now: () => Date.now() }) }),
+      forget: (uid) => Promise.resolve(void keys.delete(`sync.${uid}`)),
+      device: joined,
+      hint: { read: () => keys.get('hint') ?? null, write: (uid) => void (uid === null ? keys.delete('hint') : keys.set('hint', uid)) },
+    });
+    const synced = async () => {
+      for (let tries = 0; tries < 300; tries++) {
+        const state = account.state();
+        if (state.status === 'signed-in' && state.sync === 'ok') return state.id;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      throw new Error(`sync is ${JSON.stringify(account.state())}`);
+    };
+    return { ...made, account, store, order, synced, heldOnServer: async (uid: string) => (await server.remote(uid).pull(null, 50)).length };
+  }
+
+  it("erases nothing when Apple can't be told: the account stands with every event still on the server, and the next try shows the sheet again", async () => {
+    const it = await app({ ok: false, status: 400 });
+    it.store.record('theory', answer);
+    it.store.record('theory', { type: 'end', run, result: 'completed' });
+    expect(await it.account.signIn()).toEqual({ ok: true });
+    const alice = await it.synced();
+    expect(await it.heldOnServer(alice)).toBe(2);
+    expect(await it.account.remove()).toEqual({ ok: false, why: 'failed' });
+    // Apple was asked, said no, and nothing had been erased by then or was erased after.
+    expect(it.sent).toHaveLength(1);
+    expect(it.order).toEqual([]);
+    expect(await it.heldOnServer(alice)).toBe(2);
+    expect(it.account.state()).toMatchObject({ status: 'signed-in', id: alice });
+    // The code was spent, so a second try shows the sheet once more.
+    const shown = it.shown();
+    await it.account.remove();
+    expect(it.shown()).toBe(shown + 1);
+    expect(it.order).toEqual([]);
+    it.account.stop();
+  });
+
+  it("tells Apple first, then erases, then deletes the user", async () => {
+    const it = await app({ ok: true, status: 200 });
+    it.store.record('theory', answer);
+    expect(await it.account.signIn()).toEqual({ ok: true });
+    const alice = await it.synced();
+    expect(await it.account.remove()).toEqual({ ok: true });
+    expect(it.order).toEqual(['erase, with 1 told to Apple']);
+    expect(it.account.state()).toEqual({ status: 'signed-out' });
+    expect(await it.server.identity.signIn()).not.toBe(alice);
+    it.account.stop();
+  });
+});
+

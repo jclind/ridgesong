@@ -16,6 +16,7 @@ export interface FakeServer extends Server {
     signIn: AccountFailure | null;
     confirm: AccountFailure | null;
     again: AccountFailure | null;
+    revoke: AccountFailure | null;
     remove: AccountFailure | null;
     removeLate: boolean;
     erase: RemoteFailure | null;
@@ -28,7 +29,7 @@ export interface FakeServer extends Server {
    */
   readonly hold: { push: Promise<void> | null; confirm: Promise<boolean> | null; erase: Promise<void> | null; settled: Promise<void> | null };
   /** How many times each was called. */
-  readonly calls: { signIn: number; confirm: number; again: number };
+  readonly calls: { signIn: number; confirm: number; again: number; revoke: number };
   /** Signs this device in or out with no call from the account, as another tab on the same session does. */
   set(uid: string | null): void;
 }
@@ -61,8 +62,8 @@ export function world() {
   function server(who: () => string): FakeServer {
     let current: string | null = null;
     const watchers = new Set<(account: string | null) => void>();
-    const fail: FakeServer['fail'] = { signIn: null, confirm: null, again: null, remove: null, removeLate: false, erase: null, signOut: false };
-    const calls = { signIn: 0, confirm: 0, again: 0 };
+    const fail: FakeServer['fail'] = { signIn: null, confirm: null, again: null, revoke: null, remove: null, removeLate: false, erase: null, signOut: false };
+    const calls = { signIn: 0, confirm: 0, again: 0, revoke: 0 };
     const hold: FakeServer['hold'] = { push: null, confirm: null, erase: null, settled: null };
     const set = (next: string | null) => {
       if (next === current) return;
@@ -135,6 +136,12 @@ export function world() {
             if (fail.again) throw new AccountError(fail.again);
             if (current !== account) throw new AccountError('failed');
           })();
+        },
+        async revoke(account) {
+          calls.revoke += 1;
+          log.push('revoke');
+          if (fail.revoke) throw new AccountError(fail.revoke);
+          if (current !== account) throw new AccountError('failed');
         },
         async remove(account) {
           log.push('remove');

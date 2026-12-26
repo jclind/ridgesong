@@ -134,6 +134,7 @@ describe('an account on Firebase', () => {
     await expect(phone.identity.remove('somebody-else')).rejects.toMatchObject({ why: 'failed' });
     expect(phone.identity.current()).toBe(alice);
     await phone.identity.again(alice);
+    await phone.identity.revoke(alice);
     await phone.identity.remove(alice);
     expect(phone.identity.current()).toBeNull();
     expect(await phone.identity.confirm()).toBe(false);
@@ -147,6 +148,7 @@ describe('an account on Firebase', () => {
     await laptop.identity.signIn();
     expect(await laptop.identity.confirm()).toBe(true);
     await phone.identity.again(alice);
+    await phone.identity.revoke(alice);
     await phone.erase(alice);
     await phone.identity.remove(alice);
     // The laptop's token is still good for up to an hour, which is why sync asks before it starts and each time the page comes back.

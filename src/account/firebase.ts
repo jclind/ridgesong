@@ -40,7 +40,7 @@ export interface Way {
   again(user: User): Promise<unknown>;
   /**
    * Tells the company the learner signed in with that this app's access is over. Apple asks
-   * it of any app that deletes an account. Called after `again` and before the account goes.
+   * it of any app that deletes an account. Called after `again` and before anything of the account is erased.
    */
   revoke?(auth: Auth): Promise<void>;
 }
@@ -87,6 +87,8 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
       throw accountError(error);
     }
   };
+  /** The account whose way in has been told that the app's access is over, since the last sign-in again. Only that account can be deleted. */
+  let told: string | null = null;
   /** The learner signed in, who has to be `account` when one is named: another tab can sign somebody else in on the same session. */
   const signedIn = (account?: string): User => {
     if (!auth.currentUser || (account !== undefined && auth.currentUser.uid !== account)) throw new AccountError('failed');
@@ -118,12 +120,20 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
         }
       },
       again: (account) => ask(async () => void (await way.again(signedIn(account)))),
+      revoke: (account) =>
+        ask(async () => {
+          signedIn(account);
+          told = null;
+          await way.revoke?.(auth);
+          told = account;
+        }),
       remove: (account) =>
         ask(async () => {
+          // Looked at here and not carried over from `revoke`: telling Apple and erasing take a while, and another tab may have signed out or signed somebody else in meanwhile. Then nothing is deleted.
           const user = signedIn(account);
-          await way.revoke?.(auth);
-          // Telling Apple takes a moment, and another tab may have signed out or signed somebody else in meanwhile. Then nothing is deleted.
-          if (auth.currentUser !== user) throw new AccountError('failed');
+          // Nor is anybody deleted whose way in was not told first, whoever calls this.
+          if (told !== account) throw new AccountError('failed');
+          told = null;
           await deleteUser(user);
         }),
     },

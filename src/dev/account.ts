@@ -159,6 +159,8 @@ export function standInServer(page: StandInPage): Server {
       again(asked) {
         return current() === asked ? Promise.resolve() : Promise.reject(new AccountError('failed'));
       },
+      // The stand-in has nobody to tell.
+      revoke: () => Promise.resolve(),
       remove(asked) {
         const fault = faults().remove;
         if (fault) return Promise.reject(new AccountError(fault));

@@ -28,7 +28,13 @@ export interface Identity {
    * for. Called inside a tap. Rejects when somebody else is signed in by then.
    */
   again(account: string): Promise<void>;
-  /** Deletes `account`, after `again`. Rejects, having deleted nothing, when it is not the account signed in: another tab may have signed somebody else in. */
+  /**
+   * Tells whoever signed the learner in that the app's access is over, with what `again` handed back. Apple asks it of
+   * any app that deletes an account. It comes before anything of the account is erased: when it rejects, nothing has
+   * changed, the account stands with all it holds, and the next try calls `again` first. A way in with nobody to tell resolves.
+   */
+  revoke(account: string): Promise<void>;
+  /** Deletes `account`, after `again` and `revoke`. Rejects, having deleted nothing, when it is not the account signed in: another tab may have signed somebody else in. */
   remove(account: string): Promise<void>;
 }
 

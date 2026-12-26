@@ -166,6 +166,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   return {
     browser,
     storeOrigin,
+    locks,
     store,
     learner,
     server: baseServer,
@@ -220,7 +221,7 @@ describe('a tab that loads, a delete that syncs first, and a session already ove
     const removing = tab1.account.remove();
     await pauseErase.arrived;
     // The hint says a change is under way: no account, and not nothing.
-    expect(browser.items.get(ACCOUNT_KEY)).toBe('~');
+    expect(browser.items.get(ACCOUNT_KEY)).toBe('~uid-alice');
     expect(sharedAuth.identity.current()).toBe('uid-alice');
 
     // While Tab 1 is mid-erase, Tab 2 opens About -> Account (calling prepare() -> load()).
@@ -619,13 +620,15 @@ describe('a tab that loads, a delete that syncs first, and a session already ove
 
     // Tab 2 heard the marker, so no sign-in starts there until the delete is over.
     expect(await tab2.account.signIn()).toEqual({ ok: false, why: 'failed' });
-    // A tab opened now finds the marker already there and can't tell it from one a dead tab left, so a sign-in does start there.
-    // While Tab 1's late delete is still in flight, it signs back in as Alice and syncs (acquiring the released SYNC_LOCK).
-    const tab3 = await openTab(w, { browser, storeOrigin, locks, who: 'alice' });
+    // A tab opened now finds the delete's mark and comes back as Alice, with nothing started for her: it waits behind the lock to look.
+    const tab3 = await openTab(w, { browser, storeOrigin, locks, who: 'alice', session: 'uid-alice' });
+    expect(tab3.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
     expect(await tab3.account.signIn()).toEqual({ ok: true });
+    expect(tab3.server.calls.signIn).toBe(0);
     await rest();
-    // The device stays held until the late delete has landed, so its sync has sent nothing and counted nothing as held.
+    // The device stays held until the late delete has landed, so no sync has sent anything or counted anything as held.
     expect(tab3.sync()).toBe('starting');
+    expect(tab3.starts).toEqual([]);
 
     lateDelete.release();
     await removing;
@@ -694,7 +697,7 @@ describe("a sign-in in one tab while another tab's change is under way", () => {
     await pauseErase.arrived;
     await rest();
     // The marker is set, and tab 2 has heard of it: nobody is signed in there, and the button shows.
-    expect(browser.items.get(ACCOUNT_KEY)).toBe('~');
+    expect(browser.items.get(ACCOUNT_KEY)).toBe('~uid-alice');
     expect(tab2.account.state()).toEqual({ status: 'signed-out' });
     return { w, browser, sharedAuth, pauseErase, tab1, tab2, removing };
   }
@@ -708,7 +711,7 @@ describe("a sign-in in one tab while another tab's change is under way", () => {
     sharedAuth.fail.signIn = null;
     // The way in was never shown, and the marker tab 1 set is still tab 1's.
     expect(sharedAuth.calls.signIn).toBe(asked);
-    expect(browser.items.get(ACCOUNT_KEY)).toBe('~');
+    expect(browser.items.get(ACCOUNT_KEY)).toBe('~uid-alice');
     pauseErase.release();
     expect(await removing).toEqual({ ok: true });
     tab1.account.stop();
@@ -731,6 +734,24 @@ describe("a sign-in in one tab while another tab's change is under way", () => {
     await until(() => w.held('uid-alice').length === 2, 'the erased events to go back to the server');
     tab1.account.stop();
     tab2.account.stop();
+  });
+
+  it('a tab opened while the delete runs comes back as the account, starts nothing, and is signed out when the delete is done', async () => {
+    const { w, browser, sharedAuth, pauseErase, tab1, removing } = await midDelete();
+    const storeOrigin = origin();
+    const tab3 = await openTab(w, { browser, storeOrigin, ...(tab1.locks ? { locks: tab1.locks } : {}), sharedServer: sharedAuth });
+    // Never a signed-out page while the account still exists, and no way to sign anybody in.
+    expect(tab3.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    expect(await tab3.account.signIn()).toEqual({ ok: true });
+    await rest();
+    expect(tab3.starts).toEqual([]);
+    expect(browser.items.get(ACCOUNT_KEY)).toBe('~uid-alice');
+    pauseErase.release();
+    expect(await removing).toEqual({ ok: true });
+    await until(() => tab3.account.state().status === 'signed-out', 'the new tab to follow the delete');
+    expect(browser.items.get(ACCOUNT_KEY) ?? null).toBeNull();
+    tab1.account.stop();
+    tab3.account.stop();
   });
 
   it('once the other tab is done, signs in as before', async () => {

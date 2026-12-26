@@ -45,6 +45,13 @@ describe('the iOS app, for Sign in with Apple', () => {
     expect(swift).toContain('cancelled ? "cancelled" : "failed"');
   });
 
+  it("keeps Capacitor's own log to a debug build, since it prints what a plugin hands back, the sign-in's token and code among it", () => {
+    // `debug` logs only in a build made for debugging, and `none` never. `production` would log in the app a learner runs.
+    const config = JSON.parse(read('capacitor.config.json')) as { loggingBehavior?: string; ios?: { loggingBehavior?: string } };
+    expect(['debug', 'none']).toContain(config.loggingBehavior);
+    expect(config.ios?.loggingBehavior ?? config.loggingBehavior).not.toBe('production');
+  });
+
   it('writes to the system log only in a debug build: a release build logs no reminder, no streak, and nothing of a sign-in', () => {
     for (const file of ['RidgeApple.swift', 'RidgeAudio.swift', 'RidgeHaptics.swift', 'RidgeReminders.swift', 'RidgeStore.swift', 'CapacitorView.swift', 'App.swift', 'AppDelegate.swift', 'SceneDelegate.swift']) {
       const lines = read(APP, file).split('\n');
