@@ -2,6 +2,7 @@
  * Every place in the app, as data. The router turns a route into an address and back, and
  * no other code builds or reads one.
  */
+import { isNewId } from '../core/events';
 import type { Route } from '../core/controller';
 
 export type HomeRoute = { readonly name: 'home' };
@@ -92,10 +93,17 @@ export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as 
 const FROM_ABOUT: Readonly<Record<string, string>> = { backup: 'backup', restore: 'backup', reminder: 'reminder', delete: 'delete' };
 
 /** Narrows a parsed address to a route the app has. Anything else is home. */
-export function appRoute(route: Route): AppRoute {
+export function appRoute(route: Route, savedRunIds: readonly string[] = []): AppRoute {
+  if (route.params) {
+    route = { ...route, params: Object.fromEntries(Object.entries(route.params).filter(([key, value]) =>
+      (key !== 'run' && key !== 'streak') || isNewId(value) || savedRunIds.includes(value),
+    )) };
+  }
   // An address kept from when there was an About page.
   if (route.name === 'about') {
-    const page = FROM_ABOUT[route.params?.['page'] ?? ''];
+    // Only a page About had. A name every object carries, such as `toString`, is none of them.
+    const asked = route.params?.['page'] ?? '';
+    const page = Object.hasOwn(FROM_ABOUT, asked) ? FROM_ABOUT[asked] : undefined;
     return page ? { name: 'settings', params: { page } } : { name: 'settings' };
   }
   if (!isRouteName(route.name)) return HOME;
