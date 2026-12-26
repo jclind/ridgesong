@@ -26,10 +26,15 @@ export interface Lasting {
 export type AccountState =
   /** This build has no accounts. A screen draws nothing about them. */
   | { readonly status: 'unavailable' }
-  | { readonly status: 'signed-out' }
+  /** `undeleted` is there after a delete that didn't finish and left nobody signed in: the account was not known to be gone. It goes at the next sign-in. */
+  | { readonly status: 'signed-out'; readonly undeleted?: true }
   | { readonly status: 'signing-in' }
-  /** `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown. */
-  | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting };
+  /**
+   * `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown.
+   * `halted` is there after a delete that stopped once Apple was told the app's access is over: the account stands, and
+   * Apple asks once more at the next sign-in. It goes when the learner deletes again or says the account stays.
+   */
+  | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting; readonly halted?: true };
 
 /** Why a sign-in or a delete didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
 export type AccountFailure = 'cancelled' | 'offline' | 'failed';
@@ -50,6 +55,12 @@ export class AccountError extends Error {
  * store is the only writer of it, and sync only adds to it.
  */
 export interface Account {
+  /**
+   * True when deleting will show the way in once more first, so the page that asks can say
+   * so. False while that is not known: the server's side loads when a learner signs in or
+   * has before, and `prepare` loads it.
+   */
+  asksAgain(): boolean;
   /** What is known now. */
   state(): AccountState;
   /**
@@ -68,6 +79,8 @@ export interface Account {
    * who they are. Progress stays on this device. Call it from a tap. Never rejects.
    */
   remove(): Promise<AccountResult>;
-  /** Calls `changed` after the state changes. Returns a function that stops it. */
+  /** The learner's word that the account stays, after a delete that stopped: `halted` goes. */
+  stay(): void;
+  /** Calls `changed` after the state or `asksAgain()` changes. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

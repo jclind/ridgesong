@@ -13,7 +13,7 @@ import type { AccountFailure } from '../core/account';
 import type { CarriedEvent } from '../core/storage';
 import type { Server } from '../account/server';
 import { LASTING_DAYS } from '../account/lasting';
-import { ACCOUNT_KEY, TROUBLE_KEY } from '../account/web';
+import { ACCOUNT_KEY, HALT_KEY, TROUBLE_KEY } from '../account/web';
 import { SYNC_DEVICE_KEY } from '../sync/memory';
 import { RemoteError } from '../sync/remote';
 import type { Entry, Remote, RemoteFailure } from '../sync/remote';
@@ -28,6 +28,8 @@ export const GONE_KEY = 'ridgesong.standin.gone';
 export const FAULTS_KEY = 'ridgesong.standin.faults';
 /** Which learner the made-up way in signs in, kept for the tab. Left out, `first`. */
 export const APPLE_KEY = 'ridgesong.standin.apple';
+/** Whether the stand-in says the way in will show once more, kept for the tab. */
+export const ASKS_KEY = 'ridgesong.standin.asks';
 /** Set for the tab once its address has asked for accounts. Until then a dev build has none, as a production build has none. */
 export const ON_KEY = 'ridgesong.standin.on';
 /** Set for the tab when the dev build runs on Firebase's emulators. */
@@ -125,6 +127,7 @@ export function standInServer(page: StandInPage): Server {
   });
   return {
     identity: {
+      asks: page.sessionStorage.getItem(ASKS_KEY) === '1',
       current,
       watch(changed) {
         watchers.add(changed);
@@ -150,12 +153,16 @@ export function standInServer(page: StandInPage): Server {
       },
       confirm() {
         const account = current();
-        if (account !== null && json<string[]>(page.localStorage.getItem(GONE_KEY), []).includes(account)) set(null);
-        return Promise.resolve(current() !== null);
+        if (account === null) return Promise.resolve('ended');
+        if (!json<string[]>(page.localStorage.getItem(GONE_KEY), []).includes(account)) return Promise.resolve('stands');
+        set(null);
+        return Promise.resolve('gone');
       },
       again(asked) {
         return current() === asked ? Promise.resolve() : Promise.reject(new AccountError('failed'));
       },
+      // The stand-in has nobody to tell, and says it told, as Apple's way does, so the pages after a delete that stops can be tried.
+      revoke: (asked) => (current() === asked ? Promise.resolve(true) : Promise.reject(new AccountError('failed'))),
       remove(asked) {
         const fault = faults().remove;
         if (fault) return Promise.reject(new AccountError(fault));
@@ -185,10 +192,11 @@ export function standInServer(page: StandInPage): Server {
  * `?server=`, or `?apple=`, and then on for the tab. `?account=off` turns them off again.
  *
  * `?account=` and a name from `STAND_IN_STATES` puts the stand-in in that state first, as a
- * preview's try link does. `?server=emulator` runs on Firebase's emulators in its place.
+ * preview's try link does. `?server=emulator` runs on Firebase's emulators in its place, and
+ * `?server=window` does with the site's own sign-in window as the way in.
  * All three words are taken out of the address.
  */
-export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server> }>): (() => Promise<Server>) | null {
+export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server>; emulatorWindowServer(): Promise<Server> }>): (() => Promise<Server>) | null {
   const page: ResetPage = win;
   const params = new URLSearchParams(win.location.search);
   const asked = params.get('server');
@@ -205,6 +213,7 @@ export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(
   if ((state !== null && state !== 'off') || asked !== null || apple !== null) page.sessionStorage.setItem(ON_KEY, '1');
   if (asked !== null) {
     if (asked === 'emulator') page.sessionStorage.setItem(EMULATOR_KEY, '1');
+    else if (asked === 'window') page.sessionStorage.setItem(EMULATOR_KEY, 'window');
     else page.sessionStorage.removeItem(EMULATOR_KEY);
   }
   if (apple !== null) page.sessionStorage.setItem(APPLE_KEY, apple);
@@ -214,12 +223,15 @@ export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(
   if (search !== win.location.search) win.history.replaceState(win.history.state, '', `${win.location.pathname}${search}${win.location.hash}`);
   if (page.sessionStorage.getItem(ON_KEY) !== '1') return null;
   const who = () => page.sessionStorage.getItem(APPLE_KEY) ?? 'first';
-  const onEmulator = page.sessionStorage.getItem(EMULATOR_KEY) === '1';
-  return onEmulator ? async () => (await emulator()).emulatorServer(who) : () => Promise.resolve(standInServer(page));
+  const onEmulator = page.sessionStorage.getItem(EMULATOR_KEY);
+  if (onEmulator === 'window') return async () => (await emulator()).emulatorWindowServer();
+  return onEmulator === '1' ? async () => (await emulator()).emulatorServer(who) : () => Promise.resolve(standInServer(page));
 }
 
 /** What a try link sets up: who is signed in as the page opens, which account the device joined before, and what goes wrong. */
 export interface StandInSetup {
+  /** True to say `again` will show the way in once more, as Apple's does. The stand-in still shows nothing. */
+  readonly asks?: boolean;
   /** True for the learner `first` already signed in. */
   readonly signedIn?: boolean;
   /** An account the device's progress joined on an earlier visit. */
@@ -227,6 +239,10 @@ export interface StandInSetup {
   readonly faults?: Faults;
   /** True for a save that has already gone wrong on enough days to be shown. With `faults.sync` it shows at once. */
   readonly lasting?: boolean;
+  /** True for a delete that stopped after Apple was told, on an earlier visit. */
+  readonly halted?: boolean;
+  /** True for a delete that didn't finish and left nobody signed in. */
+  readonly undeleted?: boolean;
 }
 
 /** A page whose `localStorage` can be listed, to clear the stand-in's keys. */
@@ -236,12 +252,15 @@ export type ResetPage = StandInPage & { readonly localStorage: Pick<Storage, 'ge
 export const STAND_IN_STATES: Readonly<Record<string, StandInSetup>> = {
   out: {},
   in: { signedIn: true },
+  asks: { signedIn: true, asks: true },
   offline: { signedIn: true, faults: { sync: 'offline' } },
   trouble: { signedIn: true, faults: { sync: 'refused' } },
   lasting: { signedIn: true, faults: { sync: 'refused' }, lasting: true },
   ask: { signedIn: true, joined: 'somebody-else' },
   'signin-fails': { faults: { signIn: 'offline' } },
   'delete-fails': { signedIn: true, faults: { remove: 'offline' } },
+  halted: { signedIn: true, halted: true },
+  undeleted: { undeleted: true },
 };
 
 /**
@@ -252,17 +271,20 @@ export function resetStandIn(page: ResetPage, setup: StandInSetup = {}): void {
   const keys: string[] = [];
   for (let index = 0; index < page.localStorage.length; index++) {
     const key = page.localStorage.key(index);
-    if (key !== null && (key === ACCOUNT_KEY || key === TROUBLE_KEY || key === SYNC_DEVICE_KEY || key.startsWith(`${SYNC_DEVICE_KEY}.`) || key.startsWith('ridgesong.standin.'))) keys.push(key);
+    if (key !== null && (key === ACCOUNT_KEY || key === TROUBLE_KEY || key === HALT_KEY || key === SYNC_DEVICE_KEY || key.startsWith(`${SYNC_DEVICE_KEY}.`) || key.startsWith('ridgesong.standin.'))) keys.push(key);
   }
   for (const key of keys) page.localStorage.removeItem(key);
-  for (const key of [FAULTS_KEY, APPLE_KEY, EMULATOR_KEY]) page.sessionStorage.removeItem(key);
+  for (const key of [FAULTS_KEY, APPLE_KEY, EMULATOR_KEY, ASKS_KEY]) page.sessionStorage.removeItem(key);
+  if (setup.asks) page.sessionStorage.setItem(ASKS_KEY, '1');
   if (setup.faults) page.sessionStorage.setItem(FAULTS_KEY, JSON.stringify(setup.faults));
   if (setup.joined) page.localStorage.setItem(SYNC_DEVICE_KEY, setup.joined);
+  if (setup.undeleted) page.localStorage.setItem(HALT_KEY, JSON.stringify({ account: standInUid(page, 'first'), left: true }));
   if (setup.signedIn) {
     const account = standInUid(page, 'first');
     page.localStorage.setItem(SESSION_KEY, account);
     page.localStorage.setItem(ACCOUNT_KEY, account);
     // Days long past: only how many there are is counted.
+    if (setup.halted) page.localStorage.setItem(HALT_KEY, JSON.stringify({ account, told: true }));
     if (setup.lasting) page.localStorage.setItem(TROUBLE_KEY, JSON.stringify({ account, kind: 'refused', days: Array.from({ length: LASTING_DAYS }, (_, day) => `2000-01-0${day + 1}`) }));
   }
 }

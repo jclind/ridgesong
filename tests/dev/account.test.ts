@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APPLE_KEY, EVENTS_PREFIX, FAULTS_KEY, SESSION_KEY, STAND_IN_STATES, devServer, resetStandIn, standInServer, standInUid } from '../../src/dev/account';
 import type { CarriedEvent } from '../../src/core/storage';
-import { ACCOUNT_KEY } from '../../src/account/web';
+import { ACCOUNT_KEY, HALT_KEY } from '../../src/account/web';
 import { SYNC_DEVICE_KEY, SYNC_PREFIX } from '../../src/sync/memory';
 
 function storage() {
@@ -28,7 +28,7 @@ describe('the stand-in for the server', () => {
     expect(server.identity.current()).toBeNull();
     expect(await server.identity.signIn()).toBe('stand-in-first');
     expect(server.identity.current()).toBe('stand-in-first');
-    expect(await server.identity.confirm()).toBe(true);
+    expect(await server.identity.confirm()).toBe('stands');
     await server.identity.signOut();
     expect(seen).toEqual(['stand-in-first', null]);
   });
@@ -96,7 +96,15 @@ describe('putting the stand-in in a state', () => {
     resetStandIn(tab, STAND_IN_STATES['offline']);
     expect(tab.localStorage.getItem(SYNC_DEVICE_KEY)).toBeNull();
     expect(JSON.parse(tab.sessionStorage.getItem(FAULTS_KEY) ?? '{}')).toEqual({ sync: 'offline' });
-    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'delete-fails', 'in', 'lasting', 'offline', 'out', 'signin-fails', 'trouble']);
+    expect(Object.keys(STAND_IN_STATES).sort()).toEqual(['ask', 'asks', 'delete-fails', 'halted', 'in', 'lasting', 'offline', 'out', 'signin-fails', 'trouble', 'undeleted']);
+    // What a delete wrote down before it stopped, for the two states that come after one.
+    resetStandIn(tab, STAND_IN_STATES['halted']);
+    expect(JSON.parse(tab.localStorage.getItem(HALT_KEY) ?? 'null')).toEqual({ account: 'stand-in-first', told: true });
+    resetStandIn(tab, STAND_IN_STATES['undeleted']);
+    expect(tab.localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(JSON.parse(tab.localStorage.getItem(HALT_KEY) ?? 'null')).toEqual({ account: 'stand-in-first', left: true });
+    resetStandIn(tab);
+    expect(tab.localStorage.getItem(HALT_KEY)).toBeNull();
   });
 });
 
@@ -108,7 +116,7 @@ describe("a dev build's server", () => {
   };
   const emulators = () => {
     const asked: string[] = [];
-    return { asked, load: () => Promise.resolve({ emulatorServer: (who: () => string) => Promise.resolve(void asked.push(who()) as never) }) };
+    return { asked, load: () => Promise.resolve({ emulatorServer: (who: () => string) => Promise.resolve(void asked.push(who()) as never), emulatorWindowServer: () => Promise.resolve(void asked.push('window') as never) }) };
   };
 
   it('is none until the address asks for accounts, so a check of the app sees it as a production build has it', () => {
@@ -137,9 +145,29 @@ describe("a dev build's server", () => {
     await devServer(emulated.win, some.load)?.();
     expect(some.asked).toEqual(['alice']);
     expect(emulated.at()).toBe('/?seed=fresh#/you');
+    // The site's own sign-in window, on the emulators.
+    const windowed = win('?server=window&seed=fresh');
+    const one = emulators();
+    await devServer(windowed.win, one.load)?.();
+    expect(one.asked).toEqual(['window']);
     // Kept for the tab, so a reload is still on the emulators as the same learner.
     await devServer({ ...emulated.win, location: { search: '', pathname: '/', hash: '' } } as unknown as Window, some.load)?.();
     expect(some.asked).toEqual(['alice', 'alice']);
+  });
+
+  it('keeps the asks state across a reload and clears it with another state', async () => {
+    const asked = win('?account=asks');
+    const load = emulators().load;
+    const first = await devServer(asked.win, load)?.();
+    expect(first?.identity.asks).toBe(true);
+    expect(first?.identity.current()).toBe('stand-in-first');
+    const later = { ...asked.win, location: { search: '', pathname: '/', hash: '' } } as unknown as Window;
+    const reloaded = await devServer(later, load)?.();
+    expect(reloaded?.identity.asks).toBe(true);
+    expect(reloaded?.identity.current()).toBe('stand-in-first');
+    await expect(reloaded?.identity.again('stand-in-first')).resolves.toBeUndefined();
+    resetStandIn(asked.tab, STAND_IN_STATES['in']);
+    expect(standInServer(asked.tab).identity.asks).toBe(false);
   });
 
   it('puts the stand-in in a named state, and stops for a name it does not have', () => {

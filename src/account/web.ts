@@ -24,6 +24,8 @@ export const ACCOUNT_KEY = 'ridgesong.account';
 export const TROUBLE_KEY = 'ridgesong.account.trouble';
 /** The account whose sign-out could not be finished, kept until it is. A page that is offline can't load the code that ends a session. */
 export const OWED_KEY = 'ridgesong.account.leaving';
+/** What a delete did before it stopped, kept until the account is deleted, signed in again, or said to stay. */
+export const HALT_KEY = 'ridgesong.account.halt';
 
 export interface WebAccountOptions {
   readonly win: Window;
@@ -87,6 +89,42 @@ export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: nu
   });
 }
 
+/**
+ * Runs `work` holding the lock `name`, and only while holding it. Where `heldAlone` runs the work anyway with no lock
+ * to wait for, this one doesn't: it says `none`, and the work never runs. It says `busy` when the lock isn't given
+ * within `wait` ms, and `ran` once the work is over. For work that is only safe when no other tab is partway through
+ * something, which a browser with no lock manager can't tell.
+ */
+export function heldBehind(locks: SyncLocks | null, name: string, wait: number, work: () => Promise<void>): Promise<'ran' | 'busy' | 'none'> {
+  if (!locks) return Promise.resolve('none');
+  return new Promise((resolve, reject) => {
+    let waiting = true;
+    const timer = setTimeout(() => {
+      if (!waiting) return;
+      waiting = false;
+      resolve('busy');
+    }, wait);
+    const go = (): Promise<void> => {
+      if (!waiting) return Promise.resolve();
+      waiting = false;
+      clearTimeout(timer);
+      return work().then(() => resolve('ran'), reject);
+    };
+    /** The lock can't be asked for. */
+    const none = () => {
+      if (!waiting) return;
+      waiting = false;
+      clearTimeout(timer);
+      resolve('none');
+    };
+    try {
+      locks.request(name, go).catch(none);
+    } catch {
+      none();
+    }
+  });
+}
+
 export function webAccount({ win, store, server, files }: WebAccountOptions): Account {
   // Reading `localStorage` itself can throw, in a browser that blocks it.
   const storage = () => win.localStorage;
@@ -111,6 +149,8 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
       return {
         start: (account, remote) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks }),
         alone: (work) => heldAlone(locks, SYNC_LOCK, LOCK_WAIT, work),
+        // Handed over only where there is a lock. The account reads its absence as nothing to wait behind, and leaves a delete's mark alone.
+        ...(locks ? { behind: (work: () => Promise<void>) => heldBehind(locks, SYNC_LOCK, LOCK_WAIT, work) } : {}),
       };
     },
     forget: (account) => forgetSyncMemory(storage, account),
@@ -118,6 +158,10 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
     owed: {
       read: () => storage().getItem(OWED_KEY),
       write: (account) => (account === null ? storage().removeItem(OWED_KEY) : storage().setItem(OWED_KEY, account)),
+    },
+    halt: {
+      read: () => storage().getItem(HALT_KEY),
+      write: (text) => (text === null ? storage().removeItem(HALT_KEY) : storage().setItem(HALT_KEY, text)),
     },
     hint: {
       read: () => storage().getItem(ACCOUNT_KEY),

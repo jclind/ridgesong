@@ -14,7 +14,7 @@ import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf, savedSaid } from '../offer/saved';
 import type { Saved } from '../offer/saved';
-import { SIGNED_IN, placeName, placeOn, removeLine, removeSaid, signOutLine } from '../offer/words';
+import { ASKS_AGAIN, SIGNED_IN, UNDELETED, placeName, placeOn, removeLine, removeSaid, signOutLine } from '../offer/words';
 import type { Place } from '../offer/words';
 import { esc, pill, pillLink, round } from '../shell/parts';
 import { HOME } from '../shell/routes';
@@ -85,8 +85,8 @@ export function footMarkup(links: readonly { readonly label: string; readonly hr
 }
 
 /** A page that asks once before it acts: what the tap leaves and takes, the button, and Cancel. `said` is what went wrong the last time. */
-export function confirmMarkup({ title, line, said = '' }: { readonly title: string; readonly line: string; readonly said?: string }): string {
-  return `<h1 class="title79">${esc(title)}</h1><p class="lead79">${esc(line)}</p><div class="two99"></div>${said ? `<p class="said79 bad" id="said">${esc(said)}</p>` : ''}`;
+export function confirmMarkup({ title, line, said = '', note = '' }: { readonly title: string; readonly line: string; readonly said?: string; readonly note?: string }): string {
+  return `<h1 class="title79">${esc(title)}</h1><p class="lead79">${esc(line)}</p>${note ? `<p class="lead79" id="asks">${esc(note)}</p>` : ''}<div class="two99"></div>${said ? `<p class="said79 bad" id="said">${esc(said)}</p>` : ''}`;
 }
 
 export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, AppRoute> {
@@ -127,6 +127,8 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     /** True while a sign-out or a delete is under way, and what the last one said went wrong. */
     let busy = false;
     let failed: string | null = null;
+    /** Whether the delete page, as drawn, says the way in will be shown once more. */
+    let noted = false;
     /** The account a page that acts on one opened for. If another tab signs somebody else in, the button is not for them. */
     const opened = ctx.account.state();
     const stillTheirs = () => {
@@ -221,7 +223,8 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         return [top(), body];
       }
       if (page === 'delete') {
-        body.innerHTML = confirmMarkup({ title: 'Delete your account?', line: removeLine(place), said: failed ?? '' });
+        noted = ctx.account.asksAgain();
+        body.innerHTML = confirmMarkup({ title: 'Delete your account?', line: removeLine(place), said: failed ?? '', note: noted ? ASKS_AGAIN : '' });
         const act = pill(doc, { label: busy ? 'Deleting' : 'Delete account', wide: true, id: 'delete' });
         act.classList.add('del99');
         two(body, act);
@@ -369,9 +372,12 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       const result = await ctx.account.remove();
       if (ctx.signal.aborted) return;
       if (result.ok) return toYou(`Account deleted. Your progress is still ${placeOn(place)}.`);
+      const now = ctx.account.state();
+      // The session ended with the delete unfinished. Nobody is signed in, and You says so by the button that signs in.
+      if (now.status === 'signed-out' && now.undeleted) return toYou(UNDELETED);
       // Signed out, or somebody else signed in, from another tab while the delete ran: there is no account here to try again on.
       if (!stillTheirs()) return away();
-      failed = removeSaid(result.why);
+      failed = removeSaid(result.why, now.status === 'signed-in' && now.halted === true);
       if (failed) ctx.live.say(failed, 'assertive');
     });
 
@@ -422,6 +428,8 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (page === 'played' && arrived()) return;
       // The account's two rows follow the account.
       if (page === undefined || page === 'played') draw();
+      // The delete page is drawn again only for its note, which can come a moment after the page when the server's side is still loading.
+      else if (page === 'delete' && ctx.account.asksAgain() !== noted) draw();
     });
     // The row's value follows the reminder, when the system's settings changed it while the app was away.
     const stopRow = page === undefined ? ctx.reminders.subscribe(draw) : () => {};

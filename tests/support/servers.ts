@@ -16,6 +16,9 @@ export interface FakeServer extends Server {
     signIn: AccountFailure | null;
     confirm: AccountFailure | null;
     again: AccountFailure | null;
+    revoke: AccountFailure | null;
+    /** True for a server that says the session is over while the account still stands. */
+    ended: boolean;
     remove: AccountFailure | null;
     removeLate: boolean;
     erase: RemoteFailure | null;
@@ -24,11 +27,11 @@ export interface FakeServer extends Server {
   /**
    * What waits. `push`: a push that reached the server commits only once this resolves, as a
    * request on a slow network does. `confirm`: the next answer to "does the account stand" is
-   * this one, when it resolves. `erase`: an erase that reached the server waits for this before it deletes anything. `settled`: an erase that fails says its requests are still on their way until this resolves.
+   * this one, when it resolves. `erase`: an erase that reached the server waits for this before it deletes anything. `settled`: an erase that fails says its requests are still on their way until this resolves. `remove`: the answer to a delete that reached the server waits for this.
    */
-  readonly hold: { push: Promise<void> | null; confirm: Promise<boolean> | null; erase: Promise<void> | null; settled: Promise<void> | null };
+  readonly hold: { push: Promise<void> | null; confirm: Promise<boolean> | null; erase: Promise<void> | null; settled: Promise<void> | null; remove: Promise<void> | null };
   /** How many times each was called. */
-  readonly calls: { signIn: number; confirm: number; again: number };
+  readonly calls: { signIn: number; confirm: number; again: number; revoke: number };
   /** Signs this device in or out with no call from the account, as another tab on the same session does. */
   set(uid: string | null): void;
 }
@@ -61,9 +64,9 @@ export function world() {
   function server(who: () => string): FakeServer {
     let current: string | null = null;
     const watchers = new Set<(account: string | null) => void>();
-    const fail: FakeServer['fail'] = { signIn: null, confirm: null, again: null, remove: null, removeLate: false, erase: null, signOut: false };
-    const calls = { signIn: 0, confirm: 0, again: 0 };
-    const hold: FakeServer['hold'] = { push: null, confirm: null, erase: null, settled: null };
+    const fail: FakeServer['fail'] = { signIn: null, confirm: null, again: null, revoke: null, ended: false, remove: null, removeLate: false, erase: null, signOut: false };
+    const calls = { signIn: 0, confirm: 0, again: 0, revoke: 0 };
+    const hold: FakeServer['hold'] = { push: null, confirm: null, erase: null, settled: null, remove: null };
     const set = (next: string | null) => {
       if (next === current) return;
       current = next;
@@ -94,6 +97,7 @@ export function world() {
       calls,
       set,
       identity: {
+        asks: false,
         current: () => current,
         watch(changed) {
           watchers.add(changed);
@@ -122,10 +126,17 @@ export function world() {
           if (hold.confirm) {
             const answer = hold.confirm;
             hold.confirm = null;
-            return answer;
+            return (await answer) ? 'stands' : 'gone';
           }
-          if (current !== null && gone.has(current)) set(null);
-          return current !== null;
+          if (current === null) return 'ended';
+          // The session is over and the account is not: a token that ran out, or an account shut out.
+          if (fail.ended) {
+            set(null);
+            return 'ended';
+          }
+          if (!gone.has(current)) return 'stands';
+          set(null);
+          return 'gone';
         },
         again(account) {
           calls.again += 1;
@@ -135,12 +146,20 @@ export function world() {
             if (current !== account) throw new AccountError('failed');
           })();
         },
+        async revoke(account) {
+          calls.revoke += 1;
+          log.push('revoke');
+          if (fail.revoke) throw new AccountError(fail.revoke);
+          if (current !== account) throw new AccountError('failed');
+          return true;
+        },
         async remove(account) {
           log.push('remove');
           if (fail.remove) throw new AccountError(fail.remove);
           if (current === null || current !== account) throw new AccountError('failed');
           const uid = current;
           remove(uid);
+          if (hold.remove) await hold.remove;
           if (fail.removeLate) throw new AccountError('offline');
           set(null);
         },

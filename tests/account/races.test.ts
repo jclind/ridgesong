@@ -399,10 +399,12 @@ describe('a delete, at each of its waits', () => {
     await until(() => tab2.account.state().status === 'signed-out', 'tab2 signed out');
     await rest();
 
-    // Tab 2 heard the delete's marker, so no sign-in starts there. A tab opened now finds the marker already set, can't tell it
-    // from one a dead tab left, and does sign in: as bob, while Tab 1's confirm() is in flight.
+    // Tab 2 heard the delete's mark, so no sign-in starts there. A tab opened now finds the mark already set. These tabs have no lock
+    // to wait behind, so it can't tell a delete still running from one cut short: it falls back to signed out, and a sign-in does
+    // start there, as bob, while Tab 1's confirm() is in flight.
     expect(await tab2.account.signIn()).toEqual({ ok: false, why: 'failed' });
     const tab3 = await openTab(w, { browser, storeOrigin, who: 'bob' });
+    await until(() => tab3.account.state().status === 'signed-out', 'tab3 signed out');
     expect(await tab3.account.signIn()).toEqual({ ok: true });
     tab1.server.set('uid-bob');
     await rest();

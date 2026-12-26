@@ -19,11 +19,20 @@
  *    the device, and signs the second device out the next time it comes to the front.
  * 7. Another account that signs in on that device meets the question first, alone on the
  *    You page. No signs it out with nothing sent, and yes sends the device's progress to it.
+ * 8. The site's own Sign in with Apple, `src/account/apple.ts`, in the window it opens, with
+ *    a page of the Auth emulator's standing in for Apple's: the window asks for no scopes,
+ *    the delete page says the window will show once more, and deleting ends Apple's access
+ *    with the token that second window handed back. The emulator has no answer to that one
+ *    request, so the check answers it and reads what was sent. The page is served with the
+ *    Content-Security-Policy a build with a Firebase config gets, pointed at the emulators
+ *    where it names Firebase's own hosts, and nothing the page does is refused by it. This
+ *    step needs the internet: Firebase loads a script of Google's to hear from its window.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
+import { contentPolicy } from '../headers.ts';
 import { learner } from './learner.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
 
@@ -70,10 +79,11 @@ for (const mode of ['production', 'check']) await build({ root, mode, logLevel: 
 const [live, check] = [await serve(path.join(out, 'production')), await serve(path.join(out, 'check'))];
 
 /** A device: a Chrome with its own profile, one tab, and every address that tab has asked for. */
-async function device(url) {
+async function device(url, before) {
   const chrome = await launchChrome();
   const tab = await chrome.newTab('about:blank');
   await tab.send('Network.enable');
+  await before?.(tab);
   await tab.goto(url);
   const asked = () => tab.events.filter((event) => event.method === 'Network.requestWillBeSent').map((event) => event.params.request.url);
   const text = (selector) => tab.evaluate('return document.querySelector(args)?.textContent ?? null', selector);
@@ -94,7 +104,8 @@ async function device(url) {
   const wake = () => tab.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
   return { chrome, tab, asked, text, has, click, go, stored, keys, signedIn, wake, me: await learner(tab) };
 }
-const firebaseAsked = (urls) => urls.filter((url) => url.includes(':9099') || url.includes(':8085') || /googleapis|firebase/.test(url));
+/** What was asked of Firebase or Google: the emulators, or a host of theirs. A file of the site's own is not, whatever its name. */
+const firebaseAsked = (urls) => urls.filter((url) => url.includes(':9099') || url.includes(':8085') || /google|firebase/.test(new URL(url).hostname));
 const ids = async (who) => (await who.me.events()).map((event) => event.id).sort();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -248,12 +259,105 @@ await until(async () => (await laptop.tab.evaluate('return location.hash')) === 
   note(same(await held(bob), await ids(laptop)) && (await laptop.stored('ridgesong.sync')) === bob, "Yes joins the device to the account and sends the device's progress to it", `${(await held(bob)).length} events`);
 }
 
-const errors = [...phone.tab.errors, ...laptop.tab.errors];
+// 8. The site's own window, under the policy a build with a config is served with. Google's script host and every directive but two are
+// the real ones. Where the real policy names Firebase's hosts and the project's sign-in domain, this one names the emulators.
+const real = contentPolicy({ apiKey: 'demo', projectId: PROJECT, authDomain: `${PROJECT}.firebaseapp.com` });
+const policy = real.replace('https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com', `${AUTH} ${FIRESTORE}`).replace(`frame-src https://${PROJECT}.firebaseapp.com`, `frame-src ${AUTH}`);
+if (!policy.includes(`connect-src 'self' ${AUTH} ${FIRESTORE};`) || !policy.includes(`frame-src ${AUTH};`) || !policy.includes("script-src 'self' https://apis.google.com;")) throw new Error(`the policy is not the one this check knows: ${real}`);
+const guarded = await serve(path.join(out, 'check'), { 'content-security-policy': policy });
+/** Keeps whatever the policy refuses, from the page's first moment. */
+const refusals = (tab) => tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__refused = []; document.addEventListener("securitypolicyviolation", (event) => window.__refused.push(`${event.violatedDirective} ${event.blockedURI}`));' });
+const site = await device(`${guarded.url}/?seed=lesson-3-next&server=window#/you`, refusals);
+{
+  await until(() => site.has('#apple'), 'the button that signs in');
+  await sleep(800);
+  /** A click as a finger's, so the browser lets it open a window. */
+  const tap = (selector) => site.tab.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)}).click()`, userGesture: true });
+  const seen = new Set();
+  /** The sign-in window the page just opened, to read its address and press its buttons. */
+  const opened = async () => {
+    const target = await until(async () => (await site.chrome.send('Target.getTargets')).targetInfos.find((info) => info.type === 'page' && info.url.includes('/emulator/auth/handler') && !seen.has(info.targetId)), "the sign-in window, which needs Google's script from the internet", 30_000);
+    seen.add(target.targetId);
+    const { sessionId } = await site.chrome.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+    const run = async (expression) => (await site.chrome.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId)).result.value;
+    const press = async (selector) => {
+      await until(() => run(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), `${selector} in the sign-in window`, 20_000);
+      await run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    };
+    return { id: target.targetId, url: new URL(target.url), press, run };
+  };
+  const played = await ids(site);
+  await tap('#apple');
+  const first = await opened();
+  await first.press('.js-new-account');
+  // The emulator's page fills in somebody made up, and signs in only once it has. Its button may be drawn a moment before it listens.
+  await until(async () => {
+    await first.press('#autogen-button');
+    await sleep(300);
+    return first.run('Boolean(document.querySelector("#email-input")?.value)');
+  }, "the emulator's page to make somebody up");
+  const who = await first.run('document.querySelector("#email-input").value');
+  await first.press('#sign-in');
+  await until(async () => !(await site.chrome.send('Target.getTargets')).targetInfos.some((info) => info.targetId === first.id), 'the sign-in window to close', 30_000);
+  await site.signedIn();
+  const carol = await site.stored('ridgesong.account');
+  await until(async () => same(await held(carol), played), 'what was played to reach the server', 20_000);
+  note(first.url.searchParams.get('providerId') === 'apple.com' && !first.url.searchParams.get('scopes') && (await accounts()).includes(carol), "the site's own window signs in with Apple, asking for no scopes, and what was played goes up", `the window asked: ${[...first.url.searchParams.keys()].join(', ')}`);
+
+  await site.go('#/settings?page=delete');
+  const says = await until(() => site.text('#asks'), 'the delete page to say the window will show once more');
+  // The emulator has no answer to the request that ends Apple's access, so this answers it and keeps what was sent.
+  await site.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*accounts:revokeToken*' }] });
+  const from = site.tab.events.length;
+  let sent = null;
+  const answering = (async () => {
+    const answered = new Set();
+    while (!sent) {
+      const paused = await until(() => site.tab.events.slice(from).find((event) => event.method === 'Fetch.requestPaused' && !answered.has(event.params.requestId)), "the request that ends Apple's access", 60_000);
+      answered.add(paused.params.requestId);
+      // The browser asks first whether it may send it. The emulator answers that one itself.
+      if (paused.params.request.method !== 'POST') {
+        await site.tab.send('Fetch.continueRequest', { requestId: paused.params.requestId });
+        continue;
+      }
+      sent = { url: paused.params.request.url, body: JSON.parse(paused.params.request.postData ?? '{}') };
+      await site.tab.send('Fetch.fulfillRequest', { requestId: paused.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from('{}').toString('base64') });
+    }
+  })();
+  await tap('#delete');
+  const second = await opened();
+  // The learner the first window made up is listed, among the others. One press, once the window's page has loaded and listens, and the window closes.
+  const theirs = `[...document.querySelectorAll('.js-reuse-account')].find((item) => item.textContent.includes(${JSON.stringify(who)}))`;
+  await until(() => second.run(`document.readyState === "complete" && Boolean(${theirs})`), 'the second sign-in window to list the learner');
+  await sleep(500);
+  await second.run(`${theirs}.click()`);
+  await until(async () => !(await site.chrome.send('Target.getTargets')).targetInfos.some((info) => info.targetId === second.id), 'the second sign-in window to close', 30_000);
+  /** Says where the page stood, since a timeout alone says nothing. */
+  const stood = async (error) => {
+    console.log(`       the page: ${(await site.text('.screen'))?.slice(0, 300)}`);
+    console.log(`       asked last: ${site.asked().slice(-8).join(' | ')}`);
+    throw error;
+  };
+  await answering.catch(stood);
+  await until(async () => (await site.tab.evaluate('return location.hash')) === '#/you' && (await site.has('#apple')), 'You, with the account gone', 30_000).catch(stood);
+  await site.tab.send('Fetch.disable');
+  const refused = await site.tab.evaluate('return window.__refused ?? null');
+  note(Array.isArray(refused) && refused.length === 0, "nothing the page did, from loading to signing in to deleting, was refused by the policy a build with a config is served with", [`the policy: ${policy}`, ...(refused ?? ['the page kept no list'])]);
+  note(
+    says === 'Apple will ask you to sign in once more first.' && sent?.url.includes(':9099/') && sent.body.providerId === 'apple.com' && sent.body.tokenType === 'ACCESS_TOKEN' && typeof sent.body.token === 'string' && sent.body.token.length > 0 && typeof sent.body.idToken === 'string' && !(await accounts()).includes(carol) && same(await held(carol), []) && same(await ids(site), played),
+    "deleting says the window will show once more, shows it, ends Apple's access with the token it handed back, and removes the account and its events",
+    [`the page said: ${says}`, `sent: ${JSON.stringify({ ...sent?.body, idToken: sent?.body.idToken ? 'a session token' : undefined })}`],
+  );
+}
+
+const errors = [...phone.tab.errors, ...laptop.tab.errors, ...site.tab.errors];
 note(errors.length === 0, 'no page threw', errors);
 await phone.chrome.close();
 await laptop.chrome.close();
+await site.chrome.close();
 await live.close();
 await check.close();
+await guarded.close();
 const failed = results.filter((result) => !result.ok);
 console.log(`\n${results.length - failed.length} of ${results.length} passed`);
 process.exit(failed.length > 0 ? 1 : 0);

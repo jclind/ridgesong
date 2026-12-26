@@ -19,7 +19,7 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined; /** A name the learner has given. */ readonly named?: string }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined; /** A name the learner has given. */ readonly named?: string; /** The link for the real server's side, listed only in a preview that has one. */ readonly real?: true }[] = [
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -78,6 +78,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'You, no account', state: 'section-2-partway', word: 'you', at: '#/you' },
   { label: 'You, signed in, with a name', state: 'section-2-partway', word: 'you-in', at: '#/you', account: STAND_IN_STATES['in'], named: 'Sam' },
   { label: 'You, a save that keeps going wrong', state: 'section-2-partway', word: 'you-problem', at: '#/you', account: STAND_IN_STATES['lasting'], named: 'Sam' },
+  { label: 'You, after a delete that stopped', state: 'section-2-partway', word: 'you-halted', at: '#/you', account: STAND_IN_STATES['halted'], named: 'Sam' },
   { label: 'You, a long name', state: 'section-2-partway', word: 'you-long', at: '#/you', account: STAND_IN_STATES['in'], named: 'Alexandria Montgomery-Whitfield' },
   { label: 'You, a year in', state: 'year', word: 'you-far', at: '#/you', account: STAND_IN_STATES['in'], named: 'Sam' },
   { label: 'You, another account was here', state: 'section-2-partway', word: 'you-ask', at: '#/you', account: STAND_IN_STATES['ask'] },
@@ -93,6 +94,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Settings, with the daily reminder', state: 'section-2-partway', word: 'settings-reminder', at: '#/settings', reminder: 'granted', account: STAND_IN_STATES['in'] },
   { label: 'Sign out', state: 'section-2-partway', word: 'signout', at: '#/settings?page=signout', account: STAND_IN_STATES['in'] },
   { label: 'Delete account', state: 'section-2-partway', word: 'delete', at: '#/settings?page=delete', account: STAND_IN_STATES['in'] },
+  { label: 'Delete account, Apple asks once more', state: 'section-2-partway', word: 'delete-asks', at: '#/settings?page=delete', account: STAND_IN_STATES['asks'] },
   { label: "Delete account, it doesn't go through", state: 'section-2-partway', word: 'delete-fails', at: '#/settings?page=delete', account: STAND_IN_STATES['delete-fails'] },
   { label: 'Backup code', state: 'section-2-partway', word: 'backup', at: '#/settings?page=backup' },
   { label: 'Backup code, with nothing saved', state: 'fresh', word: 'backup-new', at: '#/settings?page=backup' },
@@ -106,7 +108,12 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Two freezes held', state: 'lesson-3-done', word: 'freezes-full', opens: 'streak-page' },
   { label: 'Daily reminder, Allow', state: 'lesson-3-done', word: 'reminder', arrives: true, opens: 'streak', reminder: 'granted' },
   { label: "Daily reminder, Don't Allow", state: 'lesson-3-done', word: 'reminder-deny', arrives: true, opens: 'streak', reminder: 'denied' },
+  // From nothing saved, so what reaches a real account is only what was played.
+  { label: 'Sign in with Apple, for real', state: 'fresh', word: 'apple', real: true },
 ];
+
+/** Set while the preview is on the real server's side. Every other link takes it away. */
+export const REAL_KEY = 'ridgesong.preview.real';
 
 /** Where a try link keeps the app's reminder it stands in, for the tab. */
 const REMINDER = 'ridgesong.preview.reminder';
@@ -157,16 +164,55 @@ export function previewReminders(win: Window): Reminders | null {
 }
 
 /**
- * The stand-in for the server's side of accounts, which every preview has: there is nothing
- * to sign in to yet, and a preview sends nothing anywhere. A try link sets it up.
+ * The server's side of accounts on a preview. It is the stand-in, which a try link sets up
+ * and which sends nothing anywhere. A preview built with a Firebase config also has `real`,
+ * Sign in with Apple itself, and is on it from its own link until any other link is opened.
  */
-export const previewServer = (win: Window): (() => Promise<Server>) => () => Promise.resolve(standInServer(win));
+export function previewServer(win: Window, real?: () => Promise<Server>): () => Promise<Server> {
+  // A page keeps the side it loaded. So when a link opened in another tab moves the preview to the other side, this page loads again
+  // on it, and never signs in to a real account with the progress that link made up.
+  /** True once this page is on its way out. A reload takes a moment to land, and the page's code runs on until it does. */
+  let leaving = false;
+  if (real) {
+    const leave = () => {
+      if (leaving) return;
+      leaving = true;
+      win.location.reload();
+    };
+    // Heard before anything else on the page, and from then on nothing else hears storage at all. The link that moved the preview
+    // also changed saved progress, and a store that heard of that would write its own progress back, onto the other side.
+    win.addEventListener(
+      'storage',
+      (event) => {
+        if (!leaving && event.key !== REAL_KEY && event.key !== null) return;
+        event.stopImmediatePropagation();
+        leave();
+      },
+      true,
+    );
+    // A page the browser kept for Back or Forward heard nothing while it was away, and may hold the other side. It loads again too.
+    win.addEventListener('pageshow', (event) => {
+      if (event.persisted) leave();
+    });
+  }
+  return () => {
+    // A page on its way out loads neither side: what it holds belongs to the side it is leaving.
+    if (leaving) return Promise.reject(new Error('this page is loading again'));
+    let asked = false;
+    try {
+      asked = win.localStorage.getItem(REAL_KEY) === '1';
+    } catch {
+      // Storage that can't be read has no link's word in it.
+    }
+    return real && asked ? real() : Promise.resolve(standInServer(win));
+  };
+}
 
 /** The word in the address that asks for one. */
 const WORD = 'try';
 
-/** The links, for the row at the end of the course. Each is an address that loads the app again. */
-export const tryLinks = (): readonly { label: string; href: string }[] => TRIES.map(({ label, state, word = state }) => ({ label, href: `./?${WORD}=${word}` }));
+/** The links, for the row at the end of the course. Each is an address that loads the app again. `real` is true in a preview that has the real server's side, and only it lists that link. */
+export const tryLinks = (real = false): readonly { label: string; href: string }[] => TRIES.filter((link) => real || !link.real).map(({ label, state, word = state }) => ({ label, href: `./?${WORD}=${word}` }));
 
 /**
  * Sets up what the address asks for, if it asks, and points the address at it. Await it
@@ -187,6 +233,11 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     if (wanted.reminder) win.sessionStorage.setItem(REMINDER, JSON.stringify({ answer: wanted.reminder, permission: 'not-asked', choice: NO_REMINDER } satisfies StoodIn));
     else win.sessionStorage.removeItem(REMINDER);
     // Every link starts from nobody signed in and nothing on the stand-in's server. Sync would bring the last link's progress back into this one's.
+    // The real server's side from its own link alone. A link's made-up progress never reaches a real account. The key is changed
+    // first, before anything of the other side is put back to nothing: a tab still open on the other side hears this, goes deaf, and
+    // writes none of its own back.
+    if (wanted.real) win.localStorage.setItem(REAL_KEY, '1');
+    else win.localStorage.removeItem(REAL_KEY);
     resetStandIn(win, wanted.account);
     const events = await tools.seed(wanted.state, wanted.named);
     const ended = events.filter((event) => event.type === 'end').at(-1);

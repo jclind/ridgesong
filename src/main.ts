@@ -7,6 +7,7 @@ import { APPLE_LOGO_MARK, showsAppleLogo } from './offer/apple';
 import { settingsMount } from './settings';
 import { youMount } from './you';
 import { firebaseConfig } from './account/config';
+import type { FirebaseConfig } from './account/config';
 import type { Server } from './account/server';
 import { webAccount } from './account/web';
 import { BUILD } from './build';
@@ -56,11 +57,18 @@ let now: (() => number) | undefined;
 let reminders: Reminders | undefined;
 let started: ((shell: Shell, store: Store) => void) | undefined;
 // Accounts and sync. A build has them when it has a server's side to load, and a learner who never signs in loads none of it.
-// A production build needs a Firebase config in its environment and a way to sign in. Sign in with Apple is the one way, and it
-// is not written yet, so a production build has no accounts today. A preview and a dev build have a stand-in to try them with.
+// A build with a Firebase config in its environment has them, with Sign in with Apple as the one way in: the system's sheet in
+// the app, and Apple's window on the site. The live site is built with no config, so it has none. A preview and a dev build
+// also have a stand-in to try them with.
 let server: (() => Promise<Server>) | undefined;
-const firebase = firebaseConfig(import.meta.env['VITE_FIREBASE_CONFIG']);
-if (firebase) console.warn('ridgesong: this build has a Firebase config and no way to sign in yet, so it has no accounts');
+let firebase: FirebaseConfig | null = null;
+// The build writes the config's own text in here, or nothing. With nothing, it drops this block, and with it every file of Firebase.
+if (import.meta.env.VITE_FIREBASE_CONFIG) {
+  const config = firebaseConfig(import.meta.env.VITE_FIREBASE_CONFIG);
+  firebase = config;
+  if (!config) console.warn('ridgesong: VITE_FIREBASE_CONFIG is not a Firebase config, so this build has no accounts');
+  else server = native ? async () => (await import('./account/apple-app')).appServer(config, native.appleSheet) : async () => (await import('./account/apple')).appleServer(config);
+}
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
 // From the Home Screen an iPhone blurs the top of the page, so the app keeps clear of it there.
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
@@ -91,12 +99,15 @@ const said = createHandoff<string>();
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
   const { applyTry, previewReminders, previewServer, tryLinks } = await import('./dev/preview');
-  server = previewServer(window);
+  // The stand-in, or Sign in with Apple itself once a link asks for it in a preview built with a Firebase config.
+  server = previewServer(window, server);
   const ended = await applyTry(window, course);
   if (ended) finished.leave(ended);
   reminders = previewReminders(window) ?? undefined;
-  checks.push(...tryLinks());
+  checks.push(...tryLinks(firebase !== null));
 }
+// A preview's build opened at any other address, as by a deploy's own permanent link, has no accounts, as before: its real side is reached only from the link that asks.
+if (import.meta.env.MODE === 'preview' && !onPreview) server = undefined;
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 // The app's pages come from the app itself, so it posts to the site, and needs no answer back.
 const sendReport = inApp ? netlifyReports((url, init) => fetch(url, { ...init, mode: 'no-cors' }), BUILD, SITE) : netlifyReports((url, init) => fetch(url, init), BUILD);
@@ -127,6 +138,7 @@ let screens: Screens = {
 if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
   const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
   // No accounts unless the address asks: the stand-in with `?account=`, or Firebase's emulators with `?server=emulator`.
+  // A dev build never signs in for real, whatever config its environment holds: it makes up progress, and the checks run it.
   server = devServer(window, () => import('./account/emulator')) ?? undefined;
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);

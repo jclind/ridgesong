@@ -9,7 +9,7 @@ import type { Handoff } from '../core/handoff';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf } from '../offer/saved';
-import { ASK_NO, ASK_YES, askLine, askTitle, offersAccount, onlyLine, problemLine, pushHead, reportHref } from '../offer/words';
+import { ASK_NO, ASK_YES, HALTED, HALTED_DELETE, HALTED_STAY, UNDELETED, askLine, askTitle, offersAccount, onlyLine, problemLine, pushHead, reportHref } from '../offer/words';
 import type { Place } from '../offer/words';
 import { esc, pill, round } from '../shell/parts';
 import type { AppRoute, YouRoute } from '../shell/routes';
@@ -77,9 +77,13 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       asking = false;
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();
-      const push = offersAccount(state) ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${failed ? `<p class="said79 bad" id="said">${esc(failed)}</p>` : ''}</section>` : '';
+      // What a sign-in said went wrong, or with nothing from one, that a delete didn't finish and left nobody signed in.
+      const beside = failed ?? (state.status === 'signed-out' && state.undeleted ? UNDELETED : null);
+      const push = offersAccount(state) ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${beside ? `<p class="said79 bad" id="said">${esc(beside)}</p>` : ''}</section>` : '';
+      // A delete that stopped after Apple was told: the account stands, and the learner says whether it stays.
+      const halted = state.status === 'signed-in' && state.halted ? `<div class="warn99" role="status"><p>${esc(HALTED)}</p><div class="acts99"><button type="button" id="stay">${esc(HALTED_STAY)}</button><a id="redelete" href="${esc(ctx.nav.href({ name: 'settings', params: { page: 'delete' } }))}">${esc(HALTED_DELETE)}</a></div></div>` : '';
       const problem = state.status === 'signed-in' && state.lasting ? `<div class="warn99" role="status"><p>${esc(problemLine(place))}</p><a id="report" href="${esc(reportHref(contact, state.lasting, build))}">Report it</a></div>` : '';
-      const under = `${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
+      const under = `${halted}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
       const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}<div class="under98">${under}</div></div>`;
       // While the name's field is open it is left as it is, with what is typed, the keyboard, and a letter half composed. What is under it is
       // still drawn, so a sign-in tapped meanwhile shows how it went. The row itself, the top row, and the tab bar wait for the field to close.
@@ -118,6 +122,11 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
         const input = el.querySelector<HTMLInputElement>('#name-field');
         input?.focus();
         input?.select();
+        return;
+      }
+      if (target?.closest('#stay')) {
+        ctx.account.stay();
+        ctx.live.say('Account kept');
         return;
       }
       const join = target?.closest('#join');
