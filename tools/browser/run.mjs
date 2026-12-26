@@ -997,7 +997,14 @@ try {
       await a.evaluate(`document.querySelector('#name-form').requestSubmit()`);
       await sleep(80);
       const named = await a.evaluate(`return document.querySelector('.name98')?.textContent ?? null`);
-      note(failed.field === 'Sam' && failed.said !== null && failed.band && signedIn.field === 'Sam' && signedIn.apple === null && signedIn.band && named === 'Sam', "with the name's field open, a sign-in that fails says so and one that works takes the push away, and the field keeps what was typed until it is saved", JSON.stringify({ failed, signedIn, named }));
+      // Pressed from the keyboard, the button gets the keyboard's place back once a sign-in that failed is over.
+      await open('lesson-3-done', '&account=signin-fails#/you', '#apple');
+      await a.evaluate(`document.querySelector('#apple').focus(); document.querySelector('#apple').click()`);
+      await until(() => a.evaluate(`return Boolean(document.querySelector('#said'))`), 'the word that signing in failed');
+      const pressed = await state();
+      // Accounts go off again for this tab. Left on, the stand-in would bring this learner's progress into every state seeded after it.
+      await open('lesson-3-done', '&account=off#/you', '.band98');
+      note(failed.field === 'Sam' && failed.focus === 'name-field' && failed.said !== null && failed.band && signedIn.field === 'Sam' && signedIn.focus === 'name-field' && signedIn.apple === null && signedIn.band && named === 'Sam' && pressed.focus === 'apple', "with the name's field open, a sign-in that fails says so and one that works takes the push away, and the field keeps the keyboard and what was typed until it is saved. A sign-in pressed from the keyboard that fails leaves the keyboard on the button", JSON.stringify({ failed, signedIn, named, pressed }));
     }
 
     // The freezes held: a rest for each one there can be beside the count, and one on each frozen day's key.

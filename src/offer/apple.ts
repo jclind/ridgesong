@@ -51,6 +51,10 @@ export function watchApple(el: HTMLElement, ctx: Pick<Ctx, 'account' | 'signal' 
       drawn(false);
       if (said) ctx.live.say(said, 'assertive');
       done(result, said);
+      // The button takes no focus while it is busy, so a press from the keyboard left the keyboard nowhere. After a sign-in that
+      // didn't go through, it is put back on the button. Focus that is somewhere, as in a field, stays there.
+      const doc = el.ownerDocument;
+      if (said && (!doc.activeElement || doc.activeElement === doc.body)) el.querySelector<HTMLElement>('#apple')?.focus({ preventScroll: true });
     });
   }, { signal: ctx.signal });
 }
