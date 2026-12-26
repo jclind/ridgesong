@@ -6,8 +6,32 @@
 import { isLocalDate } from './day';
 import type { EventStamp } from './events';
 
-/** The most characters a name holds, counted as a reader would count letters of most scripts: by code point. */
+/**
+ * The most characters a name holds, counted as a reader counts them: a letter with its accent is one, and so is a
+ * flag, a face with its skin tone, or a family. `Intl.Segmenter` says where each ends.
+ */
 export const NAME_LIMIT = 24;
+/**
+ * The most code points a name holds, whatever a reader would count. One character can be many code points, and
+ * without a ceiling twenty-four of them could be a long text.
+ */
+export const NAME_CEILING = 64;
+
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+/** The characters of a text as a reader counts them. Where the browser can't say, they are its code points. */
+export const charactersOf = (text: string): string[] => (segmenter ? Array.from(segmenter.segment(text), (part) => part.segment) : Array.from(text));
+
+/** The start of `text`: at most `NAME_LIMIT` characters and `NAME_CEILING` code points, with no character cut in half. */
+function cut(text: string): string {
+  let kept = '';
+  let points = 0;
+  for (const [count, character] of charactersOf(text).entries()) {
+    points += Array.from(character).length;
+    if (count >= NAME_LIMIT || points > NAME_CEILING) break;
+    kept += character;
+  }
+  return kept;
+}
 
 /**
  * The log a name is kept in. It is no course: it sits beside the courses in the stored
@@ -34,17 +58,14 @@ export interface NameEvent extends EventStamp {
   readonly edit: number;
 }
 
-/** A name as it is kept: trimmed, and cut to `NAME_LIMIT` characters without cutting one in half. Anything that is no text is no name. */
+/** A name as it is kept: trimmed, and cut to `NAME_LIMIT` characters, and `NAME_CEILING` code points, without cutting one in half. Anything that is no text is no name. */
 export function cleanName(text: unknown): string {
   if (typeof text !== 'string') return '';
-  return Array.from(text.trim()).slice(0, NAME_LIMIT).join('').trim();
+  return cut(text.trim()).trim();
 }
 
-/** What a field holds while a name is typed: the text as it is, spaces and all, cut to `NAME_LIMIT` characters without cutting one in half. */
-export function typedName(text: string): string {
-  const letters = Array.from(text);
-  return letters.length > NAME_LIMIT ? letters.slice(0, NAME_LIMIT).join('') : text;
-}
+/** What a field holds while a name is typed: the text as it is, spaces and all, cut the way a name is. */
+export const typedName = (text: string): string => cut(text);
 
 /** The most milliseconds from 1970 a `Date` can hold. */
 const LATEST_TIME = 8.64e15;
@@ -95,6 +116,6 @@ export function newestName(entries: readonly unknown[]): NameEvent | null {
 
 /** The name's first letter, in capitals, for the badge beside it. Empty for no name. */
 export function initialOf(name: string): string {
-  const first = Array.from(name.trim())[0];
+  const first = charactersOf(name.trim())[0];
   return first === undefined ? '' : first.toLocaleUpperCase();
 }

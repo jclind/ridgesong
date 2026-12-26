@@ -66,6 +66,13 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     };
     const widths = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
     widths?.observe(el);
+    // A font that arrives can make the name longer than its box without the box changing size, which nothing above hears.
+    const fonts = doc.fonts as FontFaceSet | undefined;
+    const fontsIn = () => {
+      if (!ctx.signal.aborted) fit();
+    };
+    fonts?.addEventListener?.('loadingdone', fontsIn);
+    void fonts?.ready?.then(fontsIn);
 
     function draw() {
       const state = ctx.account.state();
@@ -196,6 +203,7 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       stopTab();
       stopAccount();
       widths?.disconnect();
+      fonts?.removeEventListener?.('loadingdone', fontsIn);
     };
   };
 }

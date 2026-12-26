@@ -17,7 +17,7 @@ const band = (count = 12, lessons = 11, todayDone = true, headStart = false, eve
 describe('the name row', () => {
   it('shows the initial, name heading, and edit control, or the person and add control', () => {
     expect(nameRow('Sam')).toContain('aria-hidden="true">S</span>');
-    expect(nameRow('Sam')).toContain('<h2 class="name98">Sam</h2>');
+    expect(nameRow('Sam')).toContain('<h2 class="name98" dir="auto">Sam</h2>');
     expect(nameRow('Sam')).toContain('aria-label="Edit name" id="name-edit"');
     expect(nameRow('')).toContain('id="name-add">Add your name</button>');
     expect(nameRow('')).toContain('<circle cx="10"');
@@ -37,17 +37,23 @@ describe('the name row', () => {
       expect(markup).not.toContain(name);
       for (const label of markup.matchAll(/aria-label="([^"]*)"/g)) expect(label[1]).not.toContain('<');
     }
-    for (const attr of ['aria-label="Your name"', 'placeholder="Your name"', 'autocomplete="nickname"', 'enterkeyhint="done"', 'autocapitalize="words"', 'maxlength="48"']) expect(form).toContain(attr);
+    for (const attr of ['aria-label="Your name"', 'placeholder="Your name"', 'autocomplete="nickname"', 'enterkeyhint="done"', 'autocapitalize="words"', 'maxlength="128"', 'dir="auto"']) expect(form).toContain(attr);
     expect(form).toContain('id="name-save"');
   });
 
   it('draws every name large, and marks one of several words, which may wrap where one word may not', () => {
     for (const name of ['Sam', 'W'.repeat(24)]) {
-      expect(nameRow(name)).toContain('<h2 class="name98">');
+      expect(nameRow(name)).toContain('<h2 class="name98" dir="auto">');
       expect(nameRow(name)).not.toContain('long98');
     }
-    expect(nameRow('Alexandria Montgomery')).toContain('<h2 class="name98 words98">');
-    expect(nameRow('山田\u3000太郎')).toContain('<h2 class="name98 words98">');
+    expect(nameRow('Alexandria Montgomery')).toContain('<h2 class="name98 words98" dir="auto">');
+    expect(nameRow('山田\u3000太郎')).toContain('<h2 class="name98 words98" dir="auto">');
+  });
+
+  it('lets the name say which way it reads, shown and in its field, so one written right to left is cut at its end', () => {
+    const name = 'عبدالرحمن بن محمد العلي';
+    expect(nameRow(name)).toContain('<h2 class="name98 words98" dir="auto">');
+    expect(nameRow(name, true)).toContain('id="name-field" dir="auto"');
   });
 
   it('picks the size by whether the name fits its row on one line, not by a count of letters', () => {
