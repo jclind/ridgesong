@@ -57,7 +57,9 @@ public class RidgeApplePlugin: CAPPlugin, CAPBridgedPlugin {
                 case let .failure(error):
                     // Closing the sheet is not a failure, and the page says nothing about it.
                     let cancelled = (error as? ASAuthorizationError)?.code == .canceled
+                    #if DEBUG
                     NSLog("RidgeApple ended: %@", String(describing: error))
+                    #endif
                     call.reject(error.localizedDescription, cancelled ? "cancelled" : "failed", error)
                 }
             }

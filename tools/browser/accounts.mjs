@@ -23,13 +23,16 @@
  *    a page of the Auth emulator's standing in for Apple's: the window asks for no scopes,
  *    the delete page says the window will show once more, and deleting ends Apple's access
  *    with the token that second window handed back. The emulator has no answer to that one
- *    request, so the check answers it and reads what was sent. This step needs the
- *    internet: Firebase loads a script of Google's to hear from its window.
+ *    request, so the check answers it and reads what was sent. The page is served with the
+ *    Content-Security-Policy a build with a Firebase config gets, pointed at the emulators
+ *    where it names Firebase's own hosts, and nothing the page does is refused by it. This
+ *    step needs the internet: Firebase loads a script of Google's to hear from its window.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
+import { contentPolicy } from '../headers.ts';
 import { learner } from './learner.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
 
@@ -76,10 +79,11 @@ for (const mode of ['production', 'check']) await build({ root, mode, logLevel: 
 const [live, check] = [await serve(path.join(out, 'production')), await serve(path.join(out, 'check'))];
 
 /** A device: a Chrome with its own profile, one tab, and every address that tab has asked for. */
-async function device(url) {
+async function device(url, before) {
   const chrome = await launchChrome();
   const tab = await chrome.newTab('about:blank');
   await tab.send('Network.enable');
+  await before?.(tab);
   await tab.goto(url);
   const asked = () => tab.events.filter((event) => event.method === 'Network.requestWillBeSent').map((event) => event.params.request.url);
   const text = (selector) => tab.evaluate('return document.querySelector(args)?.textContent ?? null', selector);
@@ -255,8 +259,15 @@ await until(async () => (await laptop.tab.evaluate('return location.hash')) === 
   note(same(await held(bob), await ids(laptop)) && (await laptop.stored('ridgesong.sync')) === bob, "Yes joins the device to the account and sends the device's progress to it", `${(await held(bob)).length} events`);
 }
 
-// 8. The site's own window.
-const site = await device(`${check.url}/?seed=lesson-3-next&server=window#/you`);
+// 8. The site's own window, under the policy a build with a config is served with. Google's script host and every directive but two are
+// the real ones. Where the real policy names Firebase's hosts and the project's sign-in domain, this one names the emulators.
+const real = contentPolicy({ apiKey: 'demo', projectId: PROJECT, authDomain: `${PROJECT}.firebaseapp.com` });
+const policy = real.replace('https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com', `${AUTH} ${FIRESTORE}`).replace(`frame-src https://${PROJECT}.firebaseapp.com`, `frame-src ${AUTH}`);
+if (!policy.includes(`connect-src 'self' ${AUTH} ${FIRESTORE};`) || !policy.includes(`frame-src ${AUTH};`) || !policy.includes("script-src 'self' https://apis.google.com;")) throw new Error(`the policy is not the one this check knows: ${real}`);
+const guarded = await serve(path.join(out, 'check'), { 'content-security-policy': policy });
+/** Keeps whatever the policy refuses, from the page's first moment. */
+const refusals = (tab) => tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__refused = []; document.addEventListener("securitypolicyviolation", (event) => window.__refused.push(`${event.violatedDirective} ${event.blockedURI}`));' });
+const site = await device(`${guarded.url}/?seed=lesson-3-next&server=window#/you`, refusals);
 {
   await until(() => site.has('#apple'), 'the button that signs in');
   await sleep(800);
@@ -330,6 +341,8 @@ const site = await device(`${check.url}/?seed=lesson-3-next&server=window#/you`)
   await answering.catch(stood);
   await until(async () => (await site.tab.evaluate('return location.hash')) === '#/you' && (await site.has('#apple')), 'You, with the account gone', 30_000).catch(stood);
   await site.tab.send('Fetch.disable');
+  const refused = await site.tab.evaluate('return window.__refused ?? null');
+  note(Array.isArray(refused) && refused.length === 0, "nothing the page did, from loading to signing in to deleting, was refused by the policy a build with a config is served with", [`the policy: ${policy}`, ...(refused ?? ['the page kept no list'])]);
   note(
     says === 'Apple will ask you to sign in once more first.' && sent?.url.includes(':9099/') && sent.body.providerId === 'apple.com' && sent.body.tokenType === 'ACCESS_TOKEN' && typeof sent.body.token === 'string' && sent.body.token.length > 0 && typeof sent.body.idToken === 'string' && !(await accounts()).includes(carol) && same(await held(carol), []) && same(await ids(site), played),
     "deleting says the window will show once more, shows it, ends Apple's access with the token it handed back, and removes the account and its events",
@@ -344,6 +357,7 @@ await laptop.chrome.close();
 await site.chrome.close();
 await live.close();
 await check.close();
+await guarded.close();
 const failed = results.filter((result) => !result.ok);
 console.log(`\n${results.length - failed.length} of ${results.length} passed`);
 process.exit(failed.length > 0 ? 1 : 0);

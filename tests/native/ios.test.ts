@@ -45,6 +45,20 @@ describe('the iOS app, for Sign in with Apple', () => {
     expect(swift).toContain('cancelled ? "cancelled" : "failed"');
   });
 
+  it('writes to the system log only in a debug build: a release build logs no reminder, no streak, and nothing of a sign-in', () => {
+    for (const file of ['RidgeApple.swift', 'RidgeAudio.swift', 'RidgeHaptics.swift', 'RidgeReminders.swift', 'RidgeStore.swift', 'CapacitorView.swift', 'App.swift', 'AppDelegate.swift', 'SceneDelegate.swift']) {
+      const lines = read(APP, file).split('\n');
+      for (const [index, line] of lines.entries()) {
+        if (!/\b(NSLog|print|os_log|debugPrint|dump)\(|Logger\(/.test(line) || /^\s*\/\//.test(line)) continue;
+        expect(lines[index - 1]?.trim(), `${file}:${index + 1}`).toBe('#if DEBUG');
+        expect(lines[index + 1]?.trim(), `${file}:${index + 1}`).toBe('#endif');
+      }
+    }
+    // The condition is set for the debug build alone.
+    expect(project).toContain('SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;');
+    expect(project).toContain('SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";');
+  });
+
   it('ships a privacy manifest that names what the app collects and tracks nobody', () => {
     expect(project).toContain('PrivacyInfo.xcprivacy in Resources */,');
     const manifest = read(APP, 'PrivacyInfo.xcprivacy');
@@ -69,5 +83,11 @@ describe('the iOS app, for Sign in with Apple', () => {
     // The two calls that need one, and where they are.
     expect(read(APP, 'RidgeReminders.swift')).toContain('UserDefaults.standard');
     expect(read(APP, 'RidgeAudio.swift')).toContain('mach_absolute_time()');
+    // And no other of the listed kinds, anywhere in the app's own Swift: file times, free space, the keyboards, or the time since boot by another name.
+    for (const file of ['RidgeApple.swift', 'RidgeAudio.swift', 'RidgeHaptics.swift', 'RidgeReminders.swift', 'RidgeStore.swift', 'CapacitorView.swift', 'App.swift', 'AppDelegate.swift', 'SceneDelegate.swift']) {
+      expect(read(APP, file), file).not.toMatch(/creationDate|modificationDate|attributesOfItem|ModificationDateKey|CreationDateKey|\b[fl]?stat\(|statfs|getattrlist|volumeAvailableCapacity|systemFreeSize|systemSize|activeInputModes|systemUptime/);
+      if (file !== 'RidgeReminders.swift') expect(read(APP, file), file).not.toContain('UserDefaults');
+      if (file !== 'RidgeAudio.swift') expect(read(APP, file), file).not.toContain('mach_absolute_time');
+    }
   });
 });
