@@ -30,10 +30,11 @@ const memoryKey = (account: string) => `sync.${account}`;
  * A device: its store, its keys, and the account on it, on the world's server. `keys` and
  * `store` are handed in to open the same device again, as a later visit does.
  */
-async function device(w: World, who = 'alice', kept: { keys?: Map<string, string>; store?: Store; session?: string; unloaded?: boolean } = {}) {
+async function device(w: World, who = 'alice', kept: { keys?: Map<string, string>; store?: Store; session?: string; unloaded?: boolean; asks?: boolean } = {}) {
   const store = kept.store ?? (await openStore());
   const keys = kept.keys ?? new Map<string, string>();
-  const server = w.server(() => learner.name);
+  const base = w.server(() => learner.name);
+  const server = { ...base, identity: { ...base.identity, asks: kept.asks === true } };
   // The session the server's side kept from the visit before.
   if (kept.session) server.set(kept.session);
   const learner = { name: who };
@@ -168,6 +169,42 @@ describe('a learner who never signs in', () => {
     expect(phone.account.state()).toEqual({ status: 'signed-out' });
     expect(phone.starts).toEqual([]);
     expect(w.held('uid-alice')).toEqual([]);
+  });
+});
+
+describe('whether deleting shows the way in once more', () => {
+  it('is false before loading and stays false with a server that shows nothing', async () => {
+    const phone = await device(world());
+    const seen: boolean[] = [];
+    phone.account.subscribe(() => seen.push(phone.account.asksAgain()));
+    expect(phone.account.asksAgain()).toBe(false);
+    phone.account.prepare();
+    expect(phone.account.asksAgain()).toBe(false);
+    await rest();
+    expect(phone.loads.server).toBe(1);
+    expect(phone.account.asksAgain()).toBe(false);
+    expect(seen).toEqual([]);
+    phone.account.stop();
+  });
+
+  it('turns true when loaded and tells listeners once, even without a state change', async () => {
+    const phone = await device(world(), 'alice', { asks: true });
+    const seen: boolean[] = [];
+    // A listener that throws must not keep the page from hearing.
+    phone.account.subscribe(() => { throw new Error('listener failed'); });
+    const off = phone.account.subscribe(() => seen.push(phone.account.asksAgain()));
+    expect(phone.account.asksAgain()).toBe(false);
+    phone.account.prepare();
+    expect(phone.account.asksAgain()).toBe(false);
+    await until(() => phone.account.asksAgain());
+    expect(seen).toEqual([true]);
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
+    phone.account.prepare();
+    await rest();
+    expect(seen).toEqual([true]);
+    expect(phone.loads.server).toBe(1);
+    off();
+    phone.account.stop();
   });
 });
 

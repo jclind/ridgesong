@@ -10,6 +10,7 @@ import { webReminders } from '../../src/core/web';
 import { THEORY } from '../../src/courses';
 import { createFakeClock } from '../../src/dev/clocks';
 import { offerPage } from '../../src/lesson-end/offer';
+import { ASKS_AGAIN } from '../../src/offer/words';
 import { footMarkup, settingsMount } from '../../src/settings';
 import { createHost } from '../../src/shell/host';
 import { LIVE_GAP, createLive } from '../../src/shell/live';
@@ -249,7 +250,7 @@ function fakeSound(): Sound {
 
 const fakeHaptics: Haptics = { tap: () => {}, notify: () => {}, play: () => {}, stop: () => {} };
 
-function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare'>> = {}) {
+function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
   let current = initial;
   const listeners = new Set<() => void>();
   const set = (next: AccountState) => {
@@ -258,6 +259,7 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
   };
   const account: Account = {
     state: () => current,
+    asksAgain: overrides.asksAgain ?? (() => false),
     prepare: overrides.prepare ?? (() => {}),
     signIn: overrides.signIn ?? (() => Promise.resolve({ ok: true })),
     signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
@@ -338,6 +340,29 @@ afterAll(() => {
 });
 
 describe('You, Settings, and the offer, run as the host runs them', () => {
+  it('shows the extra sign-in note only when the account says so, including on an open delete page', () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    let asks = false;
+    const signedIn = { status: 'signed-in', id: 'alice', sync: 'ok' } as const;
+    const { account, set } = fakeAccount(signedIn, { asksAgain: () => asks });
+    const host = createHost<AppRoute>({ el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) });
+    const markup = () => el.children.map((child) => child.innerHTML).join('');
+    host.show(settings, { name: 'settings', params: { page: 'delete' } });
+    expect(markup()).not.toContain('id="asks"');
+    asks = true;
+    set(signedIn);
+    expect(markup()).toContain(`<p class="lead79" id="asks">${ASKS_AGAIN}</p>`);
+    host.show(settings, { name: 'settings', params: { page: 'delete' } });
+    expect(markup()).toContain('id="asks"');
+    host.show(settings, { name: 'settings', params: { page: 'signout' } });
+    expect(markup()).not.toContain('id="asks"');
+    host.dispose();
+  });
+
   it('Sign out and Delete account announcements are not cleared before the live region speaks them', async () => {
     for (const [page, expected] of [['signout', 'Signed out.'], ['delete', 'Account deleted.']] as const) {
       const doc = new MiniDocument();

@@ -6,12 +6,13 @@
  * This file and what it imports are all of Firebase the app holds. It is loaded by
  * `import()` alone, and only once a learner signs in or has before.
  *
- * How a learner gets in is a `Way`, handed in. Sign in with Apple on the site and in the app
- * are each one, still to be written. The emulators have a made-up one, in `emulator.ts`.
+ * How a learner gets in is a `Way`, handed in. Sign in with Apple on the site is one, in
+ * `apple.ts`, and in the app another, in `apple-app.ts`. The emulators have a made-up one, in
+ * `emulator.ts`.
  */
 import { initializeApp } from 'firebase/app';
 import { browserLocalPersistence, deleteUser, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, reload, signOut } from 'firebase/auth';
-import type { Auth, User } from 'firebase/auth';
+import type { Auth, PopupRedirectResolver, User } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore/lite';
 import type { Firestore } from 'firebase/firestore/lite';
 import { AccountError } from '../core/account';
@@ -22,6 +23,17 @@ import type { Server } from './server';
 
 /** How a learner gets in. A rejection is Firebase's own error, or an `AccountError`. */
 export interface Way {
+  /**
+   * True when `again` shows the way in once more: a window on the site, the system's sheet
+   * in the app. Left out, `again` shows nothing, as the emulators' does.
+   */
+  readonly asks?: boolean;
+  /**
+   * Firebase's code for a sign-in window, for a way that opens one. Auth is handed it as it
+   * starts, so the window's side is ready before the tap that opens it. A way with no window
+   * leaves it out, and then none of that code is loaded.
+   */
+  readonly popup?: PopupRedirectResolver;
   /** Shows the way in and signs the learner in on `auth`. Called inside a tap. */
   signIn(auth: Auth): Promise<unknown>;
   /** Has the learner sign in once more as `user`. Firebase deletes an account only after a recent sign-in. Called inside a tap. */
@@ -64,7 +76,7 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
   // One app for the page. The session Firebase keeps is under the app's name, so a second app would not see it.
   const app = name === undefined ? initializeApp(config) : initializeApp(config, name);
   // `initializeAuth`, not `getAuth`: the session is kept in IndexedDB, and nothing of the popup is loaded unless a way in asks for it.
-  const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
+  const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], ...(way.popup ? { popupRedirectResolver: way.popup } : {}) });
   const db = getFirestore(app);
   connect?.(auth, db);
   await auth.authStateReady();
@@ -82,6 +94,7 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
   };
   return {
     identity: {
+      asks: way.asks === true,
       current: () => auth.currentUser?.uid ?? null,
       watch: (changed) => onAuthStateChanged(auth, (user) => changed(user?.uid ?? null)),
       signIn: () =>

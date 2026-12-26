@@ -4,7 +4,9 @@ import { THEORY } from '../../src/courses';
 import { memoryBackend } from '../../src/dev/memory-backend';
 import { createStore } from '../../src/store/store';
 import { SECTION_1 } from '../../src/courses/theory';
-import { applyTry, tryLinks } from '../../src/dev/preview';
+import { standInServer } from '../../src/dev/account';
+import { REAL_KEY, applyTry, previewServer, tryLinks } from '../../src/dev/preview';
+import type { Server } from '../../src/account/server';
 
 /** A page as a preview link opens it: an address with the link's word, and nothing saved. */
 function page(word: string) {
@@ -29,6 +31,8 @@ describe("a deploy preview's links", () => {
   it('each has its words and an address that loads the app again', () => {
     const links = tryLinks();
     expect(links.length).toBeGreaterThan(20);
+    const at = links.findIndex(({ label }) => label === 'Delete account');
+    expect(links[at + 1]).toEqual({ label: 'Delete account, Apple asks once more', href: './?try=delete-asks' });
     for (const { label, href } of links) expect(href, label).toMatch(/^\.\/\?try=[a-z0-9-]+$/);
     expect(new Set(links.map(({ href }) => href)).size).toBe(links.length);
   });
@@ -56,6 +60,7 @@ describe("a deploy preview's links", () => {
       ['you-new', '/#/you'],
       ['settings', '/#/settings'],
       ['signout', '/#/settings?page=signout'],
+      ['delete-asks', '/#/settings?page=delete'],
       ['backup-new', '/#/settings?page=backup'],
       ['played', '/#/settings?page=played'],
     ] as const) {
@@ -81,6 +86,10 @@ describe("a deploy preview's links", () => {
     const asking = page('you-ask');
     await applyTry(asking.win, THEORY);
     expect(asking.win.localStorage.getItem('ridgesong.sync')).toBe('somebody-else');
+
+    const asks = page('delete-asks');
+    await applyTry(asks.win, THEORY);
+    expect(standInServer(asks.win).identity.asks).toBe(true);
 
     const failing = page('delete-fails');
     await applyTry(failing.win, THEORY);
@@ -108,6 +117,38 @@ describe("a deploy preview's links", () => {
     expect(await nameAt('you-far')).toBe('Sam');
     expect(await nameAt('you')).toBe('');
     expect(await nameAt('lesson-3-next')).toBe('');
+  });
+
+  it('lists the link for the real Sign in with Apple only in a preview that has it, and is on it from that link until any other', async () => {
+    expect(tryLinks().some(({ href }) => href === './?try=apple')).toBe(false);
+    expect(tryLinks(true).filter(({ href }) => href === './?try=apple')).toEqual([{ label: 'Sign in with Apple, for real', href: './?try=apple' }]);
+    expect(tryLinks(true)).toHaveLength(tryLinks().length + 1);
+
+    const real = { identity: { asks: true } } as unknown as Server;
+    const it = page('you-in');
+    const server = previewServer(it.win, () => Promise.resolve(real));
+    // Before any link, and after a link of the stand-in's, the stand-in.
+    expect(await server()).not.toBe(real);
+    await applyTry(it.win, THEORY);
+    expect(it.win.localStorage.getItem(REAL_KEY)).toBeNull();
+    expect((await server()).identity.current()).toBe('stand-in-first');
+    // Its own link starts from nothing saved, with nobody of the stand-in's signed in, and the real one answers.
+    const win = it.win as unknown as { location: { search: string } };
+    win.location.search = '?try=apple';
+    await applyTry(it.win, THEORY);
+    expect(it.at()).toBe('/');
+    expect(it.win.localStorage.getItem(REAL_KEY)).toBe('1');
+    for (const key of ['ridgesong.account', 'ridgesong.standin.session']) expect(it.win.localStorage.getItem(key), key).toBeNull();
+    expect(await server()).toBe(real);
+    // Any other link takes the preview off it, so a link's made-up progress never reaches a real account.
+    win.location.search = '?try=lesson-3-next';
+    await applyTry(it.win, THEORY);
+    expect(it.win.localStorage.getItem(REAL_KEY)).toBeNull();
+    expect(await server()).not.toBe(real);
+    // A preview with no real side stays on the stand-in whatever the link says.
+    win.location.search = '?try=apple';
+    await applyTry(it.win, THEORY);
+    expect((await previewServer(it.win)()).identity.asks).toBe(false);
   });
 
   it('a word no link has opens the app where it would open anyway, and seeds nothing', async () => {

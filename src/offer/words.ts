@@ -11,6 +11,9 @@ import type { AccountFailure, AccountState, Lasting } from '../core/account';
 import { aStreak, count } from './saved';
 import type { Saved } from './saved';
 
+/** What the delete page says when Apple will show the way in once more. */
+export const ASKS_AGAIN = 'Apple will ask you to sign in once more first.';
+
 /** Where progress is kept: a browser's storage, or the app on an iPhone. The app runs on no other device. */
 export type Place = 'browser' | 'phone';
 

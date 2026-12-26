@@ -28,6 +28,8 @@ export const GONE_KEY = 'ridgesong.standin.gone';
 export const FAULTS_KEY = 'ridgesong.standin.faults';
 /** Which learner the made-up way in signs in, kept for the tab. Left out, `first`. */
 export const APPLE_KEY = 'ridgesong.standin.apple';
+/** Whether the stand-in says the way in will show once more, kept for the tab. */
+export const ASKS_KEY = 'ridgesong.standin.asks';
 /** Set for the tab once its address has asked for accounts. Until then a dev build has none, as a production build has none. */
 export const ON_KEY = 'ridgesong.standin.on';
 /** Set for the tab when the dev build runs on Firebase's emulators. */
@@ -125,6 +127,7 @@ export function standInServer(page: StandInPage): Server {
   });
   return {
     identity: {
+      asks: page.sessionStorage.getItem(ASKS_KEY) === '1',
       current,
       watch(changed) {
         watchers.add(changed);
@@ -185,10 +188,11 @@ export function standInServer(page: StandInPage): Server {
  * `?server=`, or `?apple=`, and then on for the tab. `?account=off` turns them off again.
  *
  * `?account=` and a name from `STAND_IN_STATES` puts the stand-in in that state first, as a
- * preview's try link does. `?server=emulator` runs on Firebase's emulators in its place.
+ * preview's try link does. `?server=emulator` runs on Firebase's emulators in its place, and
+ * `?server=window` does with the site's own sign-in window as the way in.
  * All three words are taken out of the address.
  */
-export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server> }>): (() => Promise<Server>) | null {
+export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(who: () => string): Promise<Server>; emulatorWindowServer(): Promise<Server> }>): (() => Promise<Server>) | null {
   const page: ResetPage = win;
   const params = new URLSearchParams(win.location.search);
   const asked = params.get('server');
@@ -205,6 +209,7 @@ export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(
   if ((state !== null && state !== 'off') || asked !== null || apple !== null) page.sessionStorage.setItem(ON_KEY, '1');
   if (asked !== null) {
     if (asked === 'emulator') page.sessionStorage.setItem(EMULATOR_KEY, '1');
+    else if (asked === 'window') page.sessionStorage.setItem(EMULATOR_KEY, 'window');
     else page.sessionStorage.removeItem(EMULATOR_KEY);
   }
   if (apple !== null) page.sessionStorage.setItem(APPLE_KEY, apple);
@@ -214,12 +219,15 @@ export function devServer(win: Window, emulator: () => Promise<{ emulatorServer(
   if (search !== win.location.search) win.history.replaceState(win.history.state, '', `${win.location.pathname}${search}${win.location.hash}`);
   if (page.sessionStorage.getItem(ON_KEY) !== '1') return null;
   const who = () => page.sessionStorage.getItem(APPLE_KEY) ?? 'first';
-  const onEmulator = page.sessionStorage.getItem(EMULATOR_KEY) === '1';
-  return onEmulator ? async () => (await emulator()).emulatorServer(who) : () => Promise.resolve(standInServer(page));
+  const onEmulator = page.sessionStorage.getItem(EMULATOR_KEY);
+  if (onEmulator === 'window') return async () => (await emulator()).emulatorWindowServer();
+  return onEmulator === '1' ? async () => (await emulator()).emulatorServer(who) : () => Promise.resolve(standInServer(page));
 }
 
 /** What a try link sets up: who is signed in as the page opens, which account the device joined before, and what goes wrong. */
 export interface StandInSetup {
+  /** True to say `again` will show the way in once more, as Apple's does. The stand-in still shows nothing. */
+  readonly asks?: boolean;
   /** True for the learner `first` already signed in. */
   readonly signedIn?: boolean;
   /** An account the device's progress joined on an earlier visit. */
@@ -236,6 +244,7 @@ export type ResetPage = StandInPage & { readonly localStorage: Pick<Storage, 'ge
 export const STAND_IN_STATES: Readonly<Record<string, StandInSetup>> = {
   out: {},
   in: { signedIn: true },
+  asks: { signedIn: true, asks: true },
   offline: { signedIn: true, faults: { sync: 'offline' } },
   trouble: { signedIn: true, faults: { sync: 'refused' } },
   lasting: { signedIn: true, faults: { sync: 'refused' }, lasting: true },
@@ -255,7 +264,8 @@ export function resetStandIn(page: ResetPage, setup: StandInSetup = {}): void {
     if (key !== null && (key === ACCOUNT_KEY || key === TROUBLE_KEY || key === SYNC_DEVICE_KEY || key.startsWith(`${SYNC_DEVICE_KEY}.`) || key.startsWith('ridgesong.standin.'))) keys.push(key);
   }
   for (const key of keys) page.localStorage.removeItem(key);
-  for (const key of [FAULTS_KEY, APPLE_KEY, EMULATOR_KEY]) page.sessionStorage.removeItem(key);
+  for (const key of [FAULTS_KEY, APPLE_KEY, EMULATOR_KEY, ASKS_KEY]) page.sessionStorage.removeItem(key);
+  if (setup.asks) page.sessionStorage.setItem(ASKS_KEY, '1');
   if (setup.faults) page.sessionStorage.setItem(FAULTS_KEY, JSON.stringify(setup.faults));
   if (setup.joined) page.localStorage.setItem(SYNC_DEVICE_KEY, setup.joined);
   if (setup.signedIn) {

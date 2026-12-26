@@ -7,6 +7,8 @@ import type { Remote } from '../sync/remote';
 
 /** Who is signed in, as whatever keeps accounts says. Every rejection is an `AccountError`. */
 export interface Identity {
+  /** True when `again` shows the way in once more, so a page can say so before the tap. */
+  readonly asks: boolean;
   /** The ID of the account signed in on this device, or `null`. */
   current(): string | null;
   /** Calls `changed` whenever that changes: here, in another tab, or because the server ended it. Returns a function that stops it. */

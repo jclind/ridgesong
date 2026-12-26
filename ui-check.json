@@ -30,6 +30,7 @@
       "states": [{ "name": "signed-out", "steps": [{ "click": "#signout" }, { "wait": "!!document.querySelector('#apple')" }] }] },
     { "name": "delete", "path": "/?seed=section-2-partway&account=in#/settings?page=delete", "wait": "!!document.querySelector('#delete')",
       "states": [{ "name": "deleted", "steps": [{ "click": "#delete" }, { "wait": "!!document.querySelector('#apple')" }] }] },
+    { "name": "delete-asks", "path": "/?seed=section-2-partway&account=asks#/settings?page=delete", "wait": "!!document.querySelector('#asks')" },
     { "name": "delete-fails", "path": "/?seed=section-2-partway&account=delete-fails#/settings?page=delete", "wait": "!!document.querySelector('#delete')",
       "states": [{ "name": "failed", "steps": [{ "click": "#delete" }, { "wait": "!!document.querySelector('#said')" }] }] },
     { "name": "backup", "path": "/?seed=section-2-partway&account=out#/settings?page=backup", "wait": "!!document.querySelector('#copy')",

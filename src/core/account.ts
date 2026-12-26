@@ -50,6 +50,12 @@ export class AccountError extends Error {
  * store is the only writer of it, and sync only adds to it.
  */
 export interface Account {
+  /**
+   * True when deleting will show the way in once more first, so the page that asks can say
+   * so. False while that is not known: the server's side loads when a learner signs in or
+   * has before, and `prepare` loads it.
+   */
+  asksAgain(): boolean;
   /** What is known now. */
   state(): AccountState;
   /**
@@ -68,6 +74,6 @@ export interface Account {
    * who they are. Progress stays on this device. Call it from a tap. Never rejects.
    */
   remove(): Promise<AccountResult>;
-  /** Calls `changed` after the state changes. Returns a function that stops it. */
+  /** Calls `changed` after the state or `asksAgain()` changes. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

@@ -230,9 +230,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   };
   let state = stateNow();
   const listeners = new Set<() => void>();
-  const tell = () => {
+  const tell = (force = false) => {
     const next = stateNow();
-    if (next.status === state.status && (next.status !== 'signed-in' || (state.status === 'signed-in' && next.id === state.id && next.sync === state.sync && next.lasting?.days === state.lasting?.days && next.lasting?.kind === state.lasting?.kind))) return;
+    if (!force && next.status === state.status && (next.status !== 'signed-in' || (state.status === 'signed-in' && next.id === state.id && next.sync === state.sync && next.lasting?.days === state.lasting?.days && next.lasting?.kind === state.lasting?.kind))) return;
     state = next;
     for (const changed of [...listeners]) {
       try {
@@ -273,6 +273,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       ([server, kit]) => {
         loaded = { server, kit };
         if (!stopped) {
+          if (server.identity.asks) tell(true);
           // What it says is read when the news is acted on, since more may have happened by then.
           unwatch = server.identity.watch(() => void inTurn(() => settle()));
           // The first look, whether or not the server's side says anything by itself as it loads.
@@ -725,6 +726,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
 
   return {
     state: () => state,
+    asksAgain: () => loaded?.server.identity.asks ?? false,
     prepare: () => void load().catch(() => {}),
     signIn,
     signOut,

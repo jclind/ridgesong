@@ -94,6 +94,7 @@ export function world() {
       calls,
       set,
       identity: {
+        asks: false,
         current: () => current,
         watch(changed) {
           watchers.add(changed);

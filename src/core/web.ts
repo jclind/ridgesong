@@ -23,6 +23,7 @@ export const webReminders: Reminders = {
 /** The account in a build that has none: nothing to sign in to, and nothing sent anywhere. */
 export const noAccount: Account = {
   state: () => ({ status: 'unavailable' }),
+  asksAgain: () => false,
   prepare() {},
   signIn: () => Promise.resolve({ ok: false, why: 'failed' }),
   signOut: () => Promise.resolve(),
