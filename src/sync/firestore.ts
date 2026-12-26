@@ -20,9 +20,10 @@ export const TIME_LIMIT = 20_000;
 export const ID_PREFIX = 'e';
 /** The IDs the rules take: what `newId` makes, with room to spare. An event with any other is never sent. */
 const EVENT_ID = /^[A-Za-z0-9_-]{1,48}$/;
-/** The longest course name and event text the rules take. */
+/** The most UTF-8 bytes the rules take for a course name and event text. */
 export const COURSE_LIMIT = 64;
 export const TEXT_LIMIT = 65536;
+const utf8 = new TextEncoder();
 
 /** The fields of one event's document. Short names, since every event is one. */
 export interface EventDocument {
@@ -117,10 +118,11 @@ export function firestoreRemote(db: Firestore, uid: string, timeLimit = TIME_LIM
   };
   return {
     weigh({ course, event }) {
-      if (!EVENT_ID.test(event.id) || course === '' || course.length > COURSE_LIMIT) return null;
+      if (!EVENT_ID.test(event.id) || course === '' || utf8.encode(course).length > COURSE_LIMIT) return null;
       try {
         const text = JSON.stringify(event);
-        return text.length > TEXT_LIMIT ? null : text.length;
+        const bytes = utf8.encode(text).length;
+        return bytes > TEXT_LIMIT ? null : bytes;
       } catch {
         return null;
       }
