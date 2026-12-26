@@ -173,6 +173,9 @@ if (await phone.has('.newidea')) {
   await until(() => phone.has('.go12 #go:disabled'), 'question 1');
   await sleep(500);
 }
+/** How many requests the page has made to Firestore that write, and that read. A write is what the rules read the delete's mark for. */
+const asksOf = (who) => ({ writes: who.asked().filter((url) => url.includes(':8085') && url.includes(':commit')).length, reads: who.asked().filter((url) => url.includes(':8085') && !url.includes(':commit')).length });
+const asksBefore = asksOf(phone);
 const first = await phone.me.answer(true);
 const after = await until(async () => {
   const now = await ids(phone);
@@ -180,7 +183,8 @@ const after = await until(async () => {
 }, 'the answer to be saved');
 const answered = after.filter((id) => !played.includes(id));
 await until(async () => same(await held(alice), await ids(phone)), 'the answer to reach the server', 20_000);
-note(answered.length > 0, 'an answer given while signed in goes up by itself', `new events: ${answered.join(', ')}`);
+await sleep(500);
+note(answered.length > 0, 'an answer given while signed in goes up by itself', [`new events: ${answered.join(', ')}`, `requests to Firestore for it: ${asksOf(phone).writes - asksBefore.writes} that write, ${asksOf(phone).reads - asksBefore.reads} that read`]);
 
 // 4. A second device, with nothing on it: the app's first page links to the page that signs in.
 const laptop = await device(`${check.url}/?seed=fresh&server=emulator&apple=alice#/`);
