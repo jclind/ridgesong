@@ -186,18 +186,19 @@ describe("a deploy preview's links", () => {
 
   it("once a page has heard the preview move to the other side, nothing else on it hears storage again: its store can't write its own progress back before the reload lands", () => {
     const it = page('you');
-    // The store listens too, and was told to after the preview's server was made, as the entry does it.
+    // The store listens too. Whichever asked first, the preview's own listener hears first, since it asks to.
     const store: (string | null)[] = [];
+    it.win.addEventListener('storage', (event) => void store.push(event.key));
     previewServer(it.win, () => Promise.resolve({} as Server));
     it.win.addEventListener('storage', (event) => void store.push(event.key));
     it.told('ridgesong.progress');
-    expect(store).toEqual(['ridgesong.progress']);
+    expect(store).toEqual(['ridgesong.progress', 'ridgesong.progress']);
     // Another tab opens the real link: the key that says so changes, and then the progress it cleared.
     it.told(REAL_KEY);
     it.told('ridgesong.progress');
     it.told('ridgesong.account');
     it.told(null);
-    expect(store).toEqual(['ridgesong.progress']);
+    expect(store).toEqual(['ridgesong.progress', 'ridgesong.progress']);
     expect(it.reloads()).toBe(1);
     // A preview with one side has nothing to keep apart, and stops nothing.
     const plain = page('you');

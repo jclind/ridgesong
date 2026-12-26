@@ -170,9 +170,9 @@ export function previewReminders(win: Window): Reminders | null {
 export function previewServer(win: Window, real?: () => Promise<Server>): () => Promise<Server> {
   // A page keeps the side it loaded. So when a link opened in another tab moves the preview to the other side, this page loads again
   // on it, and never signs in to a real account with the progress that link made up.
+  /** True once this page is on its way out. A reload takes a moment to land, and the page's code runs on until it does. */
+  let leaving = false;
   if (real) {
-    /** True once this page is on its way out. A reload takes a moment to land, and the page's code runs on until it does. */
-    let leaving = false;
     const leave = () => {
       if (leaving) return;
       leaving = true;
@@ -195,6 +195,8 @@ export function previewServer(win: Window, real?: () => Promise<Server>): () => 
     });
   }
   return () => {
+    // A page on its way out loads neither side: what it holds belongs to the side it is leaving.
+    if (leaving) return Promise.reject(new Error('this page is loading again'));
     let asked = false;
     try {
       asked = win.localStorage.getItem(REAL_KEY) === '1';
@@ -230,10 +232,12 @@ export async function applyTry(win: Window, course: CourseSpec): Promise<Finishe
     if (wanted.reminder) win.sessionStorage.setItem(REMINDER, JSON.stringify({ answer: wanted.reminder, permission: 'not-asked', choice: NO_REMINDER } satisfies StoodIn));
     else win.sessionStorage.removeItem(REMINDER);
     // Every link starts from nobody signed in and nothing on the stand-in's server. Sync would bring the last link's progress back into this one's.
-    resetStandIn(win, wanted.account);
-    // The real server's side from its own link alone. A link's made-up progress never reaches a real account.
+    // The real server's side from its own link alone. A link's made-up progress never reaches a real account. The key is changed
+    // first, before anything of the other side is put back to nothing: a tab still open on the other side hears this, goes deaf, and
+    // writes none of its own back.
     if (wanted.real) win.localStorage.setItem(REAL_KEY, '1');
     else win.localStorage.removeItem(REAL_KEY);
+    resetStandIn(win, wanted.account);
     const events = await tools.seed(wanted.state, wanted.named);
     const ended = events.filter((event) => event.type === 'end').at(-1);
     // The section a place is opened for: the one whose checkpoint was passed last, or whose card was last tried or practiced. Lessons of the next section can come after either.

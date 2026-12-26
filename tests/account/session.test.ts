@@ -86,6 +86,16 @@ async function device(w: World, who = 'alice', kept: { keys?: Map<string, string
             w.log.push('together');
           }
         },
+        async behind(work) {
+          if (lock.stuck) return 'busy';
+          w.log.push('alone');
+          try {
+            await work();
+            return 'ran';
+          } finally {
+            w.log.push('together');
+          }
+        },
       });
     },
     forget(uid) {

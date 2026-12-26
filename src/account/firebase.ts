@@ -87,7 +87,7 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
       throw accountError(error);
     }
   };
-  /** The account whose way in has been told that the app's access is over, since the last sign-in again. Only that account can be deleted. */
+  /** The account whose way in has been told that the app's access is over, since its last sign-in of any kind. Only that account can be deleted. */
   let told: string | null = null;
   /** The learner signed in, who has to be `account` when one is named: another tab can sign somebody else in on the same session. */
   const signedIn = (account?: string): User => {
@@ -101,10 +101,15 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
       watch: (changed) => onAuthStateChanged(auth, (user) => changed(user?.uid ?? null)),
       signIn: () =>
         ask(async () => {
+          told = null;
           await way.signIn(auth);
           return signedIn().uid;
         }),
-      signOut: () => ask(() => signOut(auth)),
+      signOut: () =>
+        ask(() => {
+          told = null;
+          return signOut(auth);
+        }),
       async confirm() {
         const user = auth.currentUser;
         if (!user) return false;
@@ -119,13 +124,19 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
           return false;
         }
       },
-      again: (account) => ask(async () => void (await way.again(signedIn(account)))),
+      again: (account) =>
+        ask(async () => {
+          // A new sign-in is a new hold on the account for Apple, and it has not been told of this one.
+          told = null;
+          await way.again(signedIn(account));
+        }),
       revoke: (account) =>
         ask(async () => {
-          signedIn(account);
+          const user = signedIn(account);
           told = null;
           await way.revoke?.(auth);
-          told = account;
+          // Told of this session alone. If it ended while Apple was being told, nobody is marked as told.
+          if (auth.currentUser === user) told = account;
         }),
       remove: (account) =>
         ask(async () => {

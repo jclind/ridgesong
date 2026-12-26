@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAccount } from '../../src/account/session';
 import type { Server } from '../../src/account/server';
-import { ACCOUNT_KEY, heldAlone } from '../../src/account/web';
+import { ACCOUNT_KEY, heldAlone, heldBehind } from '../../src/account/web';
 import type { AccountSync } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
@@ -141,7 +141,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
           starts.push(uid);
           return startSync({ store, remote, account: uid, memory: webSyncMemory(storage, uid), device, now: () => NOW, locks });
         },
-        ...(locks ? { alone: (work) => heldAlone(locks, 'ridgesong.sync', 10_000, work) } : {}),
+        ...(locks ? { alone: (work) => heldAlone(locks, 'ridgesong.sync', 10_000, work), behind: (work) => heldBehind(locks, 'ridgesong.sync', 10_000, work) } : {}),
       }),
     forget: (uid) => forgetSyncMemory(storage, uid),
     device,
