@@ -78,7 +78,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'You, no account', state: 'section-2-partway', word: 'you', at: '#/you' },
   { label: 'You, signed in, with a name', state: 'section-2-partway', word: 'you-in', at: '#/you', account: STAND_IN_STATES['in'], named: 'Sam' },
   { label: 'You, a save that keeps going wrong', state: 'section-2-partway', word: 'you-problem', at: '#/you', account: STAND_IN_STATES['lasting'], named: 'Sam' },
-  { label: 'You, a long name', state: 'section-2-partway', word: 'you-long', at: '#/you', account: STAND_IN_STATES['in'], named: 'Alexandria Montgomery-Whitfield' },
+  { label: 'You, a long name', state: 'section-2-partway', word: 'you-long', at: '#/you', account: STAND_IN_STATES['in'], named: 'Bartholomew Fitzwilliams' },
   { label: 'You, a year in', state: 'year', word: 'you-far', at: '#/you', account: STAND_IN_STATES['in'], named: 'Sam' },
   { label: 'You, another account was here', state: 'section-2-partway', word: 'you-ask', at: '#/you', account: STAND_IN_STATES['ask'] },
   { label: "You, signing in doesn't work", state: 'section-2-partway', word: 'you-signin-fails', at: '#/you', account: STAND_IN_STATES['signin-fails'] },

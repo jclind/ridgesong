@@ -956,13 +956,21 @@ try {
       await a.evaluate('await new Promise((resolve) => setTimeout(resolve, 300)); location.reload()');
       await until(() => a.evaluate(`return Boolean(document.querySelector('.band98'))`), 'You after a reload');
       const reloaded = await shown();
-      // A name of forty letters in one word stays on the page.
+      // A name stops at twenty-four letters as it is typed, and one that long in one word stays on the page, on one line, clear of the pencil.
       await a.evaluate(`document.querySelector('#name-edit').click()`);
       await a.evaluate(`document.querySelector('#name-field').select()`);
       await type('W'.repeat(60));
+      const stopped = (await shown()).field;
       await key('Enter', 13);
       await sleep(80);
-      const long = await shown();
+      const long = { ...(await shown()), stopped, ...(await a.evaluate(`const name = document.querySelector('.name98').getBoundingClientRect(); const pen = document.querySelector('#name-edit').getBoundingClientRect(); return { lines: Math.round(name.height / parseFloat(getComputedStyle(document.querySelector('.name98')).lineHeight)), clear: name.right <= pen.left, small: document.querySelector('.name98').classList.contains('long98') }`)) };
+      // A short name is drawn large again.
+      await a.evaluate(`document.querySelector('#name-edit').click()`);
+      await a.evaluate(`document.querySelector('#name-field').select()`);
+      await type('Sam');
+      await key('Enter', 13);
+      await sleep(80);
+      const short = await a.evaluate(`return { name: document.querySelector('.name98').textContent, small: document.querySelector('.name98').classList.contains('long98') }`);
       // An empty field takes the name away.
       await a.evaluate(`document.querySelector('#name-edit').click()`);
       await a.evaluate(`document.querySelector('#name-field').select()`);
@@ -973,9 +981,9 @@ try {
       const text = '<b>Sam</b> & "co"';
       note(
         opened === 'name-field' && typing.field === '  <b>Sam</b> & "co"  ' && typing.focus === 'name-field' && saved.name === text && saved.badge === '<' && saved.markup === 0 && saved.focus === 'name-edit' && saved.said.includes('Name saved') &&
-          escaped.name === text && escaped.focus === 'name-edit' && reloaded.name === text && long.name === 'W'.repeat(40) && !long.wide && gone.name === null && gone.add === 'Add your name' && gone.focus === 'name-add',
-        'the name on You: typed in a field that a change elsewhere leaves alone, saved trimmed and as text, kept across a reload, left alone by Escape, cut at forty letters without running off the side, and taken away by an empty field',
-        JSON.stringify({ opened, typing, saved, escaped, reloaded, long, gone }),
+          escaped.name === text && escaped.focus === 'name-edit' && reloaded.name === text && long.stopped === 'W'.repeat(24) && long.name === 'W'.repeat(24) && !long.wide && long.lines === 1 && long.clear && long.small && short.name === 'Sam' && !short.small && gone.name === null && gone.add === 'Add your name' && gone.focus === 'name-add',
+        'the name on You: typed in a field that a change elsewhere leaves alone, saved trimmed and as text, kept across a reload, left alone by Escape, stopped at twenty-four letters as it is typed, small on one line and clear of the pencil when it is long, large when it is short, and taken away by an empty field',
+        JSON.stringify({ opened, typing, saved, escaped, reloaded, long, short, gone }),
       );
     }
 

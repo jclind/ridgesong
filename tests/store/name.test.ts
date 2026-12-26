@@ -104,11 +104,11 @@ describe("the learner's name, on one device", () => {
     }
   });
 
-  it('is cut to 40 characters, and is kept as the text it is, whatever it looks like', async () => {
+  it('is cut to 24 characters, and is kept as the text it is, whatever it looks like', async () => {
     const home = origin();
     const { store } = await open(home.tab(), '2026-12-26T15:00:00Z');
-    expect(store.rename('x'.repeat(60))).toBe('x'.repeat(40));
-    const markup = '<img src=x onerror=alert(1)> & "Sam"';
+    expect(store.rename('x'.repeat(60))).toBe('x'.repeat(24));
+    const markup = '<img src=x> & "Sam"';
     expect(store.rename(markup)).toBe(markup);
     await store.settled();
     expect((await open(home.tab(), '2026-12-26T16:00:00Z')).store.name()).toBe(markup);
@@ -121,7 +121,8 @@ describe("the learner's name, on one device", () => {
     two.store.subscribe(() => told++);
     one.store.rename('Sam');
     await one.store.settled();
-    await until(() => two.store.name() === 'Sam');
+    // The second tab holds the name a moment before it tells its listeners, so both are waited for.
+    await until(() => two.store.name() === 'Sam' && told > 0);
     expect(two.store.name()).toBe('Sam');
     expect(told).toBeGreaterThan(0);
     expect((await open(home.tab(), '2026-12-27T15:00:00Z')).store.name()).toBe('Sam');
@@ -266,7 +267,7 @@ describe("the learner's name, from elsewhere", () => {
     const home = origin();
     const good = { type: 'name', name: 'Sam', edit: 1, id: 'good', day: '2026-12-20', at: 1 };
     const odd = [
-      { ...good, id: 'long', name: 'x'.repeat(41), edit: 5 },
+      { ...good, id: 'long', name: 'x'.repeat(25), edit: 5 },
       { ...good, id: 'huge', name: 'Eve', edit: Number.MAX_SAFE_INTEGER },
       { ...good, id: 'spaced', name: ' Eve ', edit: 6 },
       { ...good, id: 'object', name: { toString: 'Eve' }, edit: 7 },

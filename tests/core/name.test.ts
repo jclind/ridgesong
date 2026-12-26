@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDIT_LIMIT, NAME_LIMIT, cleanName, initialOf, isNameEvent, newestName } from '../../src/core/name';
+import { EDIT_LIMIT, NAME_LIMIT, cleanName, initialOf, isNameEvent, newestName, typedName } from '../../src/core/name';
 import type { NameEvent } from '../../src/core/name';
 
 const named = (name: string, edit: number, more: Partial<NameEvent> = {}): NameEvent => ({ type: 'name', id: `id-${name}-${edit}`, day: '2026-12-26', at: 1_000, name, edit, ...more });
@@ -13,12 +13,22 @@ describe('a name as it is kept', () => {
   });
 
   it(`is cut to ${NAME_LIMIT} characters, counted so that none is cut in half, and trimmed again where the cut leaves a space`, () => {
-    expect(cleanName('a'.repeat(41))).toBe('a'.repeat(40));
+    expect(NAME_LIMIT).toBe(24);
+    expect(cleanName('a'.repeat(25))).toBe('a'.repeat(24));
     // Each of these is two units of text and one character.
-    const long = '𝄞'.repeat(41);
-    expect(Array.from(cleanName(long))).toHaveLength(40);
-    expect(cleanName(long)).toBe('𝄞'.repeat(40));
-    expect(cleanName(`${'a'.repeat(39)} b`)).toBe('a'.repeat(39));
+    const long = '𝄞'.repeat(25);
+    expect(Array.from(cleanName(long))).toHaveLength(24);
+    expect(cleanName(long)).toBe('𝄞'.repeat(24));
+    expect(cleanName(`${'a'.repeat(23)} b`)).toBe('a'.repeat(23));
+  });
+
+  it('is cut the same way as it is typed, with its spaces left for the learner to finish', () => {
+    expect(typedName('Sam ')).toBe('Sam ');
+    expect(typedName('  Sam')).toBe('  Sam');
+    expect(typedName('W'.repeat(60))).toBe('W'.repeat(24));
+    expect(typedName('𝄞'.repeat(30))).toBe('𝄞'.repeat(24));
+    // What the field may hold is never more than the name it becomes could be.
+    expect(Array.from(cleanName(typedName(` ${'a'.repeat(30)}`))).length).toBeLessThanOrEqual(NAME_LIMIT);
   });
 
   it('is nothing when it is no text', () => {
@@ -38,11 +48,11 @@ describe('a stored entry that is a name', () => {
   it('is one laid out as a name, and an empty name is one: it takes the name away', () => {
     expect(isNameEvent(named('Sam', 1))).toBe(true);
     expect(isNameEvent(named('', 2))).toBe(true);
-    expect(isNameEvent(named('a'.repeat(40), EDIT_LIMIT))).toBe(true);
+    expect(isNameEvent(named('a'.repeat(NAME_LIMIT), EDIT_LIMIT))).toBe(true);
   });
 
   it('is not one with a name too long, with space around it, or that is no text', () => {
-    for (const name of ['a'.repeat(41), ' Sam', 'Sam ', 5, null, undefined, ['Sam'], { name: 'Sam' }]) expect(isNameEvent({ ...named('x', 1), name }), JSON.stringify(name)).toBe(false);
+    for (const name of ['a'.repeat(25), ' Sam', 'Sam ', 5, null, undefined, ['Sam'], { name: 'Sam' }]) expect(isNameEvent({ ...named('x', 1), name }), JSON.stringify(name)).toBe(false);
   });
 
   it('is not one with an edit that is no count, a day or a time no clock gives, no ID, or another type', () => {
@@ -85,6 +95,6 @@ describe('the name that stands', () => {
   });
 
   it('passes over entries that are not laid out as a name, however high they count', () => {
-    expect(newestName([named('Sam', 1), { ...named('a'.repeat(41), 9) }, { ...named('Eve', 1), edit: Number.MAX_SAFE_INTEGER }])?.name).toBe('Sam');
+    expect(newestName([named('Sam', 1), { ...named('a'.repeat(25), 9) }, { ...named('Eve', 1), edit: Number.MAX_SAFE_INTEGER }])?.name).toBe('Sam');
   });
 });

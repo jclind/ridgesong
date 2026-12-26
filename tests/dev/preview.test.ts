@@ -107,7 +107,7 @@ describe("a deploy preview's links", () => {
       return store.name();
     };
     expect(await nameAt('you-in')).toBe('Sam');
-    expect(await nameAt('you-long')).toBe('Alexandria Montgomery-Whitfield');
+    expect(await nameAt('you-long')).toBe('Bartholomew Fitzwilliams');
     expect(await nameAt('you-far')).toBe('Sam');
     expect(await nameAt('you')).toBe('');
     expect(await nameAt('lesson-3-next')).toBe('');

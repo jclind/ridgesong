@@ -6,6 +6,7 @@
  */
 import type { Ctx, Mount } from '../core/controller';
 import type { Handoff } from '../core/handoff';
+import { typedName } from '../core/name';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf } from '../offer/saved';
@@ -14,7 +15,7 @@ import type { Place } from '../offer/words';
 import { esc, pill, round } from '../shell/parts';
 import type { AppRoute, YouRoute } from '../shell/routes';
 import { addTabs, keepFocus, streakNow, testWaiting, toFirstVisit, watchTab, youSays } from '../tabs';
-import { earnedCards, nameRow, progressBand } from './blocks';
+import { earnedCards, fitName, nameRow, progressBand } from './blocks';
 
 export interface YouOptions {
   readonly course: CourseSpec;
@@ -50,6 +51,21 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     let drawn = '';
     /** What is under the name's row, as last drawn. */
     let drawnUnder = '';
+    /**
+     * The name's size goes by whether it fits its row, so it is measured each time the row is drawn, and again whenever the
+     * page or the name itself changes width: a turned phone, or the font arriving after the first drawing.
+     */
+    let measured: Element | null = null;
+    const fit = () => {
+      const name = el.querySelector<HTMLElement>('.name98');
+      fitName(name);
+      if (!widths || name === measured) return;
+      if (measured) widths.unobserve(measured);
+      if (name) widths.observe(name);
+      measured = name;
+    };
+    const widths = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(fit);
+    widths?.observe(el);
 
     function draw() {
       const state = ctx.account.state();
@@ -96,6 +112,7 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       el.innerHTML = page;
       el.querySelector('.right60')?.append(round(doc, { label: 'Settings', icon: 'gear', id: 'gear', href: ctx.nav.href({ name: 'settings' }) }));
       addTabs(el, ctx, 'you', course);
+      fit();
     }
     const redraw = () => keepFocus(el, draw);
     const refresh = () => {
@@ -138,6 +155,15 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       redraw();
       el.querySelector<HTMLElement>(ctx.store.name() ? '#name-edit' : '#name-add')?.focus();
     };
+    // The field stops at the name's limit, counted the way the name is. A letter half composed is left alone until it is whole.
+    const cut = (event: Event) => {
+      const field = el.querySelector<HTMLInputElement>('#name-field');
+      if (!field || event.target !== field || ('isComposing' in event && event.isComposing === true)) return;
+      const typed = typedName(field.value);
+      if (typed !== field.value) field.value = typed;
+    };
+    el.addEventListener('input', cut, { signal: ctx.signal });
+    el.addEventListener('compositionend', cut, { signal: ctx.signal });
     el.addEventListener('submit', (event) => {
       if (!(event.target instanceof Element) || event.target.id !== 'name-form') return;
       event.preventDefault();
@@ -169,6 +195,7 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     return () => {
       stopTab();
       stopAccount();
+      widths?.disconnect();
     };
   };
 }

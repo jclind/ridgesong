@@ -162,9 +162,12 @@ html[data-top='cover'] #app::before {
 /* The top row of home, the course, the songbook, and You sticks to the top as the page scrolls. The screen clips what hangs off its
    sides rather than hiding it, because a box that hides its overflow is the one a sticky
    row would stick to. It stops under the clock, and under the band from the Home
-   Screen. In the frame the screen is the box that scrolls, and it starts below both. */
+   Screen. In the frame the screen is the box that scrolls, and it starts below both.
+   A box that only clips is as wide as the longest line in it unless it is told otherwise,
+   so it is told: the screen is never wider than the page, whatever a row holds. */
 #app .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'], [data-screen='you']) {
   overflow: clip;
+  min-width: 0;
 }
 
 #app .hdr60 {
