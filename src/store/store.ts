@@ -15,7 +15,7 @@ import { addDays, calendarDay, dayOf, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
-import { JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
+import { COURSE_IDS, JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
 import type { BackupCode, CarriedEvent, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
 import type { Streams } from './codec';
@@ -435,7 +435,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const event = { ...draft, id: makeId(), day: dayOf(at, lastDay, timeZone), at } as ProgressEvent;
       const entry = event as unknown as StoredEvent;
       known = withEvent(known, course, entry);
-      lastDay = event.day;
+      // Only a course this build has moves the stored day, as when the document is read.
+      if (COURSE_IDS.includes(course)) lastDay = event.day;
       toJournal(course, entry);
       // The course's list is kept when the new event simply goes on its end, so a screen that reads the events after every answer doesn't pay for the whole log each time.
       const listed = cache.get(course);

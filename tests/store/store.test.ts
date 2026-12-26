@@ -241,12 +241,14 @@ describe('days', () => {
     expect((await open(home.tab(), '2026-12-08T18:00:00Z')).store.events('theory').map((event) => event.id)).toEqual(['a', 'b', 'm', 'z']);
   });
 
-  it('the last stored date counts events in every course', async () => {
+  it('the last stored date counts events in a course this build has, and in no other', async () => {
     const home = origin();
     const { store, clock } = await open(home.tab(), '2026-12-08T17:00:00Z');
     store.record('rhythm', finish);
+    clock.now = at('2026-12-07T17:00:00Z');
+    expect(store.record('theory', miss).day).toBe('2026-12-07');
     clock.now = at('2026-12-06T17:00:00Z');
-    expect(store.record('theory', miss).day).toBe('2026-12-08');
+    expect(store.record('theory', miss).day).toBe('2026-12-07');
   });
 });
 
@@ -721,6 +723,13 @@ describe('dates from outside the device', () => {
     const { store } = await open(home.tab(), '2026-12-07T17:00:00Z');
     expect(store.today()).toBe('2026-12-07');
     expect(store.carried()).toHaveLength(2);
+  });
+
+  it('an event recorded in a course this build does not have never holds today ahead', async () => {
+    const { store, clock } = await open(origin().tab(), '2026-12-08T17:00:00Z');
+    store.record('other', finish);
+    clock.now = Date.parse('2026-12-07T17:00:00Z');
+    expect(store.today()).toBe('2026-12-07');
   });
 });
 
