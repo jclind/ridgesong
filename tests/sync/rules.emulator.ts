@@ -15,7 +15,7 @@ beforeAll(async () => {
 afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());
 
-const as = (uid: string | null): Firestore => (uid === null ? env.unauthenticatedContext() : env.authenticatedContext(uid)).firestore() as unknown as Firestore;
+const as = (uid: string | null): Firestore => (uid === null ? env.unauthenticatedContext() : env.authenticatedContext(uid, { firebase: { sign_in_provider: 'apple.com', identities: {} } })).firestore() as unknown as Firestore;
 /** The day `days` from now, in UTC, as the rules count it: 20261223. */
 const day = (days = 0) => Number(new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10).replaceAll('-', ''));
 const event = (id: string) => JSON.stringify({ id, type: 'answer', day: '2026-12-23', at: 1 });
@@ -23,6 +23,29 @@ const good = (id = 'abc') => ({ c: 'theory', d: day(), e: event(id), t: serverTi
 const place = (db: Firestore, uid: string, id = 'eabc') => doc(db, 'learners', uid, 'events', id);
 
 describe('the rules', () => {
+  it('refuse another provider and a token with no provider, even for the owner', async () => {
+    await assertSucceeds(setDoc(place(as('alice'), 'alice'), good()));
+    for (const token of [{ firebase: { sign_in_provider: 'password' as const, identities: {} } }, {}]) {
+      const db = env.authenticatedContext('alice', token).firestore() as unknown as Firestore;
+      await assertFails(getDoc(place(db, 'alice')));
+      await assertFails(getDocs(collection(db, 'learners', 'alice', 'events')));
+      await assertFails(setDoc(place(db, 'alice', 'eother'), good('other')));
+      await assertFails(setDoc(place(db, 'alice'), good()));
+    }
+  });
+
+  it('bound course and event text by UTF-8 bytes', async () => {
+    const db = as('alice');
+    for (const [index, character] of ['é', '€', '😀'].entries()) {
+      const bytes = new TextEncoder().encode(character).length;
+      for (const [field, bound] of [['c', 64], ['e', 65536]] as const) {
+        const text = character.repeat(Math.floor(bound / bytes)) + 'x'.repeat(bound % bytes);
+        await assertSucceeds(setDoc(place(db, 'alice', `eok${index}${field}`), { ...good(), [field]: text }));
+        await assertFails(setDoc(place(db, 'alice', `ebad${index}${field}`), { ...good(), [field]: text + 'x' }));
+      }
+    }
+  });
+
   it('let a learner add their own events and read them back', async () => {
     const alice = as('alice');
     await assertSucceeds(setDoc(place(alice, 'alice'), good()));
