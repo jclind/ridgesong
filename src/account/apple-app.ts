@@ -27,6 +27,9 @@ export interface AppleProof {
 /** Shows the sheet. Rejects with an `AccountError`, `cancelled` when the learner closed it. */
 export type AppleSheet = () => Promise<AppleProof>;
 
+/** How long the request that ends Apple's access may take. Past it the request is given up on, and the delete with it. */
+export const REVOKE_LIMIT = 20_000;
+
 /** Sends a request, as `fetch` does. */
 export type Send = (url: string, init: RequestInit) => Promise<{ readonly ok: boolean; readonly status: number; text(): Promise<string> }>;
 
@@ -66,42 +69,69 @@ export async function revokeByCode(auth: Auth, proof: AppleProof, send: Send): P
   const emulator = auth.emulatorConfig;
   const base = emulator ? `${emulator.protocol}://${emulator.host}${emulator.port === null ? '' : `:${emulator.port}`}/${auth.config.apiHost}` : `https://${auth.config.apiHost}`;
   let answer: Awaited<ReturnType<Send>>;
+  // A request that never gets an answer would hold the delete, and the lock it holds, for good. So it is given up on, as every request to the server is.
+  const stop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      stop.abort();
+      reject(new AccountError('offline'));
+    }, REVOKE_LIMIT);
+  });
   try {
-    answer = await send(`${base}/v2/accounts:revokeToken?key=${encodeURIComponent(auth.config.apiKey)}`, {
-      method: 'POST',
-      // Firebase's iOS SDK names the app on every request, and the code was made for the app.
-      headers: { 'Content-Type': 'application/json', ...(app ? { 'X-Ios-Bundle-Identifier': app } : {}) },
-      body: JSON.stringify({ providerId: 'apple.com', tokenType: 'CODE', token: proof.authorizationCode, idToken }),
-    });
+    answer = await Promise.race([
+      send(`${base}/v2/accounts:revokeToken?key=${encodeURIComponent(auth.config.apiKey)}`, {
+        method: 'POST',
+        // Firebase's iOS SDK names the app on every request, and the code was made for the app.
+        headers: { 'Content-Type': 'application/json', ...(app ? { 'X-Ios-Bundle-Identifier': app } : {}) },
+        body: JSON.stringify({ providerId: 'apple.com', tokenType: 'CODE', token: proof.authorizationCode, idToken }),
+        signal: stop.signal,
+      }),
+      late,
+    ]);
   } catch (error) {
     // `fetch` rejects only when the request never got an answer.
-    throw new AccountError('offline', error);
+    throw error instanceof AccountError ? error : new AccountError('offline', error);
+  } finally {
+    clearTimeout(timer);
   }
   if (answer.ok) return;
-  const said = await answer.text().catch(() => '');
-  console.warn(`ridgesong: Apple's access was not ended (${answer.status}) ${said.slice(0, 300)}`);
+  // Only the server's own word for what went wrong, so nothing that was sent can come back into the log.
+  let why = '';
+  try {
+    const said: unknown = JSON.parse(await answer.text());
+    const message: unknown = typeof said === 'object' && said !== null && 'error' in said && typeof said.error === 'object' && said.error !== null && 'message' in said.error ? said.error.message : '';
+    if (typeof message === 'string' && /^[A-Z0-9_ :.-]{1,80}$/.test(message)) why = message;
+  } catch {
+    // An answer that is no JSON says nothing worth keeping.
+  }
+  console.warn(`ridgesong: Apple's access was not ended (${answer.status}) ${why}`);
   throw new AccountError('failed');
 }
 
 /** The app's way in. `sheet` is the plugin's, handed in by the entry. */
 export function appWay(sheet: AppleSheet, send: Send = (url, init) => fetch(url, init)): Way {
-  /** What the sign-in a delete asked for handed back. Its code is fresh, and Apple takes a code once. */
-  let proved: AppleProof | undefined;
+  /** What the sign-in a delete asked for handed back, and whose it is. Its code is fresh, and Apple takes a code once. */
+  let held: { readonly account: string; readonly proof: AppleProof } | undefined;
+  /** Goes up with each sign-in a delete asks for, so one that was given up on and ends late keeps nothing. */
+  let asked = 0;
   return {
     asks: true,
     signIn: async (auth) => signInWithCredential(auth, credential(await sheet())),
     again: async (user) => {
-      proved = undefined;
+      const mine = ++asked;
+      held = undefined;
       const proof = await sheet();
       await reauthenticateWithCredential(user, credential(proof));
-      proved = proof;
+      if (mine === asked) held = { account: user.uid, proof };
     },
     revoke: async (auth) => {
-      // With no code there is nothing to tell Apple with, and the account stays until there is: the learner signs in once more and tries again.
-      if (!proved) throw new AccountError('failed');
-      const mine = proved;
-      proved = undefined;
-      await revokeByCode(auth, mine, send);
+      const mine = held;
+      // Used once, whether or not it goes through: the next try shows the sheet again first.
+      held = undefined;
+      // With no code of this learner's there is nothing to tell Apple with, and the account stays until there is.
+      if (!mine || auth.currentUser?.uid !== mine.account) throw new AccountError('failed');
+      await revokeByCode(auth, mine.proof, send);
     },
   };
 }

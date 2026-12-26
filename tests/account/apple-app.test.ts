@@ -1,6 +1,6 @@
 import type { Auth } from 'firebase/auth';
-import { describe, expect, it } from 'vitest';
-import { madeFor, revokeByCode } from '../../src/account/apple-app';
+import { describe, expect, it, vi } from 'vitest';
+import { REVOKE_LIMIT, madeFor, revokeByCode } from '../../src/account/apple-app';
 import type { AppleProof, Send } from '../../src/account/apple-app';
 import { AccountError } from '../../src/core/account';
 
@@ -63,6 +63,40 @@ describe("ending Apple's access from an authorization code", () => {
     await expect(revokeByCode(auth(), proof, sender('offline').send)).rejects.toMatchObject({ why: 'offline' });
     await expect(revokeByCode(auth(), proof, sender({ ok: false, status: 400, body: '{"error":{"message":"INVALID_IDP_RESPONSE"}}' }).send)).rejects.toMatchObject({ why: 'failed' });
     await expect(revokeByCode(auth('offline'), proof, sender().send)).rejects.toMatchObject({ why: 'offline' });
+  });
+
+  it("logs only the server's own word for a refusal, and nothing that was sent", async () => {
+    const warned: string[] = [];
+    const warn = console.warn;
+    console.warn = (text: string) => void warned.push(text);
+    try {
+      await revokeByCode(auth(), proof, sender({ ok: false, status: 400, body: '{"error":{"code":400,"message":"INVALID_IDP_RESPONSE"}}' }).send).catch(() => {});
+      await revokeByCode(auth(), proof, sender({ ok: false, status: 400, body: '{"error":{"message":"bad token the-code for firebase-id-token"}}' }).send).catch(() => {});
+      await revokeByCode(auth(), proof, sender({ ok: false, status: 502, body: '<html>the-code</html>' }).send).catch(() => {});
+    } finally {
+      console.warn = warn;
+    }
+    expect(warned).toEqual(["ridgesong: Apple's access was not ended (400) INVALID_IDP_RESPONSE", "ridgesong: Apple's access was not ended (400) ", "ridgesong: Apple's access was not ended (502) "]);
+  });
+
+  it('gives up as offline on a request that never gets an answer, and stops it', async () => {
+    vi.useFakeTimers();
+    try {
+      let stopped = false;
+      const never: Send = (_url, init) => {
+        init.signal?.addEventListener('abort', () => (stopped = true));
+        return new Promise(() => {});
+      };
+      let ended: unknown = 'waiting';
+      void revokeByCode(auth(), proof, never).catch((error: unknown) => (ended = error));
+      await vi.advanceTimersByTimeAsync(REVOKE_LIMIT - 1);
+      expect(ended).toBe('waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ended).toMatchObject({ why: 'offline' });
+      expect(stopped).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('asks nothing when nobody is signed in', async () => {

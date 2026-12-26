@@ -23,6 +23,8 @@ async function phone(who: () => string, answer: { ok: boolean; status: number } 
   const sheets: AppleProof[] = [];
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   const next: { fails: AccountError | null } = { fails: null };
+  /** What happens while the request that ends Apple's access is on its way. */
+  const during: { revoke: (() => Promise<void>) | null } = { revoke: null };
   const sheet = (): Promise<AppleProof> => {
     if (next.fails) return Promise.reject(next.fails);
     shown += 1;
@@ -33,7 +35,7 @@ async function phone(who: () => string, answer: { ok: boolean; status: number } 
   };
   const send: Send = (url, init) => {
     sent.push({ url, body: JSON.parse(String(init.body)) as Record<string, unknown> });
-    return Promise.resolve({ ...answer, text: () => Promise.resolve('') });
+    return (during.revoke?.() ?? Promise.resolve()).then(() => ({ ...answer, text: () => Promise.resolve('') }));
   };
   const server = await firebaseServer({
     config: { apiKey: 'demo', projectId: EMULATOR_PROJECT },
@@ -44,7 +46,7 @@ async function phone(who: () => string, answer: { ok: boolean; status: number } 
     },
     name: `phone-${devices++}`,
   });
-  return { server, sheets, sent, next, shown: () => shown };
+  return { server, sheets, sent, next, during, shown: () => shown };
 }
 
 describe("the app's Sign in with Apple, on Firebase", () => {
@@ -107,6 +109,19 @@ describe("the app's Sign in with Apple, on Firebase", () => {
     await it.server.identity.again(alice);
     await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
     expect(it.sent.map(({ body }) => body['token'])).toEqual(['code-2', 'code-3']);
+  });
+
+  it('deletes nothing when the learner was signed out from elsewhere while Apple was being told', async () => {
+    const it = await phone(() => 'alice');
+    const alice = await it.server.identity.signIn();
+    await it.server.identity.again(alice);
+    // Another tab's sign-out lands while the request is on its way.
+    it.during.revoke = () => it.server.identity.signOut();
+    await expect(it.server.identity.remove(alice)).rejects.toMatchObject({ why: 'failed' });
+    expect(it.sent).toHaveLength(1);
+    // The account stands: the same learner signs in to it again.
+    it.during.revoke = null;
+    expect(await it.server.identity.signIn()).toBe(alice);
   });
 
   it('will not sign in once more as somebody else', async () => {

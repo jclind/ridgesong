@@ -167,9 +167,15 @@ export function previewReminders(win: Window): Reminders | null {
  * and which sends nothing anywhere. A preview built with a Firebase config also has `real`,
  * Sign in with Apple itself, and is on it from its own link until any other link is opened.
  */
-export const previewServer =
-  (win: Window, real?: () => Promise<Server>): (() => Promise<Server>) =>
-  () => {
+export function previewServer(win: Window, real?: () => Promise<Server>): () => Promise<Server> {
+  // A page keeps the side it loaded. So when a link opened in another tab moves the preview to the other side, this page loads again
+  // on it, and never signs in to a real account with the progress that link made up.
+  if (real) {
+    win.addEventListener('storage', (event) => {
+      if (event.key === REAL_KEY || event.key === null) win.location.reload();
+    });
+  }
+  return () => {
     let asked = false;
     try {
       asked = win.localStorage.getItem(REAL_KEY) === '1';
@@ -178,6 +184,7 @@ export const previewServer =
     }
     return real && asked ? real() : Promise.resolve(standInServer(win));
   };
+}
 
 /** The word in the address that asks for one. */
 const WORD = 'try';

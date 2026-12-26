@@ -122,6 +122,8 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
         ask(async () => {
           const user = signedIn(account);
           await way.revoke?.(auth);
+          // Telling Apple takes a moment, and another tab may have signed out or signed somebody else in meanwhile. Then nothing is deleted.
+          if (auth.currentUser !== user) throw new AccountError('failed');
           await deleteUser(user);
         }),
     },

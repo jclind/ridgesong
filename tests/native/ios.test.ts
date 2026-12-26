@@ -12,6 +12,15 @@ describe('the iOS app, for Sign in with Apple', () => {
     expect(project.match(/CODE_SIGN_ENTITLEMENTS = App\/App\.entitlements;/g)).toHaveLength(2);
   });
 
+  it('reads the team that signs it from a file git ignores, so the team is never in the repo', () => {
+    // Xcode writes the team into the project when it is picked there. It belongs in the file beside Signing.xcconfig.
+    expect(project).not.toMatch(/DEVELOPMENT_TEAM|DevelopmentTeam/);
+    expect(project.match(/baseConfigurationReference = \w+ \/\* Signing\.xcconfig \*\/;/g)).toHaveLength(2);
+    expect(read(APP, 'Signing.xcconfig')).toMatch(/^#include\? "Signing\.local\.xcconfig"$/m);
+    expect(read(APP, 'Signing.xcconfig')).not.toMatch(/^\s*DEVELOPMENT_TEAM/m);
+    expect(read('ios', '.gitignore').split('\n')).toContain('App/App/Signing.local.xcconfig');
+  });
+
   it('builds the plugin and registers it beside the other four', () => {
     expect(project).toContain('RidgeApple.swift in Sources */,');
     const view = read(APP, 'CapacitorView.swift');
@@ -24,6 +33,12 @@ describe('the iOS app, for Sign in with Apple', () => {
   it("gives Apple the nonce's SHA-256 and the page the nonce itself, made fresh for each sheet", () => {
     const swift = read(APP, 'RidgeApple.swift');
     expect(swift).toContain('SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess');
+    // One sheet at a time, shown over the app's own window or not at all.
+    expect(swift).toContain('guard self.sheet == nil else { return call.reject("a sheet is already open", "busy") }');
+    expect(swift).toContain('guard let window = self.bridge?.viewController?.view.window else { return call.reject("no window", "failed") }');
+    expect(swift).not.toContain('ASPresentationAnchor()');
+    // The plugin itself takes on none of the system's main-thread protocols, as the other four take on none.
+    expect(swift).toMatch(/public class RidgeApplePlugin: CAPPlugin, CAPBridgedPlugin \{/);
     expect(swift).toContain('request.nonce = Self.sha256(nonce)');
     expect(swift).toContain('call.resolve(["identityToken": token, "nonce": nonce, "authorizationCode": code])');
     // Closing the sheet has its own word, so the page says nothing about it.

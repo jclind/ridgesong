@@ -23,8 +23,8 @@ vi.mock('firebase/auth', async (original) => ({
 const { browserPopupRedirectResolver, OAuthProvider } = await import('firebase/auth');
 const { appleWay } = await import('../../src/account/apple');
 
-const auth = {} as Auth;
-const user = {} as User;
+const auth = { currentUser: { uid: 'alice' } } as Auth;
+const user = { uid: 'alice' } as User;
 beforeEach(() => {
   calls.signIn.length = 0;
   calls.again.length = 0;
@@ -56,7 +56,10 @@ describe("the site's Sign in with Apple", () => {
     const way = appleWay();
     await way.again(user);
     expect(calls.again[0]?.[0]).toBe(user);
-    expect((calls.again[0]?.[1] as InstanceType<typeof OAuthProvider>).getScopes()).toEqual([]);
+    const again = calls.again[0]?.[1] as InstanceType<typeof OAuthProvider>;
+    expect(again.providerId).toBe('apple.com');
+    expect(again.getScopes()).toEqual([]);
+    expect(again.getCustomParameters()).toEqual({});
     await way.revoke?.(auth);
     expect(calls.revoke).toEqual([[auth, 'apple-token']]);
     // Apple takes a token once, so a second delete has to sign in again first.

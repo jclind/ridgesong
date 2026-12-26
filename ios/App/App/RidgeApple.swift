@@ -15,7 +15,7 @@ import Foundation
 // in the token, and the server checks the token against the nonce itself, so a token
 // taken from one sheet can't be used again.
 @objc(RidgeApplePlugin)
-public class RidgeApplePlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+public class RidgeApplePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "RidgeApplePlugin"
     public let jsName = "RidgeApple"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -23,9 +23,7 @@ public class RidgeApplePlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContr
     ]
 
     // One sheet at a time. Touched on the main thread only.
-    private var call: CAPPluginCall?
-    private var nonce: String?
-    private var controller: ASAuthorizationController?
+    private var sheet: AppleSheet?
 
     // 32 random bytes as hex, or nil when the system has none to give.
     private static func makeNonce() -> String? {
@@ -40,50 +38,74 @@ public class RidgeApplePlugin: CAPPlugin, CAPBridgedPlugin, ASAuthorizationContr
 
     @objc func signIn(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard self.call == nil else { return call.reject("a sheet is already open", "busy") }
+            guard self.sheet == nil else { return call.reject("a sheet is already open", "busy") }
+            // The sheet shows over the app's own window. With none, there is nowhere to show it.
+            guard let window = self.bridge?.viewController?.view.window else { return call.reject("no window", "failed") }
             guard let nonce = Self.makeNonce() else { return call.reject("no nonce", "failed") }
             let request = ASAuthorizationAppleIDProvider().createRequest()
             // No name and no email.
             request.requestedScopes = []
             request.nonce = Self.sha256(nonce)
-            let controller = ASAuthorizationController(authorizationRequests: [request])
-            controller.delegate = self
-            controller.presentationContextProvider = self
-            self.call = call
-            self.nonce = nonce
-            self.controller = controller
-            controller.performRequests()
+            let sheet = AppleSheet(request: request, over: window) { [weak self] result in
+                self?.sheet = nil
+                switch result {
+                case let .success(credential):
+                    guard let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }),
+                          let code = credential.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) })
+                    else { return call.reject("Apple handed back no token", "failed") }
+                    call.resolve(["identityToken": token, "nonce": nonce, "authorizationCode": code])
+                case let .failure(error):
+                    // Closing the sheet is not a failure, and the page says nothing about it.
+                    let cancelled = (error as? ASAuthorizationError)?.code == .canceled
+                    NSLog("RidgeApple ended: %@", String(describing: error))
+                    call.reject(error.localizedDescription, cancelled ? "cancelled" : "failed", error)
+                }
+            }
+            self.sheet = sheet
+            sheet.show()
         }
     }
+}
 
-    // The sheet is over, one way or the other.
-    private func end() -> (CAPPluginCall?, String?) {
-        let ended = (call, nonce)
-        call = nil
-        nonce = nil
-        controller = nil
-        return ended
+// One showing of the sheet. The system's delegate calls belong to the main thread, so they
+// are kept in this object and out of the plugin, which Capacitor calls from a queue of its own.
+private final class AppleSheet: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private let controller: ASAuthorizationController
+    private let window: UIWindow
+    private var ended: ((Result<ASAuthorizationAppleIDCredential, Error>) -> Void)?
+
+    init(request: ASAuthorizationAppleIDRequest, over window: UIWindow, ended: @escaping (Result<ASAuthorizationAppleIDCredential, Error>) -> Void) {
+        controller = ASAuthorizationController(authorizationRequests: [request])
+        self.window = window
+        self.ended = ended
+        super.init()
+        controller.delegate = self
+        controller.presentationContextProvider = self
     }
 
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        let (call, nonce) = end()
-        guard let call, let nonce else { return }
-        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential,
-              let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }),
-              let code = credential.authorizationCode.flatMap({ String(data: $0, encoding: .utf8) })
-        else { return call.reject("Apple handed back no token", "failed") }
-        call.resolve(["identityToken": token, "nonce": nonce, "authorizationCode": code])
+    func show() {
+        controller.performRequests()
     }
 
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        let (call, _) = end()
-        // Closing the sheet is not a failure, and the page says nothing about it.
-        let cancelled = (error as? ASAuthorizationError)?.code == .canceled
-        NSLog("RidgeApple ended: %@", String(describing: error))
-        call?.reject(error.localizedDescription, cancelled ? "cancelled" : "failed", error)
+    // Said once, whichever way the sheet ends.
+    private func end(_ result: Result<ASAuthorizationAppleIDCredential, Error>) {
+        let tell = ended
+        ended = nil
+        tell?(result)
     }
 
-    public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        bridge?.viewController?.view.window ?? ASPresentationAnchor()
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        guard let credential = authorization.credential as? ASAuthorizationAppleIDCredential else {
+            return end(.failure(ASAuthorizationError(.invalidResponse)))
+        }
+        end(.success(credential))
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        end(.failure(error))
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        window
     }
 }

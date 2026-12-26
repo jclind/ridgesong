@@ -23,8 +23,18 @@ function page(word: string) {
     };
   };
   const went: string[] = [];
-  const win = { location: { search: `?try=${word}`, pathname: '/' }, localStorage: store(), sessionStorage: store(), history: { replaceState: (_state: unknown, _title: string, address: string) => void went.push(address) } };
-  return { win: win as unknown as Window, at: () => went.at(-1) ?? '' };
+  const heard: ((event: { key: string | null }) => void)[] = [];
+  let reloads = 0;
+  const win = {
+    location: { search: `?try=${word}`, pathname: '/', reload: () => void reloads++ },
+    localStorage: store(),
+    sessionStorage: store(),
+    history: { replaceState: (_state: unknown, _title: string, address: string) => void went.push(address) },
+    addEventListener: (_name: 'storage', listener: (event: { key: string | null }) => void) => void heard.push(listener),
+  };
+  /** News of another tab's write to `key`, as the browser gives it. */
+  const told = (key: string | null) => heard.forEach((listener) => listener({ key }));
+  return { win: win as unknown as Window, at: () => went.at(-1) ?? '', told, reloads: () => reloads };
 }
 
 describe("a deploy preview's links", () => {
@@ -145,10 +155,20 @@ describe("a deploy preview's links", () => {
     await applyTry(it.win, THEORY);
     expect(it.win.localStorage.getItem(REAL_KEY)).toBeNull();
     expect(await server()).not.toBe(real);
+    // A page keeps the side it loaded, so when another tab's link moves the preview to the other side, this page loads again.
+    expect(it.reloads()).toBe(0);
+    it.told('ridgesong.progress');
+    expect(it.reloads()).toBe(0);
+    it.told(REAL_KEY);
+    it.told(null);
+    expect(it.reloads()).toBe(2);
     // A preview with no real side stays on the stand-in whatever the link says.
-    win.location.search = '?try=apple';
-    await applyTry(it.win, THEORY);
-    expect((await previewServer(it.win)()).identity.asks).toBe(false);
+    const plain = page('apple');
+    await applyTry(plain.win, THEORY);
+    expect((await previewServer(plain.win)()).identity.asks).toBe(false);
+    // And it listens for nothing, having only the one side.
+    plain.told(REAL_KEY);
+    expect(plain.reloads()).toBe(0);
   });
 
   it('a word no link has opens the app where it would open anyway, and seeds nothing', async () => {

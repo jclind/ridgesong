@@ -106,6 +106,8 @@ if (import.meta.env.MODE === 'preview' && onPreview) {
   reminders = previewReminders(window) ?? undefined;
   checks.push(...tryLinks(firebase !== null));
 }
+// A preview's build opened at any other address, as by a deploy's own permanent link, has no accounts, as before: its real side is reached only from the link that asks.
+if (import.meta.env.MODE === 'preview' && !onPreview) server = undefined;
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 // The app's pages come from the app itself, so it posts to the site, and needs no answer back.
 const sendReport = inApp ? netlifyReports((url, init) => fetch(url, { ...init, mode: 'no-cors' }), BUILD, SITE) : netlifyReports((url, init) => fetch(url, init), BUILD);
@@ -136,7 +138,8 @@ let screens: Screens = {
 if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
   const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
   // No accounts unless the address asks: the stand-in with `?account=`, or Firebase's emulators with `?server=emulator`.
-  server = devServer(window, () => import('./account/emulator')) ?? server;
+  // A dev build never signs in for real, whatever config its environment holds: it makes up progress, and the checks run it.
+  server = devServer(window, () => import('./account/emulator')) ?? undefined;
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
   started = (shell, store) => installFinish(window, store, course.id, finished, shell.nav);

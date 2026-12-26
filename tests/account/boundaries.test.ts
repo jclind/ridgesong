@@ -63,12 +63,14 @@ describe('the account folder', () => {
     // The config is read as one whole word, which the build replaces with its text or with nothing. With nothing, the build drops the block.
     const config = block('if (import.meta.env.VITE_FIREBASE_CONFIG) {');
     const blocks = [config, block("if (import.meta.env.MODE === 'preview' && onPreview) {"), block("if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {")];
-    const given = [...main.matchAll(/\bserver = /g)].map((match) => match.index);
+    const given = [...main.matchAll(/\bserver = (?!undefined;)/g)].map((match) => match.index);
     expect(given).toHaveLength(3);
     for (const [index, at] of given.entries()) {
       const [from, to] = blocks[index] ?? [0, 0];
       expect(at > from && at < to, main.slice(at, at + 60)).toBe(true);
     }
+    // A preview's build at any address but a preview's own is given none, whatever its config.
+    expect(main).toContain("if (import.meta.env.MODE === 'preview' && !onPreview) server = undefined;");
     // The real ways in are named in that one block and nowhere else in the entry.
     for (const match of main.matchAll(/import\('\.\/account\/(apple(?:-app)?)'\)/g)) expect(match.index > config[0] && match.index < config[1], match[1]).toBe(true);
     expect([...main.matchAll(/import\('\.\/account\/(apple(?:-app)?)'\)/g)].map((match) => match[1]).sort()).toEqual(['apple', 'apple-app']);
@@ -80,7 +82,8 @@ describe('the account folder', () => {
 
   it('asks whoever signs a learner in for no name and no email: no file here adds a scope', () => {
     // Sign in with Apple hands over a name and an email only when asked. The account needs neither, so nothing asks.
-    for (const file of readdirSync(FOLDER)) expect(readFileSync(join(FOLDER, file), 'utf8'), file).not.toMatch(/addScope|\bscopes?\s*[:=(]/);
+    // Nor does one add a parameter to what Apple is asked, or read what a name or an email would come back in.
+    for (const file of readdirSync(FOLDER)) expect(readFileSync(join(FOLDER, file), 'utf8'), file).not.toMatch(/addScope|setCustomParameters|\bscopes?['"]?\s*[:=(]|\.email\b|displayName|providerData|getAdditionalUserInfo/);
   });
 
   it("asks for none in the app's plugin either: the sheet's request has no scopes, and neither side reads a name or an email", () => {

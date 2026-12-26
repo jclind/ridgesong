@@ -18,8 +18,10 @@ const apple = () => new OAuthProvider('apple.com');
 
 /** The site's way in. Each server has its own, since it holds what the last sign-in before a delete handed back. */
 export function appleWay(): Way {
-  /** Apple's token from the sign-in a delete asked for. It is what tells Apple the site's access is over. */
-  let token: string | undefined;
+  /** Apple's token from the sign-in a delete asked for, and whose it is. It is what tells Apple the site's access is over. */
+  let held: { readonly account: string; readonly token: string } | undefined;
+  /** Goes up with each sign-in a delete asks for, so one that was given up on and ends late keeps nothing. */
+  let asked = 0;
   return {
     asks: true,
     // The window's code is handed to Firebase as it starts, so it is ready before the tap. Safari opens a window only from a tap that waited for nothing.
@@ -27,16 +29,18 @@ export function appleWay(): Way {
     popup: browserPopupRedirectResolver,
     signIn: (auth) => signInWithPopup(auth, apple()),
     again: async (user) => {
-      token = undefined;
-      token = OAuthProvider.credentialFromResult(await reauthenticateWithPopup(user, apple()))?.accessToken;
+      const mine = ++asked;
+      held = undefined;
+      const token = OAuthProvider.credentialFromResult(await reauthenticateWithPopup(user, apple()))?.accessToken;
+      if (mine === asked && token) held = { account: user.uid, token };
     },
     revoke: async (auth) => {
-      // With no token there is nothing to tell Apple with, and the account stays until there is: the learner signs in once more and tries again.
-      if (token === undefined) throw new AccountError('failed');
-      const mine = token;
-      await revokeAccessToken(auth, mine);
-      // Apple takes a token once.
-      if (token === mine) token = undefined;
+      const mine = held;
+      // Used once, whether or not it goes through: the next try signs in again first.
+      held = undefined;
+      // With no token of this learner's there is nothing to tell Apple with, and the account stays until there is.
+      if (!mine || auth.currentUser?.uid !== mine.account) throw new AccountError('failed');
+      await revokeAccessToken(auth, mine.token);
     },
   };
 }

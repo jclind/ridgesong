@@ -273,7 +273,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       ([server, kit]) => {
         loaded = { server, kit };
         if (!stopped) {
-          if (server.identity.asks) tell(true);
+          // Only a signed-in learner can delete, so only they are told. A page that offers the button is not drawn again under a finger.
+          if (server.identity.asks && state.status === 'signed-in') tell(true);
           // What it says is read when the news is acted on, since more may have happened by then.
           unwatch = server.identity.watch(() => void inTurn(() => settle()));
           // The first look, whether or not the server's side says anything by itself as it loads.

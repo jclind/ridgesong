@@ -187,23 +187,41 @@ describe('whether deleting shows the way in once more', () => {
     phone.account.stop();
   });
 
-  it('turns true when loaded and tells listeners once, even without a state change', async () => {
+  it('turns true when loaded, and tells nobody while no one is signed in: a page that offers the button is not drawn again under a finger', async () => {
     const phone = await device(world(), 'alice', { asks: true });
     const seen: boolean[] = [];
-    // A listener that throws must not keep the page from hearing.
-    phone.account.subscribe(() => { throw new Error('listener failed'); });
     const off = phone.account.subscribe(() => seen.push(phone.account.asksAgain()));
     expect(phone.account.asksAgain()).toBe(false);
     phone.account.prepare();
     expect(phone.account.asksAgain()).toBe(false);
     await until(() => phone.account.asksAgain());
-    expect(seen).toEqual([true]);
-    expect(phone.account.state()).toEqual({ status: 'signed-out' });
-    phone.account.prepare();
     await rest();
-    expect(seen).toEqual([true]);
-    expect(phone.loads.server).toBe(1);
+    expect(seen).toEqual([]);
+    expect(phone.account.state()).toEqual({ status: 'signed-out' });
     off();
+    phone.account.stop();
+  });
+
+  it('tells a signed-in learner\'s page once it is known, even with no change of state', async () => {
+    const w = world();
+    const first = await device(w);
+    await first.account.signIn();
+    await rest();
+    first.account.stop();
+    // The next visit: signed in from the first moment, with the server's side still to load.
+    const phone = await device(w, 'alice', { keys: first.keys, store: first.store, session: 'uid-alice', asks: true });
+    const seen: boolean[] = [];
+    // A listener that throws must not keep the page from hearing.
+    phone.account.subscribe(() => {
+      throw new Error('listener failed');
+    });
+    phone.account.subscribe(() => seen.push(phone.account.asksAgain()));
+    expect(phone.account.state().status).toBe('signed-in');
+    expect(phone.account.asksAgain()).toBe(false);
+    await until(() => phone.account.asksAgain());
+    await rest();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((asks) => asks)).toBe(true);
     phone.account.stop();
   });
 });
