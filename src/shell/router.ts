@@ -101,23 +101,25 @@ export function createRouter<Any extends Route>({ page, known, home, show }: Rou
   lay(page.trail?.() ?? [], address(here));
   if (`#${page.hash()}` !== address(here) || page.depth() === null) page.replace(address(here), depth, trail);
 
-  /** A route to put in the place of the entry a move back is on its way to. */
-  let pending: Any | null = null;
+  /** A route to put in the place of the entry a move back is on its way to, and that entry's depth. Any other move ends it. */
+  let pending: { readonly to: Any; readonly depth: number } | null = null;
   const moved = () => {
     const next = read();
     const saved = page.depth();
     // An address typed by hand has no depth of its own: it sits on top of where we were.
     depth = saved ?? depth + 1;
-    // Back and Forward land on an entry that knows what is under it. A typed address is over everything we knew.
-    lay((saved === null ? null : page.trail?.()) ?? trail, address(next));
+    // What this page has seen of the entries under the one landed on is the latest word on them: an entry's own
+    // trail was written when it was made, and an entry under it may have been replaced since. The entry's trail
+    // fills in what this page never saw, as after a reload, or going Forward past where it has been.
+    const kept = (saved === null ? null : page.trail?.()) ?? [];
+    lay(Array.from({ length: depth }, (_, at) => trail[at] || kept[at] || ''), address(next));
     if (`#${page.hash()}` !== address(next) || saved === null) page.replace(address(next), depth, trail);
-    if (pending) {
-      // The entry landed on is only on the way: the route asked for takes its place, and that is what is shown.
-      const to = pending;
-      pending = null;
-      here = next;
-      return go(to, { replace: true });
-    }
+    const waited = pending;
+    pending = null;
+    // The entry landed on is the one the move back was for, and is only on the way: the route asked for takes its
+    // place, and that is what is shown. What is on screen is still the page that asked, so `here` stays that page
+    // for the comparison. A move that landed anywhere else was somebody else's, and nothing is put in its place.
+    if (waited && saved === waited.depth) return go(waited.to, { replace: true });
     if (address(next) === address(here)) return;
     here = next;
     show(here, false);
@@ -125,6 +127,7 @@ export function createRouter<Any extends Route>({ page, known, home, show }: Rou
   const stop = page.listen(moved);
 
   const go = (to: Any, options?: { readonly replace?: boolean }) => {
+    pending = null;
     const next = known(to);
     if (options?.replace) {
       lay(trail, address(next));
@@ -154,7 +157,7 @@ export function createRouter<Any extends Route>({ page, known, home, show }: Rou
           let lowest = depth;
           while (lowest > 0 && trail[lowest - 1] && known(routeOf(trail[lowest - 1] ?? '', home.name)).name === here.name) lowest -= 1;
           if (lowest === depth) return go(to, { replace: true });
-          pending = to;
+          pending = { to, depth: lowest };
           return page.back(depth - lowest);
         }
         if (depth > 0) page.back();

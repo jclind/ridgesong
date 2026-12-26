@@ -32,7 +32,13 @@ type YouCtx = Ctx<YouRoute, AppRoute>;
 
 export function youMount({ course, build, contact, place = 'browser', said }: YouOptions): Mount<YouRoute, AppRoute> {
   return (el, ctx: YouCtx) => {
-    if (toFirstVisit(ctx, course)) return () => {};
+    /** True while a second account waits for its answer. The question is asked whatever else is true of the learner. */
+    const questioned = () => {
+      const state = ctx.account.state();
+      return state.status === 'signed-in' && state.sync === 'asking';
+    };
+    // A learner in the middle of the first visit has no tabs yet, unless there is a question to answer first.
+    if (!questioned() && toFirstVisit(ctx, course)) return () => {};
     const doc = el.ownerDocument;
     let signing = false;
     let acting = false;
@@ -60,6 +66,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
         asking = true;
         return;
       }
+      // The question answered, a learner who came here from the first visit goes back to it.
+      if (asking && toFirstVisit(ctx, course)) return;
       asking = false;
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();

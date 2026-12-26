@@ -416,7 +416,11 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       await rest();
     }
     expect(account.state()).toMatchObject({ status: 'signed-in', sync: 'trouble', lasting: { kind: 'failed', days: 3 } });
+    // Storage takes a write again. The next try, on the same day, puts the days where a reload finds them.
     troubleWriteBlocked = false;
+    wake();
+    await rest();
+    expect(JSON.parse(keys.get('trouble') ?? 'null')).toMatchObject({ days: ['2026-12-02', '2026-12-03', '2026-12-04'] });
     account.stop();
   });
 

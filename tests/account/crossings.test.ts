@@ -421,7 +421,21 @@ describe('a tab that loads, a delete that syncs first, and a session already ove
         },
       }),
     });
-    const tab2 = await openTab(w, { browser, storeOrigin, who: 'alice' });
+    // The other tab shares the store, so it would send the unsent event itself as soon as it heard of it, signed in
+    // as it still is. That is no fault, and it is not what this is about, so its pushes are held off once it has synced.
+    let quiet = false;
+    const tab2 = await openTab(w, {
+      browser,
+      storeOrigin,
+      who: 'alice',
+      wrapServer: (base) => ({
+        ...base,
+        remote(uid) {
+          const inner = base.remote(uid);
+          return { ...inner, push: (list) => (quiet ? Promise.reject(new RemoteError('offline')) : inner.push(list)) };
+        },
+      }),
+    });
 
     tab1.store.record('theory', answer);
     await tab1.account.signIn();
@@ -429,6 +443,7 @@ describe('a tab that loads, a delete that syncs first, and a session already ove
     await tab1.synced();
     await tab2.synced();
     expect(w.held('uid-alice')).toHaveLength(1);
+    quiet = true;
 
     // Tab 1 records a second event while offline (unsent).
     failPush = true;

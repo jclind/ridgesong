@@ -95,6 +95,8 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Backup code', state: 'section-2-partway', word: 'backup', at: '#/settings?page=backup' },
   { label: 'Backup code, with nothing saved', state: 'fresh', word: 'backup-new', at: '#/settings?page=backup' },
   { label: 'Played before, from the first page', state: 'fresh', word: 'played', at: '#/settings?page=played' },
+  { label: 'Played before, signed in to an account with nothing', state: 'fresh', word: 'played-none', at: '#/settings?page=played', account: STAND_IN_STATES['in'] },
+  { label: "Played before, the account couldn't be reached", state: 'fresh', word: 'played-away', at: '#/settings?page=played', account: STAND_IN_STATES['offline'] },
   { label: 'After the first card, the offer of an account', state: 'section-done', word: 'offer', opens: 'offer' },
   { label: 'After a lesson, with no account', state: 'lesson-3-done', word: 'after', opens: 'stats' },
   { label: 'One freeze held', state: 'freeze-used', opens: 'streak-page' },

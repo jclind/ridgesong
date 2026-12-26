@@ -37,6 +37,12 @@ export function troubled(before: Trouble | null, account: string, kind: Lasting[
   return { account, kind, days: days.includes(today) ? days : [...days, today].slice(-LASTING_DAYS) };
 }
 
+/** One count from two that were kept apart, as by a page whose storage was full and another tab's. `mine` says how it last went wrong. Another account's days are left out. */
+export function together(mine: Trouble, theirs: Trouble): Trouble {
+  if (theirs.account !== mine.account) return mine;
+  return { ...mine, days: [...new Set([...theirs.days, ...mine.days])].sort().slice(-LASTING_DAYS) };
+}
+
 /** What a screen is told for `account`, once there have been enough days. */
 export function lastingOf(kept: Trouble | null, account: string): Lasting | null {
   if (kept?.account !== account || kept.days.length < LASTING_DAYS) return null;

@@ -9,7 +9,7 @@ import type { Account, AccountFailure, AccountResult, AccountState, AccountSync 
 import type { Store } from '../core/storage';
 import type { Remote } from '../sync/remote';
 import type { Sync, SyncDevice } from '../sync/sync';
-import { lastingOf, troubleFrom, troubled } from './lasting';
+import { lastingOf, together, troubleFrom, troubled } from './lasting';
 import type { Trouble } from './lasting';
 import type { Server } from './server';
 
@@ -154,12 +154,15 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
   let heldOnly = false;
   /** The days as they are kept now. Read each time, since another tab adds a day or forgets them all. What storage wouldn't take is in the page alone, and the page goes by that. */
   const trouble = (): Trouble | null => {
-    if (heldOnly) return held;
+    let stored: Trouble | null;
     try {
-      return options.trouble ? troubleFrom(options.trouble.read()) : null;
+      stored = options.trouble ? troubleFrom(options.trouble.read()) : null;
     } catch {
       return held;
     }
+    if (!heldOnly) return stored;
+    // Storage may take a write again, and another tab may have kept days since. Its days and this page's are one count.
+    return held && stored ? together(held, stored) : held;
   };
   const keepTrouble = (next: Trouble | null) => {
     held = next;
@@ -178,7 +181,13 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     if (problem !== 'refused' && problem !== 'failed') return;
     const before = trouble();
     const next = troubled(before, run.account, problem, options.trouble.today());
-    if (next.days.length !== before?.days.length || next.kind !== before.kind || next.account !== before.account || next.days.at(-1) !== before.days.at(-1)) keepTrouble(next);
+    // What storage wouldn't take is tried again each time, so the days outlast the page once it will.
+    if (heldOnly || next.days.length !== before?.days.length || next.kind !== before.kind || next.account !== before.account || next.days.at(-1) !== before.days.at(-1)) keepTrouble(next);
+  };
+  /** Forgets what is kept for an account that is signed out or deleted: what sync kept of the server, and the days its saves went wrong. Nothing with a deleted account's ID is left, and an account that comes back starts its count again. */
+  const forget = (account: string): Promise<void> => {
+    if (trouble()?.account === account || held?.account === account) keepTrouble(null);
+    return options.forget(account);
   };
   /** Forgets the days, once a whole sync that was asked for has ended with nothing wrong: the pull and the push both went through. */
   const through = (sync: Sync) => {
@@ -367,7 +376,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     waiting = null;
     if (clear && was !== null) unkeep(was);
     tell();
-    if (was !== null) await options.forget(was).catch(() => {});
+    if (was !== null) await forget(was).catch(() => {});
   };
 
   /**
@@ -471,7 +480,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       try {
         // Sync stops first, then what it kept goes, then the session.
         quit();
-        await options.forget(was).catch(() => {});
+        await forget(was).catch(() => {});
         unkeep(was);
         try {
           const { identity } = (await load()).server;
@@ -545,7 +554,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
           const erase = async () => {
             try {
               // Forgotten first: if the delete is left half done, the next sync puts back on the server whatever was taken off it.
-              await options.forget(was).catch(() => {});
+              await forget(was).catch(() => {});
               await got.server.erase(was);
               await identity.remove(was);
             } catch (error) {

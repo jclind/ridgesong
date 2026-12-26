@@ -33,6 +33,8 @@
       ] },
     { "name": "backup-new", "path": "/?seed=fresh&account=out#/settings?page=backup", "wait": "!!document.querySelector('#code')" },
     { "name": "played-before", "path": "/?seed=fresh&account=out#/settings?page=played", "wait": "!!document.querySelector('#apple')" },
+    { "name": "played-nothing-saved", "path": "/?seed=fresh&account=in#/settings?page=played", "wait": "!!document.querySelector('#onward')" },
+    { "name": "played-not-reached", "path": "/?seed=fresh&account=offline#/settings?page=played", "wait": "!!document.querySelector('#onward')" },
     { "name": "offer", "path": "/?seed=section-done&account=out#/", "wait": "typeof window.ridgesongFinish === 'function' && !!document.querySelector('.tabs57')",
       "states": [{ "name": "page", "steps": [{ "eval": "window.ridgesongFinish('offer')" }, { "wait": "!!document.querySelector('#notnow')" }] }] },
     { "name": "offer-one-lesson", "path": "/?seed=played-before&account=out#/", "wait": "typeof window.ridgesongFinish === 'function' && !!document.querySelector('.tabs57')",

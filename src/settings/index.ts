@@ -46,6 +46,16 @@ const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria
 
 /** What the backup code's page says over the Copy button. Where the code goes back in is the same page, lower down, so it is named. */
 export const KEEP = 'The button copies a code that holds your progress. Keep it in your notes. Pasted under Restore from a code, on any device, it brings your progress back.';
+/**
+ * What the page for a learner who has played before says: before signing in, while their
+ * account is looked at, when it holds nothing, and when it couldn't be reached.
+ */
+export const PLAYED = {
+  ask: 'Sign in to bring back what you saved to your account.',
+  wait: 'Bringing your progress back.',
+  none: 'Nothing is saved to this account yet.',
+  away: "Couldn't reach your account. Check your connection. Your progress comes back when it can.",
+} as const;
 /** What it says with nothing saved: there is nothing to copy, only a code to bring in. */
 export const bringSaid = (place: Place): string => `Paste a backup code to bring your progress to ${placeName(place)}.`;
 
@@ -106,11 +116,17 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     let restoring = false;
     let copyFailed = false;
     let stopReminder: (() => void) | null = null;
+    /** True once the page is on its way to another. A move back takes a moment, and nothing is drawn, followed, or asked for twice in it. */
+    let leaving = false;
+    /** Leaves a page whose account is gone from under it, once: back, to Settings under it. */
+    const away = () => {
+      if (leaving) return;
+      leaving = true;
+      ctx.nav.back();
+    };
     /** True while a sign-out or a delete is under way, and what the last one said went wrong. */
     let busy = false;
     let failed: string | null = null;
-    /** On the page for a learner who has played before: true once they are in and their progress is on its way. */
-    let arriving = false;
     /** The account a page that acts on one opened for. If another tab signs somebody else in, the button is not for them. */
     const opened = ctx.account.state();
     const stillTheirs = () => {
@@ -213,9 +229,21 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       }
       // For a learner who has played before, from the app's first page: their account, or a backup code.
       if (page === 'played' && ctx.account.state().status !== 'unavailable') {
-        const signing = ctx.account.state().status === 'signing-in';
-        body.innerHTML = `<h1 class="title79">Played before?</h1><p class="lead79">${arriving ? 'Bringing your progress back.' : 'Sign in to bring back what you saved to your account.'}</p><div class="two99">${arriving ? '' : appleButton(signing || busy)}</div>${failed ? `<p class="said79 bad" id="said">${esc(failed)}</p>` : ''}`;
-        if (!arriving) body.querySelector('.two99')?.append(pillLink(doc, { label: 'I have a backup code', wide: true, ghost: true, id: 'to-backup', href: ctx.nav.href({ name: 'settings', params: { page: 'backup' } }) }));
+        const state = ctx.account.state();
+        const backup = () => pillLink(doc, { label: 'I have a backup code', wide: true, ghost: true, id: 'to-backup', href: ctx.nav.href({ name: 'settings', params: { page: 'backup' } }) });
+        const onward = (label: string) => pillLink(doc, { label, wide: true, id: 'onward', href: ctx.nav.href(HOME) });
+        const title = '<h1 class="title79">Played before?</h1>';
+        if (state.status !== 'signed-in') {
+          body.innerHTML = `${title}<p class="lead79">${PLAYED.ask}</p><div class="two99">${appleButton(state.status === 'signing-in' || busy)}</div>${failed ? `<p class="said79 bad" id="said">${esc(failed)}</p>` : ''}`;
+          body.querySelector('.two99')?.append(backup());
+          return [top(), body];
+        }
+        // Signed in. While the first look at the account is under way there is nothing to do but wait. After it, the page
+        // says how it came out, and never sends a learner on with no word: the first visit would look as if nothing happened.
+        const waiting = state.sync === 'starting';
+        const reached = state.sync === 'ok';
+        body.innerHTML = `${title}<p class="lead79" id="played-said">${waiting ? PLAYED.wait : reached ? PLAYED.none : PLAYED.away}</p><div class="two99"></div>`;
+        if (!waiting) body.querySelector('.two99')?.append(onward(reached ? 'Get started' : 'Go on for now'), backup());
         return [top(), body];
       }
       return null;
@@ -294,6 +322,22 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (!restored) el.querySelector<HTMLTextAreaElement>('#code')?.focus({ preventScroll: true });
     }
 
+    /**
+     * On the page for a learner who has played before, once they are in: goes on when there
+     * is somewhere to go, and says whether it did. With progress on the device, home shows
+     * it. A device whose progress was saved to another account brings nothing down until the
+     * learner says it may be added, so that one goes to You, which asks. With nothing here,
+     * the page stays and says why: the account holds nothing, or couldn't be reached.
+     */
+    const arrived = (): boolean => {
+      const now = ctx.account.state();
+      if (page !== 'played' || leaving || now.status !== 'signed-in' || now.sync === 'starting') return false;
+      const to: AppRoute | null = now.sync === 'asking' ? { name: 'you' } : now.sync === 'ok' && ctx.store.events(course.id).length > 0 ? HOME : null;
+      if (!to) return false;
+      leaving = true;
+      ctx.nav.go(to, { replace: true });
+      return true;
+    };
     /** One tap at a time on a page that acts on the account. */
     const during = (work: () => Promise<void>) => {
       if (busy) return;
@@ -306,8 +350,6 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         if (!ctx.signal.aborted) draw();
       });
     };
-    /** True once the page is on its way to You. The move takes a moment, and nothing is drawn or followed in it. */
-    let leaving = false;
     /**
      * Goes to You, which says `words` as it arrives. Back to the You this came from, where
      * there is one, so Settings and this page are under it no more: Back from You must never
@@ -328,7 +370,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (ctx.signal.aborted) return;
       if (result.ok) return toYou(`Account deleted. Your progress is still ${placeOn(place)}.`);
       // Signed out, or somebody else signed in, from another tab while the delete ran: there is no account here to try again on.
-      if (!stillTheirs()) return ctx.nav.back();
+      if (!stillTheirs()) return away();
       failed = removeSaid(result.why);
       if (failed) ctx.live.say(failed, 'assertive');
     });
@@ -352,30 +394,32 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         busy = now;
         if (now) failed = null;
         draw();
-      }, (result, why) => {
+      }, (_result, why) => {
         failed = why;
-        arriving = result.ok;
-        draw();
+        // A sign-in that changed nothing brings no news to wait for, so the page looks now.
+        if (!arrived()) draw();
       });
     }
     // The tap that deletes opens the way in again, and must wait for nothing, so the code it needs is asked for as the page opens.
     if (page === 'delete') ctx.account.prepare();
 
+    // Signed in already, with progress here or a question to answer: there is nothing for this page to do.
+    if (arrived()) return () => {};
     make();
     draw();
     const unsubscribe = ctx.store.subscribe(() => {
+      // What the account holds has come down.
+      if (arrived()) return;
       make();
       // What is saved changed under the page, in another tab or by a restore. A box being typed in is left alone, and so is the reminder's page, which draws itself.
       if (!pasting && page !== 'reminder') draw();
     });
     const stopAccount = ctx.account.subscribe(() => {
       if (leaving) return;
-      const now = ctx.account.state();
       // Signed out from under a page that acts on the account, in another tab or by the server: there is no account here to act on.
       // Back, to Settings under it. Putting Settings in this page's place would leave two of it, and Back would seem to do nothing.
-      if ((page === 'signout' || page === 'delete') && !busy && !stillTheirs()) return ctx.nav.back();
-      // In, and what the account holds has come down, or there was nothing to bring: home shows how things stand.
-      if (page === 'played' && arriving && now.status === 'signed-in' && now.sync !== 'starting') return ctx.nav.go(HOME, { replace: true });
+      if ((page === 'signout' || page === 'delete') && !busy && !stillTheirs()) return away();
+      if (page === 'played' && arrived()) return;
       // The account's two rows follow the account.
       if (page === undefined || page === 'played') draw();
     });

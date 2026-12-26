@@ -138,7 +138,7 @@ A deploy preview always has it. Its try links, at the end of the course, open ea
 
 - You: `you` with no account, `you-in` signed in, `you-problem` with a save that has kept going wrong, `you-ask` on a device another account was saved to before, and `you-signin-fails`.
 - You, for other learners: `you-new` after the first visit alone, `you-one` with one lesson, `you-streak-lost`, `you-froze` with a day a freeze covered, `you-three` with three sections reached, and `you-mastered` with a foil card.
-- Settings: `settings` with no account, `settings-in` signed in, and `settings-reminder` with the app's daily reminder row. `signout`, `delete`, and `delete-fails` are the pages that ask once. `backup` is the backup code's page, `backup-new` the same with nothing saved, and `played` the page the first page's link opens.
+- Settings: `settings` with no account, `settings-in` signed in, and `settings-reminder` with the app's daily reminder row. `signout`, `delete`, and `delete-fails` are the pages that ask once. `backup` is the backup code's page, `backup-new` the same with nothing saved, and `played` the page the first page's link opens, with `played-none` for an account that holds nothing and `played-away` for one that couldn't be reached.
 - After a lesson: `offer` is the page after the first section's card, and `after` the stats page with the offer's row over Continue.
 
 Every try link, these or any other, first puts the stand-in back to nobody signed in and nothing on its server, since sync would bring the last link's progress into the next.
