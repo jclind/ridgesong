@@ -69,10 +69,10 @@ export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 
 /** Narrows a parsed address to a route the app has. Anything else is home. */
-export function appRoute(route: Route): AppRoute {
+export function appRoute(route: Route, savedRunIds: readonly string[] = []): AppRoute {
   if (route.params) {
     route = { ...route, params: Object.fromEntries(Object.entries(route.params).filter(([key, value]) =>
-      (key !== 'run' && key !== 'streak') || isNewId(value),
+      (key !== 'run' && key !== 'streak') || isNewId(value) || savedRunIds.includes(value),
     )) };
   }
   if (!isRouteName(route.name)) return HOME;

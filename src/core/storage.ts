@@ -67,10 +67,11 @@ export function emptyDocument(): StorageDocument {
   return { version: STORAGE_VERSION, courses: {} };
 }
 
-/** The latest `day` of any event in any course, or `null` for a document with no events. `dayOf` takes this. */
+/** The latest event day in a course this build has, or `null`. `dayOf` takes this. */
 export function lastStoredDay(document: StorageDocument): LocalDate | null {
   let last: LocalDate | null = null;
-  for (const log of Object.values(document.courses)) {
+  for (const [course, log] of Object.entries(document.courses)) {
+    if (!COURSE_IDS.includes(course)) continue;
     for (const event of log.events) if (last === null || event.day > last) last = event.day;
   }
   return last;

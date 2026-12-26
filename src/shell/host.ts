@@ -61,6 +61,7 @@ function untilGone<T extends object>(target: T, gone: () => boolean): T {
 
 export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
   let teardown: Dispose | null = null;
+  let recovering = false;
   let onShow: Any | null = null;
   let haptics: Haptics = { tap: NOTHING, notify: NOTHING, play: NOTHING, stop: NOTHING };
 
@@ -121,7 +122,14 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         deps.problem?.(gone ? 'dispose' : 'mount', error);
         if (!gone) {
           dispose();
-          if (route.name !== deps.home.name) deps.nav.go(deps.home, { replace: true });
+          if (!recovering && route.name !== deps.home.name) {
+            recovering = true;
+            try {
+              deps.nav.go(deps.home, { replace: true });
+            } finally {
+              recovering = false;
+            }
+          }
         }
       }
     },

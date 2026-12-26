@@ -110,8 +110,8 @@ export function countStored(document: StoredDocument): number {
 
 /** True when `inner` holds no event that `outer` lacks. */
 export function holdsAll(outer: StoredDocument, inner: StoredDocument): boolean {
-  for (const [course, log] of Object.entries(inner.courses)) {
-    const ids = new Set(eventsOf(outer, course).map((event) => event.id));
+  const ids = idsOf(outer);
+  for (const log of Object.values(inner.courses)) {
     for (const event of log.events) if (!ids.has(event.id)) return false;
   }
   return true;

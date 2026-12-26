@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Route } from '../../src/core/controller';
+import type { Route, Sound } from '../../src/core/controller';
+import { createFakeClock } from '../../src/dev/clocks';
+import { memoryBackend } from '../../src/dev/memory-backend';
+import { createStore } from '../../src/store/store';
+import { startShell } from '../../src/shell';
 import { addressOf, createRouter, routeOf } from '../../src/shell/router';
 import type { RouterPage } from '../../src/shell/router';
 import { HOME, appRoute } from '../../src/shell/routes';
@@ -228,4 +232,82 @@ it('does not turn an inherited page name into a route or a function', () => {
     expect(route).toEqual({ name: 'about', params: { page } });
     expect(addressOf(route)).toBe(`#/about?page=${page}`);
   }
+});
+
+
+it('opens an existing test try with an older ID and keeps its address on resume', () => {
+  const saved = ['test-last:run-12'] as const;
+  const known = (route: Route) => appRoute(route, saved);
+  const { router, shown } = start('#/test?section=1', known);
+  const resume: AppRoute = { name: 'test', params: { section: '1', run: saved[0] } };
+  router.nav.go(resume);
+  expect(router.current()).toEqual(resume);
+  expect(shown).toEqual([resume]);
+  expect(router.nav.href(resume)).toContain('run=test-last%3Arun-12');
+});
+
+
+it('uses the current saved runs on reads, links, and navigation', () => {
+  const saved: string[] = [];
+  const { router, visit } = start('#/lesson?run=lesson-3-done%3Arun-4', (route) => appRoute(route, saved));
+  expect((router.current() as Route).params?.['run']).toBeUndefined();
+  saved.push('lesson-3-done:run-4', 'checkpoint-last:run-9', 'test-last:run-12');
+  for (const name of ['lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review'] as const) {
+    for (const run of saved) {
+      const route = { name, params: { run, streak: run } };
+      const href = router.nav.href(route);
+      visit(href);
+      expect(router.current()).toEqual(route);
+      router.nav.go(HOME);
+      router.nav.go(route);
+      expect(router.current()).toEqual(route);
+    }
+    const absent: Route = appRoute({ name, params: { run: 'unsaved', streak: 'test-last:run-12-extra' } }, saved);
+    expect(absent.params?.['run']).toBeUndefined();
+    expect(absent.params?.['streak']).toBeUndefined();
+  }
+});
+
+
+it('lets the shell resume a saved test and leaves routes without run params independent of progress', async () => {
+  const clock = createFakeClock(Date.parse('2026-12-08T20:00:00Z'));
+  const store = await createStore({ backend: memoryBackend(), now: () => clock.now(), timeZone: 'UTC', locks: null });
+  const id = 'restored:test-try';
+  store.record('other', { type: 'start', run: { kind: 'test', id, section: '1' }, questions: [] });
+  await store.settled();
+  const location = { hash: '#/test?section=1', pathname: '/', search: '' };
+  const node = () => ({
+    ownerDocument: doc, dataset: {}, classList: { remove() {} }, scrollTop: 0,
+    replaceChildren() {}, append() {}, setAttribute() {}, querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {}, scrollTo() {}, focus() {},
+  });
+  const doc = { createElement: () => node() };
+  const history = {
+    state: null as unknown,
+    replaceState(state: unknown, _title: string, url: string) { this.state = state; location.hash = '#' + (url.split('#')[1] ?? ''); },
+    pushState(state: unknown, title: string, url: string) { this.replaceState(state, title, url); },
+  };
+  const win = { document: doc, location, history, scrollY: 0, scrollTo() {}, addEventListener() {}, removeEventListener() {} } as unknown as Window;
+  const mounted: string[] = [];
+  const shell = startShell({
+    win, app: node() as unknown as HTMLElement, store, clock,
+    sound: () => ({ hush() {} }) as unknown as Sound,
+    screens: {
+      home: () => () => {},
+      test: (_el, ctx) => {
+        const run = ctx.route.params?.run;
+        if (!run) ctx.nav.go({ name: 'test', params: { section: '1', run: id } });
+        else mounted.push(run);
+        return () => {};
+      },
+    },
+  });
+  expect(mounted).toEqual([id]);
+  expect((shell.current() as Route).params?.['run']).toBe(id);
+  shell.stop();
+  // The browser's shell checks use a toy store on routes that need no run.
+  location.hash = '#/';
+  const toy = startShell({ win, app: node() as unknown as HTMLElement, store: {} as typeof store, clock, sound: () => ({ hush() {} }) as unknown as Sound, screens: { home: () => () => {} } });
+  expect(toy.current()).toEqual(HOME);
+  toy.stop();
 });

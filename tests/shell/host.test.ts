@@ -39,7 +39,7 @@ function rig() {
   const store = { record: (course: string) => (recorded.push(course), {}) } as unknown as Store;
   const problems: string[] = [];
   const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store, clock, sound, live, haptics, reminders: webReminders, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
-  return { host, log, clock, el, lines, recorded, problems };
+  return { host, nav, log, clock, el, lines, recorded, problems };
 }
 
 type AnyCtx = Ctx<AppRoute, AppRoute>;
@@ -202,4 +202,29 @@ describe('the host', () => {
     mine.play('tap');
     expect(log).toEqual([]);
   });
+});
+
+
+it('tries home once when home sends a new learner to a failing first visit', () => {
+  const { host, nav, problems } = rig();
+  let homes = 0;
+  const first: Mount<AppRoute, AppRoute> = () => { throw new Error('first failed'); };
+  nav.go = (route) => {
+    if (route.name === 'home') {
+      homes += 1;
+      // Bound the old loop so a failure is a count, not an exhausted stack.
+      if (homes > 3) return;
+      host.show((_el, ctx) => {
+        ctx.nav.go({ name: 'first' }, { replace: true });
+        return () => {};
+      }, route);
+    } else host.show(first, route);
+  };
+  host.show(first, { name: 'first' });
+  expect(homes).toBe(1);
+  expect(problems).toHaveLength(2);
+  expect(host.route()).toBeNull();
+  // A later independent failure gets its own single recovery attempt.
+  host.show(first, { name: 'first' });
+  expect(homes).toBe(2);
 });

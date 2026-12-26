@@ -120,3 +120,11 @@ it('keeps a held ID even when the incoming course comes first in the document', 
 it('knows exactly the courses the build holds', () => {
   expect([...COURSE_IDS].sort()).toEqual(Object.keys(COURSES).sort());
 });
+
+
+it('counts an ID held in another course as already stored, in either merge direction', () => {
+  const a = doc('same');
+  const b: StoredDocument = { version: 1, courses: { other: { events: [{ id: 'same' }] } } };
+  expect(holdsAll(a, mergeStored(b, a))).toBe(true);
+  expect(holdsAll(b, mergeStored(a, b))).toBe(true);
+});
