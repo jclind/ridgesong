@@ -15,9 +15,9 @@ beforeAll(async () => {
 afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());
 
-const as = (uid: string | null): Firestore => (uid === null ? env.unauthenticatedContext() : env.authenticatedContext(uid)).firestore() as unknown as Firestore;
-/** A session of `uid` that signed in at `authTime`, in seconds, as a token says it. */
-const session = (uid: string, authTime: number): Firestore => env.authenticatedContext(uid, { auth_time: authTime }).firestore() as unknown as Firestore;
+const as = (uid: string | null): Firestore => (uid === null ? env.unauthenticatedContext() : env.authenticatedContext(uid, { firebase: { sign_in_provider: 'apple.com', identities: {} } })).firestore() as unknown as Firestore;
+/** A session of `uid` that signed in with Apple at `authTime`, in seconds, as a token says it. */
+const session = (uid: string, authTime: number): Firestore => env.authenticatedContext(uid, { auth_time: authTime, firebase: { sign_in_provider: 'apple.com', identities: {} } }).firestore() as unknown as Firestore;
 /** The mark of an account on its way out. */
 const mark = (db: Firestore, uid: string) => doc(db, 'leaving', uid);
 /** The day `days` from now, in UTC, as the rules count it: 20261223. */
@@ -27,6 +27,29 @@ const good = (id = 'abc') => ({ c: 'theory', d: day(), e: event(id), t: serverTi
 const place = (db: Firestore, uid: string, id = 'eabc') => doc(db, 'learners', uid, 'events', id);
 
 describe('the rules', () => {
+  it('refuse another provider and a token with no provider, even for the owner', async () => {
+    await assertSucceeds(setDoc(place(as('alice'), 'alice'), good()));
+    for (const token of [{ firebase: { sign_in_provider: 'password' as const, identities: {} } }, {}]) {
+      const db = env.authenticatedContext('alice', token).firestore() as unknown as Firestore;
+      await assertFails(getDoc(place(db, 'alice')));
+      await assertFails(getDocs(collection(db, 'learners', 'alice', 'events')));
+      await assertFails(setDoc(place(db, 'alice', 'eother'), good('other')));
+      await assertFails(setDoc(place(db, 'alice'), good()));
+    }
+  });
+
+  it('bound course and event text by UTF-8 bytes', async () => {
+    const db = as('alice');
+    for (const [index, character] of ['é', '€', '😀'].entries()) {
+      const bytes = new TextEncoder().encode(character).length;
+      for (const [field, bound] of [['c', 64], ['e', 65536]] as const) {
+        const text = character.repeat(Math.floor(bound / bytes)) + 'x'.repeat(bound % bytes);
+        await assertSucceeds(setDoc(place(db, 'alice', `eok${index}${field}`), { ...good(), [field]: text }));
+        await assertFails(setDoc(place(db, 'alice', `ebad${index}${field}`), { ...good(), [field]: text + 'x' }));
+      }
+    }
+  });
+
   it('let a learner add their own events and read them back', async () => {
     const alice = as('alice');
     await assertSucceeds(setDoc(place(alice, 'alice'), good()));
@@ -138,6 +161,8 @@ describe('the mark of an account on its way out', () => {
   it('is written only by the account itself, with its own sign-in time and the server\'s time, and nothing else', async () => {
     const laptop = session('alice', NOW);
     for (const db of [session('bob', NOW), as(null)]) await assertFails(setDoc(mark(db, 'alice'), leaving(NOW)));
+    // Not by a sign-in that is not Apple's, which the events are shut to as well.
+    await assertFails(setDoc(mark(env.authenticatedContext('alice', { auth_time: NOW }).firestore() as unknown as Firestore, 'alice'), leaving(NOW)));
     // Not another session's time, which would let that session through.
     await assertFails(setDoc(mark(laptop, 'alice'), leaving(THEN)));
     await assertFails(setDoc(mark(laptop, 'alice'), { t: NOW, at: Timestamp.fromMillis(Date.now() + 86_400_000 * 365) }));
