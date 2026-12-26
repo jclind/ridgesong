@@ -3,7 +3,7 @@ import { cardRidge } from '../cards/ridge';
 import { ridgeNotes } from '../cards/tune';
 import type { LocalDate } from '../core/day';
 import type { ProgressEvent } from '../core/events';
-import { initialOf, NAME_CEILING } from '../core/name';
+import { initialOf } from '../core/name';
 import type { CourseSpec } from '../engine/course';
 import { firstVisitOver } from '../progress/path';
 import { totalXp } from '../progress/xp';
@@ -18,15 +18,16 @@ const num = (n: number) => n.toLocaleString('en-US');
 
 /**
  * The name's row: the badge, then the name and its pencil, or the field that changes it, which opens holding the name.
- * The name is drawn large on one line, and `fitName` makes it smaller where that doesn't fit. The field's `maxlength`
- * counts units of text, two for some code points, so it is only a ceiling: the page cuts what is typed with `typedName`.
+ * The name is drawn large on one line, and `fitName` makes it smaller where that doesn't fit. The field has no
+ * `maxlength`: the browser counts that in units of text and cuts a pasted flag in half before the page sees it. The
+ * page cuts what is typed itself, with `typedName`.
  * The name and the field take their direction from the name itself, so one written right to left is cut at its end.
  */
 export function nameRow(name: string, editing = false): string {
   const row = name
     ? `<div class="line98"><h2 class="name98${/\s/.test(name) ? ' words98' : ''}" dir="auto">${esc(name)}</h2><button class="pen98" type="button" aria-label="Edit name" id="name-edit">${PEN}</button></div>`
     : '<button class="add98" type="button" id="name-add">Add your name</button>';
-  const form = `<form class="form98" id="name-form"><input class="input98" id="name-field" dir="auto" aria-label="Your name" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" autocapitalize="words" maxlength="${NAME_CEILING * 2}" value="${esc(name)}"><button class="save98" type="submit" id="name-save">Save</button></form>`;
+  const form = `<form class="form98" id="name-form"><input class="input98" id="name-field" dir="auto" aria-label="Your name" placeholder="Your name" autocomplete="nickname" enterkeyhint="done" autocapitalize="words" value="${esc(name)}"><button class="save98" type="submit" id="name-save">Save</button></form>`;
   return `<section class="who98" aria-label="Your name"><span class="badge98" aria-hidden="true">${name ? esc(initialOf(name)) : ICONS.you}</span>${editing ? form : row}</section>`;
 }
 
