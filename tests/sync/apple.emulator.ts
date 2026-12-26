@@ -17,6 +17,7 @@ import type { EventDraft, Run } from '../../src/core/events';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import type { SyncDevice, SyncMemory } from '../../src/sync';
+import { lockKit } from '../support/kit';
 import { fakeLocks, origin } from '../support/origin';
 
 beforeEach(async () => {
@@ -179,7 +180,7 @@ describe("deleting an account from the app, with Apple's access ended first", ()
     const account = createAccount({
       store,
       server: () => Promise.resolve(server),
-      sync: () => Promise.resolve({ start: (uid, remote) => startSync({ store, remote, account: uid, memory: memory(uid), device: joined, now: () => Date.now() }) }),
+      sync: () => Promise.resolve({ start: (uid, remote) => startSync({ store, remote, account: uid, memory: memory(uid), device: joined, now: () => Date.now() }), ...lockKit() }),
       forget: (uid) => Promise.resolve(void keys.delete(`sync.${uid}`)),
       device: joined,
       hint: { read: () => keys.get('hint') ?? null, write: (uid) => void (uid === null ? keys.delete('hint') : keys.set('hint', uid)) },

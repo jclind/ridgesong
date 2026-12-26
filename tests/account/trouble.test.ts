@@ -5,6 +5,7 @@ import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
+import { lockKit } from '../support/kit';
 import { fakeLocks, origin } from '../support/origin';
 import { world } from '../support/servers';
 import type { World } from '../support/servers';
@@ -48,6 +49,7 @@ async function tab(w: World, opts: { keys?: Map<string, string>; store?: Store; 
             device: joined,
             now: () => NOW,
           }),
+        ...lockKit(),
       }),
     forget: (uid) => Promise.resolve(void keys.delete(`sync.${uid}`)),
     device: joined,

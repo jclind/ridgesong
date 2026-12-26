@@ -62,11 +62,9 @@ export function pageLocks(): SyncLocks {
  * runs. So `work` starts once a step on its way is over, in this tab or another, and no step
  * starts until it ends. When the lock isn't given within `wait` ms another tab's step is still
  * running, and `work` is not run: it rejects with an `AccountError`, since what that step
- * sends could land after a delete. With no lock manager, or one that can't be asked, there
- * is nothing to wait for and `work` runs at once.
+ * sends could land after a delete. It rejects the same way when the lock can't be asked for.
  */
-export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: number, work: () => Promise<Value>): Promise<Value> {
-  if (!locks) return work();
+export function heldAlone<Value>(locks: SyncLocks, name: string, wait: number, work: () => Promise<Value>): Promise<Value> {
   return new Promise<Value>((resolve, reject) => {
     let waiting = true;
     const go = (): Promise<void> => {
@@ -75,62 +73,75 @@ export function heldAlone<Value>(locks: SyncLocks | null, name: string, wait: nu
       clearTimeout(timer);
       return work().then(resolve, reject);
     };
-    const timer = setTimeout(() => {
+    /** The lock didn't come, or can't be asked for. */
+    const refused = () => {
       if (!waiting) return;
       waiting = false;
+      clearTimeout(timer);
       reject(new AccountError('failed'));
-    }, wait);
+    };
+    const timer = setTimeout(refused, wait);
     try {
       // Held until the work is over.
-      locks.request(name, go).catch(() => void go());
+      locks.request(name, go).catch(refused);
     } catch {
-      void go();
+      refused();
     }
   });
 }
 
 /**
- * Runs `work` holding the lock `name`, and only while holding it. Where `heldAlone` runs the work anyway with no lock
- * to wait for, this one doesn't: it says `none`, and the work never runs. It says `busy` when the lock isn't given
- * within `wait` ms, and `ran` once the work is over. For work that is only safe when no other tab is partway through
- * something, which a browser with no lock manager can't tell.
+ * Runs `work` holding the lock `name`, and only while holding it. It says `ran` once the work is over, and `busy`,
+ * with the work not run, when the lock isn't given within `wait` ms or can't be asked for. For work that is only safe
+ * when no other tab is partway through something, and that can be tried again later.
  */
-export function heldBehind(locks: SyncLocks | null, name: string, wait: number, work: () => Promise<void>): Promise<'ran' | 'busy' | 'none'> {
-  if (!locks) return Promise.resolve('none');
+export function heldBehind(locks: SyncLocks, name: string, wait: number, work: () => Promise<void>): Promise<'ran' | 'busy'> {
   return new Promise((resolve, reject) => {
     let waiting = true;
-    const timer = setTimeout(() => {
+    const busy = () => {
       if (!waiting) return;
       waiting = false;
+      clearTimeout(timer);
       resolve('busy');
-    }, wait);
+    };
+    const timer = setTimeout(busy, wait);
     const go = (): Promise<void> => {
       if (!waiting) return Promise.resolve();
       waiting = false;
       clearTimeout(timer);
       return work().then(() => resolve('ran'), reject);
     };
-    /** The lock can't be asked for. */
-    const none = () => {
-      if (!waiting) return;
-      waiting = false;
-      clearTimeout(timer);
-      resolve('none');
-    };
     try {
-      locks.request(name, go).catch(none);
+      locks.request(name, go).catch(busy);
     } catch {
-      none();
+      busy();
     }
   });
 }
 
-export function webAccount({ win, store, server, files }: WebAccountOptions): Account {
+/** The browser's lock manager, or `null` where there is none: Safari before 15.4, and a page that was not served securely. */
+function lockManager(win: Window): LockManager | null {
+  try {
+    return (win.navigator.locks as LockManager | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The account on this page, or `null` in a browser with no Web Locks. A sign-out and a delete are only safe while
+ * no other tab is partway through a step of sync or a delete of its own, and the lock is what says so. A browser
+ * without one gets no accounts: the entry treats it as a build that has none, and progress on the device works as
+ * ever. The app never asks the web view for its lock manager. It has one page, and that page's own lock.
+ */
+export function webAccount({ win, store, server, files }: WebAccountOptions): Account | null {
+  const manager = files ? null : lockManager(win);
+  if (!files && !manager) return null;
+  const locks: SyncLocks = manager ? { request: (name, run) => manager.request(name, run) } : pageLocks();
   // Reading `localStorage` itself can throw, in a browser that blocks it.
   const storage = () => win.localStorage;
   // One for the page. A second would not know what the first remembers of a cleared `localStorage`.
   const device = files ? backendSyncDevice(files) : webSyncDevice(storage, win);
-  const own = files ? pageLocks() : null;
   if (!files) {
     // The web's record put the account back when it heard `localStorage` was cleared. A page can miss hearing it, and
     // the try can fail. So the record is read again each time the store changes, and the account is back by the time
@@ -142,15 +153,12 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
     server,
     sync: async () => {
       const { startSync, LOCK_WAIT, SYNC_LOCK } = await import('../sync/sync');
-      const manager = win.navigator.locks as LockManager | undefined;
-      const locks: SyncLocks | null = own ?? (manager ? { request: (name, run) => manager.request(name, run) } : null);
       // A clock a changed device clock can't move while the page is open.
       const now = () => win.performance.timeOrigin + win.performance.now();
       return {
         start: (account, remote) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks }),
         alone: (work) => heldAlone(locks, SYNC_LOCK, LOCK_WAIT, work),
-        // Handed over only where there is a lock. The account reads its absence as nothing to wait behind, and leaves a delete's mark alone.
-        ...(locks ? { behind: (work: () => Promise<void>) => heldBehind(locks, SYNC_LOCK, LOCK_WAIT, work) } : {}),
+        behind: (work) => heldBehind(locks, SYNC_LOCK, LOCK_WAIT, work),
       };
     },
     forget: (account) => forgetSyncMemory(storage, account),

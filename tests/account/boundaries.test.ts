@@ -76,8 +76,8 @@ describe('the account folder', () => {
     expect([...main.matchAll(/import\('\.\/account\/(apple(?:-app)?)'\)/g)].map((match) => match[1]).sort()).toEqual(['apple', 'apple-app']);
     // The app's way is given the app's sheet, and the site's none.
     expect(main).toContain("server = native ? async () => (await import('./account/apple-app')).appServer(config, native.appleSheet) : async () => (await import('./account/apple')).appleServer(config);");
-    // With none, the shell is handed no account, and every screen sees `unavailable`.
-    expect(main).toContain('const account = server ? webAccount({ win: window, store, server, ...(native ? { files: native.appFiles } : {}) }) : undefined;');
+    // With none, the shell is handed no account, and every screen sees `unavailable`. So it is in a browser with no Web Locks, where `webAccount` makes none.
+    expect(main).toContain('const account = (server && webAccount({ win: window, store, server, ...(native ? { files: native.appFiles } : {}) })) ?? undefined;');
   });
 
   it('asks whoever signs a learner in for no name and no email: no file here adds a scope', () => {

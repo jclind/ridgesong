@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAccount } from '../../src/account/session';
 import type { Server } from '../../src/account/server';
-import { ACCOUNT_KEY, heldAlone, heldBehind } from '../../src/account/web';
+import { ACCOUNT_KEY } from '../../src/account/web';
 import type { AccountSync } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
@@ -17,6 +17,7 @@ import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/m
 import { RemoteError } from '../../src/sync/remote';
 import type { SyncLocks } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
+import { browserLocks, lockKit } from '../support/kit';
 import { world } from '../support/servers';
 import type { FakeServer, World } from '../support/servers';
 
@@ -134,7 +135,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   };
   const starts: string[] = [];
   const hooks = { wake: () => {} };
-  const locks = opts.locks ?? null;
+  const locks = opts.locks ?? browserLocks(browser);
   /** How many times the page has loaded again. Each time, the account on it is a new one, on the same storage and the same session, as in a browser. */
   let reloads = 0;
   const make = (): ReturnType<typeof createAccount> =>
@@ -147,7 +148,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
           starts.push(uid);
           return startSync({ store, remote, account: uid, memory: webSyncMemory(storage, uid), device, now: () => NOW, locks });
         },
-        ...(locks ? { alone: (work) => heldAlone(locks, 'ridgesong.sync', opts.lockWait ?? 10_000, work), behind: (work) => heldBehind(locks, 'ridgesong.sync', opts.lockWait ?? 10_000, work) } : {}),
+        ...lockKit(locks, opts.lockWait),
       }),
     forget: opts.wrapForget ? opts.wrapForget((uid) => forgetSyncMemory(storage, uid)) : (uid) => forgetSyncMemory(storage, uid),
     device,

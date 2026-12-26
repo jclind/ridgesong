@@ -24,6 +24,7 @@ import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import type { SyncDevice, SyncMemory } from '../../src/sync';
 import { RemoteError } from '../../src/sync/remote';
+import { lockKit } from '../support/kit';
 import { fakeLocks, origin } from '../support/origin';
 
 let env: RulesTestEnvironment;
@@ -244,7 +245,7 @@ async function learner(who: string) {
   const options: AccountOptions = {
     store,
     server: async () => (server ??= await device(who)),
-    sync: () => Promise.resolve({ start: (account, remote) => startSync({ store, remote, account, memory: memory(account), device: joined, now: () => Date.now() }) }),
+    sync: () => Promise.resolve({ start: (account, remote) => startSync({ store, remote, account, memory: memory(account), device: joined, now: () => Date.now() }), ...lockKit() }),
     forget: (account) => Promise.resolve(void keys.delete(`sync.${account}`)),
     device: joined,
     hint: { read: () => keys.get('hint') ?? null, write: (account) => void (account === null ? keys.delete('hint') : keys.set('hint', account)) },

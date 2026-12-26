@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAccount, deleting } from '../../src/account/session';
 import type { Server } from '../../src/account/server';
-import { ACCOUNT_KEY, OWED_KEY, heldAlone, heldBehind, webAccount } from '../../src/account/web';
+import { ACCOUNT_KEY, OWED_KEY } from '../../src/account/web';
 import type { AccountSync } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
@@ -10,6 +10,7 @@ import { startSync } from '../../src/sync';
 import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
 import type { SyncLocks } from '../../src/sync/sync';
 import { fakeLocks, origin } from '../support/origin';
+import { browserLocks, lockKit, openedAccount } from '../support/kit';
 import { world } from '../support/servers';
 import type { FakeServer, World } from '../support/servers';
 
@@ -80,7 +81,8 @@ function sharedStorage() {
       // The page asked to load again. These tests open the page that loads by hand.
       location: { reload() {} },
       localStorage,
-      navigator: locks ? { locks } : {},
+      // Every tab of the browser has its one lock manager.
+      navigator: { locks: locks ?? browserLocks(items) },
       performance: { timeOrigin: NOW, now: () => 0 },
       document: {
         visibilityState: 'visible',
@@ -129,7 +131,7 @@ interface TabOptions {
   who?: string;
   browser?: ReturnType<typeof sharedStorage>;
   storeOrigin?: ReturnType<typeof origin>;
-  locks?: SyncLocks | null;
+  locks?: SyncLocks;
   lockWait?: number;
   session?: string;
   sharedServer?: FakeServer;
@@ -151,7 +153,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
   const device = webSyncDevice(storage);
   const starts: string[] = [];
   const hooks = { wake: () => {} };
-  const locks = opts.locks ?? null;
+  const locks = opts.locks ?? browserLocks(browser.items);
   const account = createAccount({
     store,
     server: () => (opts.loadServer ? opts.loadServer(server) : Promise.resolve(server)),
@@ -161,7 +163,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
           starts.push(uid);
           return startSync({ store, remote, account: uid, memory: webSyncMemory(storage, uid), device, now: () => NOW, locks });
         },
-        ...(locks ? { alone: (work) => heldAlone(locks, 'ridgesong.sync', opts.lockWait ?? 10_000, work), behind: (work) => heldBehind(locks, 'ridgesong.sync', opts.lockWait ?? 10_000, work) } : {}),
+        ...lockKit(locks, opts.lockWait),
       }),
     forget: (uid) => forgetSyncMemory(storage, uid),
     device,
@@ -197,7 +199,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
 }
 
 describe("a delete's mark, where a review found it could go wrong", () => {
-  it('webAccount without Web Locks does not inspect a delete mark or start sync mid-delete', async () => {
+  it("a second tab opened during a delete comes back as the account and waits behind the browser's lock: it looks at nothing, starts no sync, and leaves the mark until the delete is over", async () => {
     const w = world();
     const browser = sharedStorage();
     const storeOrigin = origin();
@@ -211,12 +213,12 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     const tab1Server: Server = {
       ...sharedAuth,
       async erase(uid) {
-        // Erase deletes existing events, then pauses before returning (or before identity.remove).
+        // The erase deletes the events, then waits before it answers.
         await sharedAuth.erase(uid);
         await pauseErase.hold();
       },
     };
-    const tab1 = webAccount({ win: tab1Win.win, store: store1, server: () => Promise.resolve(tab1Server) });
+    const tab1 = openedAccount({ win: tab1Win.win, store: store1, server: () => Promise.resolve(tab1Server) });
     expect(await tab1.signIn()).toEqual({ ok: true });
     await until(() => {
       const s = tab1.state();
@@ -224,106 +226,31 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     }, 'tab1 synced');
     expect(w.held('uid-alice')).toHaveLength(1);
 
-    // Tab 1 starts deleting Alice: sets ~uid-alice and pauses after erasing events.
+    // Tab 1 starts deleting Alice: it writes the mark, and waits with her events erased.
     const removing = tab1.remove();
     await pauseErase.arrived;
     expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
     expect(w.held('uid-alice')).toEqual([]);
 
-    // Tab 2 opens in the same browser (no navigator.locks). Per CONTRACTS.md, with no Web Locks
-    // it must NOT inspect the mark, must fall back to signed-out, leave ~uid-alice intact, and start no sync.
+    // Tab 2 opens in the same browser. The lock is tab 1's until its delete is over, so tab 2 asks the server nothing.
+    const asks = sharedAuth.calls.confirm;
     const tab2Win = browser.makeWindow(Symbol('tab2'));
     const store2 = await openStore(storeOrigin.tab());
-    const tab2 = webAccount({ win: tab2Win.win, store: store2, server: () => Promise.resolve(sharedAuth) });
+    const tab2 = openedAccount({ win: tab2Win.win, store: store2, server: () => Promise.resolve(sharedAuth) });
     await rest();
-
-    expect(tab2.state()).toEqual({ status: 'signed-out' });
+    expect(tab2.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice', sync: 'starting' });
+    expect(sharedAuth.calls.confirm).toBe(asks);
     expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
 
     pauseErase.release();
     expect(await removing).toEqual({ ok: true });
     await rest();
-    // Nothing may have been pushed back onto Firestore after Tab 1's erase.
+    // Nothing was put back on the server after tab 1's erase.
     expect(w.held('uid-alice')).toEqual([]);
-
-    tab1Win.close();
-    tab2Win.close();
-  });
-
-  it('a second tab that signs in during a delete, in a browser without Web Locks, undoes nothing: the account is marked, so it sends nothing, and nothing is left behind when the delete ends', async () => {
-    const w = world();
-    const browser = sharedStorage();
-    const storeOrigin = origin();
-    const sharedAuth = w.server(() => 'alice');
-    const pauseErase = gate();
-    const tab1Win = browser.makeWindow(Symbol('tab1'));
-    const store1 = await openStore(storeOrigin.tab());
-    store1.record('theory', answer);
-    await store1.settled();
-    const tab1Server: Server = {
-      ...sharedAuth,
-      async erase(uid) {
-        await sharedAuth.erase(uid);
-        await pauseErase.hold();
-      },
-    };
-    const tab1 = webAccount({ win: tab1Win.win, store: store1, server: () => Promise.resolve(tab1Server) });
-    expect(await tab1.signIn()).toEqual({ ok: true });
-    await until(() => {
-      const state = tab1.state();
-      return state.status === 'signed-in' && state.sync === 'ok';
-    }, 'tab1 synced');
-    // Tab 1 has marked the account and erased its events, and is waiting to remove it.
-    const removing = tab1.remove();
-    await pauseErase.arrived;
-    expect(w.marked('uid-alice')).toBe(true);
-    expect(w.held('uid-alice')).toEqual([]);
-    // Tab 2 opens on the delete's mark with no lock to wait behind, so it is signed out. The learner signs in there, to the same account.
-    const tab2Win = browser.makeWindow(Symbol('tab2'));
-    const store2 = await openStore(storeOrigin.tab());
-    const tab2 = webAccount({ win: tab2Win.win, store: store2, server: () => Promise.resolve(sharedAuth) });
-    await rest();
-    expect(tab2.state()).toEqual({ status: 'signed-out' });
-    expect(await tab2.signIn()).toEqual({ ok: true });
-    await until(() => {
-      const state = tab2.state();
-      return state.status === 'signed-in' && state.sync === 'leaving';
-    }, "tab2 to say the delete didn't finish");
-    await rest();
-    // Nothing was taken off the server's mark, and nothing was sent to the account.
-    expect(w.marked('uid-alice')).toBe(true);
-    expect(w.held('uid-alice')).toEqual([]);
-    // Tab 1's delete runs to its end: the session is still the account's, which is all it needs. Nothing is on the server for the account it says is deleted.
-    pauseErase.release();
-    expect(await removing).toEqual({ ok: true });
-    await rest();
-    expect(w.held('uid-alice')).toEqual([]);
-    expect(w.uidOf('alice')).toBe('uid-alice-2');
     expect(browser.items.has(ACCOUNT_KEY)).toBe(false);
+
     tab1Win.close();
     tab2Win.close();
-  });
-
-  it('webAccount without Web Locks hands over no lock to wait behind, so a page that left a mark alone never flashes signed in when it wakes', async () => {
-    const w = world();
-    const browser = sharedStorage();
-    browser.items.set(ACCOUNT_KEY, deleting('uid-alice'));
-    const auth = w.server(() => 'alice');
-    auth.set('uid-alice');
-    const tabWin = browser.makeWindow(Symbol('tab'));
-    const tab = webAccount({ win: tabWin.win, store: await openStore(), server: () => Promise.resolve(auth) });
-    await rest();
-    expect(tab.state()).toEqual({ status: 'signed-out' });
-    const seen: string[] = [];
-    tab.subscribe(() => seen.push(tab.state().status));
-    // The network comes back, twice. The session is still on the device, and the mark still names it.
-    tabWin.wake();
-    await rest();
-    tabWin.wake();
-    await rest();
-    expect(seen).toEqual([]);
-    expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
-    tabWin.close();
   });
 
   it('stop() called during a failing remove() preserves the ~<id> mark so the next visit comes back as the account, with its delete to finish', async () => {
@@ -530,20 +457,29 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     tab.account.stop();
   });
 
-  it('a cancelled signIn() over a stale ~<id> delete mark clears the mark instead of restoring it', async () => {
+  it('a cancelled signIn() over a ~<id> delete mark, by a learner who signed out under it, clears the mark instead of restoring it', async () => {
     const w = world();
     const browser = sharedStorage();
-    // Stale delete mark on a browser with no Web Locks (no kit.alone).
+    const locks = sharedLocks();
     browser.items.set(ACCOUNT_KEY, deleting('uid-alice'));
+    // The lock is held, as by a delete still running in another tab, so this page can't look at the mark.
+    const holdLock = gate();
+    void locks.request('ridgesong.sync', () => holdLock.hold());
+    await holdLock.arrived;
 
-    const tab = await openTab(w, { browser, who: 'alice' });
-    await until(() => tab.account.state().status === 'signed-out', 'signed out without locks');
+    const tab = await openTab(w, { browser, locks, lockWait: 10, who: 'alice', session: 'uid-alice' });
+    await rest();
+    expect(tab.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
+    // The one way to be signed out over a delete's mark: a sign-out there, which is owed until the lock is free.
+    await tab.account.signOut();
+    expect(tab.account.state()).toEqual({ status: 'signed-out' });
     expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
 
     tab.server.fail.signIn = 'cancelled';
     expect(await tab.account.signIn()).toEqual({ ok: false, why: 'cancelled' });
-    // Like '~', a stale delete mark that was there before signIn started should be cleared on cancel, not written back.
+    // Like '~', a delete mark that was there before signIn started is cleared on cancel, not written back.
     expect(browser.items.get(ACCOUNT_KEY) ?? null).toBeNull();
+    holdLock.release();
     tab.account.stop();
   });
 });

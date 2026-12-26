@@ -25,6 +25,7 @@ import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import { youSays } from '../../src/tabs';
 import { youMount } from '../../src/you';
+import { lockKit } from '../support/kit';
 import { day, done } from '../support/log';
 import { fakeLocks, origin } from '../support/origin';
 import { world } from '../support/servers';
@@ -430,6 +431,7 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       sync: () =>
         Promise.resolve({
           start: (uid, remote) => startSync({ store, remote, account: uid, memory: { read: () => Promise.resolve(keys.get(`sync.${uid}`) ?? null), write: (text) => Promise.resolve(void keys.set(`sync.${uid}`, text)) }, device: joined, now: () => NOW }),
+          ...lockKit(),
         }),
       forget: (uid) => Promise.resolve(void keys.delete(`sync.${uid}`)),
       device: joined,
@@ -681,6 +683,94 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       }
       host.dispose();
     }
+  });
+
+  it("shows a device that has played nothing the delete that didn't finish, and does not send it back to the first visit: it can finish deleting on You, and sign out from Settings", async () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    const { account, set } = fakeAccount({ status: 'signed-out' }, { signIn: async () => (set({ status: 'signed-in', id: 'alice', sync: 'starting' }), { ok: true }) });
+    const settings = settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) });
+    const you = youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' });
+    /** Every page the app was sent to, by name. The first visit is never one of them. */
+    const went: string[] = [];
+    const nav: Navigation<AppRoute> = {
+      go(to) {
+        went.push(to.name);
+        if (to.name === 'you') host.show(you, to);
+        if (to.name === 'settings') host.show(settings, to);
+      },
+      back: () => {},
+      href: (to) => `#/${to.name}`,
+    };
+    /** Everything drawn: the markup, and the ID of each part made by hand. */
+    const drawn = (node: MiniElement): string => `${node.innerHTML}${node.children.map((child) => `[#${child.id}]${drawn(child)}`).join('')}`;
+    // Nothing played: the first visit is not over, and any tab would send this learner back to it.
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store: fakeStore([]), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    // From the first page, "Played before?", and a sign-in there to an account another device's delete left marked.
+    host.show(settings, { name: 'settings', params: { page: 'played' } });
+    el.clickId('apple');
+    await Promise.resolve();
+    await Promise.resolve();
+    set({ status: 'signed-in', id: 'alice', sync: 'leaving' });
+    expect(went).toEqual(['you']);
+    expect(host.route()?.name).toBe('you');
+    expect(drawn(el)).toContain(esc(LEAVING));
+    expect(drawn(el)).toContain('id="finish"');
+    // The gear is there, and Settings has the way out: its sign-out page opens for them, and sends them nowhere.
+    expect(drawn(el)).toContain('[#gear]');
+    host.show(settings, { name: 'settings' });
+    expect(drawn(el)).toContain('Sign out');
+    host.show(settings, { name: 'settings', params: { page: 'signout' } });
+    expect(drawn(el)).toContain('[#signout]');
+    expect(went).toEqual(['you']);
+    // You opened again, as by Back, is still theirs.
+    host.show(you, { name: 'you' });
+    expect(went).toEqual(['you']);
+    expect(drawn(el)).toContain('id="finish"');
+    // Signed out, they are a learner in the middle of the first visit again.
+    set({ status: 'signed-out' });
+    host.show(you, { name: 'you' });
+    expect(went).toEqual(['you', 'first']);
+    host.dispose();
+  });
+
+  it("says the right thing when Finish deleting ends with nobody signed in: that the account wasn't deleted, and nothing from that try once they sign in again", async () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const lines = { polite: { textContent: '' as string | null }, assertive: { textContent: '' as string | null } };
+    const live = createLive(lines, clock);
+    const leaving: AccountState = { status: 'signed-in', id: 'alice', sync: 'leaving' };
+    let ends: AccountState = { status: 'signed-out', undeleted: true };
+    const { account, set } = fakeAccount(leaving, { remove: async () => (set(ends), { ok: false, why: 'failed' }) });
+    const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: () => {}, back: () => {}, href: () => '#/' }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(youMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com' }), { name: 'you' });
+    // The session ended during the try. The page says the account wasn't deleted, by the button that signs in, and so does a screen reader.
+    el.clickId('finish');
+    await Promise.resolve();
+    await Promise.resolve();
+    clock.advance(LIVE_GAP + 10);
+    expect(el.innerHTML).toContain(esc(UNDELETED));
+    expect(lines.assertive.textContent).not.toBe(removeSaid('failed'));
+    expect(lines.polite.textContent).toContain(UNDELETED);
+    // Signed in again, the box is back with nothing said under it: what went wrong was about the try before.
+    set(leaving);
+    expect(el.innerHTML).toContain('id="finish"');
+    expect(el.innerHTML).not.toContain('id="finish-said"');
+    // A try that fails with the account still here does say so, and that goes too when the account moves on.
+    ends = leaving;
+    el.clickId('finish');
+    await Promise.resolve();
+    await Promise.resolve();
+    clock.advance(LIVE_GAP + 10);
+    expect(el.innerHTML).toContain(`<p class="said99" id="finish-said">${esc(removeSaid('failed') ?? '')}</p>`);
+    expect(lines.assertive.textContent).toBe(removeSaid('failed'));
+    set({ status: 'signed-out' });
+    set(leaving);
+    expect(el.innerHTML).not.toContain('id="finish-said"');
+    host.dispose();
   });
 
   it('You clears a prior sign-in failure once the account signs in and later signs out again', async () => {

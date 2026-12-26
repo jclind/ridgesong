@@ -13,6 +13,7 @@ import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import { forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
 import { fakeLocks, origin } from '../support/origin';
+import { browserLocks, lockKit } from '../support/kit';
 import { world } from '../support/servers';
 import type { FakeServer, World } from '../support/servers';
 
@@ -127,6 +128,7 @@ async function openTab(w: World, opts: TabOptions = {}) {
           starts.push(uid);
           return startSync({ store, remote, account: uid, memory: webSyncMemory(storage, uid), device, now: () => NOW });
         },
+        ...lockKit(browserLocks(browser)),
       }),
     forget: opts.wrapForget ? opts.wrapForget(rawForget) : rawForget,
     device,

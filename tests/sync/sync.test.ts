@@ -964,6 +964,33 @@ describe('what a push leaves out', () => {
     expect(sync.problem()).toBe('refused');
   });
 
+  it('tells its listeners of every refusal by the server, though it said refused already, and not of a refusal that only stands', async () => {
+    const server = account();
+    const phone = await openStore();
+    const sync = start(server, phone);
+    await sync.now();
+    let told = 0;
+    sync.subscribe(() => (told += 1));
+    const first = phone.record('theory', answer());
+    server.refuses.add(first.id);
+    await until(() => sync.problem() === 'refused');
+    await sync.now();
+    expect(told).toBe(1);
+    // An answer that goes through changes nothing sync says, and the refused one is not sent with it: nobody is told.
+    phone.record('theory', answer('v1:spellChord:C:4'));
+    await until(() => server.held.length === 1);
+    await sync.now();
+    expect(sync.problem()).toBe('refused');
+    expect(told).toBe(1);
+    // The server refuses another. Sync says what it said before, and its listeners hear of it all the same: why the
+    // server refuses can have changed, as when the account has been marked as being deleted since.
+    const second = phone.record('theory', answer('v1:spellChord:G:1'));
+    server.refuses.add(second.id);
+    await until(() => told > 1);
+    expect(sync.problem()).toBe('refused');
+    sync.stop();
+  });
+
   it('gives up on a push the server refuses whole, after looking into only so many refusals', async () => {
     const server = account();
     const phone = await openStore();

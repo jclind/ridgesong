@@ -33,6 +33,12 @@
  * 10. A delete that stops after the account is marked, with the request that removes the
  *    account dropped. The account stands, marked, with its events erased, You says the delete
  *    didn't finish, nothing played after is sent, and Finish deleting ends it.
+ * 11. Before that, a device with nothing on it signs in to the marked account from the first
+ *    page's link. It lands on You, with the delete that didn't finish and its one button,
+ *    and not back on the first visit. Settings is a tap away, and signing out there works.
+ * 12. A browser with no Web Locks, on the check build, is as a build with no accounts: no
+ *    offer of one, no account rows, a backup code as the first page's only way back, and
+ *    none of Firebase loaded or asked.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -512,6 +518,31 @@ const pair = [];
     "a delete that stops after the account is marked: the page says it couldn't delete, You says the delete didn't finish with one button, the account stands marked with its events erased, and nothing played after is sent",
     [`the page said: ${said}`, `You said: ${JSON.stringify(box)}`, `after: ${JSON.stringify({ ...stopped, server: stopped.server.length })}`],
   );
+  // 11. A device with nothing on it signs in to the marked account, from the first page's link.
+  {
+    const bare = await device(`${check.url}/?seed=fresh&server=emulator&apple=dave#/`);
+    pair.push(bare);
+    await until(() => bare.has('#have-code'), "the app's first page");
+    await bare.click('#have-code');
+    await until(() => bare.has('#apple'), 'the button that signs in');
+    await bare.click('#apple');
+    await until(() => bare.has('#finish'), "You, saying the delete didn't finish, on a device that has played nothing", 20_000);
+    await sleep(500);
+    const landed = await bare.tab.evaluate('return { hash: location.hash, line: document.querySelector(".warn99 p")?.textContent ?? null, button: document.querySelector("#finish")?.textContent ?? null, gear: Boolean(document.querySelector("#gear")), first: Boolean(document.querySelector("#have-code")) }');
+    const account = await bare.stored('ridgesong.account');
+    note(landed.hash === '#/you' && landed.line === "Deleting your account didn't finish." && landed.button === 'Finish deleting' && landed.gear && !landed.first && account === dave && (await ids(bare)).length === 0, "a device that has played nothing, signed in to the marked account from the first page, lands on You with the delete that didn't finish, and is not sent back to the first visit", `landed: ${JSON.stringify(landed)}`);
+    // The way out is there too: the gear, Settings, and its sign-out page.
+    await bare.click('#gear');
+    await until(() => bare.has('.foot99'), 'Settings');
+    const rows = await bare.tab.evaluate('return [...document.querySelectorAll(".row79 b")].map((row) => row.textContent)');
+    await bare.go('#/settings?page=signout');
+    await until(() => bare.text('.lead79'), 'the page that asks');
+    await bare.click('#signout');
+    await until(async () => (await bare.stored('ridgesong.account')) === null, 'nobody to be signed in', 20_000);
+    await until(() => bare.has('#have-code'), 'the first visit, for a learner who has played nothing and is signed out');
+    note(rows.includes('Sign out') && (await marked()) && (await accounts()).includes(dave), 'that device can sign out from Settings, which leaves the account as it was and the device on the first visit', `rows: ${rows.join(', ')}`);
+    await bare.chrome.close();
+  }
   // The connection is back. Finish deleting removes the account, and the mark stays on the server.
   failing = false;
   await dropped;
@@ -523,6 +554,33 @@ const pair = [];
   const done = { server: await held(dave), marked: await marked(), stands: (await accounts()).includes(dave), device: (await ids(tablet)).length, keys: await tablet.keys(), joined: await tablet.stored('ridgesong.sync') };
   note(same(done.server, []) && done.marked && !done.stands && done.device === stopped.device && same(done.keys, ['ridgesong.sync']) && done.joined === '', 'Finish deleting removes the account, leaves its mark on the server and the progress on the device, and leaves the device joined to nobody', [`after: ${JSON.stringify({ ...done, server: done.server.length })}`]);
   await tablet.chrome.close();
+}
+
+// 12. A browser with no Web Locks. Chrome has them, so the page is opened with them taken away.
+{
+  const without = (tab) => tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.locks;' });
+  const old = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=erin#/you`, without);
+  pair.push(old);
+  await until(() => old.has('.band98'), 'You');
+  await sleep(600);
+  const you = { locks: await old.tab.evaluate('return "locks" in navigator'), offered: await old.has('.dot99, #apple, .push99, .keep99') };
+  await old.go('#/settings');
+  await until(() => old.has('.foot99'), 'Settings');
+  const rows = await old.tab.evaluate('return [...document.querySelectorAll(".row79 b")].map((row) => row.textContent)');
+  await old.go('#/settings?page=delete');
+  await sleep(200);
+  const title = await old.text('.title79');
+  // The first page, for a learner with nothing saved: a backup code is the one way back.
+  await old.tab.goto(`${check.url}/?seed=fresh&server=emulator&apple=erin#/`);
+  await until(() => old.has('#have-code'), "the app's first page");
+  const back = await old.text('#have-code');
+  const asked = old.asked();
+  note(
+    !you.locks && !you.offered && !rows.includes('Sign out') && !rows.includes('Delete account') && title === 'Settings' && back === 'I have a backup code' && firebaseAsked(asked).length === 0 && !asked.some((url) => /emulator-|firestore-|sync-/.test(url)),
+    'a browser with no Web Locks is as a build with no accounts: no offer of one, no account rows, a backup code on the first page, and none of Firebase loaded or asked',
+    [`You: ${JSON.stringify(you)}`, `rows: ${rows.join(', ')}`, `the first page offers: ${back}`],
+  );
+  await old.chrome.close();
 }
 
 const errors = [...phone.tab.errors, ...laptop.tab.errors, ...site.tab.errors, ...pair.flatMap((each) => each.tab.errors)];

@@ -136,7 +136,7 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 
 A deploy preview always has it. Its try links, at the end of the course, open each page in each state:
 
-- You: `you` with no account and no name, `you-in` signed in with a name, `you-problem` with a save that has kept going wrong, `you-leaving` signed in to an account whose delete didn't finish, `you-ask` on a device another account was saved to before, and `you-signin-fails`.
+- You: `you` with no account and no name, `you-in` signed in with a name, `you-problem` with a save that has kept going wrong, `you-leaving` signed in to an account whose delete didn't finish, `you-leaving-fresh` the same on a device that has played nothing, where the first visit is not over, `you-ask` on a device another account was saved to before, and `you-signin-fails`.
 - You, the name and the numbers: `you-long` with a name of two words and 24 characters, the most a name holds, and `you-far` a year in, with a streak in the hundreds and XP in the thousands.
 - You, for other learners: `you-new` after the first visit alone, `you-one` with one lesson, `you-streak-lost`, `you-froze` with a day a freeze covered, `you-three` with three sections reached, and `you-mastered` with a foil card.
 - Settings: `settings` with no account, `settings-in` signed in, and `settings-reminder` with the app's daily reminder row. `signout`, `delete`, `delete-asks`, and `delete-fails` are the pages that ask once. `backup` is the backup code's page, `backup-new` the same with nothing saved, and `played` the page the first page's link opens, with `played-none` for an account that holds nothing and `played-away` for one that couldn't be reached.
@@ -152,7 +152,7 @@ A dev build has no accounts until its address asks, since the browser checks run
 - `?server=emulator` runs on Firebase's Auth and Firestore emulators in place of the stand-in. That is the real account and sync code, with only the way in made up. `?apple=` and a name says which learner signs in, so two browsers that name the same one are one account. Both are kept for the tab. Start the emulators first: `npx firebase-tools emulators:start --only auth,firestore --project demo-ridgesong`.
 - `?server=window` runs on the emulators too, with the site's own way in: the window `src/account/apple.ts` opens, where a page of the Auth emulator's stands in for Apple's. The browser needs the internet for it, since Firebase loads a script of Google's to talk to the window.
 
-`npm run check:accounts` is that second way, driven: it starts the emulators, builds the app, and takes two browsers through signing in from You and from the first page's link, an answer going up and coming down, signing out and deleting from Settings, and a second account's question on the same device.
+`npm run check:accounts` is that second way, driven: it starts the emulators, builds the app, and takes two browsers through signing in from You and from the first page's link, an answer going up and coming down, signing out and deleting from Settings, and a second account's question on the same device. It also runs two tabs of one browser, a delete that stops after the account is marked, a device with nothing on it that signs in to that account, and a page with the browser's lock manager taken away, which must have no accounts at all.
 
 `ridgesongFinish('offer')` in the console opens the offer of an account as the page before it leaves it, and `ridgesongFinish('stats', false)` the stats page with the offer's row.
 
