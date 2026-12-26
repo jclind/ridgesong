@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EDIT_LIMIT, NAME_LIMIT, cleanName, initialOf, isNameEvent, newestName, typedName } from '../../src/core/name';
+import { EDIT_LIMIT, NAME_CEILING, NAME_LIMIT, cleanName, initialOf, isNameEvent, newestName, typedName } from '../../src/core/name';
 import type { NameEvent } from '../../src/core/name';
 
 const named = (name: string, edit: number, more: Partial<NameEvent> = {}): NameEvent => ({ type: 'name', id: `id-${name}-${edit}`, day: '2026-12-26', at: 1_000, name, edit, ...more });
@@ -22,6 +22,34 @@ describe('a name as it is kept', () => {
     expect(cleanName(`${'a'.repeat(23)} b`)).toBe('a'.repeat(23));
   });
 
+  it('counts a character as a reader does, so a flag, a family, a skin tone, or a letter with its accent is one, and none is cut in half', () => {
+    // Twenty-three letters and a flag are twenty-four characters, and twenty-five code points.
+    const flag = `${'a'.repeat(23)}🇺🇸`;
+    expect(cleanName(flag)).toBe(flag);
+    expect(typedName(flag)).toBe(flag);
+    // One more letter in front, and the flag is the twenty-fifth: it goes whole, with neither half left behind.
+    expect(cleanName(`a${flag}`)).toBe('a'.repeat(24));
+    const family = `${'a'.repeat(22)}👨‍👩‍👧‍👦`;
+    expect(cleanName(family)).toBe(family);
+    expect(cleanName(`aa${family}`).endsWith('\u200D')).toBe(false);
+    expect(cleanName(`aa${family}`)).toBe('a'.repeat(24));
+    const wave = `${'a'.repeat(23)}👋🏽`;
+    expect(cleanName(wave)).toBe(wave);
+    // A letter and its accent written as two code points stay together, in the name and at its end.
+    expect(cleanName(`${'a'.repeat(23)}e\u0301x`)).toBe(`${'a'.repeat(23)}e\u0301`);
+    expect(isNameEvent(named(flag, 1))).toBe(true);
+  });
+
+  it('holds at most 64 code points, however few characters a reader counts, and still cuts none in half', () => {
+    expect(NAME_CEILING).toBe(64);
+    // Each family is seven code points: nine are sixty-three, and a tenth would pass the ceiling.
+    const families = '👨‍👩‍👧‍👦'.repeat(12);
+    expect(cleanName(families)).toBe('👨‍👩‍👧‍👦'.repeat(9));
+    expect(typedName(families)).toBe('👨‍👩‍👧‍👦'.repeat(9));
+    expect(Array.from(cleanName(families)).length).toBeLessThanOrEqual(NAME_CEILING);
+    expect(isNameEvent(named(families, 1))).toBe(false);
+  });
+
   it('is cut the same way as it is typed, with its spaces left for the learner to finish', () => {
     expect(typedName('Sam ')).toBe('Sam ');
     expect(typedName('  Sam')).toBe('  Sam');
@@ -41,6 +69,10 @@ describe('a name as it is kept', () => {
     expect(initialOf('𝄞 clef')).toBe('𝄞');
     expect(initialOf('山田')).toBe('山');
     expect(initialOf('')).toBe('');
+    // The first character as a reader counts it: a letter keeps its accent, and a flag or a singer is whole.
+    expect(initialOf('e\u0301lodie')).toBe('E\u0301');
+    expect(initialOf('🇺🇸 Sam')).toBe('🇺🇸');
+    expect(initialOf('👩‍🎤 Sam')).toBe('👩‍🎤');
   });
 });
 
