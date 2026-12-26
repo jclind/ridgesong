@@ -101,6 +101,8 @@ export interface Sync {
 interface Known {
   /** The last pull whose page could not be saved. Kept across visits to give storage time to recover. */
   blockedAt: number | null;
+  /** Pulled but not saved. These IDs prevent a push and claim nothing about what the device holds. */
+  readonly unsaved: Set<string>;
   /** Every entry up to here is in the store, and the server will show none before it that it hasn't shown. A pull starts just after it. */
   settled: Cursor | null;
   /** The newest stamp any pull read, and the device's time when it was read. The server's clock was at least `t` then. */
@@ -115,21 +117,21 @@ function readMemory(text: string | null): Known | null {
   try {
     const value: unknown = text === null ? null : JSON.parse(text);
     if (typeof value !== 'object' || value === null || !('version' in value) || value.version !== MEMORY_VERSION) return null;
-    const { settled, seen, sent, refused, blockedAt = null } = value as { settled?: unknown; seen?: unknown; sent?: unknown; refused?: unknown; blockedAt?: unknown };
+    const { settled, seen, sent, refused, blockedAt = null, unsaved = [] } = value as { settled?: unknown; seen?: unknown; sent?: unknown; refused?: unknown; blockedAt?: unknown; unsaved?: unknown };
     if (blockedAt !== null && (typeof blockedAt !== 'number' || !Number.isFinite(blockedAt))) return null;
     const ids = (list: unknown): list is string[] => Array.isArray(list) && list.every((id) => typeof id === 'string');
-    if ((settled !== null && typeof settled !== 'string') || !ids(sent) || !ids(refused)) return null;
-    if (seen === null) return { blockedAt, settled, seen: null, sent: new Set(sent), refused: new Set(refused) };
+    if ((settled !== null && typeof settled !== 'string') || !ids(sent) || !ids(refused) || !ids(unsaved)) return null;
+    if (seen === null) return { blockedAt, unsaved: new Set(unsaved), settled, seen: null, sent: new Set(sent), refused: new Set(refused) };
     if (!Array.isArray(seen) || seen.length !== 2) return null;
     const [t, at]: unknown[] = seen;
     if (typeof t !== 'number' || typeof at !== 'number' || !Number.isFinite(t) || !Number.isFinite(at)) return null;
-    return { blockedAt, settled, seen: { t, at }, sent: new Set(sent), refused: new Set(refused) };
+    return { blockedAt, unsaved: new Set(unsaved), settled, seen: { t, at }, sent: new Set(sent), refused: new Set(refused) };
   } catch {
     return null;
   }
 }
 
-const memoryText = (known: Known) => JSON.stringify({ version: MEMORY_VERSION, blockedAt: known.blockedAt, settled: known.settled, seen: known.seen ? [known.seen.t, known.seen.at] : null, sent: [...known.sent], refused: [...known.refused] });
+const memoryText = (known: Known) => JSON.stringify({ version: MEMORY_VERSION, blockedAt: known.blockedAt, unsaved: [...known.unsaved], settled: known.settled, seen: known.seen ? [known.seen.t, known.seen.at] : null, sent: [...known.sent], refused: [...known.refused] });
 
 /** Thrown inside a run that `stop` ended, to leave it where it stands. */
 class Stopped extends Error {}
@@ -150,9 +152,9 @@ export function startSync(options: SyncOptions): Sync {
   const lockWait = options.lockWait ?? LOCK_WAIT;
   const pushBatch = options.pushBatch ?? PUSH_BATCH;
   const pullPage = options.pullPage ?? PULL_PAGE;
-  const known: Known = { blockedAt: null, settled: null, seen: null, sent: new Set(), refused: new Set() };
-  /** Pulled in this visit and not saved by the store. The server holds them, so they are never pushed. The device may not after a reload, so they are not remembered. */
-  const unsaved = new Set<string>();
+  const known: Known = { blockedAt: null, unsaved: new Set(), settled: null, seen: null, sent: new Set(), refused: new Set() };
+  /** A wait that could not be kept still holds in this visit. */
+  let blockPersisted = true;
 
   /** Why the last pull, and the last push, didn't go through. A push that worked says nothing about a pull that didn't. */
   const failed: { join: RemoteFailure | null; pull: RemoteFailure | null; push: RemoteFailure | null } = { join: null, pull: null, push: null };
@@ -186,6 +188,7 @@ export function startSync(options: SyncOptions): Sync {
     if (stopped) return;
     try {
       await memory.write(memoryText(known));
+      blockPersisted = true;
     } catch {
       // Forgotten, the next visit pulls everything again and sends what the server lacks.
     }
@@ -246,9 +249,14 @@ export function startSync(options: SyncOptions): Sync {
       // As if nothing were kept.
     }
     const kept = readMemory(text);
-    if (kept && kept.blockedAt !== null) known.blockedAt = kept.blockedAt;
+    if (kept) {
+      if (kept.blockedAt !== null) known.blockedAt = Math.max(known.blockedAt ?? -Infinity, kept.blockedAt);
+      else if (blockPersisted) known.blockedAt = null;
+      for (const id of kept.unsaved) known.unsaved.add(id);
+    }
     for (const id of kept?.sent ?? []) {
       known.sent.add(id);
+      known.unsaved.delete(id);
       // Another tab got it through, so it is refused no longer.
       known.refused.delete(id);
     }
@@ -311,9 +319,11 @@ export function startSync(options: SyncOptions): Sync {
       if (kept === 'write-failed' || kept === 'newer-build') {
         saved = false;
         known.blockedAt = now();
+        blockPersisted = false;
       }
       for (const { event } of events) {
-        (saved ? known.sent : unsaved).add(event.id);
+        (saved ? known.sent : known.unsaved).add(event.id);
+        if (saved) known.unsaved.delete(event.id);
         known.refused.delete(event.id);
       }
       for (const { at } of entries) newest = Math.max(newest, at);
@@ -331,7 +341,10 @@ export function startSync(options: SyncOptions): Sync {
       after = last.cursor;
     }
     if (newest > (known.seen?.t ?? -Infinity)) known.seen = { t: newest, at: now() };
-    if (saved) known.blockedAt = null;
+    if (saved) {
+      known.blockedAt = null;
+      blockPersisted = false;
+    }
     if (whole && saved) {
       // The whole log came down and was saved. An ID still missing is on neither side, and kept, it would bring the whole log down on every visit.
       const held = holds();
@@ -376,7 +389,7 @@ export function startSync(options: SyncOptions): Sync {
   const due = () => retried === null || now() < retried || now() - retried >= RETRY_MS;
   const push = async (split: boolean) => {
     const carried = store.carried();
-    const waiting = carried.filter(({ event: { id } }) => !known.sent.has(id) && !unsaved.has(id));
+    const waiting = carried.filter(({ event: { id } }) => !known.sent.has(id) && !known.unsaved.has(id));
     const fresh = waiting.filter(({ event: { id } }) => !known.refused.has(id));
     let again: CarriedEvent[] | null = null;
     if (split && due()) {
@@ -480,9 +493,9 @@ export function startSync(options: SyncOptions): Sync {
       if (place !== 'joined') return place === 'unknown';
       await recall();
       live();
+      const waiting = known.blockedAt !== null && now() >= known.blockedAt && now() - known.blockedAt < RETRY_MS;
       if (pulling) {
         try {
-          const waiting = known.blockedAt !== null && now() >= known.blockedAt && now() - known.blockedAt < RETRY_MS;
           const saved = waiting ? false : await pull();
           owed = false;
           fail('pull', saved ? null : 'failed');
@@ -498,13 +511,13 @@ export function startSync(options: SyncOptions): Sync {
         }
       }
       try {
-        await push(pulling);
+        await push(pulling && !waiting);
         fail('push', known.refused.size > 0 ? 'refused' : null);
       } catch (error) {
         live();
         if (error instanceof Away) throw error;
         // The server refuses a signed-out account and a bad event alike. A pull tells them apart: it reads, and sends nothing.
-        if (failureOf(error) === 'refused' && !pulling) wanted = { pull: true };
+        if (failureOf(error) === 'refused' && !pulling && !waiting) wanted = { pull: true };
         else fail('push', failureOf(error));
       }
       return true;

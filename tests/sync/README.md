@@ -30,6 +30,8 @@ After every step:
 - `lost-own-event`: an event a device made and saved stays in its saved progress.
 - `after-stop`: after `stop()` nothing is merged, written down, said, or asked of the server.
 - `unfit-sent`: an event the server can never hold is never sent.
+- `unsaved-page-sent`: an event first brought from the server in a pull page the store could not save stays out of pushes until a pull saves it, across reloads and tabs. Deliberately clearing sync memory loses this information, as it loses the wait.
+- `wait-refusal-split`: a refused push during the storage wait is never followed by a smaller part of that batch in the same sync step. Named scripts reload after storage recovers and end a sign-in during the wait.
 - `unsaved-page-read`: after an unsaved merge, the same sync asks for no more pages before the hour-long retry is due. A named script fails on the middle page, asks again, reloads, then recovers at rest.
 - `owed-pull`: once a device's steps have ended, a sync that was asked to pull says nothing is wrong only if a pull reached the end of the log.
 
@@ -74,4 +76,4 @@ A script is plain data, and every number in a step is read against what is there
 
 Only Apple sign-in (`apple.com`) may read or write the owner's events. Course names allow 64 UTF-8 bytes and event JSON allows 65,536. The sender weighs the same bytes. The emulator cases check exact byte limits and one byte over for two-, three-, and four-byte characters. They also check another provider and a token without a provider. Dates still allow `0` for carried events with no real day and old dates from a device clock set back before its first event.
 
-A page that cannot be saved ends the pull. Its events stay out of the saved cursor and sent list. Sync says `failed` and keeps `blockedAt` beside its cursor. Requests wait `RETRY_MS`, one hour, even after a reload. Own answers may still be sent. The next successful pull clears the delay. Lost or unwritable sync memory cannot preserve the delay across reloads.
+A page that cannot be saved ends the pull. Its events stay out of the saved cursor and sent list. Sync says `failed` and keeps `blockedAt` beside its cursor. Requests wait `RETRY_MS`, one hour, even after a reload. Own answers may still be sent. The IDs from unsaved pages are kept separately as `unsaved`, which claims no saved progress. A pull that saves an event removes its ID from that list. A push during the wait leaves a refused batch whole and asks for no extra pull. An older stored time cannot shorten a newer wait, and another tab can clear a wait that this tab has kept. A wait this tab could not write still holds for the visit. The next successful pull clears the delay. Lost or unwritable sync memory cannot preserve the delay across reloads.

@@ -268,6 +268,117 @@ describe('sync', () => {
 });
 
 describe('what a pull keeps', () => {
+  it('keeps a newer wait when its memory write failed and an older time is read back', async () => {
+    const server = account(0);
+    await server.remote().push([made('remote')]);
+    const tab = origin().tab();
+    const store = await openStore(tab);
+    tab.failWrites = true;
+    const kept = memory();
+    const sync = start(server, store, { memory: kept });
+    await sync.now();
+    const write = kept.write;
+    kept.write = () => Promise.reject(new Error('full'));
+    server.world.now += RETRY_MS;
+    await sync.now();
+    const pulls = server.calls.pulls;
+    server.world.now += 1000;
+    await sync.now();
+    expect(server.calls.pulls).toBe(pulls);
+    kept.text = JSON.stringify({ ...JSON.parse(kept.text ?? '{}') as object, blockedAt: null });
+    await sync.now();
+    expect(server.calls.pulls).toBe(pulls);
+    kept.write = write;
+    store.record('theory', answer());
+    await until(() => (JSON.parse(kept.text ?? '{}') as { blockedAt?: number }).blockedAt === RETRY_MS);
+    expect(JSON.parse(kept.text ?? '')).toMatchObject({ blockedAt: RETRY_MS });
+    sync.stop();
+  });
+
+  it('accepts another tab clearing a wait before its own answer writes memory', async () => {
+    const server = account();
+    await server.remote().push([made('remote')]);
+    const tab = origin().tab();
+    const store = await openStore(tab);
+    tab.failWrites = true;
+    const shared = { memory: memory(), device: device() };
+    const first = start(server, store, shared);
+    await first.now();
+    const second = start(server, await openStore(), { ...shared, now: () => server.world.now - MINUTE });
+    await second.now();
+    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ blockedAt: null });
+    const own = store.record('theory', answer());
+    await until(() => server.held.some(({ id }) => id === own.id));
+    await until(() => (JSON.parse(shared.memory.text ?? '{}') as { sent?: string[] }).sent?.includes(own.id) ?? false);
+    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ blockedAt: null });
+    first.stop();
+    second.stop();
+  });
+
+  it.each(['reload', 'another tab'])('keeps an unsaved pull out of pushes after storage recovers and %s opens', async (visit) => {
+    const server = account();
+    await server.remote().push([made('saved')]);
+    server.world.now += 2 * MINUTE;
+    await server.remote().push([made('unsaved')]);
+    const home = origin();
+    const tab = home.tab();
+    const store = await openStore(tab);
+    const shared = { memory: memory(), device: device(), locks: namedLocks() };
+    const remote = server.remote();
+    let pages = 0;
+    const first = start(server, store, { ...shared, pullPage: 1, remote: { ...remote, pull(after, page) {
+      if (++pages === 2) tab.failWrites = true;
+      return remote.pull(after, page);
+    } } });
+    await first.now();
+    tab.failWrites = false;
+    const own = store.record('theory', answer());
+    await store.settled();
+    await first.now();
+    expect(server.held.some(({ id }) => id === own.id)).toBe(true);
+    if (visit === 'reload') first.stop();
+    const before = server.calls.pushes.length;
+    const next = start(server, await openStore(home.tab()), shared);
+    await next.now();
+    expect(server.calls.pushes.length).toBe(before);
+    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ sent: expect.not.arrayContaining(['unsaved']) });
+    server.world.now += RETRY_MS;
+    await next.now();
+    expect(JSON.parse(shared.memory.text ?? '')).toMatchObject({ sent: expect.arrayContaining(['unsaved']) });
+    first.stop();
+    next.stop();
+  });
+
+  it.each(['asked', 'answer'])('tries one batch when sign-in ends during the wait, triggered by %s', async (trigger) => {
+    const server = account();
+    await server.remote().push([made('remote')]);
+    const tab = origin().tab();
+    const store = await openStore(tab);
+    tab.failWrites = true;
+    const kept = memory();
+    const remote = server.remote();
+    const sent: number[] = [];
+    let ended = false;
+    const sync = start(server, trigger === 'asked' ? { ...store, subscribe: () => () => undefined } : store, { memory: kept, remote: { ...remote, push(list) {
+      if (ended) {
+        sent.push(list.length);
+        return Promise.reject(new RemoteError('refused'));
+      }
+      return remote.push(list);
+    } } });
+    await sync.now();
+    ended = true;
+    await store.merge(['a', 'b', 'c', 'd'].map((id) => made(id)));
+    if (trigger === 'asked') await sync.now();
+    else {
+      await until(() => sent.length > 0);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(sent).toEqual([4]);
+    expect(JSON.parse(kept.text ?? '')).toMatchObject({ refused: [] });
+    sync.stop();
+  });
+
   it('stops at the first unsaved page and waits across requests and reloads before retrying', async () => {
     const server = account();
     await server.remote().push(['one', 'two', 'three'].map((id) => made(id)));

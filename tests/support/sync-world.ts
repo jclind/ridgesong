@@ -453,6 +453,15 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
   };
 
   const diskOnPull = new Map<Device, number>();
+  /** A save outside a pull does not confirm that a pulled page was saved. */
+  const unsavedPulls = new Map<Device, Map<string, Set<string>>>();
+  const pendingPulls = (device: Device, name: string) => {
+    let accounts = unsavedPulls.get(device);
+    if (!accounts) unsavedPulls.set(device, accounts = new Map());
+    let ids = accounts.get(name);
+    if (!ids) accounts.set(name, ids = new Set());
+    return ids;
+  };
 
   const startOn = (tab: TabState, name: string) => {
     const { device } = tab;
@@ -460,9 +469,14 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
     const server = serverOf(name);
     const inner = server.remote();
     const synced = { account: name, tab, stopped: false, read: 0, asked: [], owes: true, short: false } as unknown as SyncRun;
+    let refusedWait: { at: number; ids: readonly string[] } | null = null;
     const kept = { memory: webSyncMemory(localOf(device), name), device: webSyncDevice(localOf(device)) };
     const memory: SyncMemory = {
-      read: () => (tab.dead ? never() : kept.memory.read()),
+      read: () => {
+        // Each step reads memory once. Two store changes may ask for separate steps.
+        refusedWait = null;
+        return tab.dead ? never() : kept.memory.read();
+      },
       write(text) {
         if (synced.stopped) fault('after-stop', `${tab.name} wrote its memory after stop`);
         return tab.dead ? never() : kept.memory.write(text);
@@ -494,7 +508,12 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
           } else diskOnPull.set(device, left - 1);
         }
         const result = await store.merge(events);
-        if (store.problem() === 'write-failed' || store.problem() === 'newer-build') unsavedAt = clock.now + tab.offset;
+        const failed = store.problem() === 'write-failed' || store.problem() === 'newer-build';
+        if (failed) unsavedAt = clock.now + tab.offset;
+        for (const { event } of events) {
+          if (failed && !device.mine.has(event.id)) pendingPulls(device, name).add(event.id);
+          else pendingPulls(device, name).delete(event.id);
+        }
         return result;
       },
     };
@@ -523,6 +542,11 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
         if (keyOf(device) !== name) fault('mixed-accounts', `${tab.name} sent to ${name} from a device that is ${String(keyOf(device))}'s`);
         for (const item of list) if (inner.weigh(item) === null) fault('unfit-sent', `${tab.name} sent ${item.event.id}, which the server can never hold`);
         const ids = list.map(({ event }) => event.id);
+        for (const id of ids) if (pendingPulls(device, name).has(id)) fault('unsaved-page-sent', `${tab.name} sent ${id} before a pull saved it`);
+        if (refusedWait?.at === at && ids.length < refusedWait.ids.length && ids.every((id) => refusedWait?.ids.includes(id))) fault('wait-refusal-split', `${tab.name} split a refusal while its pull was waiting`);
+        const kept = JSON.parse(device.local.get(SYNC_PREFIX + name) ?? '{}') as { blockedAt?: number | null };
+        const waiting = kept.blockedAt != null && clock.now + tab.offset >= kept.blockedAt && clock.now + tab.offset - kept.blockedAt < RETRY_MS;
+        if (waiting && tab.ended) refusedWait = { at, ids };
         pushed.push(ids);
         return issue(`push ${ids.join(' ')} to ${name}`, async () => {
           count('pushes');
@@ -532,6 +556,8 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
         });
       },
       pull(after, page) {
+        const kept = JSON.parse(device.local.get(SYNC_PREFIX + name) ?? '{}') as { blockedAt?: number | null };
+        if (kept.blockedAt === null) unsavedAt = null;
         const elapsed = unsavedAt === null ? Infinity : clock.now + tab.offset - unsavedAt;
         if (elapsed >= 0 && elapsed < RETRY_MS) fault('unsaved-page-read', `${tab.name} pulled again before storage's retry was due`);
         return issue(`pull ${name} after ${String(after)}`, async () => {
@@ -797,7 +823,10 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       const signedIn = device.tabs.map((tab) => (tab.run && !tab.run.stopped ? tab.run.account : tab.wants));
       if (between) for (const tab of [...device.tabs]) kill(tab);
       const kind = what % 5;
-      if (kind === 0 || kind === 2 || kind === 4) for (const key of [...device.local.keys()]) if (key.startsWith(SYNC_PREFIX)) device.local.delete(key);
+      if (kind === 0 || kind === 2 || kind === 4) for (const key of [...device.local.keys()]) if (key.startsWith(SYNC_PREFIX)) {
+        device.local.delete(key);
+        pendingPulls(device, key.slice(SYNC_PREFIX.length)).clear();
+      }
       if (kind === 1 || kind === 2 || kind === 4) device.local.delete(SYNC_DEVICE_KEY);
       if (kind === 3 || kind === 4) {
         device.home.texts.clear();
@@ -843,7 +872,10 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       stop(tab);
       tab.run = null;
       tab.wants = null;
-      if (name !== undefined && clear % 2 === 0 && !tab.device.blocked) tab.device.local.delete(SYNC_PREFIX + name);
+      if (name !== undefined && clear % 2 === 0 && !tab.device.blocked) {
+        tab.device.local.delete(SYNC_PREFIX + name);
+        pendingPulls(tab.device, name).clear();
+      }
       say(`  ${tab.name} signs out`);
     },
     in(d = 0, t = 0, who = 0) {
