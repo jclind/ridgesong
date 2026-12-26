@@ -490,10 +490,34 @@ describe('what a pull keeps', () => {
     expect(ids(store)).toEqual(['four', 'one', 'three', 'two']);
     expect(sync.problem()).toBeNull();
     expect(ids(await openStore(home.tab()))).toEqual(ids(store));
-    // A saved pull ended the wait, so a new event comes down without another hour.
+    // A saved pull ended the wait, so a new event comes down without another hour. The clock is back inside the hour the ended wait would have run.
+    server.world.now -= 1;
     await server.remote().push([made('five')]);
     await sync.now();
     expect(ids(store)).toContain('five');
+    sync.stop();
+  });
+
+  it('drops a wait the clock went back on, so a try that then fails offline starts no wait when the clock passes the old time', async () => {
+    const server = account();
+    await server.remote().push([made('one')]);
+    const home = origin();
+    const tab = home.tab();
+    const store = await openStore(tab);
+    tab.failWrites = true;
+    const sync = start(server, store);
+    await sync.now();
+    expect(sync.problem()).toBe('failed');
+    tab.failWrites = false;
+    server.world.now -= 10 * MINUTE;
+    server.fail('offline');
+    await sync.now();
+    expect(sync.problem()).toBe('offline');
+    server.fail(null);
+    server.world.now += 10 * MINUTE;
+    await sync.now();
+    expect(sync.problem()).toBeNull();
+    expect(ids(store)).toEqual(['one']);
     sync.stop();
   });
 

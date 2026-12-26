@@ -479,7 +479,9 @@ export function startSync(options: SyncOptions): Sync {
       if (place !== 'joined') return place === 'unknown';
       await recall();
       live();
-      const waiting = blockedAt !== null && now() >= blockedAt && now() - blockedAt < RETRY_MS;
+      // A clock set back makes the next try due, and the old time is dropped: kept, it would start a wait again when the clock passed it.
+      if (blockedAt !== null && now() < blockedAt) blockedAt = null;
+      const waiting = blockedAt !== null && now() - blockedAt < RETRY_MS;
       if (pulling) {
         try {
           const saved = waiting ? false : await pull();
