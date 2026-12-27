@@ -44,7 +44,7 @@ export function offerReminder(bar: Element | null, ctx: Ctx, events: readonly Pr
   const declined = () => {
     row.classList.remove('on96');
     row.classList.add('off96');
-    row.replaceChildren(Object.assign(doc.createElement('span'), { className: 'what96', textContent: 'You can turn it on later in About' }));
+    row.replaceChildren(Object.assign(doc.createElement('span'), { className: 'what96', textContent: 'You can turn it on later in Settings' }));
   };
   const turnedOn = () => {
     const time = reminderTime(ctx.reminders.state().choice, events);
@@ -75,7 +75,7 @@ export function offerReminder(bar: Element | null, ctx: Ctx, events: readonly Pr
       if (answer === 'granted') return ctx.live.say(`Daily reminder on, around ${turnedOn()}`);
       flip.setAttribute('aria-checked', 'false');
       declined();
-      ctx.live.say('You can turn the daily reminder on later in About');
+      ctx.live.say('You can turn the daily reminder on later in Settings');
     });
   }, { signal: ctx.signal });
   // Turned off in Settings while the page is up. Once the page is gone, the first change ends this.

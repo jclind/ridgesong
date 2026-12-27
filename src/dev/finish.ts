@@ -5,6 +5,7 @@
  *
  *   ridgesongFinish('stats')          the stats, then the streak, then home
  *   ridgesongFinish('streak')
+ *   ridgesongFinish('offer')          the offer of an account, then the stats, in a build with accounts and nobody signed in
  *   ridgesongFinish('home', false)    home after a lesson that wasn't its day's first
  */
 import type { Navigation } from '../core/controller';
@@ -14,7 +15,7 @@ import type { Finished } from '../lesson/next';
 import { HOME } from '../shell/routes';
 import type { AppRoute } from '../shell/routes';
 
-export type FinishPage = 'stats' | 'streak' | 'home';
+export type FinishPage = 'stats' | 'streak' | 'offer' | 'home';
 
 declare global {
   interface Window {
@@ -26,7 +27,7 @@ export function installFinish(win: Window, store: Pick<Store, 'events'>, course:
   win.ridgesongFinish = (page, firstToday = true) => {
     const run = store.events(course).filter((event) => event.type === 'end' && (event.run.kind === 'lesson' || event.run.kind === 'checkpoint')).at(-1)?.run.id;
     if (run === undefined) throw new Error('no lesson is done');
-    const params = { run, ...(firstToday ? { day: 'first' } : {}), ...(page === 'streak' ? { page } : {}) };
+    const params = { run, ...(firstToday ? { day: 'first' } : {}), ...(page === 'streak' || page === 'offer' ? { page } : {}) };
     const route: AppRoute = page === 'home' ? HOME : { name: 'lesson-end', params };
     finished.leave({ run, firstToday });
     nav.go(route);

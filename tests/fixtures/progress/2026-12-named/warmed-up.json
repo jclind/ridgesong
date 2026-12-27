@@ -1,0 +1,28 @@
+{
+  "state": "warmed-up",
+  "course": "theory",
+  "now": 1797105600000,
+  "timeZone": "America/New_York",
+  "today": "2026-12-12",
+  "text": "rs1.vZXLboMwEEV_pZp1LAEJIXjbTbvpou0uysKFaYMabOpHoiji3zumUdr0IYwaIYHA1_bMPWPLPsAWtamUBB5PoFBOGzTAD2DXqPTe_-EWpSVtSeK-QeBgrNAWJqCd9ANeK1mSuhO6dg3JlW8ZxJJ7CUvmGp5EyZzFCT2cZrEY2gm8OTSWUn_E7mZtY_5M0W5UjfyaxpzLd8qSzJOzDilqPHZMKXmxVlXhEZYQUzOh18szWP0RLYV29cUzO3lmn56ZD1UKKgd8iiQJS2XL8iyO0jRPoijyOY5FEtLsUF-uSrc_6-MXTGssyIXVDnspkgCK6XgUp-UcyjEN4JiNw_F99w3imAVwpKOvRzqYIw3gmI_D0R1Nj04iXyvLCq2MYU-OjpihTPMApmy8PXYJpCwAaXGOhETwbx6Nxm0oCdmtmw1aLKHX6yLAa-690rEOGxRaUuV_vax89Whm9-HwIOqr-6p88RKWle2uvR4vea8Xv7k7L237Dg",
+  "earned": {
+    "lessons": [],
+    "cards": [],
+    "mastered": [],
+    "streak": {
+      "current": 0,
+      "best": 0,
+      "freezes": 2,
+      "coveredDays": []
+    },
+    "answered": [
+      "v1:findHome:C",
+      "v1:findNote:C:2",
+      "v1:findNote:C:5",
+      "v1:nameNote:C:3",
+      "v1:nameTune:hot-cross-buns",
+      "v1:startTune:hot-cross-buns"
+    ]
+  },
+  "name": "Sam Ridge"
+}

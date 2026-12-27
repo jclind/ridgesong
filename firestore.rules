@@ -3,13 +3,43 @@ rules_version = '2';
 // Ridgesong's saved progress, one document for each event: learners/{uid}/events/e{id}.
 // A learner reads and adds only their own. An event never changes, so a document is never
 // changed either: sending one the server already holds may only send the same event again.
-// src/sync/firestore.ts writes them, and tests/sync/rules.emulator.ts holds these rules.
+// A learner may delete their own, which only Delete account does, on its way to deleting the
+// account itself. src/sync/firestore.ts writes and deletes them, and
+// tests/sync/rules.emulator.ts holds these rules.
+//
+// Deleting an account is one way. Delete account first writes a mark, leaving/{uid}, and
+// from then on nothing is added to the account's events by anyone: a device that is still
+// signed in holds a token that is good for up to an hour, and without the mark it could put
+// events back while they are erased or after the account is gone. The mark is never changed
+// or taken away, so a marked account can only be finished deleting.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // The mark of an account that is being deleted. It holds the server's time and nothing
+    // else. Only the learner writes it, once, and only within five minutes of signing in,
+    // which a delete always is, since it shows the way in again first: a device left signed
+    // in can't mark an account it could not go on to delete. The learner's devices may look
+    // for it. Nobody changes it and nobody removes it.
+    match /leaving/{uid} {
+      function own() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.firebase.sign_in_provider == 'apple.com';
+      }
+      allow get: if own();
+      allow create: if own()
+        && request.auth.token.auth_time * 1000 > request.time.toMillis() - 300000
+        && request.resource.data.keys().hasOnly(['at']) && request.resource.data.keys().hasAll(['at'])
+        && request.resource.data.at == request.time;
+    }
     match /learners/{uid}/events/{id} {
       function owner() {
         return request.auth != null && request.auth.uid == uid
           && request.auth.token.firebase.sign_in_provider == 'apple.com';
+      }
+      // True once the account is marked as being deleted. Nothing is added to it from then
+      // on. Its events can still be read and deleted, which is how any of the learner's
+      // devices finishes the delete.
+      function marked() {
+        return exists(/databases/$(database)/documents/leaving/$(uid));
       }
       // A day as a number, 20261223, in UTC.
       function dayNumber(time) {
@@ -29,9 +59,10 @@ service cloud.firestore {
           && id.matches('^e[A-Za-z0-9_-]{1,48}$');
       }
       allow read: if owner();
-      allow create: if owner() && wellFormed();
-      allow update: if owner() && wellFormed()
+      allow create: if owner() && !marked() && wellFormed();
+      allow update: if owner() && !marked() && wellFormed()
         && request.resource.data.c == resource.data.c && request.resource.data.d == resource.data.d && request.resource.data.e == resource.data.e;
+      allow delete: if owner();
     }
   }
 }

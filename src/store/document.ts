@@ -117,7 +117,11 @@ export function holdsAll(outer: StoredDocument, inner: StoredDocument): boolean 
   return true;
 }
 
-/** The latest readable day in a course this build has, or `null`. `dayOf` takes this. */
+/**
+ * The latest readable day in a course this build has, or `null`. `dayOf` takes this. The
+ * learner's name is in no course, so it is no part of it: a name given on a device whose
+ * clock runs ahead moves no day of progress, here or on any other device.
+ */
 export function lastDayStored(document: StoredDocument): LocalDate | null {
   let last: LocalDate | null = null;
   for (const [course, log] of Object.entries(document.courses)) {

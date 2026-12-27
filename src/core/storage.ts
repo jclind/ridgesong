@@ -67,7 +67,7 @@ export function emptyDocument(): StorageDocument {
   return { version: STORAGE_VERSION, courses: {} };
 }
 
-/** The latest event day in a course this build has, or `null`. `dayOf` takes this. */
+/** The latest event day in a course this build has, or `null`. `dayOf` takes this. The learner's name is in no course, and its day is no part of it. */
 export function lastStoredDay(document: StorageDocument): LocalDate | null {
   let last: LocalDate | null = null;
   for (const [course, log] of Object.entries(document.courses)) {
@@ -130,6 +130,14 @@ export interface Store {
    * the write of the document starts right away.
    */
   record(course: CourseId, draft: EventDraft): ProgressEvent;
+  /** The learner's name, or empty text when they have given none. The newest edit stands, from this device or another. */
+  name(): string;
+  /**
+   * Gives the learner a name, or with empty text takes it away. The name is trimmed and cut to
+   * `NAME_LIMIT` characters, and is saved as an event, the way `record` saves one. Returns
+   * the name that then stands, which is the one given. Saves nothing when that is the name already.
+   */
+  rename(name: string): string;
   /** Resolves when every event recorded so far has been written or has failed. Never rejects. */
   settled(): Promise<void>;
   /** Everything saved so far, as a backup code. */
@@ -145,6 +153,6 @@ export interface Store {
   merge(events: readonly CarriedEvent[]): Promise<number>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
-  /** Calls `changed` after the events or the problem change, from this page or another. Returns a function that stops it. */
+  /** Calls `changed` after the events, the name, or the problem change, from this page or another. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

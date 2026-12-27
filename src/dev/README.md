@@ -67,7 +67,7 @@ ridgesongDev.reset()                 // back to the real date
 ridgesongDev.clear()                 // forget saved progress
 ```
 
-The address does the same before the app starts: `?seed=review-due`, `?days=3`, `?now=2026-12-25T09:00`. A state it doesn't have stops the app from starting, with the reason in the console. The date is applied first, so `?now=...&seed=...` seeds a state that ends at that moment. The hook takes those words out of the address once used, so a reload doesn't seed again.
+The address does the same before the app starts: `?seed=review-due`, `?days=3`, `?now=2026-12-25T09:00`. With `?seed=`, `?name=Sam` gives the seeded learner that name. A state it doesn't have stops the app from starting, with the reason in the console. The date is applied first, so `?now=...&seed=...` seeds a state that ends at that moment. The hook takes those words out of the address once used, so a reload doesn't seed again.
 
 The date offset is kept in `sessionStorage`. It lasts through reloads in one tab and never reaches another tab.
 
@@ -129,6 +129,34 @@ The sound check page at `#/sound` and the top edge check at `#/edge` are not par
 ## The ways in on a deploy preview
 
 `preview.ts` is the one part of this folder a deploy preview holds. Netlify builds a preview with `--mode preview`, and on a preview's own address the end of the course page links ways in. Among them: `fresh` and `first-tune`, which open the first visit at its start and at its three dotted keys, `first-home`, which opens home as the first visit leaves it, `warmed-up`, `lesson-3-next`, `lesson-3-open`, and `lesson-3-done`, which open home with a different word on its button, `streak-page`, which plays the streak page after `lesson-3-done`'s last lesson, `stats-home` and `stats-streak`, which play the stats page after that lesson, with Continue going home or to the streak page, and the states `checkpoint-next`, `checkpoint-last`, `checkpoint-edge`, `section-done`, `section-2-partway`, `section-2-last`, `test-ready`, `test-last`, `test-edge`, `mastered`, and `test-failed`. Each replaces that preview's saved progress and opens the app there. The one for `section-done` opens home as it moves to section 2, each time it's followed. The ones for `test-ready` and `mastered` open the songbook on that card, and the one for `test-failed` opens the practice lesson. `review-question` opens a lesson on a question with the review label, `miss-comes-first` opens one on yesterday's miss in the first review place, `two-keys` opens one on a question in two keys, `heard-change` opens one on a change heard with one chord left out, with four chords to name after it, `review-lesson-next` opens home on a section's review lesson, and `course-done` opens it with only the review left. Each is an address, `?try=` and its name, that works in a fresh browser. A production build holds none of it, and `tests/pipeline.test.ts` checks that.
+
+## The stand-in for accounts
+
+`account.ts` stands in for the server's side of accounts: who is signed in, and each account's events. It keeps both in the page's own `localStorage`, under `ridgesong.standin.`, so every state of You, Settings, and the offer of an account can be tried and nothing is sent anywhere. There is no Apple sheet yet, so Continue with Apple on these builds signs in a made-up learner at once.
+
+A deploy preview always has it. Its try links, at the end of the course, open each page in each state:
+
+- You: `you` with no account and no name, `you-in` signed in with a name, `you-problem` with a save that has kept going wrong, `you-leaving` signed in to an account whose delete didn't finish, `you-leaving-fresh` the same on a device that has played nothing, where the first visit is not over, reached as a learner reaches it, from the page for one who has played before, `you-ask` on a device another account was saved to before, and `you-signin-fails`.
+- You, the name and the numbers: `you-long` with a name of two words and 24 characters, the most a name holds, and `you-far` a year in, with a streak in the hundreds and XP in the thousands.
+- You, for other learners: `you-new` after the first visit alone, `you-one` with one lesson, `you-streak-lost`, `you-froze` with a day a freeze covered, `you-three` with three sections reached, and `you-mastered` with a foil card.
+- Settings: `settings` with no account, `settings-in` signed in, and `settings-reminder` with the app's daily reminder row. `signout`, `delete`, `delete-asks`, and `delete-fails` are the pages that ask once. `backup` is the backup code's page, `backup-new` the same with nothing saved, and `played` the page the first page's link opens, with `played-none` for an account that holds nothing and `played-away` for one that couldn't be reached.
+- After a lesson: `offer` is the page after the first section's card, and `after` the stats page with the offer's row over Continue.
+
+Every try link, these or any other, first puts the stand-in back to nobody signed in and nothing on its server, since sync would bring the last link's progress into the next.
+
+A deploy preview built with a Firebase config in `VITE_FIREBASE_CONFIG` lists one more link, `apple`, "Sign in with Apple, for real". It starts from nothing saved and puts the preview on the real server's side, where it stays until any other link is opened. Every other link is on the stand-in, so made-up progress never reaches a real account. Firebase lets a sign-in window open only from a domain on the project's list, so the preview's own address has to be added there first.
+
+A dev build has no accounts until its address asks, since the browser checks run a dev build and check the app as a production build has it. Any of the words below turns accounts on for the tab, and `?account=off` turns them off:
+
+- `?account=` and one of `out`, `in`, `asks`, `offline`, `trouble`, `lasting`, `ask`, `signin-fails`, `delete-fails`, `leaving`, `undeleted` puts the stand-in in that state. `leaving` is signed in to an account that is marked as being deleted, which is also where a delete that fails on the stand-in ends, since it fails after the mark. `undeleted` is signed out after a delete that didn't finish. `asks` is signed in and says Apple will ask for a sign-in once more before deleting, though the stand-in shows nothing. `lasting` is `trouble` that has already gone on for three days, which is the only one of them a learner is shown. With `?seed=`, it does so over that saved progress.
+- `?server=emulator` runs on Firebase's Auth and Firestore emulators in place of the stand-in. That is the real account and sync code, with only the way in made up. `?apple=` and a name says which learner signs in, so two browsers that name the same one are one account. Both are kept for the tab. Start the emulators first: `npx firebase-tools emulators:start --only auth,firestore --project demo-ridgesong`.
+- `?server=window` runs on the emulators too, with the site's own way in: the window `src/account/apple.ts` opens, where a page of the Auth emulator's stands in for Apple's. The browser needs the internet for it, since Firebase loads a script of Google's to talk to the window.
+
+`npm run check:accounts` is that second way, driven: it starts the emulators, builds the app, and takes two browsers through signing in from You and from the first page's link, an answer going up and coming down, signing out and deleting from Settings, and a second account's question on the same device. It also runs two tabs of one browser, a delete that stops after the account is marked, a device with nothing on it that signs in to that account, and a page with the browser's lock manager taken away, which must have no accounts at all.
+
+`ridgesongFinish('offer')` in the console opens the offer of an account as the page before it leaves it, and `ridgesongFinish('stats', false)` the stats page with the offer's row.
+
+A seeded event's ID is made of the letters the server takes, so a seeded log syncs like a played one.
 
 ## The haptics log
 

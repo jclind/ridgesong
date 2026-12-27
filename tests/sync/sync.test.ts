@@ -964,6 +964,33 @@ describe('what a push leaves out', () => {
     expect(sync.problem()).toBe('refused');
   });
 
+  it('tells its listeners of every refusal by the server, though it said refused already, and not of a refusal that only stands', async () => {
+    const server = account();
+    const phone = await openStore();
+    const sync = start(server, phone);
+    await sync.now();
+    let told = 0;
+    sync.subscribe(() => (told += 1));
+    const first = phone.record('theory', answer());
+    server.refuses.add(first.id);
+    await until(() => sync.problem() === 'refused');
+    await sync.now();
+    expect(told).toBe(1);
+    // An answer that goes through changes nothing sync says, and the refused one is not sent with it: nobody is told.
+    phone.record('theory', answer('v1:spellChord:C:4'));
+    await until(() => server.held.length === 1);
+    await sync.now();
+    expect(sync.problem()).toBe('refused');
+    expect(told).toBe(1);
+    // The server refuses another. Sync says what it said before, and its listeners hear of it all the same: why the
+    // server refuses can have changed, as when the account has been marked as being deleted since.
+    const second = phone.record('theory', answer('v1:spellChord:G:1'));
+    server.refuses.add(second.id);
+    await until(() => told > 1);
+    expect(sync.problem()).toBe('refused');
+    sync.stop();
+  });
+
   it('gives up on a push the server refuses whole, after looking into only so many refusals', async () => {
     const server = account();
     const phone = await openStore();
@@ -1519,23 +1546,34 @@ describe('one device, one account', () => {
     expect(server.held).toEqual([]);
   });
 
-  it('goes ahead without the lock when it is never given, or can\'t be asked for', async () => {
-    const server = account();
-    const never = { request: <Result>() => new Promise<Result>(() => undefined) };
-    const broken = { request: <Result>() => Promise.reject<Result>(new Error('no locks here')) };
-    const thrown = {
-      request<Result>(): Promise<Result> {
-        throw new Error('no locks here');
-      },
-    };
-    for (const locks of [never, broken, thrown]) {
+  it("skips a step it is not given the lock for, says so, and makes it at the next: it never runs beside another tab's step, or after a delete it could not wait for", async () => {
+    for (const how of ['never given', 'refused', 'thrown'] as const) {
+      const server = account();
+      const real = namedLocks();
+      let held = false;
+      const locks = {
+        request<Result>(name: string, work: () => Promise<Result>): Promise<Result> {
+          if (held) return real.request(name, work);
+          if (how === 'never given') return new Promise<Result>(() => undefined);
+          if (how === 'refused') return Promise.reject<Result>(new Error('no locks here'));
+          throw new Error('no locks here');
+        },
+      };
       const phone = await openStore();
       phone.record('theory', answer());
-      const before = server.held.length;
       const sync = start(server, phone, { locks, lockWait: 5 });
       await sync.now();
-      expect(sync.problem()).toBeNull();
-      expect(server.held.length).toBe(before + 1);
+      // Nothing was read and nothing sent. Sync says it failed, so nobody takes the device for one that holds all the server does.
+      expect(sync.problem(), how).toBe('failed');
+      expect(server.held, how).toEqual([]);
+      expect(server.calls.pulls, how).toBe(0);
+      // The lock comes. The next step, here one a new answer asks for, makes the pull that was owed and sends everything.
+      held = true;
+      phone.record('theory', answer('v1:spellChord:C:4'));
+      await until(() => server.held.length === 2);
+      await until(() => sync.problem() === null);
+      expect(server.calls.pulls, how).toBe(1);
+      sync.stop();
     }
   });
 
