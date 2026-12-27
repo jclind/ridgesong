@@ -3,10 +3,13 @@
  * and the store that screens talk to. CONTRACTS.md has the rules.
  */
 import type { LocalDate } from './day';
-import type { EventDraft, ProgressEvent } from './events';
+import type { EventDraft, EventId, ProgressEvent } from './events';
 
 /** A course's ID, such as `theory`. The document is keyed by it. */
 export type CourseId = string;
+
+/** Course IDs this build can read. The course registry must match these. */
+export const COURSE_IDS: readonly CourseId[] = ['theory'];
 
 export const STORAGE_VERSION = 1;
 
@@ -42,6 +45,15 @@ export interface JournalEntry {
   readonly event: ProgressEvent;
 }
 
+/**
+ * One stored event as sync carries it: its course, and the event as it was stored. It may be
+ * one this build can't read, written by a newer build, and it is carried all the same.
+ */
+export interface CarriedEvent {
+  readonly course: CourseId;
+  readonly event: { readonly id: EventId } & Readonly<Record<string, unknown>>;
+}
+
 /** A backup code: the document, compressed and encoded as text. Restoring one merges by event ID. */
 export type BackupCode = string;
 
@@ -55,10 +67,11 @@ export function emptyDocument(): StorageDocument {
   return { version: STORAGE_VERSION, courses: {} };
 }
 
-/** The latest `day` of any event in any course, or `null` for a document with no events. `dayOf` takes this. */
+/** The latest event day in a course this build has, or `null`. `dayOf` takes this. The learner's name is in no course, and its day is no part of it. */
 export function lastStoredDay(document: StorageDocument): LocalDate | null {
   let last: LocalDate | null = null;
-  for (const log of Object.values(document.courses)) {
+  for (const [course, log] of Object.entries(document.courses)) {
+    if (!COURSE_IDS.includes(course)) continue;
     for (const event of log.events) if (last === null || event.day > last) last = event.day;
   }
   return last;
@@ -117,14 +130,29 @@ export interface Store {
    * the write of the document starts right away.
    */
   record(course: CourseId, draft: EventDraft): ProgressEvent;
+  /** The learner's name, or empty text when they have given none. The newest edit stands, from this device or another. */
+  name(): string;
+  /**
+   * Gives the learner a name, or with empty text takes it away. The name is trimmed and cut to
+   * `NAME_LIMIT` characters, and is saved as an event, the way `record` saves one. Returns
+   * the name that then stands, which is the one given. Saves nothing when that is the name already.
+   */
+  rename(name: string): string;
   /** Resolves when every event recorded so far has been written or has failed. Never rejects. */
   settled(): Promise<void>;
   /** Everything saved so far, as a backup code. */
   backupCode(): Promise<BackupCode>;
   /** Merges a backup code into saved progress, by event ID. Restoring the same code twice adds nothing. Never rejects. */
   restore(code: BackupCode): Promise<RestoreResult>;
+  /** Every stored event of every course, as stored, the ones this build can't read among them. Sync sends these. */
+  carried(): readonly CarriedEvent[];
+  /**
+   * Merges events from elsewhere into saved progress, by event ID, as `restore` does a code.
+   * Resolves to how many were new. An entry with no ID, or no course, is left out. Never rejects.
+   */
+  merge(events: readonly CarriedEvent[]): Promise<number>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
-  /** Calls `changed` after the events or the problem change, from this page or another. Returns a function that stops it. */
+  /** Calls `changed` after the events, the name, or the problem change, from this page or another. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

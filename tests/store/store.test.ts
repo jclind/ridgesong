@@ -200,14 +200,15 @@ describe('days', () => {
     expect(reviewSchedule(answers, store.today())).toMatchObject([{ questionId: 'v1:spellChord:C:1', dueDay: '2026-12-09', lastDay: '2026-12-08' }]);
   });
 
-  it('the last stored date is found on load, whichever course holds it', async () => {
+  it('the last stored date is found on load only in a known course', async () => {
     const event = (id: string, day: string) => ({ id, day, at: 1, type: 'end', run, result: 'completed' });
     for (const [theory, rhythm] of [['2026-12-08', '2026-12-03'], ['2026-12-03', '2026-12-08']] as const) {
       const home = origin();
       home.texts.set(STORAGE_KEY, JSON.stringify({ version: 1, courses: { theory: { events: [event('t', theory)] }, rhythm: { events: [event('r', rhythm)] } } }));
       const { store } = await open(home.tab(), '2026-12-05T17:00:00Z');
-      expect(store.today()).toBe('2026-12-08');
-      expect(store.record('theory', miss).day).toBe('2026-12-08');
+      const expected = theory > '2026-12-05' ? theory : '2026-12-05';
+      expect(store.today()).toBe(expected);
+      expect(store.record('theory', miss).day).toBe(expected);
     }
   });
 
@@ -240,12 +241,14 @@ describe('days', () => {
     expect((await open(home.tab(), '2026-12-08T18:00:00Z')).store.events('theory').map((event) => event.id)).toEqual(['a', 'b', 'm', 'z']);
   });
 
-  it('the last stored date counts events in every course', async () => {
+  it('the last stored date counts events in a course this build has, and in no other', async () => {
     const home = origin();
     const { store, clock } = await open(home.tab(), '2026-12-08T17:00:00Z');
     store.record('rhythm', finish);
+    clock.now = at('2026-12-07T17:00:00Z');
+    expect(store.record('theory', miss).day).toBe('2026-12-07');
     clock.now = at('2026-12-06T17:00:00Z');
-    expect(store.record('theory', miss).day).toBe('2026-12-08');
+    expect(store.record('theory', miss).day).toBe('2026-12-07');
   });
 });
 
@@ -645,4 +648,104 @@ describe('the support helpers', () => {
   it('list the IDs of a document', () => {
     expect(eventIds({ version: 1, courses: { a: { events: [{ id: 'b' }, { id: 'a' }] }, c: { events: [{ id: 'c' }] } } })).toEqual(['a', 'b', 'c']);
   });
+});
+
+describe('what sync sees and hands back', () => {
+  it('carries every stored event of every course, one this build can\'t read among them', async () => {
+    const home = origin();
+    const { store } = await open(home.tab(), '2026-12-07T15:00:00Z');
+    const event = store.record('theory', miss);
+    const strange = { id: 'from-a-newer-build', type: 'hint', day: '2026-12-07', at: at('2026-12-07T15:00:00Z') };
+    expect(await store.merge([{ course: 'theory', event: strange }, { course: 'other', event: { ...strange, id: 'elsewhere' } }])).toBe(2);
+    expect(store.carried()).toEqual(expect.arrayContaining([{ course: 'theory', event }, { course: 'theory', event: strange }, { course: 'other', event: { ...strange, id: 'elsewhere' } }]));
+    expect(store.carried()).toHaveLength(3);
+    // Kept in the stored text, and left out of what the rules read.
+    expect(store.events('theory')).toEqual([event]);
+    const decoded = await decodeDocument(home.texts.get(STORAGE_KEY) ?? '');
+    if (decoded.kind !== 'document') throw new Error('unreadable');
+    expect(decoded.document.courses.theory?.events).toHaveLength(2);
+  });
+
+  it('merges events from elsewhere by ID, saves them, and counts only the new ones', async () => {
+    const elsewhere = origin();
+    const there = await open(elsewhere.tab(), '2026-12-07T15:00:00Z');
+    there.store.record('theory', miss);
+    there.store.record('theory', finish);
+    const home = origin();
+    const { store } = await open(home.tab(), '2026-12-08T15:00:00Z');
+    let told = 0;
+    store.subscribe(() => (told += 1));
+    expect(await store.merge(there.store.carried())).toBe(2);
+    expect(told).toBeGreaterThan(0);
+    expect(await store.merge(there.store.carried())).toBe(0);
+    expect(store.events('theory').map(({ id }) => id).sort()).toEqual(there.store.events('theory').map(({ id }) => id).sort());
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toHaveLength(2);
+  });
+
+  it('tries the save again when handed events it holds only in the page, after a write that failed', async () => {
+    const elsewhere = await open(origin().tab(), '2026-12-07T15:00:00Z');
+    elsewhere.store.record('theory', miss);
+    const home = origin();
+    const tab = home.tab();
+    const { store } = await open(tab, '2026-12-08T15:00:00Z');
+    tab.failWrites = true;
+    expect(await store.merge(elsewhere.store.carried())).toBe(1);
+    expect(store.problem()).toBe('write-failed');
+    tab.failWrites = false;
+    expect(await store.merge(elsewhere.store.carried())).toBe(0);
+    expect(store.problem()).toBeNull();
+    expect(await idsIn(home.texts.get(STORAGE_KEY))).toHaveLength(1);
+  });
+
+  it('leaves out an entry with no ID or no course, and never rejects', async () => {
+    const { store } = await open(origin().tab(), '2026-12-07T15:00:00Z');
+    const junk = [null, 7, { course: '', event: { id: 'a' } }, { course: 'theory', event: { type: 'answer' } }, { course: 'theory' }, { event: { id: 'b' } }] as unknown as Parameters<Store['merge']>[0];
+    await expect(store.merge(junk)).resolves.toBe(0);
+    expect(store.carried()).toEqual([]);
+  });
+});
+
+
+describe('dates from outside the device', () => {
+  it('restores any past date, and none more than two days after the real date', async () => {
+    const { store } = await open(origin().tab(), '2026-12-08T03:30:00Z');
+    const events = ['1970-01-01', '2025-12-31', '2026-01-01', '2026-12-09', '2026-12-10', '2999-12-31'].map((day, i) =>
+      ({ ...finish, id: `date-${i}`, day, at: 1 }));
+    expect(await store.restore(JSON.stringify({ version: 1, courses: { theory: { events } } }))).toEqual({ ok: true, added: 4 });
+    expect(store.events('theory').map((event) => event.day)).toEqual(['1970-01-01', '2025-12-31', '2026-01-01', '2026-12-09']);
+  });
+
+  it('unknown courses and unreadable events stay carried but never hold today ahead', async () => {
+    const home = origin();
+    const odd = { id: 'odd', type: 'future-type', day: '2999-12-31' };
+    const foreign = { ...finish, id: 'foreign', day: '2999-12-30', at: 1 };
+    home.texts.set(STORAGE_KEY, JSON.stringify({ version: 1, courses: { theory: { events: [odd] }, unknown: { events: [foreign] } } }));
+    const { store } = await open(home.tab(), '2026-12-07T17:00:00Z');
+    expect(store.today()).toBe('2026-12-07');
+    expect(store.carried()).toHaveLength(2);
+  });
+
+  it('an event recorded in a course this build does not have never holds today ahead', async () => {
+    const { store, clock } = await open(origin().tab(), '2026-12-08T17:00:00Z');
+    store.record('other', finish);
+    clock.now = Date.parse('2026-12-07T17:00:00Z');
+    expect(store.today()).toBe('2026-12-07');
+  });
+});
+
+
+describe('event IDs belong to the whole document', () => {
+  for (const method of ['restore', 'merge'] as const) {
+    it(`${method} keeps an ID already held in another course`, async () => {
+      const { store } = await open(origin().tab(), '2026-12-07T17:00:00Z');
+      const held = store.record('theory', finish);
+      await store.settled();
+      const other = { ...held, result: 'failed' };
+      const added = method === 'merge'
+        ? await store.merge([{ course: 'other', event: other }])
+        : await store.restore(JSON.stringify({ version: 1, courses: { other: { events: [other] } } }));
+      expect(added).toEqual(method === 'merge' ? 0 : { ok: true, added: 0 });
+      expect(store.carried()).toEqual([{ course: 'theory', event: held }]);
+    });
+  }
 });

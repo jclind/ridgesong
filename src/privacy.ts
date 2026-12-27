@@ -9,16 +9,20 @@
  */
 
 /**
- * True once the About page offers signing in. `tests/privacy.test.ts` fails when this and
- * the entry disagree, so the step that starts sync turns it on.
+ * Turn this on, and change `UPDATED`, in the pull request that turns accounts on for the
+ * live site. A build can have accounts before the live site does.
  *
- * What the words say with it on, which that step has to make true:
- * - Signing in is Sign in with Apple, on About, and no progress is sent before it.
+ * What the words say with it on, which that pull request has to make true:
+ * - Signing in is Sign in with Apple, on You, and no progress is sent before it.
  * - It asks Apple for no name and no email address.
+ * - In Safari and in a phone's browser, a page with the sign-in button loads Google's script and
+ *   the sign-in address's frame before a tap, with no learner details or progress.
  * - The account is on Firebase Authentication, and the events on Cloud Firestore in the
- *   United States, readable only by their own account.
+ *   United States, with the name if given, readable only by their own account.
  * - Signing out leaves progress on the device and on the server.
- * - Delete account, on About, removes the account and its events from the server.
+ * - Delete account, in Settings, removes the account and its events, the name among them,
+ *   and ends access to Apple. A record of the deletion and its time stays, with no name
+ *   or progress, and Google clears the rest from backups within about six months.
  */
 export const ACCOUNTS_ON = false;
 
@@ -80,13 +84,16 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
       {
         title: 'What is saved on your device',
         paragraphs: [
-          'Ridgesong saves your progress as a list of what happened in each lesson: which questions were asked, whether you got each one right, what you picked or played, how long it took, and the date and time. Your streak, your cards, and your XP are worked out from that list. It holds no name, no email address, and no ID for your device.',
+          'Ridgesong saves your progress as a list of what happened in each lesson: which questions were asked, whether you got each one right, what you picked or played, how long it took, and the date and time. Your streak, your cards, and your XP are worked out from that list. It holds no email address and no ID for your device.',
+          accounts
+            ? 'You can give a name on the You page. It is kept on your device with your progress, and a backup code carries it. If you make an account, it is saved to the account with your progress, so it shows on your other devices, and deleting the account deletes it there. No other learner sees it. You can change it or take it away at any time. A name you changed or took away stays in the list, where nothing shows it, until you delete the list as Deleting what is saved says below.'
+            : 'You can give a name on the You page. It is kept on your device with your progress, and a backup code carries it. You can change it or take it away at any time. A name you changed or took away stays in the list, where nothing shows it, until you delete the list as Deleting what is saved says below.',
           "In a browser, the list is kept in that browser's storage for this site. Ridgesong sets no cookies. In the iPhone app, the list is kept in the app's own storage on the phone, along with your daily reminder settings, the days the app offered the reminder, and the times of the reminders it has set. If you back up your phone, the backup includes it, as it does for other apps.",
         ],
       },
       {
         title: 'The backup code',
-        paragraphs: ['The About page can copy a backup code. The code is that same list, packed into text. Ridgesong makes it on your device and puts it on your clipboard. Where it goes from there is up to you and your device: some phones and computers share a clipboard with each other. Anyone who has the code can load your progress from it.'],
+        paragraphs: ['Settings, behind the gear on the You page, can copy a backup code. The code is that same list, with your name if you gave one, packed into text. Ridgesong makes it on your device and puts it on your clipboard. Where it goes from there is up to you and your device: some phones and computers share a clipboard with each other. Anyone who has the code can load your progress from it.'],
       },
       {
         title: 'Reports about a question',
@@ -100,9 +107,11 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
         title: 'The site and its host',
         paragraphs: [
           "Netlify serves the site's files. Like any web host, it sees your IP address, what kind of browser you use, and which file was asked for, each time your browser asks for one. Ridgesong adds no analytics on top of that.",
-          "Everything Ridgesong needs comes from the site itself, its typeface and its piano sounds included, so loading it sends your browser to no other company. Nothing follows you from site to site, so a browser's Do Not Track setting has nothing to turn off.",
           accounts
-            ? 'The iPhone app carries its own copy of all of it. It contacts the site only to send a report, and Google only while you are signed in.'
+            ? "Everything Ridgesong needs comes from the site itself, its typeface and its piano sounds included. Loading it sends your browser to no other company, except on a page that offers Sign in with Apple, as Signing in says below. Nothing follows you from site to site, so a browser's Do Not Track setting has nothing to turn off."
+            : "Everything Ridgesong needs comes from the site itself, its typeface and its piano sounds included, so loading it sends your browser to no other company. Nothing follows you from site to site, so a browser's Do Not Track setting has nothing to turn off.",
+          accounts
+            ? 'The iPhone app carries its own copy of all of it. It contacts the site only to send a report, and Google only when you sign in and while you are signed in.'
             : 'The iPhone app carries its own copy of all of it. It contacts the site only to send a report.',
           accounts
             ? ['Each company says what it does with what it sees: ', NETLIFY, ', ', AKISMET, ', and ', FIREBASE, '.']
@@ -117,11 +126,12 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
         ? {
             title: 'Signing in',
             paragraphs: [
-              'Ridgesong works without an account, and your progress is sent nowhere until you sign in. Signing in is on the About page, with Sign in with Apple. It is there for one reason: so that your phone and your browser hold the same progress.',
+              'Ridgesong works without an account, and your progress is sent nowhere until you sign in. Signing in is with Sign in with Apple, and the You page offers it. It is there for one reason: so that your phone and your browser hold the same progress.',
             ],
             list: [
               'Apple gives Ridgesong an ID for your account. Ridgesong asks Apple for no name and no email address.',
-              "Ridgesong keeps the account, and a copy of your progress under it, on Google's Firebase. The copy is the list described above, with what you did before you signed in, and the time each entry reached the server.",
+              "In Safari and in a phone's browser, a page that offers the sign-in button readies the sign-in window before you tap it. Your browser asks Google for a script and Ridgesong's sign-in address for a frame. Nothing about you or your progress goes with that.",
+              "Ridgesong keeps the account, and a copy of your progress under it, on Google's Firebase. The copy is the list described above, with your name if you gave one, what you did before you signed in, and the time each entry reached the server.",
               'Google stores this for Ridgesong in the United States. It sees your IP address when your device signs in or syncs, and it keeps the IP addresses of sign-ins for a few weeks to guard against abuse.',
               'Only your account can read your progress there. I run the server, so I can see it too. I use it for nothing but keeping your devices in step: no ads, no statistics, and no sharing.',
               'A signed-in device also remembers which account it joined and which entries it has sent.',
@@ -138,7 +148,7 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
         list: [
           "In a browser, close every Ridgesong tab, then clear this site's data in the browser's settings. A tab left open saves your progress again. The browser's history still lists the pages you opened, until you clear that too.",
           'For the iPhone app, delete the app. A backup of the phone made before that still holds it.',
-          ...(accounts ? ['Delete account, on the About page, removes your account and every entry stored under it. Google clears them from its backups within about six months. Progress already on your devices stays until you remove it there.'] : []),
+          ...(accounts ? ["Delete account, in Settings, removes your account and every entry stored under it, your name included, and ends Ridgesong's access to your Apple account. Ridgesong keeps a record that the account was deleted and when, with no name and no progress in it. Google clears the rest from its backups within about six months. Progress already on your devices stays until you remove it there."] : []),
           ['For a report, write to ', mail, '.'],
         ],
       },
@@ -146,8 +156,8 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
         title: 'Children',
         paragraphs: [
           accounts
-            ? ['Ridgesong is written for anyone learning music. It is not aimed at children under 13, and it never asks for a name, an age, or an email address. If you are a parent and think your child has an account, write to ', mail, ' and I will help you delete it.']
-            : 'Ridgesong is written for anyone learning music. It is not aimed at children under 13, and it never asks for a name, an age, or an email address.',
+            ? ['Ridgesong is written for anyone learning music. It is not aimed at children under 13. It never asks for an age or an email address, and a name is yours to give or leave out. If you are a parent and think your child has an account, write to ', mail, ' and I will help you delete it.']
+            : 'Ridgesong is written for anyone learning music. It is not aimed at children under 13. It never asks for an age or an email address, and a name is yours to give or leave out.',
         ],
       },
       {

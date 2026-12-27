@@ -34,8 +34,11 @@ describe('what a finished section taught, in the section after it', () => {
     const got = reviews([...old, ...own].map((id) => miss(id))).map(({ question }) => question.id);
     expect(got).toHaveLength(3);
     expect(got).toEqual(expect.arrayContaining(own));
-    // What has waited longer still comes first.
-    expect(reviews([...old.map((id) => miss(id, addDays(DAY, -3))), ...own.map((id) => miss(id))]).map(({ question }) => question.id).sort()).toEqual(old);
+    // What has waited longer still comes first, among what was not missed last: each of these was right on its first day and is due two days on.
+    const right = (questionId: string, day: LocalDate): ReviewAnswer => ({ questionId, correct: true, day });
+    expect(reviews([...old.map((id) => right(id, addDays(DAY, -9))), ...own.map((id) => right(id, addDays(DAY, -2)))]).map(({ question }) => question.id).sort()).toEqual(old);
+    // And a miss from yesterday comes ahead of them, whichever section it is from.
+    expect(reviews([...old.map((id) => right(id, addDays(DAY, -9))), miss('v1:findNote:C:5')]).map(({ question }) => question.id)[0]).toBe('v1:findNote:C:5');
   });
 
   it('never reaches forward, into a checkpoint, or for a question no lesson asks', () => {

@@ -7,6 +7,7 @@
  * it makes through `ctx` to move, speak, sound, or buzz does nothing. The one call that
  * still works is `store.record`, because dropping an answer is worse than saving it late.
  */
+import type { Account } from '../core/account';
 import type { Clock, Ctx, Dispose, Haptics, Mount, Navigation, Reminders, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
 import { screenClock } from './clock';
@@ -20,6 +21,8 @@ export interface HostElement {
 export interface HostDeps<Any extends Route> {
   readonly el: HostElement;
   readonly nav: Navigation<Any>;
+  /** Where a failed mount lands. A failure there stops recovery. */
+  readonly home: Any;
   readonly store: Store;
   /** The app's clock. Each screen gets its own view of it. */
   readonly clock: Clock;
@@ -28,6 +31,7 @@ export interface HostDeps<Any extends Route> {
   readonly live: Live;
   readonly haptics: Haptics;
   readonly reminders: Reminders;
+  readonly account: Account;
   /** Told when a screen throws from `mount` or `dispose`. The host carries on either way. */
   readonly problem?: (what: 'mount' | 'dispose', error: unknown) => void;
 }
@@ -59,6 +63,7 @@ function untilGone<T extends object>(target: T, gone: () => boolean): T {
 
 export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
   let teardown: Dispose | null = null;
+  let recovering = false;
   let onShow: Any | null = null;
   let haptics: Haptics = { tap: NOTHING, notify: NOTHING, play: NOTHING, stop: NOTHING };
 
@@ -81,7 +86,7 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         route,
         nav: {
           go: (to, options) => void (gone || deps.nav.go(to, options)),
-          back: () => void (gone || deps.nav.back()),
+          back: (to) => void (gone || deps.nav.back(to)),
           href: (to) => deps.nav.href(to),
         },
         store: deps.store,
@@ -90,6 +95,7 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         live: untilGone(deps.live, isGone),
         haptics: untilGone(deps.haptics, isGone),
         reminders: deps.reminders,
+        account: deps.account,
         signal: abort.signal,
       };
       haptics = ctx.haptics;
@@ -117,6 +123,17 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         else disposeScreen = made;
       } catch (error) {
         deps.problem?.(gone ? 'dispose' : 'mount', error);
+        if (!gone) {
+          dispose();
+          if (!recovering && route.name !== deps.home.name) {
+            recovering = true;
+            try {
+              deps.nav.go(deps.home, { replace: true });
+            } finally {
+              recovering = false;
+            }
+          }
+        }
       }
     },
     dispose,

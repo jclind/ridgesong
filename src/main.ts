@@ -3,7 +3,13 @@ import '@fontsource/onest/latin-500.css';
 import '@fontsource/onest/latin-700.css';
 import './screens.css';
 import './app.css';
-import { aboutMount } from './about';
+import { APPLE_LOGO_MARK, showsAppleLogo } from './offer/apple';
+import { settingsMount } from './settings';
+import { youMount } from './you';
+import { firebaseConfig } from './account/config';
+import type { FirebaseConfig } from './account/config';
+import type { Server } from './account/server';
+import { webAccount } from './account/web';
 import { BUILD } from './build';
 import type { Haptics, Reminders } from './core/controller';
 import { createHandoff } from './core/handoff';
@@ -30,6 +36,7 @@ import { pageClock, webClockPage } from './shell/clock';
 import { sheetEdgeFor, startTopEdge, webStandalone } from './shell/edge';
 import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, plainPage } from './shell/pages';
+import { addressOf } from './shell/router';
 import { soundPage } from './sound/page';
 import { songbookMount } from './songbook';
 import { inShell, loadPiano, startAppSound, startSound } from './sound/web';
@@ -51,11 +58,26 @@ let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 let now: (() => number) | undefined;
 let reminders: Reminders | undefined;
 let started: ((shell: Shell, store: Store) => void) | undefined;
+// Accounts and sync. A build has them when it has a server's side to load, and a learner who never signs in loads none of it.
+// A build with a Firebase config in its environment has them, with Sign in with Apple as the one way in: the system's sheet in
+// the app, and Apple's window on the site. The live site is built with no config, so it has none. A preview and a dev build
+// also have a stand-in to try them with.
+let server: (() => Promise<Server>) | undefined;
+let firebase: FirebaseConfig | null = null;
+// The build writes the config's own text in here, or nothing. With nothing, it drops this block, and with it every file of Firebase.
+if (import.meta.env.VITE_FIREBASE_CONFIG) {
+  const config = firebaseConfig(import.meta.env.VITE_FIREBASE_CONFIG);
+  firebase = config;
+  if (!config) console.warn('ridgesong: VITE_FIREBASE_CONFIG is not a Firebase config, so this build has no accounts');
+  else server = native ? async () => (await import('./account/apple-app')).appServer(config, native.appleSheet) : async () => (await import('./account/apple')).appleServer(config);
+}
 // The sound check needs the engine itself, for its log and its single voices. No other screen does.
 // From the Home Screen an iPhone blurs the top of the page, so the app keeps clear of it there.
 const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 // The lesson's answer sheet is a floating card. `?sheet=edge` shows the full-bleed sheet instead, to compare.
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
+// Apple's logo on the button is a character of the system's font, which only an Apple device draws.
+document.documentElement.toggleAttribute(APPLE_LOGO_MARK, showsAppleLogo({ inApp, userAgent: window.navigator.userAgent }));
 const course = THEORY;
 /** The site's one address. */
 const SITE = 'https://ridgesong.jesselind.com/';
@@ -71,15 +93,21 @@ const checks: PageLink[] = onPreview
 const finished = createHandoff<Finished>();
 const tried = createHandoff<TryEnded>();
 const tested = createHandoff<TestEnded>();
+// What Settings leaves for You to say to a screen reader, after a sign-out or a delete.
+const said = createHandoff<string>();
 // It also links ways into home, the streak page, the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
-  const { applyTry, previewReminders, tryLinks } = await import('./dev/preview');
+  const { applyTry, previewReminders, previewServer, tryLinks } = await import('./dev/preview');
+  // The stand-in, or Sign in with Apple itself once a link asks for it in a preview built with a Firebase config.
+  server = previewServer(window, server);
   const ended = await applyTry(window, course);
   if (ended) finished.leave(ended);
   reminders = previewReminders(window) ?? undefined;
-  checks.push(...tryLinks());
+  checks.push(...tryLinks(firebase !== null));
 }
+// A preview's build opened at any other address, as by a deploy's own permanent link, has no accounts, as before: its real side is reached only from the link that asks.
+if (import.meta.env.MODE === 'preview' && !onPreview) server = undefined;
 // A report about a question goes to Netlify Forms. The flag shows only once the site takes them.
 // The app's pages come from the app itself, so it posts to the site, and needs no answer back.
 const sendReport = inApp ? netlifyReports((url, init) => fetch(url, { ...init, mode: 'no-cors' }), BUILD, SITE) : netlifyReports((url, init) => fetch(url, init), BUILD);
@@ -92,12 +120,13 @@ let screens: Screens = {
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   privacy: plainPage(() => ({ el: privacyPage() })),
-  about: aboutMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser' }),
+  you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said }),
+  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', privacy: addressOf({ name: 'privacy' }), said }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
   'checkpoint-end': checkpointEndMount({ course, tried, finished }),
-  'lesson-end': lessonEndMount({ course, finished }),
+  'lesson-end': lessonEndMount({ course, finished, place: inApp ? 'phone' : 'browser' }),
   test: testMount(mastery),
   'test-end': testEndMount(mastery),
   practice: practiceMount(mastery),
@@ -108,7 +137,10 @@ let screens: Screens = {
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
 if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
-  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish')]);
+  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
+  // No accounts unless the address asks: the stand-in with `?account=`, or Firebase's emulators with `?server=emulator`.
+  // A dev build never signs in for real, whatever config its environment holds: it makes up progress, and the checks run it.
+  server = devServer(window, () => import('./account/emulator')) ?? undefined;
   haptics = loggedHaptics(window);
   installSoundDev(window, engine, pianoReady);
   started = (shell, store) => installFinish(window, store, course.id, finished, shell.nav);
@@ -125,6 +157,8 @@ if (!app) throw new Error('index.html has no #app element');
 const store = native ? await openNativeStore({ files: native.appFiles, now }) : await openWebStore({ now });
 // The app sets the daily reminder from the log. The site has none, and a preview's try link stands one in.
 if (native) reminders = await native.appReminders({ win: window, plugin: native.reminderPlugin, store, course, now });
+// A browser with no Web Locks gets no account, and is then as a build that has none.
+const account = (server && webAccount({ win: window, store, server, ...(native ? { files: native.appFiles } : {}) })) ?? undefined;
 const shell = startShell({
   win: window,
   app,
@@ -134,5 +168,6 @@ const shell = startShell({
   screens,
   ...(haptics ? { haptics } : {}),
   ...(reminders ? { reminders } : {}),
+  ...(account ? { account } : {}),
 });
 started?.(shell, store);

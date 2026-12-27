@@ -1,5 +1,5 @@
 /**
- * About's daily reminder: the row's value, and its page. The page has the switch, and while
+ * Settings' daily reminder: the row's value, and its page. The page has the switch, and while
  * it's on, Automatic or Set a time. Automatic says the time it works out to now. If the
  * system says no, the page says so and opens the app's page in Settings.
  */
@@ -18,7 +18,7 @@ const SLIDE = 200;
 
 /** What the row says at its end. */
 export function reminderValue({ permission, choice }: ReminderState): string {
-  if (permission === 'denied') return 'Off in Settings';
+  if (permission === 'denied') return 'Off in iPhone Settings';
   if (permission !== 'granted' || !choice.on) return 'Off';
   return choice.time ? timeSaid(choice.time) : 'Automatic';
 }
@@ -41,8 +41,8 @@ export function reminderPage(body: HTMLElement, ctx: Ctx, events: () => readonly
     const { permission, choice } = ctx.reminders.state();
     const title = '<h1 class="title79">Daily reminder</h1>';
     if (permission === 'denied') {
-      body.innerHTML = `${title}<p class="lead79">Notifications for Ridgesong are off in Settings.</p><div class="go96"></div>`;
-      body.querySelector('.go96')?.append(pill(doc, { label: 'Open Settings', wide: true, id: 'settings' }));
+      body.innerHTML = `${title}<p class="lead79">Notifications for Ridgesong are off in your iPhone's Settings.</p><div class="go96"></div>`;
+      body.querySelector('.go96')?.append(pill(doc, { label: 'Open iPhone Settings', wide: true, id: 'settings' }));
       return;
     }
     const on = permission === 'granted' && choice.on;

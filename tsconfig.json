@@ -14,8 +14,9 @@
     "noFallthroughCasesInSwitch": true,
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "tests", "tools", "vite.config.ts", "eslint.config.js"]
+  "include": ["src", "tests", "tools", "vite.config.ts", "vitest.emulator.config.ts", "vitest.stress.config.ts", "eslint.config.js"]
 }

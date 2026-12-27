@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { Route } from '../../src/core/controller';
+import type { Route, Sound } from '../../src/core/controller';
+import { createFakeClock } from '../../src/dev/clocks';
+import { memoryBackend } from '../../src/dev/memory-backend';
+import { createStore } from '../../src/store/store';
+import { startShell } from '../../src/shell';
 import { addressOf, createRouter, routeOf } from '../../src/shell/router';
 import type { RouterPage } from '../../src/shell/router';
 import { HOME, appRoute } from '../../src/shell/routes';
@@ -8,24 +12,32 @@ import type { AppRoute } from '../../src/shell/routes';
 /** A page's history, as a list of entries and a place in it. */
 function fakePage(start = '') {
   const entries: { hash: string; depth: number | null }[] = [{ hash: start, depth: null }];
+  /** What each entry's state holds besides its depth. Kept beside the entries, which the cases below read whole. */
+  const trails = new WeakMap<object, readonly string[]>();
+  const entry = (hash: string, depth: number, trail?: readonly string[]) => {
+    const made = { hash, depth };
+    if (trail) trails.set(made, [...trail]);
+    return made;
+  };
   let at = 0;
   let heard: (() => void) | null = null;
   const page: RouterPage = {
     hash: () => (entries[at]?.hash ?? '').replace(/^#/, ''),
-    push(hash, depth) {
-      entries.splice(at + 1, Infinity, { hash, depth });
+    push(hash, depth, trail) {
+      entries.splice(at + 1, Infinity, entry(hash, depth, trail));
       at += 1;
     },
-    replace(hash, depth) {
-      entries[at] = { hash, depth };
+    replace(hash, depth, trail) {
+      entries[at] = entry(hash, depth, trail);
     },
-    back() {
+    back(steps = 1) {
       if (at > 0) {
-        at -= 1;
+        at = Math.max(0, at - steps);
         heard?.();
       }
     },
     depth: () => entries[at]?.depth ?? null,
+    trail: () => trails.get(entries[at] ?? {}) ?? null,
     listen(changed) {
       heard = changed;
       return () => {
@@ -203,4 +215,190 @@ describe('the router', () => {
     router.stop();
     expect(listening()).toBe(false);
   });
+});
+
+describe('going back to a screen under this one', () => {
+  const YOU: AppRoute = { name: 'you' };
+  const SETTINGS: AppRoute = { name: 'settings' };
+  const SIGNOUT: AppRoute = { name: 'settings', params: { page: 'signout' } };
+  /** Home, then You, Settings, and the page that asks before a sign-out, as a learner opens them. */
+  const opened = () => {
+    const app = start('/');
+    for (const route of [YOU, SETTINGS, SIGNOUT]) app.router.nav.go(route);
+    return app;
+  };
+
+  it('lands on that screen with the ones between under it no more, so Back from it opens neither', () => {
+    const app = opened();
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.entries[app.where()]?.hash).toBe('#/you');
+    // What is under You is what was under it before Settings was ever opened.
+    app.router.nav.back();
+    expect(app.router.current()).toEqual(HOME);
+    expect(app.shown.at(-1)).toEqual(HOME);
+    expect(app.shown.filter((route) => route.name === 'settings')).toHaveLength(2);
+  });
+
+  it('goes back to the nearest one, when the screen is under this one twice', () => {
+    const app = opened();
+    app.router.nav.go(YOU);
+    app.router.nav.go(SETTINGS);
+    const before = app.where();
+    app.router.nav.back(YOU);
+    expect(app.where()).toBe(before - 1);
+    expect(app.router.current()).toEqual(YOU);
+  });
+
+  it('still knows what is under a screen after a reload, from what each entry keeps', () => {
+    const app = opened();
+    app.router.stop();
+    // The page loads again on the same entry, and a new router starts on it.
+    const again = createRouter<AppRoute>({ page: app.page, known: appRoute, home: HOME, show: () => {} });
+    expect(again.current()).toEqual(SIGNOUT);
+    again.nav.back(YOU);
+    expect(again.current()).toEqual(YOU);
+    // The You that was opened first, two entries back, and not a new one in this page's place.
+    expect(app.where()).toBe(1);
+    expect(app.entries.map(({ hash }) => hash)).toEqual(['#/', '#/you', '#/settings', '#/settings?page=signout']);
+  });
+
+  it("takes the place of this screen and of its own kind right under it when it is not under them, so Back opens neither", () => {
+    // Settings opened from an old address for About, with no You under it, and then the page that asks.
+    const app = start('/');
+    app.router.nav.go({ name: 'course' });
+    app.visit('#/about');
+    app.router.nav.go(SIGNOUT);
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.shown.at(-1)).toEqual(YOU);
+    // You is where Settings was, and the course is under it.
+    expect(app.entries.slice(0, app.where() + 1).map(({ hash }) => hash)).toEqual(['#/', '#/course', '#/you']);
+    app.router.nav.back();
+    expect(app.router.current()).toEqual({ name: 'course' });
+  });
+
+  it("puts the screen in this one's place when it is not under it, as after an address typed by hand", () => {
+    const app = start('/settings?page=signout');
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.entries).toHaveLength(1);
+    expect(app.entries[0]?.hash).toBe('#/you');
+    // A screen is never found under itself.
+    const alone = start('/you');
+    alone.router.nav.back(YOU);
+    expect(alone.entries).toHaveLength(1);
+    expect(alone.router.current()).toEqual(YOU);
+  });
+
+  it('forgets what was under an address typed over it only as far as it must', () => {
+    const app = opened();
+    app.visit('#/credits');
+    app.router.nav.back(YOU);
+    expect(app.router.current()).toEqual(YOU);
+    expect(app.entries[app.where()]?.hash).toBe('#/you');
+  });
+});
+
+describe('run IDs from addresses', () => {
+  for (const name of ['lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review']) {
+    it(`drops malformed run and streak IDs on ${name}`, () => {
+      for (const run of ['', 'short', 'a'.repeat(13), 'a'.repeat(11) + '+']) {
+        const route: Route = appRoute({ name, params: { run, streak: run } });
+        expect(route.params?.['run']).toBeUndefined();
+        expect(route.params?.['streak']).toBeUndefined();
+      }
+    });
+    it(`keeps a generated ID on ${name}`, () => {
+      expect((appRoute({ name, params: { run: 'Ab01_cd-Ef23' } }) as Route).params?.['run']).toBe('Ab01_cd-Ef23');
+    });
+  }
+});
+
+
+it('does not turn an inherited page name into a route or a function', () => {
+  for (const page of ['toString', 'constructor', 'valueOf', 'hasOwnProperty']) {
+    // About's old addresses land on Settings, and a page About never had lands on Settings itself.
+    const route = appRoute({ name: 'about', params: { page } });
+    expect(route).toEqual({ name: 'settings' });
+    expect(addressOf(route)).toBe('#/settings');
+  }
+});
+
+
+it('opens an existing test try with an older ID and keeps its address on resume', () => {
+  const saved = ['test-last:run-12'] as const;
+  const known = (route: Route) => appRoute(route, saved);
+  const { router, shown } = start('#/test?section=1', known);
+  const resume: AppRoute = { name: 'test', params: { section: '1', run: saved[0] } };
+  router.nav.go(resume);
+  expect(router.current()).toEqual(resume);
+  expect(shown).toEqual([resume]);
+  expect(router.nav.href(resume)).toContain('run=test-last%3Arun-12');
+});
+
+
+it('uses the current saved runs on reads, links, and navigation', () => {
+  const saved: string[] = [];
+  const { router, visit } = start('#/lesson?run=lesson-3-done%3Arun-4', (route) => appRoute(route, saved));
+  expect((router.current() as Route).params?.['run']).toBeUndefined();
+  saved.push('lesson-3-done:run-4', 'checkpoint-last:run-9', 'test-last:run-12');
+  for (const name of ['lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review'] as const) {
+    for (const run of saved) {
+      const route = { name, params: { run, streak: run } };
+      const href = router.nav.href(route);
+      visit(href);
+      expect(router.current()).toEqual(route);
+      router.nav.go(HOME);
+      router.nav.go(route);
+      expect(router.current()).toEqual(route);
+    }
+    const absent: Route = appRoute({ name, params: { run: 'unsaved', streak: 'test-last:run-12-extra' } }, saved);
+    expect(absent.params?.['run']).toBeUndefined();
+    expect(absent.params?.['streak']).toBeUndefined();
+  }
+});
+
+
+it('lets the shell resume a saved test and leaves routes without run params independent of progress', async () => {
+  const clock = createFakeClock(Date.parse('2026-12-08T20:00:00Z'));
+  const store = await createStore({ backend: memoryBackend(), now: () => clock.now(), timeZone: 'UTC', locks: null });
+  const id = 'restored:test-try';
+  store.record('other', { type: 'start', run: { kind: 'test', id, section: '1' }, questions: [] });
+  await store.settled();
+  const location = { hash: '#/test?section=1', pathname: '/', search: '' };
+  const node = () => ({
+    ownerDocument: doc, dataset: {}, classList: { remove() {} }, scrollTop: 0,
+    replaceChildren() {}, append() {}, setAttribute() {}, querySelectorAll: () => [],
+    addEventListener() {}, removeEventListener() {}, scrollTo() {}, focus() {},
+  });
+  const doc = { createElement: () => node() };
+  const history = {
+    state: null as unknown,
+    replaceState(state: unknown, _title: string, url: string) { this.state = state; location.hash = '#' + (url.split('#')[1] ?? ''); },
+    pushState(state: unknown, title: string, url: string) { this.replaceState(state, title, url); },
+  };
+  const win = { document: doc, location, history, scrollY: 0, scrollTo() {}, addEventListener() {}, removeEventListener() {} } as unknown as Window;
+  const mounted: string[] = [];
+  const shell = startShell({
+    win, app: node() as unknown as HTMLElement, store, clock,
+    sound: () => ({ hush() {} }) as unknown as Sound,
+    screens: {
+      home: () => () => {},
+      test: (_el, ctx) => {
+        const run = ctx.route.params?.run;
+        if (!run) ctx.nav.go({ name: 'test', params: { section: '1', run: id } });
+        else mounted.push(run);
+        return () => {};
+      },
+    },
+  });
+  expect(mounted).toEqual([id]);
+  expect((shell.current() as Route).params?.['run']).toBe(id);
+  shell.stop();
+  // The browser's shell checks use a toy store on routes that need no run.
+  location.hash = '#/';
+  const toy = startShell({ win, app: node() as unknown as HTMLElement, store: {} as typeof store, clock, sound: () => ({ hush() {} }) as unknown as Sound, screens: { home: () => () => {} } });
+  expect(toy.current()).toEqual(HOME);
+  toy.stop();
 });

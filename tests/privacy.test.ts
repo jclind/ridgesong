@@ -39,20 +39,36 @@ describe('the privacy policy', () => {
     for (const text of [off, on]) expect(text).not.toMatch(/[\u2013\u2014\u2018\u2019\u201C\u201D]/);
   });
 
-  it('says there are no accounts until the app offers signing in, and then says what signing in sends', () => {
-    expect(off).toContain('Ridgesong has no accounts.');
-    for (const word of ['Google', 'Firebase', 'Apple', 'Delete account', 'sync']) expect(off.includes(word), word).toBe(false);
-    for (const fact of ['unless you sign in', 'your progress is sent nowhere until you sign in', 'Sign in with Apple', 'no name and no email address', "Google's Firebase", 'in the United States', 'Signing out stops the syncing', 'Delete account, on the About page, removes your account and every entry stored under it']) expect(on, fact).toContain(fact);
+  it('describes Sign in with Apple and what an account sends', () => {
+    for (const fact of ['unless you sign in', 'your progress is sent nowhere until you sign in', 'Sign in with Apple', 'no name and no email address', "Google's Firebase", 'in the United States', 'Signing out stops the syncing', 'Delete account, in Settings, removes your account and every entry stored under it']) expect(on, fact).toContain(fact);
     expect(on).not.toContain('no accounts');
   });
 
-  it('is switched to the signing-in words by the same change that starts sync', () => {
-    // Sync is started by an import of the sync folder, or of Firebase, from outside that folder. Until one is there, no progress is sent and the policy says so.
-    const starts = walk('src')
-      .filter((file) => !file.startsWith(path.join('src', 'sync')))
-      .filter((file) => importsIn(read(file)).some((from) => /(^|\/)sync(\/|$)/.test(from) || /^(firebase|@firebase|@capacitor-firebase)(\/|$)/.test(from)));
-    expect(starts.length > 0, starts.join(', ')).toBe(ACCOUNTS_ON);
+  it('keeps the two variants apart and uses the one ACCOUNTS_ON picks', () => {
+    expect(off).toContain('Ridgesong has no accounts.');
+    for (const word of ['Apple', 'Google', 'Firebase', 'Delete account', 'sync']) expect(off.includes(word), word).toBe(false);
+    for (const word of ['Apple', 'Google', 'Firebase', 'Delete account']) expect(on, word).toContain(word);
     expect(policyText()).toBe(ACCOUNTS_ON ? on : off);
+  });
+
+  it('says in both variants that a name is optional, kept with progress, and carried by a backup code', () => {
+    for (const text of [off, on]) {
+      expect(text).toContain('It holds no email address and no ID for your device.');
+      expect(text).toContain('You can give a name on the You page. It is kept on your device with your progress, and a backup code carries it.');
+      expect(text).toContain('You can change it or take it away at any time.');
+      expect(text).toContain('The code is that same list, with your name if you gave one, packed into text.');
+      expect(text).toContain('It never asks for an age or an email address, and a name is yours to give or leave out.');
+      expect(text).toContain('A name you changed or took away stays in the list, where nothing shows it, until you delete the list');
+    }
+    expect(on).toContain('If you make an account, it is saved to the account with your progress, so it shows on your other devices, and deleting the account deletes it there. No other learner sees it.');
+    expect(on).toContain('The copy is the list described above, with your name if you gave one, what you did before you signed in, and the time each entry reached the server.');
+    expect(off).not.toContain('it is saved to the account');
+  });
+
+  it('says only with accounts that a deletion record stays without a name or progress', () => {
+    const record = 'Ridgesong keeps a record that the account was deleted and when, with no name and no progress in it.';
+    expect(on).toContain(record);
+    expect(off).not.toContain(record);
   });
 
   it('names what a report holds, field for field', () => {
@@ -64,15 +80,21 @@ describe('the privacy policy', () => {
     const files = walk('src').filter((file) => !file.startsWith(path.join('src', 'dev')));
     expect(files.length).toBeGreaterThan(25);
     for (const file of files) {
-      for (const word of ['document.cookie', 'cookieStore', 'indexedDB', 'sessionStorage', 'serviceWorker', 'caches.', 'navigator.storage', 'window.name', 'sendBeacon', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'RTCPeerConnection', 'new Image(']) expect(code(file).includes(word), `${file} uses ${word}`).toBe(false);
+      for (const word of ['document.cookie', 'cookieStore', 'sessionStorage', 'serviceWorker', 'caches.', 'navigator.storage', 'window.name', 'sendBeacon', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'RTCPeerConnection', 'new Image(']) expect(code(file).includes(word), `${file} uses ${word}`).toBe(false);
     }
-    // Only the store's two backends name the browser's storage.
-    expect(files.filter((file) => code(file).includes('localStorage')).sort()).toEqual([path.join('src', 'store', 'native-backend.ts'), path.join('src', 'store', 'web-backend.ts')]);
+    // Progress stays in the store's backends. The account also keeps its session and the device's account.
+    expect(files.filter((file) => code(file).includes('localStorage')).sort()).toEqual(['src/account/firebase.ts', 'src/account/web.ts', 'src/store/native-backend.ts', 'src/store/web-backend.ts'].map((file) => path.normalize(file)));
+    expect(files.filter((file) => code(file).includes('indexedDB'))).toEqual([path.join('src', 'account', 'firebase.ts')]);
   });
 
-  it('is right that the app sends nothing but a report: the only requests are the report and the piano samples', () => {
-    const asking = walk('src').filter((file) => !file.startsWith(path.join('src', 'dev')) && /\bfetch\(/.test(code(file)));
-    expect(asking.sort()).toEqual([path.join('src', 'main.ts'), path.join('src', 'sound', 'web.ts')]);
+  it('names every file that asks the network, with accounts and sync behind a build config', () => {
+    const files = walk('src').filter((file) => !file.startsWith(path.join('src', 'dev')));
+    const asking = files.filter((file) => /\bfetch\(/.test(code(file)));
+    expect(asking.sort()).toEqual(['src/account/apple-app.ts', 'src/account/firebase.ts', 'src/main.ts', 'src/sound/web.ts'].map((file) => path.normalize(file)));
+    const firebase = files.filter((file) => importsIn(read(file)).some((from) => /^(firebase|@firebase)(\/|$)/.test(from)));
+    expect(firebase.sort()).toEqual(['src/account/apple-app.ts', 'src/account/apple.ts', 'src/account/emulator.ts', 'src/account/firebase.ts', 'src/sync/firestore.ts'].map((file) => path.normalize(file)));
+    // tests/account/boundaries.test.ts holds the config gate and that nothing loaded with
+    // the page reaches these files. tests/pipeline.test.ts builds with and without a config.
     // The entry's two are the report, from the site and from the app.
     expect(code('src/main.ts').match(/\bfetch\(/g)).toHaveLength(2);
     expect(code('src/main.ts')).toMatch(/const sendReport = inApp \? netlifyReports\(\(url, init\) => fetch\(url, \{ \.\.\.init, mode: 'no-cors' \}\), BUILD, SITE\) : netlifyReports\(\(url, init\) => fetch\(url, init\), BUILD\);/);
@@ -82,24 +104,25 @@ describe('the privacy policy', () => {
     const swift = readdirSync(path.join(root, 'ios', 'App', 'App')).filter((name) => name.endsWith('.swift')).map((name) => read(path.join('ios', 'App', 'App', name))).join('\n');
     expect(swift).toContain('UNCalendarNotificationTrigger');
     for (const word of ['registerForRemoteNotifications', 'didRegisterForRemoteNotificationsWithDeviceToken', 'URLSession', 'NWConnection', 'os_log', 'Logger(']) expect(swift.includes(word), word).toBe(false);
-    // A reminder's words name the streak and the next lesson. The one line that logs them is for the simulator's check, and a phone's build leaves it out.
+    // The reminder's words stay in a debug simulator build. Apple's error log is debug only.
     const lines = swift.split('\n');
     const logs = lines.flatMap((line, at) => (/\b(NSLog|print)\(/.test(line) ? [at] : []));
-    expect(logs).toHaveLength(1);
-    for (const at of logs) expect([lines[at - 1]?.trim(), lines[at + 1]?.trim()]).toEqual(['#if targetEnvironment(simulator)', '#endif']);
+    expect(logs).toHaveLength(2);
+    for (const at of logs) expect([lines[at - 1]?.trim(), lines[at + 1]?.trim()]).toEqual(['#if DEBUG', '#endif']);
+    expect(read('ios/App/App/RidgeReminders.swift')).toMatch(/#if targetEnvironment\(simulator\)\s+#if DEBUG\s+NSLog\([^\n]+\n\s*#endif\s+#endif/);
     // No package but Capacitor's own is in the app.
     expect(read(path.join('ios', 'App', 'CapApp-SPM', 'Package.swift')).match(/\.package\(/g)).toHaveLength(1);
   });
 
-  it('has a page inside the app, which About links to', () => {
+  it('has a page inside the app, which Settings links to', () => {
     expect(appRoute({ name: 'privacy' })).toEqual({ name: 'privacy' });
     expect(addressOf({ name: 'privacy' })).toBe('#/privacy');
     expect(read('src/main.ts')).toContain('privacy: plainPage(() => ({ el: privacyPage() })),');
     // It is made of the same text as the page of its own, so the two can't differ.
     expect(read('src/privacy.ts')).toContain('page.innerHTML = `<a class="back" href="#">Back</a>${policyHtml(from)}`;');
-    // And About's address to write to is the policy's.
+    // Settings gets the policy's address to write to and the router's address for privacy.
     expect(read('src/main.ts')).toContain('contact: CONTACT,');
-    expect(read('src/about/index.ts')).toContain("row('Privacy', { name: 'privacy' })");
+    expect(read('src/main.ts')).toMatch(/settings: settingsMount\(\{[^\n]*privacy: addressOf\(\{ name: 'privacy' \}\)/);
   });
 
   it('says the same on the page of its own: every word, with the address as a link', () => {

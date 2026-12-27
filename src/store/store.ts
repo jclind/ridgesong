@@ -11,15 +11,17 @@
  * Locks and hands the lock over within `LOCK_WAIT`. The store never forgets an event it has seen, and merges all of them into every
  * write, so an event another tab overwrote returns to storage at the next write.
  */
-import { dayOf } from '../core/day';
+import { addDays, calendarDay, dayOf, isLocalDate } from '../core/day';
 import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
-import { JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
-import type { BackupCode, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
+import { EDIT_LIMIT, LEARNER_LOG, cleanName, newestName } from '../core/name';
+import type { NameEvent } from '../core/name';
+import { COURSE_IDS, JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
+import type { BackupCode, CarriedEvent, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
 import type { Streams } from './codec';
-import { countStored, emptyStored, holdsAll, idsOf, inOrder, journalEntry, journalText, lastDayStored, mergeStored, readableEvents, withEvent } from './document';
+import { countStored, emptyStored, holdsAll, idsOf, inOrder, journalEntry, journalText, lastDayStored, mergeStored, readableEvents, storedFromJson, withEvent } from './document';
 import type { StoredDocument, StoredEvent } from './document';
 
 /** The one part of Web Locks the store uses. The browser's own lock manager fits. */
@@ -435,7 +437,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const event = { ...draft, id: makeId(), day: dayOf(at, lastDay, timeZone), at } as ProgressEvent;
       const entry = event as unknown as StoredEvent;
       known = withEvent(known, course, entry);
-      lastDay = event.day;
+      // Only a course this build has moves the stored day, as when the document is read.
+      if (COURSE_IDS.includes(course)) lastDay = event.day;
       toJournal(course, entry);
       // The course's list is kept when the new event simply goes on its end, so a screen that reads the events after every answer doesn't pay for the whole log each time.
       const listed = cache.get(course);
@@ -446,7 +449,51 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       void sync();
       return event;
     },
+    name() {
+      return newestName(known.courses[LEARNER_LOG]?.events ?? [])?.name ?? '';
+    },
+    rename(text: string): string {
+      const name = cleanName(text);
+      const newest = newestName(known.courses[LEARNER_LOG]?.events ?? []);
+      if ((newest?.name ?? '') === name) return name;
+      const at = now();
+      // One past the highest edit this device has seen, so this one stands whatever the clocks say.
+      const event: NameEvent = { type: 'name', name, edit: Math.min((newest?.edit ?? 0) + 1, EDIT_LIMIT), id: makeId(), day: dayOf(at, lastDay, timeZone), at };
+      const entry = event as unknown as StoredEvent;
+      known = withEvent(known, LEARNER_LOG, entry);
+      // The day of a name holds no day of progress, so `lastDay` stays as it is.
+      toJournal(LEARNER_LOG, entry);
+      tell();
+      void sync();
+      // The name that stands now. It is the one just given, unless an edited code left a name no edit can count past and dated it ahead.
+      return newestName(known.courses[LEARNER_LOG]?.events ?? [])?.name ?? '';
+    },
     settled,
+    carried() {
+      return Object.entries(known.courses).flatMap(([course, log]) => log.events.map((event) => ({ course, event })));
+    },
+    async merge(events: readonly CarriedEvent[]): Promise<number> {
+      const courses = new Map<CourseId, unknown[]>();
+      for (const item of events as readonly unknown[]) {
+        if (typeof item !== 'object' || item === null) continue;
+        const { course, event } = item as { course?: unknown; event?: unknown };
+        if (typeof course !== 'string' || course === '') continue;
+        const list = courses.get(course);
+        if (list) list.push(event);
+        else courses.set(course, [event]);
+      }
+      // Read as a document is, so an entry with no ID is left out and everything else is kept as it came.
+      const document = storedFromJson({ version: STORAGE_VERSION, courses: Object.fromEntries([...courses].map(([course, list]) => [course, { events: list }])) });
+      if (!document) return 0;
+      const before = countStored(known);
+      const fresh = learn(document);
+      const added = countStored(known) - before;
+      if (fresh) tell();
+      // After a write that failed, events merged before are still only in the page. Sync hands them in again, and this is the try that saves them.
+      if (fresh || writeFailed) void sync();
+      await settled();
+      return added;
+    },
     problem: currentProblem,
     subscribe(changed) {
       listeners.add(changed);
@@ -463,7 +510,14 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
       const before = countStored(known);
-      const fresh = learn(decoded.document);
+      const latest = addDays(calendarDay(now(), timeZone), 2);
+      // No bound on the past: a device whose clock was once far behind made honest events with
+      // old days, and the server takes those too. Only a day ahead of the real one can hold
+      // the app's day there.
+      const document = { ...decoded.document, courses: Object.fromEntries(Object.entries(decoded.document.courses).map(([course, log]) =>
+        [course, { events: log.events.filter((event) => !isLocalDate(event.day) || event.day <= latest) }],
+      )) };
+      const fresh = learn(document);
       // Counted now: the write that follows may also bring in another tab's events, and those are not the code's.
       const added = countStored(known) - before;
       if (fresh) {

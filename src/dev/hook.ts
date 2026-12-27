@@ -11,8 +11,9 @@
  *   ridgesongDev.clear()                forget saved progress
  *
  * The address does the same before the app starts: `?seed=review-due`, `?days=3`,
- * `?now=2026-12-25T09:00`. The hook takes those words out of the address once it has used
- * them, so a reload doesn't seed again.
+ * `?now=2026-12-25T09:00`. With `?seed=`, `?name=Sam` gives the seeded learner that name.
+ * The hook takes those words out of the address once it has used them, so a reload doesn't
+ * seed again.
  *
  * The date offset lives in `sessionStorage`, so it lasts through reloads in one tab and
  * never reaches another tab or another visit.
@@ -31,8 +32,8 @@ const DAY_MS = 86_400_000;
 
 export interface DevTools {
   readonly states: readonly { readonly name: string; readonly about: string }[];
-  /** Replaces saved progress with a named state that ends now, by the shifted date, and returns its log. Reload after it. */
-  seed(name: string): Promise<readonly ProgressEvent[]>;
+  /** Replaces saved progress with a named state that ends now, by the shifted date, and returns its log. `named` is a name the learner has given. Reload after it. */
+  seed(name: string, named?: string): Promise<readonly ProgressEvent[]>;
   /** Removes saved progress. Reload after it. */
   clear(): void;
   /** The app's clock: the device clock plus the offset. The host hands this to the store. */
@@ -77,8 +78,8 @@ export function createDevTools(page: DevPage, course: CourseSpec): DevTools {
   };
   return {
     states: SEED_STATES.map(({ name, about }) => ({ name, about })),
-    async seed(name) {
-      const seeded = await seed(name, { course, now: now() });
+    async seed(name, named) {
+      const seeded = await seed(name, { course, now: now(), ...(named ? { name: named } : {}) });
       page.localStorage.removeItem(UNREADABLE_KEY);
       emptyJournal();
       if (seeded.text === null) page.localStorage.removeItem(STORAGE_KEY);
@@ -112,14 +113,15 @@ export async function applyAddress(tools: DevTools, search: string): Promise<str
   const when = params.get('now');
   const days = params.get('days');
   const state = params.get('seed');
+  const named = params.get('name');
   if (when !== null) tools.setNow(/^\d+$/.test(when) ? Number(when) : when);
   if (days !== null) {
     const count = Number(days);
     if (!Number.isFinite(count)) throw new Error(`"${days}" is not a number of days`);
     tools.shiftDays(count);
   }
-  if (state !== null) await tools.seed(state);
-  for (const used of ['now', 'days', 'seed']) params.delete(used);
+  if (state !== null) await tools.seed(state, named ?? undefined);
+  for (const used of ['now', 'days', 'seed', 'name']) params.delete(used);
   const rest = params.toString();
   return rest ? `?${rest}` : '';
 }
