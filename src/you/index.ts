@@ -58,6 +58,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     /** True while a tap on Finish deleting is at it, and what the last one said went wrong. */
     let finishing = false;
     let unfinishedSaid: string | null = null;
+    /** What the page before left to say: a sign-out or a delete ends here, and its own words went with it. It is shown until the learner leaves the page or signs in. */
+    let arrived: string | null = said?.take() ?? null;
     /** What the page was last drawn from. Drawn again only when that has changed, so a look at the clock moves nothing and takes focus from nothing. */
     let drawn = '';
     /** What is under the name's row, as last drawn. */
@@ -117,7 +119,9 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       // An account that is marked as being deleted, whose delete didn't finish. It can only be finished, and the box is the way to.
       const leaving = unfinished(state) ? `<div class="warn99" role="status"><p>${esc(LEAVING)}</p><div class="acts99"><button type="button" id="finish"${finishing ? ' disabled' : ''}>${esc(LEAVING_FINISH)}</button></div>${unfinishedSaid ? `<p class="said99" id="finish-said">${esc(unfinishedSaid)}</p>` : ''}</div>` : '';
       const problem = state.status === 'signed-in' && state.lasting ? `<div class="warn99" role="status"><p>${esc(problemLine(place))}</p><a id="report" href="${esc(reportHref(contact, state.lasting, build))}">Report it</a></div>` : '';
-      const under = `${leaving}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
+      // The words a sign-out or a delete arrived with. The push already says a delete that didn't finish, so those are not said twice.
+      const note = arrived && arrived !== beside ? `<p class="said79 good" id="arrived">${esc(arrived)}</p>` : '';
+      const under = `${note}${leaving}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
       const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}<div class="under98">${under}</div></div>`;
       // While the name's field is open it is left as it is, with what is typed, the keyboard, and a letter half composed. What is under it is
       // still drawn, so a sign-in tapped meanwhile shows how it went. The row itself, the top row, and the tab bar wait for the field to close.
@@ -172,7 +176,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
           const now = ctx.account.state();
           // What went wrong is said under the button, so only while the button is there to try again.
           unfinishedSaid = !result.ok && unfinished(now) ? removeSaid(result.why) : null;
-          if (result.ok) ctx.live.say(`Account deleted. Your progress is still ${placeOn(place)}.`);
+          // It went through. The words are said and stay on the page, as after a delete from Settings.
+          if (result.ok) ctx.live.say((arrived = `Account deleted. Your progress is still ${placeOn(place)}.`));
           // The session ended with the delete unfinished. Nobody is signed in, and the page says so by the button that signs in.
           else if (now.status === 'signed-out' && now.undeleted) ctx.live.say(UNDELETED);
           else if (unfinishedSaid) ctx.live.say(unfinishedSaid, 'assertive');
@@ -227,16 +232,19 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     }, { signal: ctx.signal });
     redraw();
     const stopTab = watchTab(el, ctx, refresh);
+    let wasOut = offersAccount(ctx.account.state());
     const stopAccount = ctx.account.subscribe(() => {
       // What a sign-in said went wrong is about that try. Once the account has moved on, it is said no more.
       if (!offersAccount(ctx.account.state())) failed = null;
       // The same for a try at finishing a delete, once the account is no longer one to finish deleting.
       if (!unfinished(ctx.account.state())) unfinishedSaid = null;
+      // What a sign-out or a delete said is over once somebody signs in again.
+      const out = offersAccount(ctx.account.state());
+      if (wasOut && !out) arrived = null;
+      wasOut = out;
       redraw();
     });
-    // What the page before left to say: a sign-out or a delete ends here, and its own words went with it.
-    const words = said?.take();
-    if (words) ctx.live.say(words);
+    if (arrived) ctx.live.say(arrived);
     return () => {
       stopTab();
       stopAccount();

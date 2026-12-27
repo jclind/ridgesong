@@ -404,6 +404,8 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       clock.advance(LIVE_GAP + 10);
 
       expect(lines.polite.textContent, page).toContain(expected);
+      // And they are on the page, for a learner who reads it.
+      expect(el.innerHTML, page).toContain(`<p class="said79 good" id="arrived">${expected} Your progress is still in this browser.</p>`);
       expect(asked, page).toEqual(['back you']);
       host.dispose();
     }
@@ -639,6 +641,11 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     clock.advance(LIVE_GAP + 10);
     expect(el.innerHTML).not.toContain('id="finish"');
     expect(lines.polite.textContent).toContain('Account deleted. Your progress is still in this browser.');
+    expect(el.innerHTML).toContain('<p class="said79 good" id="arrived">Account deleted. Your progress is still in this browser.</p>');
+    // Somebody signs in again, and the words about the old account go.
+    set({ status: 'signed-in', id: 'bob', sync: 'ok' });
+    await Promise.resolve();
+    expect(el.innerHTML).not.toContain('id="arrived"');
     host.dispose();
   });
 
@@ -678,6 +685,8 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
       } else {
         expect(asked).toEqual(['back you']);
         expect(el.innerHTML).toContain(esc(UNDELETED));
+        // The push says it, so it is not drawn a second time over the band.
+        expect(el.innerHTML).not.toContain('id="arrived"');
         expect(lines.polite.textContent).toContain(UNDELETED);
         expect(lines.polite.textContent).not.toContain('Account deleted');
       }
