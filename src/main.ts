@@ -117,7 +117,7 @@ let screens: Screens = {
   home: homeMount({ course, finished }),
   course: courseMount({ course, links: checks }),
   songbook: songbookMount({ course }),
-  first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
+  first: firstMount({ course, over: finished, said, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   // The policy's words follow the build: one with a Firebase config says what signing in sends.
   privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),

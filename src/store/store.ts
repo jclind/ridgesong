@@ -8,7 +8,7 @@
  * that died left there.
  *
  * Every write is a read, a merge, and a write, inside a lock where the browser has Web
- * Locks and hands the lock over within `LOCK_WAIT`. The store never forgets an event it has seen, and merges all of them into every
+ * Locks and hands the lock over within `LOCK_WAIT`. Within a generation the store never forgets an event it has seen, and merges all of them into every
  * write, so an event another tab overwrote returns to storage at the next write.
  */
 import { addDays, calendarDay, dayOf, isLocalDate } from '../core/day';
@@ -20,6 +20,8 @@ import type { NameEvent } from '../core/name';
 import { COURSE_IDS, JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
 import type { BackupCode, CarriedEvent, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
+import { erasableBackend } from './erasure';
+import type { ProgressPeers } from './peers';
 import type { Streams } from './codec';
 import { countStored, emptyStored, holdsAll, idsOf, inOrder, journalEntry, journalText, lastDayStored, mergeStored, readableEvents, storedFromJson, withEvent } from './document';
 import type { StoredDocument, StoredEvent } from './document';
@@ -34,6 +36,10 @@ export const STORAGE_LOCK = 'ridgesong.progress';
 
 export interface StoreOptions {
   readonly backend: StorageBackend;
+  /** Reloads a page that learns another tab erased the device. */
+  readonly onErase?: () => void;
+  /** Live browser pages, including events that could not reach their journals. */
+  readonly peers?: ProgressPeers;
   /** The device clock, epoch milliseconds. */
   readonly now: () => number;
   /** Web Locks, or `null` where the browser has none. */
@@ -68,13 +74,43 @@ export const RESTORE_LIMIT = 16 * 1024 * 1024;
 
 /** Opens the store and loads what is saved. The host mounts no screen until this resolves. Never rejects. */
 export async function createStore(options: StoreOptions): Promise<Store> {
-  const { backend, now, timeZone } = options;
+  const { now, timeZone } = options;
   const locks = options.locks ?? null;
   const lockWait = options.lockWait ?? LOCK_WAIT;
   const makeId = options.newId ?? (() => newId());
   const streams = options.streams ?? globalThis;
 
-  /** Every event this page has seen: read from storage, recorded here, or restored. It only grows. */
+  const eraseAlone = <T>(work: () => Promise<T>): Promise<T> => {
+    if (!locks) return work();
+    return new Promise<T>((resolve, reject) => {
+      let waiting = true;
+      const timer = setTimeout(() => {
+        if (!waiting) return;
+        waiting = false;
+        reject(new Error('The progress lock did not come'));
+      }, lockWait);
+      void locks.request(STORAGE_LOCK, async () => {
+        if (!waiting) return;
+        waiting = false;
+        clearTimeout(timer);
+        await work().then(resolve, reject);
+      }).catch((error: unknown) => {
+        if (!waiting) return;
+        waiting = false;
+        clearTimeout(timer);
+        reject(error instanceof Error ? error : new Error('The progress lock could not be asked for'));
+      });
+    });
+  };
+
+  let peerPaused = false;
+  const erasable = await erasableBackend(options.backend, makeId, () => {
+    reset();
+    options.onErase?.();
+  }, eraseAlone, () => { peerPaused = false; });
+  const backend = erasable.backend;
+
+  /** Every event seen in this generation: read from storage, recorded here, or restored. Only erase clears it. */
   let known: StoredDocument = emptyStored();
   let lastDay: LocalDate | null = null;
   let cache = new Map<CourseId, readonly ProgressEvent[]>();
@@ -116,6 +152,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
 
   /** Takes in a document. Returns true when it held something new. */
   const learn = (document: StoredDocument): boolean => {
+    if (erasable.stale()) return false;
     const before = countStored(known);
     known = mergeStored(known, document);
     if (countStored(known) === before) return false;
@@ -159,11 +196,14 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    * its save left behind, and what another tab has recorded and not yet saved. Returns
    * true when one held an event this page didn't know.
    */
+  let journalFailed = false;
   const readJournal = async (): Promise<boolean> => {
+    journalFailed = false;
     let keys: readonly string[];
     try {
       keys = await backend.keys(JOURNAL_PREFIX);
     } catch {
+      journalFailed = true;
       return false;
     }
     let fresh = false;
@@ -173,6 +213,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       try {
         text = await backend.read(key);
       } catch {
+        journalFailed = true;
         continue;
       }
       // Gone already: whoever recorded it has saved it and cleared it.
@@ -346,8 +387,9 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    * `lockWait` goes ahead without it, and so does every later pass until that request is
    * granted, which may be never.
    */
+  let erasing = false;
   const guardedPass = (): Promise<boolean> => {
-    if (!locks || lockStuck) return pass();
+    if (erasing || !locks || lockStuck) return pass();
     const held = locks;
     return new Promise<boolean>((resolve, reject) => {
       let state: 'waiting' | 'running' | 'gave-up' = 'waiting';
@@ -423,6 +465,20 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     while (running) await running;
   };
 
+  const reset = () => {
+    known = emptyStored();
+    cache.clear();
+    lastDay = null;
+    seen = null;
+    saved = null;
+    journal.clear();
+    foreign.clear();
+    heard.length = 0;
+    writeFailed = unreadable = newerBuild = heardNewer = heardSealed = false;
+    shownProblem = null;
+    tell();
+  };
+
   const today = (): LocalDate => dayOf(now(), lastDay, timeZone);
 
   const store: Store = {
@@ -433,6 +489,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return events;
     },
     record(course: CourseId, draft: EventDraft): ProgressEvent {
+      if (erasing || !erasable.writable() || peerPaused) throw new Error('The device is being erased. Reload the page.');
       const at = now();
       const event = { ...draft, id: makeId(), day: dayOf(at, lastDay, timeZone), at } as ProgressEvent;
       const entry = event as unknown as StoredEvent;
@@ -453,6 +510,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return newestName(known.courses[LEARNER_LOG]?.events ?? [])?.name ?? '';
     },
     rename(text: string): string {
+      if (erasing || !erasable.writable() || peerPaused) throw new Error('The device is being erased. Reload the page.');
       const name = cleanName(text);
       const newest = newestName(known.courses[LEARNER_LOG]?.events ?? []);
       if ((newest?.name ?? '') === name) return name;
@@ -473,6 +531,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return Object.entries(known.courses).flatMap(([course, log]) => log.events.map((event) => ({ course, event })));
     },
     async merge(events: readonly CarriedEvent[]): Promise<number> {
+      if (!erasable.writable() || peerPaused) return 0;
       const courses = new Map<CourseId, unknown[]>();
       for (const item of events as readonly unknown[]) {
         if (typeof item !== 'object' || item === null) continue;
@@ -494,6 +553,36 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       await settled();
       return added;
     },
+    async erase(save) {
+      await settled();
+      const erase = async () => {
+        erasing = true;
+        let committed = false;
+        try {
+          // Web taps check this fence synchronously before accepting an answer. Everything
+          // journaled before it is loaded before the final save. Native has only this page.
+          await erasable.freeze();
+          if (save && options.peers) await store.merge(await options.peers.collect());
+          await pass();
+          if (save && (currentProblem() !== null || journalFailed || foreign.size > 0 || !await save())) return false;
+          await settled();
+          await erasable.erase();
+          committed = true;
+          reset();
+          await erasable.clean();
+          backend.watch?.(STORAGE_KEY, (text) => {
+            if (typeof text === 'string') heard.push(text);
+            void sync();
+          });
+          return true;
+        } finally {
+          erasing = false;
+          try { if (!committed) await erasable.thaw(); }
+          finally { options.peers?.release(committed); }
+        }
+      };
+      return eraseAlone(erase);
+    },
     problem: currentProblem,
     subscribe(changed) {
       listeners.add(changed);
@@ -505,10 +594,12 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return encodeDocument(newerBuild ? known : { ...known, version: STORAGE_VERSION }, streams);
     },
     async restore(code: BackupCode): Promise<RestoreResult> {
+      if (!erasable.writable() || peerPaused) return { ok: false, reason: 'unreadable' };
       const decoded = await decodeDocument(code, streams, RESTORE_LIMIT);
       if (decoded.kind === 'newer-build') return { ok: false, reason: 'newer-build' };
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
+      if (!erasable.writable() || peerPaused) return { ok: false, reason: 'unreadable' };
       const before = countStored(known);
       const latest = addDays(calendarDay(now(), timeZone), 2);
       // No bound on the past: a device whose clock was once far behind made honest events with
@@ -535,5 +626,13 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   });
   await sync();
   await settled();
+  await options.peers?.start(() => {
+    peerPaused = true;
+    erasable.pause();
+    return store.carried();
+  }, (committed) => {
+    peerPaused = false;
+    if (committed) erasable.retire();
+  });
   return store;
 }

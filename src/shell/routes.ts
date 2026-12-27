@@ -17,7 +17,7 @@ export type PrivacyRoute = { readonly name: 'privacy' };
 export type YouRoute = { readonly name: 'you' };
 /**
  * Settings, behind You's gear: the daily reminder, the backup code, and the account's two
- * rows. `page` is `backup`, `reminder`, `signout`, `delete`, or `played` where those have
+ * rows. `page` is `backup`, `reminder`, `signout`, `delete`, `startover`, or `played` where those have
  * pages of their own. An address written for About, which this replaced, lands here.
  */
 export type SettingsRoute = { readonly name: 'settings'; readonly params?: { readonly page?: string } };

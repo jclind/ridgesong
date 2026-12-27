@@ -15,7 +15,7 @@
  * `shrink` leans on that. `tests/sync/README.md` says what the model covers and leaves out.
  */
 import type { EventDraft, Run } from '../../src/core/events';
-import { JOURNAL_PREFIX, STORAGE_KEY } from '../../src/core/storage';
+import { ERASE_KEY, JOURNAL_PREFIX, STORAGE_KEY } from '../../src/core/storage';
 import type { CarriedEvent, StorageBackend, Store } from '../../src/core/storage';
 import { journalEntry } from '../../src/store/document';
 import { createStore } from '../../src/store/store';
@@ -103,6 +103,7 @@ const STEPS: readonly (readonly [name: string, weight: number, args: number])[] 
   ['auth', 2, 3],
   ['stop', 1, 2],
   ['out', 2, 3],
+  ['erase', 2, 2],
   ['in', 3, 3],
   ['yes', 3, 3],
   ['lag', 2, 1],
@@ -409,13 +410,15 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
   /** The ID of every event in the device's saved progress: the document and the journal. */
   const stored = (device: Device): Set<string> => {
     const ids = new Set<string>();
-    const text = device.home.texts.get(STORAGE_KEY);
+    const era = JSON.parse(device.home.texts.get(ERASE_KEY) ?? 'null') as { id: string } | null;
+    const base = era?.id ? `${STORAGE_KEY}.generation.${era.id}.` : '';
+    const text = device.home.texts.get(base + STORAGE_KEY);
     if (text !== undefined) {
       const document = JSON.parse(text) as { courses: Record<string, { events: { id: string }[] }> };
       for (const log of Object.values(document.courses)) for (const event of log.events) ids.add(event.id);
     }
     for (const [key, entry] of device.home.texts) {
-      if (!key.startsWith(JOURNAL_PREFIX)) continue;
+      if (!key.startsWith(base + JOURNAL_PREFIX)) continue;
       const read = journalEntry(entry);
       if (read) ids.add(read.id);
     }
@@ -605,6 +608,7 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
     const tab: TabState = { name: `d${device.index}t${device.opened++}`, device, raw, store: null, run: null, wants, ended: false, dead: false, armed: false, unheard: [], offset: device.offset };
     device.tabs.push(tab);
     const backend: StorageBackend = {
+      peek: (key) => device.home.texts.get(key) ?? null,
       read: (key) => (tab.dead ? never() : raw.read(key)),
       write: (key, text) => (tab.dead ? never() : raw.write(key, text)),
       keys: (prefix) => (tab.dead ? never() : raw.keys(prefix)),
@@ -619,12 +623,23 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
     say(`  ${tab.name} opens${wants ? `, signed in as ${wants}` : ''}`);
     void createStore({
       backend,
+      peers: {
+        start: () => Promise.resolve(),
+        collect: () => Promise.resolve(device.tabs.filter((other) => other !== tab && !other.dead).flatMap((other) => other.store?.carried() ?? [])),
+        release: () => {},
+      },
       now: () => clock.now,
       timeZone: 'UTC',
       locks: device.locks?.of(tab) ?? null,
       newId: () => `d${device.index}e${device.made++}`,
       // No compressing: it runs off the page's own thread, and would end when it liked.
       streams: {},
+      onErase: () => {
+        if (tab.dead) return;
+        stop(tab);
+        kill(tab);
+        openTab(device, null);
+      },
       onError: (error) => fault('threw', `a subscriber of ${tab.name}'s store threw ${String(error)}`),
     }).then((store) => {
       if (tab.dead) return;
@@ -760,7 +775,13 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
     record(d = 0, t = 0) {
       const tab = tabOf(d, t);
       if (!tab?.store) return;
-      const event = tab.store.record('theory', answer);
+      let event;
+      try { event = tab.store.record('theory', answer); }
+      catch (error) {
+        // A fence noticed inside this tap reloads before accepting the answer.
+        if (tab.dead) return;
+        throw error;
+      }
       say(`  ${tab.name} records ${event.id}`);
       born(tab.device, event.id, !tab.device.diskFails);
     },
@@ -869,7 +890,7 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       const tab = tabOf(d, t);
       if (tab) stop(tab);
     },
-    /** Signs out. Half the time the entry clears what sync kept for the account, as it will. */
+    /** A preserving sign-out, such as No to a second account. Settings erase is separate. */
     out(d = 0, t = 0, clear = 0) {
       const tab = tabOf(d, t);
       if (!tab) return;
@@ -881,6 +902,30 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
         tab.device.local.delete(SYNC_PREFIX + name);
       }
       say(`  ${tab.name} signs out`);
+    },
+    async erase(d = 0, t = 0) {
+      const tab = tabOf(d, t);
+      if (!tab?.store || !tab.run || tab.run.stopped) return;
+      const device = tab.device;
+      if (!device.online || device.diskFails || device.blocked || hold || pending.some((request) => request.tab.device === device)) return;
+      const sync = tab.run.sync;
+      const name = tab.run.account;
+      if (sync.problem() !== null || !sync.holds(tab.store.carried())) return;
+      const before = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
+      const erased = [...holds(device)];
+      for (const other of device.tabs) stop(other);
+      if (!await tab.store.erase(async () => sync.holds(tab.store?.carried() ?? []))) return;
+      for (const id of erased) {
+        if (!before.has(id)) fault('erased-unsent', `device ${device.index} erased ${id}, absent from its account`);
+        device.mine.delete(id);
+      }
+      const after = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
+      for (const id of before) if (!after.has(id)) fault('erased-server-event', `erasing device ${device.index} removed ${id} from the server`);
+      for (const key of [...device.local.keys()]) if (key === SYNC_DEVICE_KEY || key.startsWith(SYNC_PREFIX)) device.local.delete(key);
+      for (const other of [...device.tabs]) kill(other);
+      openTab(device, null);
+      count('confirmed device erases');
+      say(`  device ${device.index} erases its confirmed account copy`);
     },
     in(d = 0, t = 0, who = 0) {
       const tab = tabOf(d, t);

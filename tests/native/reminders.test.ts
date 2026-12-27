@@ -4,6 +4,8 @@ import type { Store } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { appReminders, readChoice } from '../../src/native/reminders';
 import type { ReminderItem, ReminderPlugin } from '../../src/native/reminders';
+import { createStore } from '../../src/store/store';
+import { origin } from '../support/origin';
 import { day, lessonsOn } from '../support/log';
 
 /** A store with a log and a day, and the one listener the keeper sets. */
@@ -151,4 +153,20 @@ describe('the reminders the app sets', () => {
     await settle();
     expect(sets.at(-1)).toHaveLength(7);
   });
+});
+
+
+it('clears the scheduled week after a real store erase and keeps the reminder choice', async () => {
+  const store = await createStore({ backend: origin().tab(), now: () => Date.parse(`${day(3)}T12:00:00`) });
+  await store.merge(lessonsOn(0, 1, 2).map((event) => ({ course: 'theory', event: event as unknown as import('../../src/core/storage').CarriedEvent['event'] })));
+  const choice = { on: true, time: { hour: 23, minute: 59 }, offered: [] };
+  const { plugin, sets } = pluginOf('granted', JSON.stringify(choice));
+  const reminders = await appReminders({ win, plugin, store, course: THEORY, now: () => Date.parse(`${day(3)}T12:00:00`) });
+  await settle();
+  expect(sets.at(-1)).toHaveLength(7);
+  await store.erase();
+  await settle();
+  expect(sets.at(-1)).toEqual([]);
+  expect(reminders.state().choice).toEqual(choice);
+  expect(plugin.keep).not.toHaveBeenCalled();
 });

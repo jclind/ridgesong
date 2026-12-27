@@ -19,7 +19,7 @@ async function answers() {
 
 export async function learner(tab) {
   const { asksOf, savedEvents, warmupAsks, tuneTitles, firstSection, secondSection } = await answers();
-  const saved = () => tab.evaluate('return localStorage.getItem("ridgesong.progress")');
+  const saved = () => tab.evaluate('const era = JSON.parse(localStorage.getItem("ridgesong.erase") ?? "null"); const key = era?.id ? `ridgesong.progress.generation.${era.id}.ridgesong.progress` : "ridgesong.progress"; return localStorage.getItem(key)');
   const spot = (selector) => until(() => tab.evaluate('const el = document.querySelector(args); if (!el || el.disabled || el.closest("[inert]") || document.querySelector(".came62")) return null; el.scrollIntoView({ block: "nearest" }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }', selector), `${selector} to press`);
   const mouse = async (point) => {
     for (const type of ['mousePressed', 'mouseReleased']) await tab.send('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 });

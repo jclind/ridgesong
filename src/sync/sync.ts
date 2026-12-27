@@ -92,6 +92,8 @@ export type SyncProblem = RemoteFailure | 'other-account';
 export interface Sync {
   /** Pulls, then pushes. Resolves once that is done, or has failed. Never rejects. */
   now(): Promise<void>;
+  /** True only when this run has confirmed the server holds every event handed in. */
+  holds(events: readonly CarriedEvent[]): boolean;
   /** Why the last try didn't go through, or `null` when it did. */
   problem(): SyncProblem | null;
   /**
@@ -609,6 +611,7 @@ export function startSync(options: SyncOptions): Sync {
   void run(true);
   return {
     now: () => run(true),
+    holds: (events) => events.every(({ event }) => known.sent.has(event.id)),
     problem: () => failure,
     subscribe(changed) {
       listeners.add(changed);

@@ -12,13 +12,10 @@
  * app iOS can clear `localStorage` and keep the app's files, where saved progress is. So
  * there the entry keeps the device's account in those files: `backendSyncDevice`.
  */
+import { SYNC_DEVICE_KEY, SYNC_PREFIX } from '../core/storage';
 import type { StorageBackend } from '../core/storage';
+export { SYNC_DEVICE_KEY, SYNC_PREFIX } from '../core/storage';
 import type { SyncDevice, SyncMemory } from './sync';
-
-/** The prefix of sync's keys. The store's are under `ridgesong.progress`, and none starts with this. */
-export const SYNC_PREFIX = 'ridgesong.sync.';
-/** The key for the account this device has joined. No account's key is this one: an account's has the prefix's dot. */
-export const SYNC_DEVICE_KEY = 'ridgesong.sync';
 
 /** `storage` is a function because reading `window.localStorage` itself can throw, in a browser that blocks it. */
 export function webSyncMemory(storage: () => Storage, uid: string): SyncMemory {
@@ -136,7 +133,7 @@ export function webSyncDevice(storage: () => Storage, events?: Pick<Window, 'add
  */
 export function backendSyncDevice(files: Pick<StorageBackend, 'read' | 'write' | 'remove'>): KeptDevice {
   return {
-    read: () => files.read(SYNC_DEVICE_KEY),
+    read: async () => (await files.read(SYNC_DEVICE_KEY)) || null,
     write: (account) => files.write(SYNC_DEVICE_KEY, account),
     clear: async (account) => {
       if ((await files.read(SYNC_DEVICE_KEY)) === account) await files.remove(SYNC_DEVICE_KEY);

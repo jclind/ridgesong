@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { APPLE, APPLE_LOGO_MARK, appleButton, showsAppleLogo } from '../../src/offer/apple';
-import { ASK_NO, ASK_YES, LEAVING, LEAVING_FINISH, SIGNED_IN, UNDELETED, askLine, askTitle, countedLine, offerWords, offersAccount, onlyLine, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
+import { CANCEL, DANGER_ZONE, ERASED, SIGNED_OUT, START_OVER, START_OVER_TITLE, startOverLine, signOutSaid, ASK_NO, ASK_YES, LEAVING, LEAVING_FINISH, SIGNED_IN, UNDELETED, askLine, askTitle, countedLine, offerWords, offersAccount, onlyLine, placeName, placeOn, problemCode, problemLine, pushHead, removeLine, removeSaid, reportHref, signInSaid, signOutLine } from '../../src/offer/words';
 
 describe('the push to make an account', () => {
   it('says where progress is in one line on the You page, whose blocks already show the numbers', () => {
@@ -104,7 +104,7 @@ describe('what the account pages say', () => {
   });
 
   it('says what signing out leaves, and what deleting takes and leaves', () => {
-    expect(signOutLine('phone')).toBe("Your progress stays on this iPhone, and what's saved to your account stays there.");
+    expect(signOutLine('phone')).toBe("Your progress is saved to your account. This iPhone goes back to the start, and signing in brings your progress back.");
     expect(removeLine('browser')).toBe("This deletes your account and the progress saved to it. Progress in this browser stays. Your other devices are signed out and keep what's on them. This can't be undone.");
     expect(SIGNED_IN).toBe('Signed in with Apple');
   });
@@ -146,4 +146,15 @@ describe('what the account pages say', () => {
     ];
     for (const text of said) expect(text, String(text)).not.toMatch(/sync/i);
   });
+});
+
+
+it('says what each clearing action takes and leaves, with words for both places and both refusal reasons', () => {
+  expect(signOutLine('browser')).toBe('Your progress is saved to your account. This browser goes back to the start, and signing in brings your progress back.');
+  expect(startOverLine('browser')).toBe("This erases everything saved in this browser: your lessons, streak, cards, and name. This can't be undone.");
+  expect(startOverLine('phone')).toBe("This erases everything saved on this iPhone: your lessons, streak, cards, and name. This can't be undone.");
+  expect(signOutSaid('offline')).toBe("Couldn't sign out. Your latest progress isn't saved to your account yet. Try again when you're online.");
+  expect(signOutSaid('failed')).toBe("Couldn't sign out. Your latest progress isn't saved to your account yet. Try again in a moment.");
+  expect([DANGER_ZONE, START_OVER, START_OVER_TITLE, CANCEL, ERASED, SIGNED_OUT]).toEqual(['Danger zone', 'Start over', 'Start over?', 'Cancel', 'Progress erased.', 'Signed out. Your progress is saved to your account.']);
+  for (const words of [startOverLine('phone'), startOverLine('browser'), signOutSaid('offline'), signOutSaid('failed'), SIGNED_OUT, ERASED]) expect(words).not.toMatch(/sync/i);
 });

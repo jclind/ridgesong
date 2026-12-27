@@ -13,7 +13,7 @@ export const COURSE_IDS: readonly CourseId[] = ['theory'];
 
 export const STORAGE_VERSION = 1;
 
-/** Everything a course stores. Append-only: an event is never changed or removed. */
+/** Everything a course stores. Append-only until an explicit erase: an event is never edited. */
 export interface CourseLog {
   readonly events: readonly ProgressEvent[];
 }
@@ -37,6 +37,11 @@ export const UNREADABLE_KEY = 'ridgesong.progress.unreadable';
  */
 export const JOURNAL_PREFIX = 'ridgesong.progress.journal.';
 export const JOURNAL_VERSION = 1;
+/** The generation of saved progress. Retired generations are never read again. */
+export const ERASE_KEY = 'ridgesong.erase';
+/** Device account records, kept separately from progress. An erase forgets both. */
+export const SYNC_DEVICE_KEY = 'ridgesong.sync';
+export const SYNC_PREFIX = 'ridgesong.sync.';
 
 /** One journal entry: a single event and the course it belongs to. */
 export interface JournalEntry {
@@ -79,11 +84,13 @@ export function lastStoredDay(document: StorageDocument): LocalDate | null {
 
 /**
  * Holds text under a key. On the web this is `localStorage`; in a native shell it is a file
- * the app owns. Every method is async because a file is.
+ * the app owns. Text operations are async because a file is. The web also offers a synchronous peek at the erase fence.
  */
 export interface StorageBackend {
   /** The text under `key`, or `null` when there is none. */
   read(key: string): Promise<string | null>;
+  /** Web storage's immediate read of the erase fence, before a tap can record an answer. */
+  peek?(key: string): string | null;
   /**
    * Replaces the text under `key`. Rejects when the write fails, such as a full or blocked store.
    * The write is whole or not at all: a reader never finds half of a text. A file backend
@@ -151,6 +158,12 @@ export interface Store {
    * Resolves to how many were new. An entry with no ID, or no course, is left out. Never rejects.
    */
   merge(events: readonly CarriedEvent[]): Promise<number>;
+  /**
+   * Erases every log, journal entry, and device account record. Keeps the reminder choice.
+   * With `save`, closes the journal to new answers and asks for a final confirmed server copy first. Rejects on
+   * storage failure. A later open finishes an erase that committed before it was cut short.
+   */
+  erase(save?: () => Promise<boolean>): Promise<boolean>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
   /** Calls `changed` after the events, the name, or the problem change, from this page or another. Returns a function that stops it. */

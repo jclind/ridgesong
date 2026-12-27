@@ -16,7 +16,7 @@ import type { Server, Standing } from './server';
 /** The sync loop, once its code has loaded. */
 export interface SyncKit {
   /** Starts sync for one account on this device's store. */
-  start(account: string, remote: Remote): Sync;
+  start(account: string, remote: Remote, held?: true): Sync;
   /**
    * Runs `work` while no step of sync runs on this device, in this tab or another: it waits
    * for a step on its way to end, and holds the rest off until `work` is over. Rejects, with
@@ -31,8 +31,8 @@ export interface SyncKit {
 }
 
 export interface AccountOptions {
-  /** Saved progress. The account only asks whether there is any, whether the store could read what is there, and whether it has finished reading. */
-  readonly store: Pick<Store, 'carried' | 'problem' | 'settled'>;
+  /** Saved progress. Settings sign-out asks the store to erase only after a confirmed final save. */
+  readonly store: Pick<Store, 'carried' | 'problem' | 'settled' | 'merge' | 'erase'>;
   /** Loads the server's side. Asked for only when a learner signs in, or signed in on an earlier visit. */
   readonly server: () => Promise<Server>;
   /** Loads the sync loop, the same way. */
@@ -913,7 +913,61 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     });
   };
 
-  const signOut = (): Promise<void> =>
+  const clearSignOut = (): Promise<AccountResult> => inTurn(async () => {
+    const was = who;
+    if (was === null || stopped) return { ok: false, why: 'failed' };
+    // This progress has not joined the account. Leaving must keep it, as ASK_NO does.
+    if (run?.sync.problem() === 'other-account' || leaving === was || unfinished !== null) return { ok: false, why: 'failed' };
+    const last = run;
+    if (!last || !last.synced) return { ok: false, why: waiting === 'offline' || !last ? 'offline' : 'failed' };
+    ending = true;
+    try {
+      const got = await load();
+      await quitAndWait();
+      return await got.kit.alone(async () => {
+        if (stopped || who !== was || readHint() !== was || got.server.identity.current() !== was) return { ok: false, why: 'failed' };
+        const erased = await options.store.erase(async () => {
+          // The device and progress locks are held, and all tabs' journals are closed.
+          const final = got.kit.start(was, got.server.remote(was), true);
+          try {
+            await final.now();
+            const problem = final.problem();
+            if (await got.server.marked(was)) {
+              // A delete on another device can leave reads working with nothing left to push.
+              // It must sign this device out with its only copy kept.
+              const about = { account: was, session };
+              void inTurn(() => over('marked', about));
+              throw new AccountError('failed');
+            }
+            if (stopped || who !== was || readHint() !== was || got.server.identity.current() !== was || problem !== null || !final.holds(options.store.carried())) throw new AccountError(problem === 'offline' ? 'offline' : 'failed');
+            return true;
+          } finally { final.stop(); }
+        });
+        if (!erased) return { ok: false, why: 'failed' };
+        await forget(was).catch(() => {});
+        await device.clear(was).catch(() => {});
+        unkeep(was);
+        try {
+          if (got.server.identity.current() === was && readHint() === null) await got.server.identity.signOut();
+        } catch { if (readHint() === null) owe(was); }
+        joined.clear();
+        session += 1;
+        who = null;
+        waiting = null;
+        return OK;
+      });
+    } catch (error) {
+      return { ok: false, why: whyOf(error) };
+    } finally {
+      ending = false;
+      if (who === was && loaded && !stopped) start(loaded, was);
+      tell();
+      heard();
+    }
+  });
+
+  const signOut = (clear?: true): Promise<AccountResult> | Promise<void> => clear && run?.sync.problem() !== 'other-account' && leaving !== who && unfinished === null ? clearSignOut() :
+
     inTurn(async () => {
       // A delete that has not been looked at is looked at first. If it still can't be, the sign-out goes ahead and leaves the mark, and the next visit finds no session under it.
       if (unfinished !== null) await resume();

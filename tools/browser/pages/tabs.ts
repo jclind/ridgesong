@@ -5,7 +5,7 @@
  * A page that leaves while its write is held is a page that died between an answer and
  * its save, which is what the journal is for.
  */
-import { JOURNAL_PREFIX, STORAGE_KEY } from '../../../src/core/storage';
+import { ERASE_KEY, JOURNAL_PREFIX, STORAGE_KEY } from '../../../src/core/storage';
 import type { StorageBackend, Store } from '../../../src/core/storage';
 import { decodeDocument } from '../../../src/store/codec';
 import { STORAGE_LOCK, createStore } from '../../../src/store/store';
@@ -27,6 +27,8 @@ interface TabHarness {
   held(): number;
   /** Lets the waiting writes land. Returns the event IDs in storage the instant after. */
   release(): Promise<string[]>;
+  erase(): Promise<boolean>;
+  reloaded(): boolean;
   settled(): Promise<void>;
   /** Event IDs the store knows. */
   known(): string[];
@@ -56,6 +58,7 @@ let keep = false;
 let writes = 0;
 let heard = 0;
 let made = 0;
+let reloaded = false;
 const waiting: (() => void)[] = [];
 const opened = (): Store => {
   if (!store) throw new Error('open the store first');
@@ -90,7 +93,7 @@ window.tab = {
       remove: (key) => (keep ? new Promise<void>(() => {}) : real.remove(key)),
     };
     const webLocks: Locks = { request: (lock, run) => navigator.locks.request(lock, run) };
-    store = await createStore({ backend: gated, now: () => Date.now(), locks: locks ? webLocks : null, newId: () => `${name}:${++made}`, ...(lockWait === undefined ? {} : { lockWait }) });
+    store = await createStore({ backend: gated, now: () => Date.now(), locks: locks ? webLocks : null, newId: () => `${name}:${++made}`, onErase: () => { reloaded = true; }, ...(lockWait === undefined ? {} : { lockWait }) });
   },
   async record(count, spread = 0) {
     const ids: string[] = [];
@@ -112,9 +115,14 @@ window.tab = {
     for (const land of waiting.splice(0)) land();
     return idsIn(window.localStorage.getItem(STORAGE_KEY));
   },
+  erase: () => opened().erase(),
+  reloaded: () => reloaded,
   settled: () => opened().settled(),
   known: () => opened().events(COURSE).map((event) => event.id).sort(),
-  stored: () => idsIn(window.localStorage.getItem(STORAGE_KEY)),
+  stored: () => {
+    const era = JSON.parse(window.localStorage.getItem(ERASE_KEY) ?? 'null') as { id: string } | null;
+    return idsIn(window.localStorage.getItem(era?.id ? `ridgesong.progress.generation.${era.id}.${STORAGE_KEY}` : STORAGE_KEY));
+  },
   journal() {
     const ids: string[] = [];
     for (let index = 0; index < window.localStorage.length; index++) {

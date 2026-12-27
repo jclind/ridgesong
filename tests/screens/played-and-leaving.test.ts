@@ -235,6 +235,7 @@ function fakeStore(events = [done.warmup(day(14)), done.lesson(day(14))]): Store
     },
     name: () => '',
     rename: (name) => name,
+    erase: () => Promise.resolve(true),
     carried: () => [],
     merge: () => Promise.resolve(0),
     backupCode: () => Promise.resolve('rs1.code'),

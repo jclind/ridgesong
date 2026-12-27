@@ -14,7 +14,7 @@
  *    answer given after goes up by itself. No word on the page says sync.
  * 4. A second device signs in from the first page's link, gets all of it, and opens home.
  *    An answer given on the first arrives when the second comes back to the front.
- * 5. Signing out, from Settings, asks once, and leaves progress on the device and on the server.
+ * 5. Signing out, from Settings, asks once, clears the device after a last save, and keeps the server copy.
  * 6. Deleting the account, from Settings, asks once, empties the server, leaves progress on
  *    the device, and signs the second device out the next time it comes to the front.
  * 7. Another account that signs in on that device meets the question first, alone on the
@@ -226,29 +226,24 @@ await until(async () => (await laptop.tab.evaluate('return location.hash')) === 
   note(true, "an answer given on one device arrives on the other when that one comes back to the front");
 }
 
-// 5. Signing out, from Settings, which asks once.
+// 5. Signing out, from Settings, which asks once and clears the device.
 {
   const before = await ids(laptop);
   await laptop.go('#/settings');
   await until(() => laptop.has('.foot99'), 'Settings');
-  const rows = await laptop.tab.evaluate('return [...document.querySelectorAll(".row79")].map((row) => row.textContent)');
+  const danger = await laptop.text('[aria-label="Danger zone"]');
   await laptop.go('#/settings?page=signout');
   const asks = await until(() => laptop.text('.lead79'), 'the page that asks');
   await laptop.click('#signout');
-  await until(async () => (await laptop.tab.evaluate('return location.hash')) === '#/you' && (await laptop.has('#apple')), 'You, signed out');
+  await until(() => laptop.has('#have-code'), 'the first page, signed out', 30_000);
   const keys = await laptop.keys();
-  const onServer = await held(alice);
-  // Back from You opens neither Settings nor the page that asked: both are behind it no more.
-  await laptop.tab.evaluate('history.back()');
-  await sleep(400);
-  const under = await laptop.tab.evaluate('return location.hash');
-  await laptop.go('#/you');
-  await until(() => laptop.has('#apple'), 'You again');
-  note(rows.join('|') === 'Backup code|Sign outSigned in with Apple|Delete account' && !under.startsWith('#/settings') && asks === "Your progress stays in this browser, and what's saved to your account stays there." && same(keys, ['ridgesong.sync']) && (await laptop.stored('ridgesong.sync')) === alice && same(await ids(laptop), before) && same(onServer, before), 'signing out asks once, leaves progress on the device and on the server, forgets all but which account the device joined, and leaves nothing of Settings under You', [`rows: ${rows.join(' | ')}`, `keys left: ${keys.join(', ')}`, `Back from You opens ${under}`]);
-  // Back in as the same account: no question, since the device joined it before.
+  note(danger.includes('Delete account') && asks === "Your progress is saved to your account. This browser goes back to the start, and signing in brings your progress back." && same(keys, ['ridgesong.sync']) && (await laptop.stored('ridgesong.sync')) === '' && same(await ids(laptop), []) && same(await held(alice), before), 'Settings sign-out asks once, clears the device and its account records, opens the first page, and leaves every event on the server', `server: ${before.length}, device: ${(await ids(laptop)).length}`);
+  await laptop.click('#have-code');
   await laptop.click('#apple');
+  await until(async () => same(await ids(laptop), before), 'signing in to restore every event', 30_000);
+  await laptop.go('#/you');
   await laptop.signedIn();
-  note(!(await laptop.has('#join')), 'signing back in to the same account asks nothing');
+  note(!(await laptop.has('#join')) && same(await ids(laptop), before), 'signing back in restores everything without a second-account question');
 }
 
 // 6. Deleting the account, on the phone.
@@ -257,7 +252,7 @@ await until(async () => (await laptop.tab.evaluate('return location.hash')) === 
   await phone.go('#/settings?page=delete');
   const asks = await until(() => phone.text('.lead79'), 'the page that asks');
   await phone.click('#delete');
-  await until(async () => (await phone.tab.evaluate('return location.hash')) === '#/you' && (await phone.has('#apple')), 'You, with the account gone', 20_000);
+  await until(async () => (await phone.tab.evaluate('return location.hash')) === '#/you' && (await phone.has('#arrived')) && !(await phone.has('.push99')), 'You, with the account gone', 20_000);
   note(asks.startsWith('This deletes your account and the progress saved to it.') && same(await held(alice), []) && same(await accounts(), []) && same(await ids(phone), before) && same(await phone.keys(), ['ridgesong.sync']) && (await phone.stored('ridgesong.sync')) === '', 'deleting the account asks once, empties the server and removes the account, leaves progress on the device, and leaves the device joined to nobody', `${before.length} events still on the device`);
   const onLaptop = await ids(laptop);
   await laptop.wake();
@@ -366,7 +361,7 @@ const site = await device(`${guarded.url}/?seed=lesson-3-next&server=window#/you
     throw error;
   };
   await answering.catch(stood);
-  await until(async () => (await site.tab.evaluate('return location.hash')) === '#/you' && (await site.has('#apple')), 'You, with the account gone', 30_000).catch(stood);
+  await until(async () => (await site.tab.evaluate('return location.hash')) === '#/you' && (await site.has('#arrived')) && !(await site.has('.push99')), 'You, with the account gone', 30_000).catch(stood);
   await site.tab.send('Fetch.disable');
   const refused = await site.tab.evaluate('return window.__refused ?? null');
   note(Array.isArray(refused) && refused.length === 0, "nothing the page did, from loading to signing in to deleting, was refused by the policy a build with a config is served with", [`the policy: ${policy}`, ...(refused ?? ['the page kept no list'])]);
@@ -429,32 +424,35 @@ const pair = [];
   await until(async () => same(await held(carol), await ids(two)), 'an answer given after the page loaded again to reach the server', 20_000);
   note(signedIn.same && signedIn.loads === 1, 'two tabs, signing in: the other tab loads again once, on the same question of the same lesson with every answer kept, and is signed in', [`it was at ${said(was)}`, `it is at ${said(now)}`, `loads: ${signedIn.loads}`]);
 
-  // Signing out, in the first tab.
+  // Signing out, in the first tab, clears both tabs and keeps the server copy.
   [was, loaded] = [await place(), two.loads()];
   await one.go('#/settings?page=signout');
   await until(() => one.text('.lead79'), 'the page that asks');
   await one.click('#signout');
-  await until(async () => (await one.tab.evaluate('return location.hash')) === '#/you' && (await one.has('#apple')), 'You, signed out');
-  await startedOver(loaded, 1, 'the second tab to start over on the sign-out');
-  now = await place();
-  const signedOut = { same: same(was, now), loads: two.loads() - loaded, hint: await two.stored('ridgesong.account') };
-  // The page that loaded has nobody signed in: what it answers next stays on the device.
+  await until(() => one.has('#have-code'), 'the first page, signed out', 30_000);
+  await until(() => two.loads() > loaded, 'the second tab to reload after the erase', 30_000);
+  await until(() => two.has('#have-code'), 'the second tab on the first page', 30_000);
   const onServer = await held(carol);
-  await play();
-  await sleep(1500);
-  note(signedOut.same && signedOut.loads === 1 && signedOut.hint === null && same(await held(carol), onServer) && (await ids(two)).length > onServer.length, 'two tabs, signing out: the other tab loads again once, on the same question with every answer kept, and sends nothing more', [`it is at ${said(now)}`, `loads: ${signedOut.loads}`, `the server holds ${onServer.length}, the device ${(await ids(two)).length}`]);
+  note((await two.stored('ridgesong.account')) === null && (await ids(two)).length === 0 && same(onServer, was.held), 'two tabs, signing out: both open the first page with no progress, and the server keeps every answer', `server: ${onServer.length}, device: ${(await ids(two)).length}`);
 
-  // Deleting the account, in the first tab, once it has signed in again.
-  loaded = two.loads();
+  // Signing back in restores the original sitting, which can still be finished.
+  await one.click('#have-code');
   await one.click('#apple');
+  await until(async () => same(await ids(two), onServer), 'signing in to restore both tabs', 30_000);
+  await one.go('#/you');
   await one.signedIn();
-  await startedOver(loaded, 1, 'the second tab to start over on the second sign-in');
-  await until(async () => same(await held(carol), await ids(two)), 'what was answered while signed out to reach the server', 20_000);
+  await two.go(was.hash);
+  await until(() => two.has('.prompt'), 'the restored question');
+  await sleep(900);
+  now = await place();
+  note(same(was, now), 'signing in after an erase restores the same sitting and every saved answer');
+  await play();
+  await until(async () => same(await held(carol), await ids(two)), 'the next answer to reach the account', 20_000);
   [was, loaded] = [await place(), two.loads()];
   await one.go('#/settings?page=delete');
   await until(() => one.text('.lead79'), 'the page that asks');
   await one.click('#delete');
-  await until(async () => (await one.tab.evaluate('return location.hash')) === '#/you' && (await one.has('#apple')), 'You, with the account gone', 30_000);
+  await until(async () => (await one.tab.evaluate('return location.hash')) === '#/you' && (await one.has('#arrived')) && !(await one.has('.push99')), 'You, with the account gone', 30_000);
   // Once for the delete's mark, and once for its end.
   await startedOver(loaded, 2, 'the second tab to start over on the delete, twice');
   now = await place();
@@ -558,7 +556,8 @@ const pair = [];
   await tablet.go('#/you');
   await until(() => tablet.has('#finish'), 'You again');
   await tablet.click('#finish');
-  await until(() => tablet.has('#apple'), 'You, with the account gone', 40_000);
+  await until(() => tablet.has('#arrived'), 'You, with the account gone', 40_000);
+  note(!(await tablet.has('.push99')), 'Finish deleting shows its arrival note without an account push');
   const done = { server: await held(dave), marked: await marked(), stands: (await accounts()).includes(dave), device: (await ids(tablet)).length, keys: await tablet.keys(), joined: await tablet.stored('ridgesong.sync') };
   note(same(done.server, []) && done.marked && !done.stands && done.device === stopped.device && same(done.keys, ['ridgesong.sync']) && done.joined === '', 'Finish deleting removes the account, leaves its mark on the server and the progress on the device, and leaves the device joined to nobody', [`after: ${JSON.stringify({ ...done, server: done.server.length })}`]);
   await tablet.chrome.close();

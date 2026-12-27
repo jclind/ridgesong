@@ -93,6 +93,20 @@ try {
 
   note(hasLocks, 'this Chrome has Web Locks');
 
+  // An old write that lands after an erase stays in the retired generation.
+  {
+    await fresh(false);
+    await b.evaluate('window.tab.holdWrites(true); await window.tab.record(1)');
+    await until(() => b.evaluate('return window.tab.held() > 0'), 'the second tab to hold its old write');
+    await a.evaluate('await window.tab.erase()');
+    await b.evaluate('await window.tab.release(); window.tab.holdWrites(false)');
+    await until(() => b.evaluate('return window.tab.reloaded()'), 'the second tab to request a reload after erasing');
+    await b.goto(`${site.url}/tabs.html`);
+    await b.evaluate('await window.tab.open({ name: "fresh", locks: false })');
+    const cleared = await b.evaluate('return { known: window.tab.known(), stored: await window.tab.stored(), journal: window.tab.journal() }');
+    note(cleared.known.length === 0 && cleared.stored.length === 0 && cleared.journal.length === 0, 'an erase reaches both tabs and a paused old write cannot bring the log back', JSON.stringify(cleared));
+  }
+
   // 1. Web Locks on, both tabs record at once.
   {
     await fresh(true);

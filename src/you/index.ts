@@ -26,7 +26,7 @@ export interface YouOptions {
   readonly contact: string;
   /** Where progress is kept: a browser's storage, or the app on an iPhone. Left out, a browser. */
   readonly place?: Place;
-  /** Words the page before left to be said on arriving, as Settings does after a sign-out or a delete. */
+  /** Words the page before left to be said on arriving, as Settings does after a delete. */
   readonly said?: Handoff<string>;
 }
 
@@ -58,8 +58,10 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     /** True while a tap on Finish deleting is at it, and what the last one said went wrong. */
     let finishing = false;
     let unfinishedSaid: string | null = null;
-    /** What the page before left to say: a sign-out or a delete ends here, and its own words went with it. It is shown until the learner leaves the page or signs in. */
-    let arrived: string | null = said?.take() ?? null;
+    /** What the page before left to say: a delete ends here, and its own words went with it. It is shown until the learner leaves the page or signs in. */
+    const arrival = said?.take() ?? null;
+    let arrived: string | null = arrival;
+    if (arrived === UNDELETED) arrived = null;
     /** What the page was last drawn from. Drawn again only when that has changed, so a look at the clock moves nothing and takes focus from nothing. */
     let drawn = '';
     /** What is under the name's row, as last drawn. */
@@ -115,12 +117,12 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       const today = ctx.store.today();
       // What a sign-in said went wrong, or with nothing from one, that a delete didn't finish and left nobody signed in.
       const beside = failed ?? (state.status === 'signed-out' && state.undeleted ? UNDELETED : null);
-      const push = offersAccount(state) ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${beside ? `<p class="said79 bad" id="said">${esc(beside)}</p>` : ''}</section>` : '';
+      // The words a delete arrived with. The push already says a delete that didn't finish, so those are not said twice.
+      const note = arrived && arrived !== beside ? `<p class="said79 good" id="arrived">${esc(arrived)}</p>` : '';
+      const push = offersAccount(state) && !note ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${beside ? `<p class="said79 bad" id="said">${esc(beside)}</p>` : ''}</section>` : '';
       // An account that is marked as being deleted, whose delete didn't finish. It can only be finished, and the box is the way to.
       const leaving = unfinished(state) ? `<div class="warn99" role="status"><p>${esc(LEAVING)}</p><div class="acts99"><button type="button" id="finish"${finishing ? ' disabled' : ''}>${esc(LEAVING_FINISH)}</button></div>${unfinishedSaid ? `<p class="said99" id="finish-said">${esc(unfinishedSaid)}</p>` : ''}</div>` : '';
       const problem = state.status === 'signed-in' && state.lasting ? `<div class="warn99" role="status"><p>${esc(problemLine(place))}</p><a id="report" href="${esc(reportHref(contact, state.lasting, build))}">Report it</a></div>` : '';
-      // The words a sign-out or a delete arrived with. The push already says a delete that didn't finish, so those are not said twice.
-      const note = arrived && arrived !== beside ? `<p class="said79 good" id="arrived">${esc(arrived)}</p>` : '';
       const under = `${note}${leaving}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
       const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}<div class="under98">${under}</div></div>`;
       // While the name's field is open it is left as it is, with what is typed, the keyboard, and a letter half composed. What is under it is
@@ -238,13 +240,13 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       if (!offersAccount(ctx.account.state())) failed = null;
       // The same for a try at finishing a delete, once the account is no longer one to finish deleting.
       if (!unfinished(ctx.account.state())) unfinishedSaid = null;
-      // What a sign-out or a delete said is over once somebody signs in again.
+      // What a delete said is over once somebody signs in again.
       const out = offersAccount(ctx.account.state());
       if (wasOut && !out) arrived = null;
       wasOut = out;
       redraw();
     });
-    if (arrived) ctx.live.say(arrived);
+    if (arrival) ctx.live.say(arrival);
     return () => {
       stopTab();
       stopAccount();

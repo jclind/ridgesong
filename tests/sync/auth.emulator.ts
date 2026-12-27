@@ -340,7 +340,7 @@ describe('the account on a device, on Firebase', () => {
     laptop.account.stop();
   });
 
-  it('signs out leaving progress on the device and in the account, and forgets what sync kept', async () => {
+  it('a preserving sign-out leaves progress on the device and in the account, and forgets what sync kept', async () => {
     const phone = await learner('alice');
     phone.store.record('theory', answer);
     await phone.account.signIn();
@@ -357,6 +357,25 @@ describe('the account on a device, on Firebase', () => {
     await phone.store.settled();
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(await held(alice)).toHaveLength(1);
+    phone.account.stop();
+  });
+
+  it('Settings sign-out clears only the device and signing in restores every event', async () => {
+    const phone = await learner('returning');
+    phone.store.record('theory', answer);
+    phone.store.rename('Learner');
+    await phone.account.signIn();
+    await synced(phone.account);
+    const uid = signedIn(phone.account);
+    const before = phone.ids();
+    expect(await phone.account.signOut(true)).toEqual({ ok: true });
+    expect(phone.ids()).toEqual([]);
+    expect(phone.store.name()).toBe('');
+    expect(await held(uid)).toEqual(before.map((id) => `e${id}`));
+    await phone.account.signIn();
+    await synced(phone.account);
+    expect(phone.ids()).toEqual(before);
+    expect(phone.store.name()).toBe('Learner');
     phone.account.stop();
   });
 

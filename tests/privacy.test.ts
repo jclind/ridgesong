@@ -26,6 +26,9 @@ const off = policyText(policy(false));
 const on = policyText(policy(true));
 
 describe('the privacy policy', () => {
+  it.each([false, true])('offers Start over with accounts: %s', (accounts) => {
+    expect(policyText(policy(accounts))).toContain('Start over, in Settings, erases everything saved on the device.');
+  });
   it('has a date and one address to write to', () => {
     expect(UPDATED).toMatch(/^[A-Z][a-z]+ \d{1,2}, 20\d\d$/);
     expect(CONTACT).toBe('apps@jesselind.com');
@@ -40,7 +43,7 @@ describe('the privacy policy', () => {
   });
 
   it('describes Sign in with Apple and what an account sends', () => {
-    for (const fact of ['unless you sign in', 'your progress is sent nowhere until you sign in', 'Sign in with Apple', 'no name and no email address', "Google's Firebase", 'in the United States', 'Signing out stops the syncing', 'Delete account, in Settings, removes your account and every entry stored under it']) expect(on, fact).toContain(fact);
+    for (const fact of ['unless you sign in', 'your progress is sent nowhere until you sign in', 'Sign in with Apple', 'no name and no email address', "Google's Firebase", 'in the United States', 'Signing out removes your progress from the device, once the account holds all of it. It stays on the server.', 'Delete account, in Settings, removes your account and every entry stored under it']) expect(on, fact).toContain(fact);
     expect(on).not.toContain('no accounts');
   });
 

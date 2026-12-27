@@ -12,7 +12,7 @@
  * copy that lasts, so until a write has put the merged text in both, the file is what a
  * save is confirmed against.
  */
-import { STORAGE_KEY } from '../core/storage';
+import { ERASE_KEY, STORAGE_KEY } from '../core/storage';
 import type { StorageBackend, Store } from '../core/storage';
 import { createStore } from './store';
 import type { Locks } from './store';
@@ -41,6 +41,8 @@ export function mirroredBackend(fast: StorageBackend, files: AppFiles, behind: R
   const differs = new Map(behind);
   return {
     async read(key) {
+      // The erase record in files decides the generation, even if WebKit rolled back.
+      if (key === ERASE_KEY) return files.read(key);
       if (differs.has(key)) {
         // A missing file holds nothing to lose, so the key reads as `localStorage` has it.
         const file = await files.read(key);
@@ -55,6 +57,11 @@ export function mirroredBackend(fast: StorageBackend, files: AppFiles, behind: R
       return lost;
     },
     async write(key, text) {
+      if (key === ERASE_KEY) {
+        await files.write(key, text);
+        await fast.write(key, text);
+        return;
+      }
       // `fast.write` stores the text before it returns, and the copy starts in the same call.
       const stored = fast.write(key, text);
       const copied = files.write(key, text);
@@ -67,6 +74,7 @@ export function mirroredBackend(fast: StorageBackend, files: AppFiles, behind: R
     },
     async remove(key) {
       await Promise.all([fast.remove(key), files.remove(key)]);
+      differs.delete(key);
     },
     watch(key, changed) {
       const text = behind.get(key);
@@ -90,13 +98,16 @@ export interface NativeStoreOptions {
  * included, is left for the store to settle through `behind`.
  */
 export async function openMirror(fast: StorageBackend, files: AppFiles): Promise<StorageBackend> {
+  const erase = await files.read(ERASE_KEY).catch(() => null);
+  const generation = erase === null ? null : JSON.parse(erase) as { id: string };
+  const key = generation?.id ? `${STORAGE_KEY}.generation.${generation.id}.${STORAGE_KEY}` : STORAGE_KEY;
   const [file, here] = await Promise.all([
-    files.read(STORAGE_KEY).then((text) => ({ text }), () => null),
-    fast.read(STORAGE_KEY).catch(() => null),
+    files.read(key).then((text) => ({ text }), () => null),
+    fast.read(key).catch(() => null),
   ]);
   if (here === null || file?.text === here) return mirroredBackend(fast, files);
-  if (file?.text === null && (await files.write(STORAGE_KEY, here).then(() => true, () => false))) return mirroredBackend(fast, files);
-  return mirroredBackend(fast, files, new Map([[STORAGE_KEY, here]]));
+  if (file?.text === null && (await files.write(key, here).then(() => true, () => false))) return mirroredBackend(fast, files);
+  return mirroredBackend(fast, files, new Map([[key, here]]));
 }
 
 /** The store for the page inside the iOS app. */

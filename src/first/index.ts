@@ -31,6 +31,8 @@ import { tunePage } from './tune';
 
 export interface FirstOptions {
   readonly course: CourseSpec;
+  /** Words left by Settings after an erase. */
+  readonly said?: Handoff<string>;
   /** Sends a learner's report about a question. With none, the sheet has no flag. */
   readonly report?: (ask: Ask, text: string) => void;
   /** Where Finish leaves word for the card, which plays only then. Left out, the first visit keeps its own. */
@@ -44,7 +46,7 @@ export interface FirstOptions {
 type Shown = Page | 'opening';
 const routeTo = (page: Shown): FirstRoute => (page === 'opening' ? { name: 'first' } : { name: 'first', params: { page } });
 
-export function firstMount({ course, report, finished = createHandoff<true>(), begun = createHandoff<true>(), over }: FirstOptions): Mount<FirstRoute, AppRoute> {
+export function firstMount({ course, report, finished = createHandoff<true>(), begun = createHandoff<true>(), over, said }: FirstOptions): Mount<FirstRoute, AppRoute> {
   return (el, ctx): Dispose => {
     const { store } = ctx;
     const passOn: Dispose = () => {};
@@ -91,7 +93,9 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
     };
 
     switch (page) {
-      case 'opening':
+      case 'opening': {
+        const arrived = said?.take();
+        if (arrived) ctx.live.say(arrived);
         openingPage(el, ctx, () => {
           // Another tab may have started the visit while this one sat here.
           if (visit().page !== 'hello') return go();
@@ -99,6 +103,7 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
           slideOn(el, ctx.clock, () => ctx.nav.go(routeTo('hello'), { replace: true }));
         });
         break;
+      }
       case 'hello':
         helloPage(el, ctx, () => {
           // Another tab may have started the visit while this one sat here.

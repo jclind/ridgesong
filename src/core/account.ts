@@ -49,8 +49,7 @@ export class AccountError extends Error {
 
 /**
  * The account on this device. In a build with no accounts the state is `unavailable` and
- * every method does nothing. Progress on the device is never touched by any of these: the
- * store is the only writer of it, and sync only adds to it.
+ * every method does nothing. Settings sign-out asks the store to erase saved progress only after the account holds it.
  */
 export interface Account {
   /**
@@ -68,8 +67,8 @@ export interface Account {
   prepare(): void;
   /** Shows the way in. Call it from a tap. Sync starts once the learner is in. Never rejects. */
   signIn(): Promise<AccountResult>;
-  /** Stops sync and signs out. Progress stays on this device and in the account. Never rejects. */
-  signOut(): Promise<void>;
+  /** Settings passes `true`: saves everything to the account, erases the device, and ends the session. Other sign-outs keep progress. Never rejects. */
+  signOut(clear?: true): Promise<AccountResult> | Promise<void>;
   /** The learner's yes to `asking`: this device's progress joins the account signed in, and sync starts. A no is `signOut`. Never rejects. */
   join(): Promise<void>;
   /**

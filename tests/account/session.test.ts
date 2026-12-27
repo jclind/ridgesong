@@ -2282,3 +2282,169 @@ describe('deleting an account', () => {
     expect(laptop.keys.get(DEVICE)).toBe('uid-alice');
   });
 });
+
+describe('Settings sign-out clears the device', () => {
+  it('saves the last answer and the name, erases before ending the session, and brings everything back on sign-in', async () => {
+    const w = world();
+    const page = await device(w, 'learner');
+    page.store.record('theory', answer);
+    page.store.rename('Learner');
+    await page.account.signIn();
+    await page.synced();
+    page.store.record('theory', answer);
+    const before = page.ids();
+    let atEnd: readonly unknown[] = ['not called'];
+    const end = page.server.identity.signOut;
+    page.server.identity.signOut = async () => { atEnd = page.store.carried(); await end(); };
+    expect(await page.account.signOut(true)).toEqual({ ok: true });
+    expect(atEnd).toEqual([]);
+    expect(page.ids()).toEqual([]);
+    expect(page.store.name()).toBe('');
+    expect(page.keys.has(DEVICE)).toBe(false);
+    expect(w.held('uid-learner')).toEqual(before);
+    await page.account.signIn();
+    await page.synced();
+    expect(page.ids()).toEqual(before);
+    expect(page.store.name()).toBe('Learner');
+    page.account.stop();
+  });
+
+  it.each(['offline', 'failed', 'refused', 'busy', 'no-sync'] as const)('refuses %s without erasing or ending the session', async (reason) => {
+    const w = world();
+    const page = await device(w, 'learner');
+    page.store.record('theory', answer);
+    await page.account.signIn();
+    await page.synced();
+    const before = page.ids();
+    if (reason === 'busy') page.lock.stuck = true;
+    else if (reason === 'no-sync') { page.account.stop(); }
+    else w.events('uid-learner').fail(reason);
+    const result = await page.account.signOut(true);
+    expect(result).toMatchObject({ ok: false });
+    expect(page.ids()).toEqual(before);
+    expect(page.server.identity.current()).toBe('uid-learner');
+    expect(page.account.state()).toMatchObject({ status: 'signed-in' });
+    page.account.stop();
+  });
+
+  it('keeps progress when Settings leaves an account that has not joined it', async () => {
+    const w = world();
+    const page = await device(w, 'first');
+    page.store.record('theory', answer);
+    await page.account.signIn();
+    await page.synced();
+    await page.account.signOut();
+    page.learner.name = 'second';
+    await page.account.signIn();
+    await until(() => page.sync() === 'asking');
+    const before = page.ids();
+    await page.account.signOut(true);
+    expect(page.ids()).toEqual(before);
+    expect(w.held('uid-second')).toEqual([]);
+    page.account.stop();
+  });
+
+  it('keeps progress if erasing stops before its commit, and another sign-out finishes', async () => {
+    const w = world();
+    const page = await device(w, 'learner');
+    page.store.record('theory', answer);
+    await page.account.signIn();
+    await page.synced();
+    const erase = page.store.erase;
+    page.store.erase = async () => { throw new Error('closed before erase'); };
+    expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+    expect(page.ids()).toHaveLength(1);
+    expect(page.account.state()).toMatchObject({ status: 'signed-in' });
+    page.store.erase = erase;
+    await page.synced();
+    expect(await page.account.signOut(true)).toEqual({ ok: true });
+    page.account.stop();
+  });
+
+  it('keeps the server copy if the session cannot end after an erase, and a sign-in restores it', async () => {
+    const w = world();
+    const page = await device(w, 'learner');
+    page.store.record('theory', answer);
+    await page.account.signIn();
+    await page.synced();
+    const before = page.ids();
+    page.server.fail.signOut = true;
+    expect(await page.account.signOut(true)).toEqual({ ok: true });
+    expect(page.ids()).toEqual([]);
+    expect(page.keys.get(OWED)).toBe('uid-learner');
+    expect(w.held('uid-learner')).toHaveLength(1);
+    page.server.fail.signOut = false;
+    await page.account.signIn();
+    await page.synced();
+    expect(page.ids()).toEqual(before);
+    page.account.stop();
+  });
+});
+
+it('refuses Settings sign-out if the loop could not carry an event, even when the rest of the save went through', async () => {
+  const w = world();
+  const page = await device(w, 'learner');
+  await page.account.signIn();
+  await page.synced();
+  w.events('uid-learner').unfit.add('cannot-send');
+  await page.store.merge([{ course: 'future', event: { id: 'cannot-send', type: 'future' } }]);
+  expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+  expect(page.ids()).toEqual(['cannot-send']);
+  expect(w.held('uid-learner')).toEqual([]);
+  expect(page.account.state()).toMatchObject({ status: 'signed-in' });
+  page.account.stop();
+});
+
+it('refuses Settings sign-out before any sync has started in the page', async () => {
+  const w = world();
+  const keys = new Map([[HINT, 'uid-learner']]);
+  const page = await device(w, 'learner', { keys, session: 'uid-learner', unloaded: true });
+  page.store.record('theory', answer);
+  expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+  expect(page.ids()).toHaveLength(1);
+  expect(page.account.state()).toMatchObject({ status: 'signed-in' });
+  page.account.stop();
+});
+
+it('a new visit after an erase cut short before ending the session restores the server copy and can sign out again', async () => {
+  const w = world();
+  const page = await device(w, 'learner');
+  page.store.record('theory', answer);
+  await page.account.signIn();
+  await page.synced();
+  const before = page.ids();
+  const erase = page.store.erase;
+  page.store.erase = async (save) => {
+    const result = await erase(save);
+    // This fixture keeps account bookkeeping separately from its progress backend.
+    page.keys.delete(memoryKey('uid-learner'));
+    page.keys.delete(DEVICE);
+    page.account.stop();
+    if (result) throw new Error('page closed after erase');
+    return result;
+  };
+  await page.account.signOut(true);
+  expect(page.store.carried()).toEqual([]);
+  expect(page.server.identity.current()).toBe('uid-learner');
+  expect(w.held('uid-learner')).toEqual(before);
+  page.store.erase = erase;
+  const fresh = await device(w, 'learner', { keys: page.keys, store: page.store, session: 'uid-learner' });
+  await fresh.synced();
+  expect(fresh.ids()).toEqual(before);
+  expect(await fresh.account.signOut(true)).toEqual({ ok: true });
+  fresh.account.stop();
+});
+
+it('keeps progress when another device marked the account and the last save has nothing left to push', async () => {
+  const w = world();
+  const page = await device(w, 'learner');
+  page.store.record('theory', answer);
+  await page.account.signIn();
+  await page.synced();
+  const before = page.ids();
+  await page.server.mark('uid-learner');
+  expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+  await until(() => page.account.state().status === 'signed-out');
+  expect(page.ids()).toEqual(before);
+  page.account.stop();
+});

@@ -1,6 +1,6 @@
 /**
  * Settings, behind You's gear: what a learner rarely needs. The daily reminder, in the app.
- * The backup code, out and back in. With an account, Sign out and Delete account. At the
+ * The backup code, out and back in. With an account, Sign out and Delete account. Without one, Start over. At the
  * foot, small: the credits, an address to write to, and the build.
  *
  * Each row opens a page with one job. Sign out and Delete account each open a page that
@@ -14,7 +14,7 @@ import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf, savedSaid } from '../offer/saved';
 import type { Saved } from '../offer/saved';
-import { ASKS_AGAIN, SIGNED_IN, UNDELETED, placeName, placeOn, removeLine, removeSaid, signOutLine } from '../offer/words';
+import { ASKS_AGAIN, CANCEL, DANGER_ZONE, ERASED, ERASE_FAILED, SIGNED_OUT, START_OVER, START_OVER_TITLE, SIGNED_IN, UNDELETED, placeName, placeOn, removeLine, removeSaid, signOutLine, signOutSaid, startOverLine } from '../offer/words';
 import type { Place } from '../offer/words';
 import { esc, pill, pillLink, round } from '../shell/parts';
 import { HOME } from '../shell/routes';
@@ -34,7 +34,7 @@ export interface SettingsOptions {
   readonly place?: Place;
   /** True in a build that has the privacy page, which links to it from the foot. */
   readonly privacy?: string;
-  /** What the page after a sign-out or a delete says to a screen reader. This page's own words go when it does, so You says them on arriving. */
+  /** Words for the screen after an action: the first page after an erase, or You after a delete. */
   readonly said?: Handoff<string>;
 }
 
@@ -97,7 +97,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     const signedIn = () => ctx.account.state().status === 'signed-in';
     const toSettings: AppRoute = { name: 'settings' };
     // Only a signed-in learner has an account to leave or delete.
-    if ((page === 'signout' || page === 'delete') && !signedIn()) {
+    if (((page === 'signout' || page === 'delete') && !signedIn()) || (page === 'startover' && (signedIn() || ctx.account.state().status === 'signing-in'))) {
       ctx.nav.go(toSettings, { replace: true });
       return () => {};
     }
@@ -199,7 +199,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     /** The two buttons of a page that asks once. */
     const two = (body: HTMLElement, act: HTMLButtonElement) => {
       act.disabled = busy;
-      body.querySelector('.two99')?.append(act, pill(doc, { label: 'Cancel', wide: true, ghost: true, id: 'cancel', disabled: busy }));
+      body.querySelector('.two99')?.append(act, pill(doc, { label: CANCEL, wide: true, ghost: true, id: 'cancel', disabled: busy }));
     };
 
     /** A page with one job, opened from a row. */
@@ -218,8 +218,15 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         return [top(), body];
       }
       if (page === 'signout') {
-        body.innerHTML = confirmMarkup({ title: 'Sign out?', line: signOutLine(place) });
+        body.innerHTML = confirmMarkup({ title: 'Sign out?', line: signOutLine(place), said: failed ?? '' });
         two(body, pill(doc, { label: busy ? 'Signing out' : 'Sign out', wide: true, id: 'signout' }));
+        return [top(), body];
+      }
+      if (page === 'startover') {
+        body.innerHTML = confirmMarkup({ title: START_OVER_TITLE, line: startOverLine(place), said: failed ?? '' });
+        const act = pill(doc, { label: START_OVER, wide: true, id: 'startover' });
+        act.classList.add('del99');
+        two(body, act);
         return [top(), body];
       }
       if (page === 'delete') {
@@ -260,10 +267,11 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         // The daily reminder is the app's. A browser has none to set.
         ...(reminder.permission === 'unavailable' ? [] : [rowMarkup('row-reminder', 'Daily reminder', to('reminder'), reminderValue(reminder))]),
         rowMarkup('row-backup', 'Backup code', to('backup')),
-        ...(signedIn() ? [rowMarkup('row-signout', 'Sign out', to('signout'), SIGNED_IN), rowMarkup('row-delete', 'Delete account', to('delete'))] : []),
+        ...(signedIn() ? [rowMarkup('row-signout', 'Sign out', to('signout'), SIGNED_IN)] : []),
       ];
+      const danger = signedIn() ? rowMarkup('row-delete', 'Delete account', to('delete')) : ctx.account.state().status !== 'signing-in' && (ctx.store.carried().length > 0 || ctx.store.problem() !== null) ? rowMarkup('row-startover', START_OVER, to('startover')) : '';
       const links = [...(privacy ? [{ label: 'Privacy', href: privacy }] : []), { label: 'Credits', href: ctx.nav.href({ name: 'credits' }) }, { label: 'Contact', href: `mailto:${contact}` }];
-      body.innerHTML = `<h1 class="title79">Settings</h1><nav class="rows79" aria-label="Settings">${rows.join('')}</nav>${footMarkup(links, build)}`;
+      body.innerHTML = `<h1 class="title79">Settings</h1><nav class="rows79" aria-label="Settings">${rows.join('')}</nav>${danger ? `<h2 class="h99">${DANGER_ZONE}</h2><nav class="rows79" aria-label="${DANGER_ZONE}">${danger}</nav>` : ''}${footMarkup(links, build)}`;
       return [top(), body];
     }
 
@@ -363,10 +371,34 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       arrival?.leave(words);
       ctx.nav.back({ name: 'you' });
     };
+    const toFirst = (words: string) => {
+      leaving = true;
+      arrival?.leave(words);
+      ctx.nav.go({ name: 'first' }, { replace: true });
+    };
     const onSignOut = () => during(async () => {
-      await ctx.account.signOut();
+      const result = await ctx.account.signOut(true);
       if (ctx.signal.aborted) return;
-      toYou(`Signed out. Your progress is still ${placeOn(place)}.`);
+      if (result && !result.ok) {
+        failed = signOutSaid(result.why);
+        ctx.live.say(failed, 'assertive');
+        return;
+      }
+      if (ctx.store.carried().length === 0) toFirst(SIGNED_OUT);
+      else {
+        leaving = true;
+        ctx.nav.back({ name: 'you' });
+      }
+    });
+    const onStartOver = () => during(async () => {
+      if (signedIn() || ctx.account.state().status === 'signing-in') return away();
+      try {
+        await ctx.store.erase();
+        if (!ctx.signal.aborted) toFirst(ERASED);
+      } catch {
+        failed = ERASE_FAILED;
+        ctx.live.say(failed, 'assertive');
+      }
     });
     const onDelete = () => during(async () => {
       const result = await ctx.account.remove();
@@ -389,6 +421,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (target?.closest('#restore')) return void onRestore();
       if (target?.closest('#signout')) return onSignOut();
       if (target?.closest('#delete')) return onDelete();
+      if (target?.closest('#startover')) return onStartOver();
     }, { signal: ctx.signal });
     el.addEventListener('input', (event) => {
       if (!(event.target instanceof HTMLTextAreaElement) || event.target.id !== 'code') return;
@@ -424,6 +457,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (leaving) return;
       // Signed out from under a page that acts on the account, in another tab or by the server: there is no account here to act on.
       // Back, to Settings under it. Putting Settings in this page's place would leave two of it, and Back would seem to do nothing.
+      if (page === 'startover' && !busy && (signedIn() || ctx.account.state().status === 'signing-in')) return away();
       if ((page === 'signout' || page === 'delete') && !busy && !stillTheirs()) return away();
       if (page === 'played' && arrived()) return;
       // The account's two rows follow the account.
