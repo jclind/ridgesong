@@ -239,7 +239,8 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     const store2 = await openStore(storeOrigin.tab());
     const tab2 = openedAccount({ win: tab2Win.win, store: store2, server: () => Promise.resolve(sharedAuth) });
     await rest();
-    expect(tab2.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice', sync: 'starting' });
+    // What tab 1 wrote down says the account is marked, so tab 2 says the delete didn't finish while it waits. It can't tell a delete still running from one cut short.
+    expect(tab2.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice', sync: 'leaving' });
     expect(sharedAuth.calls.confirm).toBe(asks);
     expect(browser.items.get(ACCOUNT_KEY)).toBe(deleting('uid-alice'));
 
@@ -530,5 +531,64 @@ describe("a delete's mark, where a review found it could go wrong", () => {
     expect(browser.items.get(ACCOUNT_KEY)).toBe('uid-alice');
     tab1.account.stop();
     tab2.account.stop();
+  });
+  it("a step of sync that is refused the lock sends nothing, so no push of another tab's can land after a delete that could not wait for it", async () => {
+    const w = world();
+    const store = await openStore();
+    store.rename('Alice');
+    await store.settled();
+    const real = sharedLocks();
+    /** A lock manager that refuses while `deny` is set, as one that can't be asked does. */
+    let deny = false;
+    const locks: SyncLocks = { request: (name, work) => (deny ? Promise.reject(new Error('The lock manager refused')) : real.request(name, work)) };
+    let hint: string | null = null;
+    let holder: string | null = null;
+    const device = {
+      read: () => Promise.resolve(holder),
+      write: (next: string) => Promise.resolve(void (holder = next)),
+      clear: (uid: string) => Promise.resolve(void (holder === uid && (holder = null))),
+    };
+    const memory = { read: () => Promise.resolve(null), write: () => Promise.resolve() };
+    const account = createAccount({
+      store,
+      server: () => Promise.resolve(w.server(() => 'alice')),
+      sync: () => Promise.resolve({ start: (uid, remote) => startSync({ store, remote, account: uid, device, memory, now: () => NOW, locks }), ...lockKit(locks, 100) }),
+      forget: () => Promise.resolve(),
+      device,
+      hint: { read: () => hint, write: (next) => void (hint = next) },
+    });
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => {
+      const state = account.state();
+      return state.status === 'signed-in' && state.sync === 'ok';
+    }, 'the first tab synced');
+    // A second tab on the same account, with a name of its own to send and a session that is still good.
+    const otherStore = await openStore();
+    otherStore.rename('A later name');
+    await otherStore.settled();
+    const otherServer = w.server(() => 'alice');
+    await otherServer.identity.signIn();
+    let release = () => {};
+    otherServer.hold.push = new Promise<void>((resolve) => (release = resolve));
+    const remote = otherServer.remote('uid-alice');
+    let pushes = 0;
+    // Its step is refused the lock. Run without it, the push would be on its way with nothing for the delete to wait behind.
+    deny = true;
+    const late = startSync({ store: otherStore, account: 'uid-alice', device, memory, now: () => NOW, locks, remote: { ...remote, push: (events) => ((pushes += 1), remote.push(events)) } });
+    await late.now();
+    expect(pushes).toBe(0);
+    expect(late.problem()).toBe('failed');
+    // The first tab deletes the account. The second stops on the mark, as a tab does.
+    deny = false;
+    const removing = account.remove();
+    await until(() => hint?.startsWith('~') === true || account.state().status === 'signed-out', 'the delete to begin');
+    late.stop();
+    expect(await removing).toEqual({ ok: true });
+    release();
+    await late.now();
+    await rest();
+    // Nothing of the account is on the server after the delete said it was done.
+    expect(w.held('uid-alice')).toEqual([]);
+    account.stop();
   });
 });

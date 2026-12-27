@@ -211,7 +211,9 @@ const breath = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
  * Web Locks for one browser: one line of waiters for each name, and a tab that closes gives
- * up what it holds and what it waits for, as a browser does for it.
+ * up what it holds and what it waits for, as a browser does for it. A closed tab runs nothing
+ * more, so a lock its code asks for after that is never given: here its sync lives on, and
+ * would hold the lock on a request that never answers.
  */
 function lockManager() {
   interface Waiter {
@@ -219,6 +221,8 @@ function lockManager() {
     readonly go: () => void;
   }
   const lines = new Map<string, { holder: Waiter | null; waiting: Waiter[] }>();
+  /** The tabs that have closed. */
+  const closed = new WeakSet<object>();
   const grant = (name: string) => {
     const line = lines.get(name);
     if (!line || line.holder) return;
@@ -239,6 +243,7 @@ function lockManager() {
       return {
         request<Result>(name: string, work: () => Promise<Result>): Promise<Result> {
           return new Promise<Result>((resolve, reject) => {
+            if (closed.has(owner)) return;
             const waiter: Waiter = {
               owner,
               go: () => {
@@ -254,6 +259,7 @@ function lockManager() {
       };
     },
     drop(owner: object) {
+      closed.add(owner);
       for (const [name, line] of lines) {
         line.waiting = line.waiting.filter((waiter) => waiter.owner !== owner);
         if (line.holder?.owner === owner) release(name, line.holder);

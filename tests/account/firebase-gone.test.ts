@@ -23,7 +23,7 @@ const mock = vi.hoisted(() => ({
   emulator: null as { protocol: string; host: string; port: number | null } | null,
 }));
 
-vi.mock('firebase/app', () => ({ initializeApp: () => ({}) }));
+vi.mock('firebase/app', () => ({ initializeApp: (_config: unknown, name?: string) => ({ name: name ?? '[DEFAULT]' }) }));
 vi.mock('firebase/auth', () => ({
   browserLocalPersistence: {},
   indexedDBLocalPersistence: {},
@@ -98,6 +98,67 @@ async function device(fresh: boolean) {
 }
 /** Every place the refresh token went. */
 const sentTo = () => asked.filter(({ url, body }) => url.includes(REFRESH) || body.includes(REFRESH)).map(({ url }) => url);
+
+/** Where Firebase Auth keeps the session it saved for this app, and what it keeps there, as far as the app reads it. */
+const SAVED_KEY = 'firebase:authUser:the-key:[DEFAULT]';
+const savedUser = (uid = 'uid-alice') => ({ uid, apiKey: 'the-key', appName: '[DEFAULT]', stsTokenManager: { refreshToken: REFRESH, accessToken: 'an-old-id-token', expirationTime: 1 } });
+/**
+ * As much of IndexedDB as reading one saved row asks, in the layout Firebase Auth keeps: a database
+ * `firebaseLocalStorageDb`, a store `firebaseLocalStorage`, and rows of `fbase_key` and `value`.
+ * `rows` of `null` is a browser where Auth has never saved anything, so there is no such database.
+ */
+function savedIn(rows: Map<string, unknown> | null) {
+  const seen = { opened: [] as string[], made: [] as string[], wrote: 0 };
+  const later = (work: () => void) => void queueMicrotask(work);
+  type Asked = { result: unknown; transaction: { abort(): void } | null; onsuccess: (() => void) | null; onerror: (() => void) | null; onupgradeneeded: (() => void) | null; onblocked: (() => void) | null };
+  const asking = (): Asked => ({ result: undefined, transaction: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null });
+  const database = (held: Map<string, unknown>) => ({
+    close() {},
+    transaction(store: string, mode?: string) {
+      if (store !== 'firebaseLocalStorage') throw new Error(`no store ${store}`);
+      if (mode !== undefined && mode !== 'readonly') seen.wrote += 1;
+      return {
+        objectStore: () => ({
+          get(key: string) {
+            const request = asking();
+            later(() => {
+              request.result = held.has(key) ? { fbase_key: key, value: held.get(key) } : undefined;
+              request.onsuccess?.();
+            });
+            return request;
+          },
+        }),
+      };
+    },
+  });
+  vi.stubGlobal('indexedDB', {
+    open(name: string) {
+      seen.opened.push(name);
+      const request = asking();
+      later(() => {
+        if (name === 'firebaseLocalStorageDb' && rows !== null) {
+          request.result = database(rows);
+          return request.onsuccess?.();
+        }
+        // No such database: the browser makes one, unless whoever asked calls it off.
+        let off = false;
+        request.transaction = { abort: () => void (off = true) };
+        request.onupgradeneeded?.();
+        if (off) return request.onerror?.();
+        seen.made.push(name);
+        request.result = database(new Map());
+        request.onsuccess?.();
+      });
+      return request;
+    },
+  });
+  return seen;
+}
+/** The server's side as a page that opens loads it. Firebase has dropped the session it had saved, unless `kept`. */
+async function opened(kept = false) {
+  mock.user = kept ? { uid: 'uid-alice', refreshToken: REFRESH, getIdToken: () => Promise.resolve('the-id-token') } : null;
+  return firebaseServer({ config: { apiKey: 'the-key', projectId: 'p' }, way: { signIn: async () => {}, again: async () => {} } });
+}
 
 describe('whether an account is gone, once the token the device holds has run out', () => {
   it('asks nothing of the token endpoint while the session stands: the ordinary path sends the refresh token nowhere', async () => {
@@ -188,3 +249,75 @@ describe('whether an account is gone, once the token the device holds has run ou
     expect(asked.map(({ url }) => url)).toEqual([there]);
   });
 });
+
+describe('whether an account is gone, on a later visit, when Firebase dropped its saved session as it started', () => {
+  it('reads the session Firebase had saved before Firebase starts, asks the token endpoint about it, and says the account is gone on its word that there is no such user', async () => {
+    const seen = savedIn(new Map([[SAVED_KEY, savedUser()]]));
+    answers[TOKEN] = () => refused('USER_NOT_FOUND');
+    const server = await opened();
+    expect(server.identity.current()).toBeNull();
+    expect(server.identity.goneAtStart?.()).toBe('uid-alice');
+    // One request, to the token endpoint, and the saved row was only read.
+    expect(asked).toEqual([{ url: TOKEN, method: 'POST', type: 'application/x-www-form-urlencoded', body: `grant_type=refresh_token&refresh_token=${REFRESH}` }]);
+    expect(sentTo()).toEqual([TOKEN]);
+    expect(seen).toEqual({ opened: ['firebaseLocalStorageDb'], made: [], wrote: 0 });
+    expect(logged).toEqual([]);
+    // It is said of that start. With nobody signed in, there is still nobody to ask about.
+    expect(await server.identity.confirm()).toBe('ended');
+  });
+
+  it('says nothing of an account for any other answer: a session that ran out, a user shut out, a server out of reach, or a user who stands', async () => {
+    const others: Record<string, (() => Response) | null> = {
+      'the refresh token ran out or was revoked': () => refused('TOKEN_EXPIRED'),
+      'the user is shut out': () => refused('USER_DISABLED'),
+      "the emulator's answer for a deleted user": () => refused('INVALID_REFRESH_TOKEN'),
+      'a code this app does not know': () => refused('SOMETHING_NEW'),
+      'new tokens, for a user who stands and was signed out in another tab': () => new Response(JSON.stringify({ id_token: 'new', refresh_token: 'newer' }), { status: 200 }),
+      'out of reach': null,
+    };
+    for (const [what, answer] of Object.entries(others)) {
+      asked = [];
+      savedIn(new Map([[SAVED_KEY, savedUser()]]));
+      answers = answer ? { [TOKEN]: answer } : {};
+      const server = await opened();
+      expect(server.identity.goneAtStart?.() ?? null, what).toBeNull();
+      expect(sentTo(), what).toEqual([TOKEN]);
+    }
+    expect(logged).toEqual([]);
+  });
+
+  it('asks nothing when Firebase kept the session it had saved: the ordinary visit sends the refresh token nowhere', async () => {
+    savedIn(new Map([[SAVED_KEY, savedUser()]]));
+    const server = await opened(true);
+    expect(server.identity.current()).toBe('uid-alice');
+    expect(server.identity.goneAtStart?.() ?? null).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
+  it('asks nothing when nothing was saved, and makes no database where Firebase has none', async () => {
+    const shapes: [string, Map<string, unknown> | null][] = [
+      ['a browser Firebase never saved to', null],
+      ['a database with no row for this app', new Map([['firebase:authUser:another-key:[DEFAULT]', savedUser()]])],
+      ['a row that is not a user', new Map([[SAVED_KEY, 'nonsense']])],
+      ['a user with no refresh token', new Map([[SAVED_KEY, { uid: 'uid-alice', stsTokenManager: {} }]])],
+    ];
+    for (const [what, rows] of shapes) {
+      const seen = savedIn(rows);
+      const server = await opened();
+      expect(server.identity.goneAtStart?.() ?? null, what).toBeNull();
+      expect(asked, what).toEqual([]);
+      expect(seen.made, what).toEqual([]);
+      expect(seen.wrote, what).toBe(0);
+    }
+  });
+
+  it("reads the row from localStorage where the browser has no IndexedDB, which is the other place Firebase saves it", async () => {
+    vi.stubGlobal('indexedDB', undefined);
+    vi.stubGlobal('self', { localStorage: { getItem: (key: string) => (key === SAVED_KEY ? JSON.stringify(savedUser()) : null) } });
+    answers[TOKEN] = () => refused('USER_NOT_FOUND');
+    const server = await opened();
+    expect(server.identity.goneAtStart?.()).toBe('uid-alice');
+    expect(sentTo()).toEqual([TOKEN]);
+  });
+});
+

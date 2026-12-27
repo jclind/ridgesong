@@ -132,6 +132,84 @@ async function noSuchUser(auth: Auth, user: User): Promise<boolean> {
   }
 }
 
+/** What Firebase Auth saved of who is signed in on this device, as far as this file reads it. */
+interface Saved {
+  readonly uid: string;
+  readonly refreshToken: string;
+}
+const savedFrom = (value: unknown): Saved | null => {
+  if (typeof value !== 'object' || value === null || !('uid' in value) || typeof value.uid !== 'string' || !('stsTokenManager' in value)) return null;
+  const tokens: unknown = value.stsTokenManager;
+  const refreshToken: unknown = typeof tokens === 'object' && tokens !== null && 'refreshToken' in tokens ? tokens.refreshToken : null;
+  return typeof refreshToken === 'string' && refreshToken !== '' ? { uid: value.uid, refreshToken } : null;
+};
+/** How long the read of what Firebase saved may take. Another tab can hold its database for a while, and the page doesn't wait on that. */
+const SAVED_WAIT = 2000;
+
+/**
+ * Reads the session Firebase Auth saved for this app, from where Auth itself keeps it, before Auth starts. As it
+ * starts, Auth asks the server about that session, and drops one it can't renew. It gives a deleted user and a
+ * session that ran out the same treatment, and after it nobody is signed in and nothing is left to ask about. Read
+ * first, the refresh token can still be shown to the token endpoint, which tells the two apart.
+ *
+ * Auth keeps the row in IndexedDB: the database `firebaseLocalStorageDb`, the store `firebaseLocalStorage`, a row
+ * of `fbase_key` and `value`. Where the browser has no IndexedDB it keeps the same value as JSON in `localStorage`
+ * under the same key. That layout is Auth's own and no part of what it promises, so `npm run check:accounts` holds
+ * it against the real thing in a browser. Nothing is written, and no database is made where Auth has made none. A
+ * read that fails, or a row of another shape, is nobody saved: the page then says what it said before this was read.
+ */
+function savedSession(key: string): Promise<Saved | null> {
+  return new Promise((resolve) => {
+    let over = false;
+    const done = (value: unknown) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      resolve(savedFrom(value));
+    };
+    /** Where Auth keeps it in a browser with no IndexedDB. */
+    const elsewhere = () => {
+      try {
+        // Asked of the page, where there is one. Outside a browser there is no such storage to ask.
+        const text = typeof self === 'undefined' ? null : self.localStorage.getItem(key);
+        done(text === null ? null : JSON.parse(text));
+      } catch {
+        done(null);
+      }
+    };
+    const timer = setTimeout(() => done(null), SAVED_WAIT);
+    if (typeof indexedDB === 'undefined') return elsewhere();
+    try {
+      const opening = indexedDB.open('firebaseLocalStorageDb');
+      // No such database, so Auth has saved nothing there. Calling the upgrade off leaves none behind.
+      opening.onupgradeneeded = () => opening.transaction?.abort();
+      opening.onerror = elsewhere;
+      opening.onblocked = () => done(null);
+      opening.onsuccess = () => {
+        const database = opening.result;
+        try {
+          const asked = database.transaction('firebaseLocalStorage', 'readonly').objectStore('firebaseLocalStorage').get(key);
+          asked.onsuccess = () => {
+            database.close();
+            const row: unknown = asked.result;
+            if (typeof row === 'object' && row !== null && 'value' in row) done(row.value);
+            else elsewhere();
+          };
+          asked.onerror = () => {
+            database.close();
+            done(null);
+          };
+        } catch {
+          database.close();
+          done(null);
+        }
+      };
+    } catch {
+      elsewhere();
+    }
+  });
+}
+
 /** A failure by its name here. */
 export function accountError(error: unknown): AccountError {
   if (error instanceof AccountError) return error;
@@ -144,11 +222,19 @@ export function accountError(error: unknown): AccountError {
 export async function firebaseServer({ config, way, connect, name }: FirebaseOptions): Promise<Server> {
   // One app for the page. The session Firebase keeps is under the app's name, so a second app would not see it.
   const app = name === undefined ? initializeApp(config) : initializeApp(config, name);
+  // Read before Auth starts, since Auth drops a saved session it can't renew as it starts.
+  const saved = await savedSession(`firebase:authUser:${config.apiKey}:${app.name}`);
   // `initializeAuth`, not `getAuth`: the session is kept in IndexedDB, and nothing of the popup is loaded unless a way in asks for it.
   const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence], ...(way.popup ? { popupRedirectResolver: way.popup } : {}) });
   const db = getFirestore(app);
   connect?.(auth, db);
   await auth.authStateReady();
+  /**
+   * The account Auth had saved and dropped as it started, when the token endpoint says there is no such user. Asked
+   * only then: a visit where Auth kept its session, or had none saved, sends nothing. Only that answer counts. A
+   * session that ran out, a user shut out, a sign-out in another tab, and a server out of reach all leave this `null`.
+   */
+  const goneAtStart = saved !== null && auth.currentUser === null && (await goneByRefresh(auth, saved.refreshToken)) ? saved.uid : null;
   const ask = async <Value>(request: () => Promise<Value>): Promise<Value> => {
     try {
       return await request();
@@ -167,6 +253,7 @@ export async function firebaseServer({ config, way, connect, name }: FirebaseOpt
     identity: {
       asks: way.asks === true,
       current: () => auth.currentUser?.uid ?? null,
+      goneAtStart: () => goneAtStart,
       watch: (changed) => onAuthStateChanged(auth, (user) => changed(user?.uid ?? null)),
       signIn: () =>
         ask(async () => {

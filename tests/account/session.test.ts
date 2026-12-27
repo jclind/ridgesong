@@ -893,9 +893,11 @@ describe('a delete the app was closed in the middle of', () => {
     // From the first moment. The account still exists, so the page never offers to sign in.
     expect(phone.account.state()).toMatchObject({ status: 'signed-in', id: 'uid-alice' });
     const seen = states(phone.account);
-    await until(() => phone.sync() === 'leaving', "the page to say the delete didn't finish");
+    // It says the delete didn't finish from the first: what the delete wrote down says the account is marked. Then it looks.
+    expect(phone.sync()).toBe('leaving');
+    await until(() => phone.keys.get(HINT) === 'uid-alice', 'the look to end');
+    expect(phone.sync()).toBe('leaving');
     expect(seen.some((state) => state.startsWith('signed-out'))).toBe(false);
-    expect(phone.keys.get(HINT)).toBe('uid-alice');
     // It looked alone on the device, as the delete ran, and asked the server whether the account stands.
     expect(w.log.slice(0, 2)).toEqual(['alone', 'together']);
     expect(phone.server.calls.confirm).toBeGreaterThan(0);
@@ -1045,6 +1047,80 @@ describe('a delete the app was closed in the middle of', () => {
     phone.account.stop();
   });
 
+  it("opens saying the delete didn't finish when what was written down says the account is marked: from its first moment, while it can't look, and while the lock is another tab's", async () => {
+    for (const held of ['the server out of reach', "the lock another tab's"] as const) {
+      const { w, keys, store } = await cutShort(false);
+      expect(JSON.parse(keys.get(HALT) ?? 'null')).toEqual({ account: 'uid-alice', marked: true });
+      const phone = await device(w, 'alice', { keys, store, session: 'uid-alice', unloaded: held === 'the server out of reach' });
+      if (held === "the lock another tab's") phone.lock.stuck = true;
+      // You reads the state as it mounts. On a device that has played nothing, anything else sends the learner to the first visit.
+      const leaving = { status: 'signed-in', id: 'uid-alice', sync: 'leaving' };
+      expect(phone.account.state(), held).toEqual(leaving);
+      const seen = states(phone.account);
+      await rest();
+      expect(phone.account.state(), held).toEqual(leaving);
+      expect(phone.keys.get(HINT)).toBe('~uid-alice');
+      // It can look: the account stands, marked, and nothing else was ever said.
+      phone.loads.fail = false;
+      phone.lock.stuck = false;
+      phone.wake();
+      await until(() => phone.keys.get(HINT) === 'uid-alice', 'the look to end');
+      expect(phone.account.state()).toEqual(leaving);
+      expect(seen.filter((said) => said !== 'signed-in leaving')).toEqual([]);
+      expect(phone.starts).toEqual([]);
+      phone.account.stop();
+    }
+  });
+
+  it("with no session left for it after the account was asked to be removed, keeps what the delete wrote down and says it didn't finish: only the server's word says an account is gone", async () => {
+    for (const went of [false, true]) {
+      // The delete asked for the account to be removed. Whether it went, the page never heard.
+      const { w, keys, store } = await cutShort(true, went);
+      keys.set(HALT, JSON.stringify({ account: 'uid-alice', marked: true, asked: true }));
+      // The browser kept no session, so nobody can ask the server anything.
+      const phone = await device(w, 'alice', { keys, store });
+      await until(() => phone.account.state().status === 'signed-out', 'signed out');
+      await rest();
+      expect(phone.account.state()).toEqual({ status: 'signed-out', undeleted: true });
+      expect(JSON.parse(phone.keys.get(HALT) ?? 'null')).toEqual({ account: 'uid-alice', marked: true, asked: true, left: true });
+      expect(phone.keys.get(DEVICE)).toBe('uid-alice');
+      expect(phone.keys.has(HINT)).toBe(false);
+      expect(w.log).not.toContain('clear device');
+      phone.account.stop();
+    }
+  });
+
+  it("takes the server's word that there is no such user when it came as the server's side loaded, with nobody left signed in to ask about: a later visit after a delete whose answer was lost", async () => {
+    for (const opens of ['on the account', "on the delete's mark", 'never having asked', 'with another account gone'] as const) {
+      // The delete asked for the account to be removed, and the page never heard that it went.
+      const { w, keys, store } = await cutShort(true, true);
+      keys.set(HALT, JSON.stringify({ account: 'uid-alice', marked: true, ...(opens === 'never having asked' ? {} : { asked: true }) }));
+      if (opens !== "on the delete's mark") keys.set(HINT, 'uid-alice');
+      // A later visit. The server's side drops the session it had saved as it loads, and says why.
+      const phone = await device(w, 'alice', { keys, store, unloaded: true });
+      phone.server.start.gone = opens === 'with another account gone' ? 'uid-somebody' : 'uid-alice';
+      await rest();
+      phone.loads.fail = false;
+      w.log.length = 0;
+      phone.wake();
+      await until(() => phone.account.state().status === 'signed-out', `signed out, opening ${opens}`);
+      await rest();
+      expect(phone.keys.has(HINT), opens).toBe(false);
+      if (opens === 'with another account gone') {
+        // Nothing was said of this account. Its delete didn't finish, as far as anybody knows.
+        expect(phone.account.state(), opens).toEqual({ status: 'signed-out', undeleted: true });
+        expect(phone.keys.get(DEVICE), opens).toBe('uid-alice');
+      } else {
+        // Gone, so nothing of it stays written down. The device is nobody's only when this device had asked for the removal.
+        expect(phone.account.state(), opens).toEqual({ status: 'signed-out' });
+        expect(phone.keys.has(HALT), opens).toBe(false);
+        expect(phone.keys.has(DEVICE), opens).toBe(opens === 'never having asked');
+      }
+      expect(phone.starts).toEqual([]);
+      phone.account.stop();
+    }
+  });
+
   it('waits while it can not look: offline, it stays signed in as the account and looks again when the page comes back', async () => {
     const { w, keys, store } = await cutShort(false);
     const phone = await device(w, 'alice', { keys, store, session: 'uid-alice', unloaded: true });
@@ -1054,8 +1130,8 @@ describe('a delete the app was closed in the middle of', () => {
     expect(phone.starts).toEqual([]);
     phone.loads.fail = false;
     phone.wake();
-    await until(() => phone.sync() === 'leaving', "the page to say the delete didn't finish");
-    expect(phone.keys.get(HINT)).toBe('uid-alice');
+    await until(() => phone.keys.get(HINT) === 'uid-alice', 'the look to end');
+    expect(phone.sync()).toBe('leaving');
     expect(phone.starts).toEqual([]);
     expect(w.held('uid-alice')).toHaveLength(2);
     phone.account.stop();
@@ -1107,8 +1183,8 @@ describe('a delete the app was closed in the middle of', () => {
     one.account.stop();
     again.lock.stuck = false;
     again.wake();
-    await until(() => again.sync() === 'leaving', "the page to say the delete didn't finish");
-    expect(again.keys.get(HINT)).toBe('uid-alice');
+    await until(() => again.keys.get(HINT) === 'uid-alice', 'the look to end');
+    expect(again.sync()).toBe('leaving');
     expect(again.starts).toEqual([]);
     expect(two.starts).toHaveLength(starts);
     again.account.stop();

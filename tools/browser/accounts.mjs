@@ -39,6 +39,14 @@
  * 12. A browser with no Web Locks, on the check build, is as a build with no accounts: no
  *    offer of one, no account rows, a backup code as the first page's only way back, and
  *    none of Firebase loaded or asked.
+ * 13. A later visit after a delete whose answer was lost, once the token the device holds has
+ *    run out. Firebase drops the session it had saved as it starts, before the app can ask
+ *    about it. The app has read that session first, from where Firebase keeps it, asks the
+ *    token endpoint, and on its word that there is no such user counts the delete finished:
+ *    nobody is signed in, nothing says the account wasn't deleted, and the device is
+ *    nobody's. The emulator can't make a token run out or give that answer, so the check
+ *    ages the saved token by hand and answers the token endpoint as Firebase documents it.
+ *    What it proves is Firebase's own code in a real browser, and where it keeps its session.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -581,6 +589,79 @@ const pair = [];
     [`You: ${JSON.stringify(you)}`, `rows: ${rows.join(', ')}`, `the first page offers: ${back}`],
   );
   await old.chrome.close();
+}
+
+// 13. A later visit, after a delete whose answer was lost and after the held token has run out.
+{
+  const late = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=frank#/you`);
+  pair.push(late);
+  await until(() => late.has('#apple'), 'the button that signs in');
+  await late.click('#apple');
+  await late.signedIn();
+  const frank = await late.stored('ridgesong.account');
+  const before = await ids(late);
+  await until(async () => same(await held(frank), before), 'what was played to reach the server', 20_000);
+  // The delete had marked the account and asked for it to be removed, and wrote both down. The account went, and the page never heard.
+  await late.tab.evaluate('localStorage.setItem("ridgesong.account.halt", args)', JSON.stringify({ account: frank, marked: true, asked: true }));
+  await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:delete`, { method: 'POST', headers: { ...owner, 'content-type': 'application/json' }, body: JSON.stringify({ localId: frank }) });
+  // Hours pass: the token Firebase saved has run out. This writes to the row where Firebase keeps its session, which is the row the app reads.
+  const aged = await late.tab.evaluate(`return new Promise((resolve) => {
+    const opening = indexedDB.open('firebaseLocalStorageDb');
+    opening.onerror = () => resolve(null);
+    opening.onsuccess = () => {
+      const store = opening.result.transaction('firebaseLocalStorage', 'readwrite').objectStore('firebaseLocalStorage');
+      const all = store.getAll();
+      all.onsuccess = () => {
+        const row = all.result.find((each) => String(each.fbase_key).startsWith('firebase:authUser:'));
+        if (!row || row.value.uid !== args || typeof row.value.stsTokenManager?.refreshToken !== 'string') return resolve(null);
+        row.value.stsTokenManager.expirationTime = 1;
+        store.put(row).onsuccess = () => (opening.result.close(), resolve(row.fbase_key));
+      };
+    };
+  })`, frank);
+  // The token endpoint answers as Firebase documents it for a deleted user. The emulator's own answer is another, as `tests/sync/auth.emulator.ts` holds.
+  await late.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*securetoken.googleapis.com/v1/token*' }] });
+  let answering = true;
+  const refreshes = [];
+  const answered = (async () => {
+    const seen = new Set();
+    while (answering) {
+      const paused = late.tab.events.find((event) => event.method === 'Fetch.requestPaused' && !seen.has(event.params.requestId));
+      if (!paused) {
+        await sleep(30);
+        continue;
+      }
+      seen.add(paused.params.requestId);
+      const { requestId, request } = paused.params;
+      // The browser asks first whether it may send. That is let through to the emulator, which says yes.
+      if (request.method !== 'POST') await late.tab.send('Fetch.continueRequest', { requestId });
+      else {
+        refreshes.push(request.postData ?? '');
+        const body = Buffer.from(JSON.stringify({ error: { code: 400, message: 'USER_NOT_FOUND', errors: [{ message: 'USER_NOT_FOUND', domain: 'global', reason: 'invalid' }] } })).toString('base64');
+        await late.tab.send('Fetch.fulfillRequest', { requestId, responseCode: 400, responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'access-control-allow-origin', value: '*' }], body });
+      }
+    }
+  })();
+  await late.tab.send('Page.reload');
+  await until(() => late.has('#apple'), 'You, with nobody signed in', 30_000);
+  await sleep(600);
+  const after = {
+    key: await late.stored('ridgesong.account'),
+    note: await late.stored('ridgesong.account.halt'),
+    joined: await late.stored('ridgesong.sync'),
+    said: await late.text('#said'),
+    finish: await late.has('#finish'),
+    device: (await ids(late)).length,
+  };
+  answering = false;
+  await answered;
+  await late.tab.send('Fetch.disable');
+  note(
+    typeof aged === 'string' && refreshes.length >= 2 && refreshes.every((sent) => sent.startsWith('grant_type=refresh_token&refresh_token=')) && after.key === null && after.note === null && after.joined === '' && after.said === null && !after.finish && after.device === before.length,
+    "a later visit after a delete whose answer was lost, with the held token run out: Firebase drops its saved session as it starts, the app has read it first and asks the token endpoint, and on its word that there is no such user nobody is signed in, nothing says the account wasn't deleted, and the device is nobody's",
+    [`Firebase's saved row: ${aged}`, `refreshes asked of the token endpoint: ${refreshes.length}`, `after: ${JSON.stringify(after)}`],
+  );
+  await late.chrome.close();
 }
 
 const errors = [...phone.tab.errors, ...laptop.tab.errors, ...site.tab.errors, ...pair.flatMap((each) => each.tab.errors)];

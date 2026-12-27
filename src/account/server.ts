@@ -14,6 +14,13 @@ export interface Identity {
   readonly asks: boolean;
   /** The ID of the account signed in on this device, or `null`. */
   current(): string | null;
+  /**
+   * The account whose saved session this side dropped as it loaded, because the server said then that there is no such
+   * user, or `null`. Firebase asks about the session it saved as it starts, and drops one it can't renew before anything
+   * here can ask. So this is the server's word that an account is gone, for a page that opens with nobody signed in.
+   * Left out, a side that drops nobody as it loads.
+   */
+  goneAtStart?(): string | null;
   /** Calls `changed` whenever that changes: here, in another tab, or because the server ended it. Returns a function that stops it. */
   watch(changed: (account: string | null) => void): () => void;
   /** Shows the way in and resolves to the account's ID. Called inside a tap. */

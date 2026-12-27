@@ -266,9 +266,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
    * A page that opens on an account written down as marked says so from its first moment. The mark is never taken away,
    * so it is true for as long as the account stands, and the server is still asked whether it does. A page that loads
    * again on You is then never drawn as any other signed-in page first, and one that can't reach the server still says
-   * what is true.
+   * what is true. That holds for a page that came back as the account on a delete's mark too, before it has looked.
    */
-  let leaving: string | null = who !== null && unfinished === null && haltNow()?.account === who && haltNow()?.marked === true ? who : null;
+  let leaving: string | null = who !== null && haltNow()?.account === who && haltNow()?.marked === true ? who : null;
   /** Goes up whenever sync stops or the account changes, so a step that waited can tell it is out of date. */
   let turn = 0;
   /** Goes up each time somebody is taken up or leaves. The same account signed in again is another session. */
@@ -701,8 +701,12 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
         if (!run && !beginning() && leaving !== who) void begin();
         return;
       }
-      // The session is over with no word of why, and nobody to ask. It is not taken for an account that is gone.
-      if (current === null) parted(who);
+      if (current === null) {
+        // The server's side dropped their session as it loaded, on the server's word that there is no such user. That is an account that is gone.
+        if (loaded?.server.identity.goneAtStart?.() === who) return over('gone', { account: who, session });
+        // The session is over with no word of why, and nobody to ask. It is not taken for an account that is gone.
+        parted(who);
+      }
       await leave(news === 'loaded' && who === startupHint && current !== who);
     }
     if (signing || stopped) return;
@@ -784,7 +788,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
       if (!still()) return;
       const { identity } = got.server;
       // No session for them on this device: the delete reached the account itself, or they were signed out. Either way nobody is signed in here.
-      if (identity.current() !== was) return void (found = 'out');
+      // When the server's side dropped the session as it loaded, on the server's word that there is no such user, the account is gone.
+      if (identity.current() !== was) return void (found = identity.goneAtStart?.() === was ? 'gone' : 'out');
       const standing = await identity.confirm();
       // The account stands. Whether the delete got as far as marking it is the server's to say, unless the delete wrote that down itself.
       const marked = standing === 'stands' && ((haltNow()?.account === was && haltNow()?.marked === true) || (await got.server.marked(was)));
@@ -824,6 +829,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     // It stopped after. The account can only be finished deleting, and the page says so.
     if (found === 'marked') {
       keep(was);
+      waiting = null;
       await hold(was, session);
       return false;
     }
@@ -832,9 +838,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     const finished = found === 'gone' && did?.asked === true;
     if (finished) await device.clear(was).catch(() => {});
     // The session ended some other way, and the account may well stand. The device stays theirs, and the page says the delete didn't finish,
-    // with what the delete wrote down kept. So does a session that is no longer here, when the delete had marked the account and
-    // never asked for it to be removed: nothing but that asking ends a session, and only the server's word says an account is gone.
-    if (found === 'ended' || (found === 'out' && did?.marked && !did.asked)) halt({ account: was, ...(did?.marked ? { marked: true } : {}), ...(did?.asked ? { asked: true } : {}), left: true });
+    // with what the delete wrote down kept. So does a session that is no longer here, when the delete had marked the account, whether
+    // or not it had asked for it to be removed: with nobody to ask, only the server's word says an account is gone.
+    if (found === 'ended' || (found === 'out' && did?.marked)) halt({ account: was, ...(did?.marked ? { marked: true } : {}), ...(did?.asked ? { asked: true } : {}), left: true });
     else unhalt(was);
     if (readHint() === mark) keep(null);
     await leave(false);

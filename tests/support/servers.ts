@@ -34,6 +34,11 @@ export interface FakeServer extends Server {
    * this one, when it resolves. `erase`: an erase that reached the server waits for this before it deletes anything. `settled`: an erase that fails says its requests are still on their way until this resolves. `remove`: the answer to a delete that reached the server waits for this.
    */
   readonly hold: { push: Promise<void> | null; confirm: Promise<boolean> | null; erase: Promise<void> | null; settled: Promise<void> | null; remove: Promise<void> | null };
+  /**
+   * What happened as this side loaded. `gone`: the account whose saved session it dropped then, on the server's word
+   * that there is no such user, as Firebase does for a session it can't renew. A test sets it before the account looks.
+   */
+  readonly start: { gone: string | null };
   /** How many times each was called. */
   readonly calls: { signIn: number; confirm: number; again: number; revoke: number; marked: number };
   /** Signs this device in or out with no call from the account, as another tab on the same session does. */
@@ -86,6 +91,7 @@ export function world() {
     const fail: FakeServer['fail'] = { signIn: null, confirm: null, again: null, revoke: null, ended: false, remove: null, removeLate: false, erase: null, mark: null, markLate: false, marked: null, signOut: false };
     const calls = { signIn: 0, confirm: 0, again: 0, revoke: 0, marked: 0 };
     const hold: FakeServer['hold'] = { push: null, confirm: null, erase: null, settled: null, remove: null };
+    const start: FakeServer['start'] = { gone: null };
     const set = (next: string | null) => {
       if (next === current) return;
       current = next;
@@ -116,6 +122,7 @@ export function world() {
     return {
       fail,
       hold,
+      start,
       calls,
       set,
       fresh: () => set(kept.uid),
@@ -123,6 +130,7 @@ export function world() {
       identity: {
         asks: false,
         current: () => current,
+        goneAtStart: () => start.gone,
         watch(changed) {
           watchers.add(changed);
           // Like Firebase, it says who is signed in when the watch starts.

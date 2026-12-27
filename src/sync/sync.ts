@@ -46,8 +46,10 @@ export const PULL_PAGE = 500;
 export const SETTLE_MS = 60_000;
 /**
  * How long a step waits to be given the lock, in ms. A wait this long means the lock is not
- * coming: a tab was frozen while it held it, or the browser lost track of it. The step then
- * goes ahead without it, at the cost of an event sent twice.
+ * coming for now: another tab's step or delete is taking long, a tab was frozen while it held
+ * it, or the browser lost track of it. The step is then skipped and its work is left to the
+ * next one. It never goes ahead without the lock, since what it sent could land after a
+ * delete that another tab finished holding it.
  */
 export const LOCK_WAIT = 30_000;
 /** How many refusals one push looks into before it gives up. Finding one refused event among 400 takes about nine. */
@@ -74,7 +76,7 @@ export interface SyncOptions {
   readonly now: () => number;
   /** Web Locks, or `null` where the browser has none. */
   readonly locks?: SyncLocks | null;
-  /** How long a step waits to be given the lock before it goes ahead without it, in ms. Left out, `LOCK_WAIT`. */
+  /** How long a step waits to be given the lock before it is skipped, in ms. Left out, `LOCK_WAIT`. */
   readonly lockWait?: number;
   readonly pushBatch?: number;
   readonly pullPage?: number;
@@ -157,14 +159,14 @@ export function startSync(options: SyncOptions): Sync {
   /** Pulled but not saved in this sync. These IDs stay out of its pushes until a pull saves them. */
   const unsaved = new Set<string>();
 
-  /** Why the last pull, and the last push, didn't go through. A push that worked says nothing about a pull that didn't. */
-  const failed: { join: RemoteFailure | null; pull: RemoteFailure | null; push: RemoteFailure | null } = { join: null, pull: null, push: null };
+  /** Why the last pull, and the last push, didn't go through. A push that worked says nothing about a pull that didn't. `lock`: the last step was not given the device's lock, and did nothing. */
+  const failed: { lock: RemoteFailure | null; join: RemoteFailure | null; pull: RemoteFailure | null; push: RemoteFailure | null } = { lock: null, join: null, pull: null, push: null };
   let other = false;
   let stopped = false;
   let failure: SyncProblem | null = null;
   const listeners = new Set<() => void>();
   const tell = (again = false) => {
-    const next = other ? 'other-account' : (failed.join ?? failed.pull ?? failed.push);
+    const next = other ? 'other-account' : (failed.lock ?? failed.join ?? failed.pull ?? failed.push);
     if (stopped || (next === failure && !(again && next === 'refused'))) return;
     failure = next;
     for (const changed of [...listeners]) {
@@ -177,7 +179,7 @@ export function startSync(options: SyncOptions): Sync {
     }
   };
   /** `again`: the server refused something in this step. It is told though sync said `refused` already. */
-  const fail = (step: 'join' | 'pull' | 'push', next: RemoteFailure | null, again = false) => {
+  const fail = (step: 'lock' | 'join' | 'pull' | 'push', next: RemoteFailure | null, again = false) => {
     failed[step] = next;
     tell(again);
   };
@@ -478,6 +480,8 @@ export function startSync(options: SyncOptions): Sync {
     const pulling = asked || owed;
     try {
       live();
+      // This step has the lock, or the device has none. What a skipped one said is over, and the next word is this step's.
+      failed.lock = null;
       owed = pulling;
       const place = await join();
       live();
@@ -535,21 +539,33 @@ export function startSync(options: SyncOptions): Sync {
   let wanted: { pull: boolean } | null = null;
   /** Ends a wait for the lock, so `stop` isn't followed by a step that was still waiting its turn. */
   let halt: (() => void) | null = null;
-  /** `work` inside the lock, or without it when there is none, it is refused, or it doesn't come within `lockWait`. */
-  const turn = (work: () => Promise<boolean>): Promise<boolean> => {
+  /**
+   * A step that was not given the device's lock does nothing: no read and no write. Run without the lock, its push could
+   * still be on its way when another tab, holding the lock, finishes deleting the account, and land after. So it is
+   * skipped. Its pull is owed, what it would have sent stays on the device, and the next step makes both: the next
+   * change to the store, or the next sync asked for. Sync says `failed` meanwhile, so nobody takes a skipped sync
+   * for one that went through.
+   */
+  const skip = (pulling: boolean): boolean => {
+    owed = owed || pulling;
+    fail('lock', 'failed');
+    return true;
+  };
+  /** `work` inside the lock, or at once on a device with none. When the lock is refused, or doesn't come within `lockWait`, `work` is not run and `skipped` says so. */
+  const turn = (work: () => Promise<boolean>, skipped: () => boolean): Promise<boolean> => {
     if (!locks) return work();
     const held = locks;
     return new Promise<boolean>((resolve) => {
       let state: 'waiting' | 'running' | 'gave-up' = 'waiting';
-      const alone = () => {
+      const give = (stopping: boolean) => {
         if (state !== 'waiting') return;
         state = 'gave-up';
         clearTimeout(timer);
         halt = null;
-        void work().then(resolve);
+        resolve(stopping ? false : skipped());
       };
-      const timer = setTimeout(alone, lockWait);
-      halt = alone;
+      const timer = setTimeout(() => give(false), lockWait);
+      halt = () => give(true);
       try {
         held
           .request(SYNC_LOCK, async () => {
@@ -560,9 +576,9 @@ export function startSync(options: SyncOptions): Sync {
             // Held until the step is over.
             resolve(await work());
           })
-          .catch(alone);
+          .catch(() => give(false));
       } catch {
-        alone();
+        give(false);
       }
     });
   };
@@ -578,7 +594,7 @@ export function startSync(options: SyncOptions): Sync {
           const { pull: pulling } = wanted;
           wanted = null;
           // A step that may not go on ends here. A sync asked for while it ran still gets its own step: the device may be this account's again by then.
-          await turn(() => step(pulling));
+          await turn(() => step(pulling), () => skip(pulling));
         }
       } finally {
         running = null;
