@@ -3,7 +3,7 @@
  * its ridge and the button that plays its next lesson. A section that's finished is one
  * row, which unfolds to its ridge, its tune, and its lessons to play again. A section not
  * reached yet is a quiet row. The sections nobody has written yet are quiet rows at the end, and the first of them is the open card once everything before it
- * is finished. Under the list is a row of small links, About among them.
+ * is finished. A deploy preview puts small links to its check pages under the list.
  */
 import { cardRidge } from '../cards/ridge';
 import { sectionTune } from '../cards/section';

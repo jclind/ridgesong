@@ -1935,7 +1935,7 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
   .badge95 .notes93 .n:not(.on) { opacity: 0; }
 }
 
-/* The daily reminder, in the app. Its switch, the streak page's row over Continue, and About's page. */
+/* The daily reminder, in the app. Its switch, the streak page's row over Continue, and Settings' page. */
 .switch96 { flex: none; width: 56px; height: 34px; border-radius: 17px; background: #A9A89F; position: relative; padding: 0; transition: background-color .2s; }
 .switch96 i { position: absolute; top: 3px; left: 3px; width: 28px; height: 28px; border-radius: 14px; background: #FCFCF9; box-shadow: 0 1px 2px rgba(42, 42, 39, .3); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1); }
 .switch96[aria-checked="true"] { background: var(--ink); }

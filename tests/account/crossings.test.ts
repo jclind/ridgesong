@@ -241,7 +241,7 @@ describe('a tab that loads, a delete that syncs first, and a session already ove
     expect(browser.items.get(ACCOUNT_KEY)).toBe('~uid-alice');
     expect(sharedAuth.identity.current()).toBe('uid-alice');
 
-    // While Tab 1 is mid-erase, Tab 2 opens About -> Account (calling prepare() -> load()).
+    // While Tab 1 is mid-erase, Tab 2 opens You (calling prepare() -> load()).
     // Tab 2's settle('loaded') sees hint === null and current === 'uid-alice' and calls identity.signOut()!
     const tab2 = await openTab(w, { browser, storeOrigin, locks, sharedServer: sharedAuth });
     tab2.account.prepare();

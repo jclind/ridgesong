@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { policy, policyText } from '../src/privacy';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -65,8 +66,43 @@ describe('the built site', () => {
     for (const fact of ['Salamander Grand Piano V3', 'Alexander Holm', 'https://archive.org/details/SalamanderGrandPianoV3', 'Creative Commons Attribution 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'cut to its first 6 seconds']) {
       expect(script, fact).toContain(fact);
     }
-    // And the page has a route: the browser check follows home's link to it.
+    // And the page has a route: the browser check follows Settings' link to it.
     expect(script).toMatch(/name:\s*["'`]credits["'`]/);
+  });
+
+  it('has the privacy policy on a page of its own, whole with no script, every path relative', () => {
+    const page = readFileSync(path.join(out, 'privacy.html'), 'utf8');
+    expect(page).not.toContain('<!--policy-->');
+    expect(page).not.toMatch(/<script/);
+    // The policy on every path lets this page load its own sheet and typeface.
+    const headers = readFileSync(path.join(out, '_headers'), 'utf8');
+    expect(headers.startsWith('/*\n  Content-Security-Policy: ')).toBe(true);
+    expect(headers).toContain("style-src 'self' 'unsafe-inline';");
+    expect(headers).toContain("font-src 'self';");
+    // This build has no Firebase config, so its words are the ones with no accounts.
+    for (const line of policyText(policy(false)).split('\n')) expect(page.replace(/<[^>]+>/g, ''), line).toContain(line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+    const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? '').filter((ref) => !ref.startsWith('mailto:') && !ref.startsWith('https://'));
+    // Every link off the site is one a person follows. The page loads nothing from any of them.
+    expect(page).not.toMatch(/<(?:link|img|script|iframe)[^>]+(?:src|href)="https?:/);
+    // Its sheet, the icon, and the way back to the app, which is the folder the page is in.
+    expect(refs.length).toBe(3);
+    for (const ref of refs) expect(ref, ref).toMatch(/^\.\/(assets\/[\w-]+\.css|icons\/icon\.svg)?$/);
+    const sheet = refs.find((ref) => ref.endsWith('.css')) ?? '';
+    const css = readFileSync(path.join(out, sheet), 'utf8');
+    // The sheet carries the typeface by relative path and asks no other site for anything.
+    expect(css).toMatch(/url\(\.\/onest-latin-400-normal-[\w-]+\.woff2\)/);
+    expect(css.replace(/url\((['"])data:.*?\1\)/g, '')).not.toMatch(/https?:\/\//);
+    // The app has the same page, for inside the iOS app and for Settings' foot link.
+    const script = assets.filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
+    expect(script).toMatch(/name:\s*["'`]privacy["'`]/);
+    expect(script).toContain('What leaves your device');
+  });
+
+  it('asks no other site for anything: the only outside addresses in the build are links a person follows', () => {
+    const built = assets.filter((name) => /\.(js|css)$/.test(name)).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') + html;
+    const outside = new Set((built.match(/https?:\/\/[\w.-]+/g) ?? []).filter((address) => address !== 'http://www.w3.org'));
+    // The credits' sources, the policies of the companies the privacy policy names, and the site itself, which the app posts a report to.
+    expect([...outside].sort()).toEqual(['https://akismet.com', 'https://archive.org', 'https://creativecommons.org', 'https://firebase.google.com', 'https://github.com', 'https://ridgesong.jesselind.com', 'https://www.netlify.com']);
   });
 
   it('can be added to a home screen: a manifest and icons, every path relative', () => {
@@ -231,7 +267,7 @@ describe('the content policy a build writes', () => {
       else process.env['VITE_FIREBASE_CONFIG'] = before;
     }
     const scripts = readdirSync(path.join(out, 'assets')).filter((name) => name.endsWith('.js'));
-    return { headers: readFileSync(path.join(out, '_headers'), 'utf8'), names: scripts, code: scripts.map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') };
+    return { headers: readFileSync(path.join(out, '_headers'), 'utf8'), policy: readFileSync(path.join(out, 'privacy.html'), 'utf8'), names: scripts, code: scripts.map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') };
   };
   afterAll(() => {
     for (const out of outs) rmSync(out, { recursive: true, force: true });
@@ -255,6 +291,11 @@ describe('the content policy a build writes', () => {
     expect(wide.code).toContain('a-project.firebaseapp.com');
     expect(plain.names.some((name) => name.startsWith('apple'))).toBe(false);
     expect(plain.code).not.toContain('identitytoolkit.googleapis.com');
+    // The privacy policy follows: each build's page says what that build does.
+    expect(plain.policy).toContain('Ridgesong has no accounts.');
+    expect(plain.policy).not.toContain('Sign in with Apple');
+    expect(wide.policy).toContain('Signing in is with Sign in with Apple');
+    expect(wide.policy).not.toContain('Ridgesong has no accounts.');
   });
 
   it('stays strict, with no accounts, when the config is not one', async () => {

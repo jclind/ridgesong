@@ -30,8 +30,10 @@ describe('the slide between pages behind the You tab', () => {
     expect(slideBetween(YOU, SETTINGS)).toBe('on');
     expect(slideBetween(SETTINGS, BACKUP)).toBe('on');
     expect(slideBetween(SETTINGS, { name: 'credits' })).toBe('on');
+    expect(slideBetween(SETTINGS, { name: 'privacy' })).toBe('on');
     expect(slideBetween(BACKUP, SETTINGS)).toBe('back');
     expect(slideBetween({ name: 'credits' }, SETTINGS)).toBe('back');
+    expect(slideBetween({ name: 'privacy' }, SETTINGS)).toBe('back');
     expect(slideBetween(SETTINGS, YOU)).toBe('back');
   });
 
@@ -42,5 +44,7 @@ describe('the slide between pages behind the You tab', () => {
     expect(slideBetween({ name: 'settings', params: { page: 'signout' } }, YOU)).toBeNull();
     expect(slideBetween(BACKUP, { name: 'settings', params: { page: 'delete' } })).toBeNull();
     expect(slideBetween(YOU, YOU)).toBeNull();
+    expect(slideBetween(YOU, { name: 'privacy' })).toBeNull();
+    expect(slideBetween({ name: 'privacy' }, { name: 'credits' })).toBeNull();
   });
 });

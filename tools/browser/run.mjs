@@ -883,7 +883,13 @@ try {
     // Settings is rows over a small foot, and the code copied on its backup page restores it in a browser with nothing saved.
     await open('lesson-3-done', '#/settings', '.foot99');
     const settings = await a.evaluate(`return { title: document.querySelector('h1')?.textContent, rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join(), foot: [...document.querySelectorAll('.foot99 a')].map((link) => link.textContent + ' ' + link.getAttribute('href')).join(), build: document.querySelector('.foot99 span')?.textContent ?? '', account: document.body.textContent.includes('Sign out') };`);
-    note(settings.title === 'Settings' && settings.rows === 'Backup code' && settings.foot === 'Credits #/credits,Contact mailto:apps@jesselind.com' && /^Build \S+$/.test(settings.build) && !settings.account, 'Settings, in a build with no accounts and no reminder, is the backup code over the credits, the address, and the build, with nothing about an account', JSON.stringify(settings));
+    note(settings.title === 'Settings' && settings.rows === 'Backup code' && settings.foot === 'Privacy #/privacy,Credits #/credits,Contact mailto:apps@jesselind.com' && /^Build \S+$/.test(settings.build) && !settings.account, 'Settings, in a build with no accounts and no reminder, is the backup code over privacy, the credits, the address, and the build, with nothing about an account', JSON.stringify(settings));
+    await a.evaluate(`document.querySelector('#foot-privacy').click();`);
+    await until(() => a.evaluate('return Boolean(document.querySelector(".policy h1"))'), 'the privacy policy from Settings');
+    const privacy = await a.evaluate(`return { hash: location.hash, title: document.querySelector('.policy h1')?.textContent, words: document.querySelector('.policy')?.textContent ?? '' };`);
+    note(privacy.hash === '#/privacy' && privacy.title === 'Privacy' && privacy.words.includes('What leaves your device') && privacy.words.includes('You can give a name on the You page.'), 'Settings opens the privacy policy inside the app, with its words about the name', JSON.stringify(privacy));
+    await a.evaluate(`document.querySelector('.policy .back').click();`);
+    await until(() => a.evaluate('return location.hash === "#/settings" && Boolean(document.querySelector("#foot-privacy"))'), 'Settings after the privacy policy');
     await a.evaluate(`document.querySelector('.row79').click();`);
     await until(() => a.evaluate('return Boolean(document.querySelector("#copy"))'), 'the Copy button');
     // The code is made ahead of the tap. Give it a moment, as a learner reading the page does.

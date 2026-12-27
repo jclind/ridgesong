@@ -12,10 +12,10 @@ import { createFakeClock } from '../../src/dev/clocks';
 import { offerPage } from '../../src/lesson-end/offer';
 import { ASKS_AGAIN, LEAVING, UNDELETED, removeSaid } from '../../src/offer/words';
 import { esc } from '../../src/shell/parts';
-import { footMarkup, settingsMount } from '../../src/settings';
+import { settingsMount } from '../../src/settings';
 import { createHost } from '../../src/shell/host';
 import { LIVE_GAP, createLive } from '../../src/shell/live';
-import { createRouter } from '../../src/shell/router';
+import { addressOf, createRouter } from '../../src/shell/router';
 import type { RouterPage } from '../../src/shell/router';
 import { HOME, appRoute } from '../../src/shell/routes';
 import type { AppRoute } from '../../src/shell/routes';
@@ -577,11 +577,23 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     abort.abort();
   });
 
-  it('Settings foot links carry IDs so keepFocus preserves keyboard focus across redraws', () => {
-    const foot = footMarkup([{ label: 'Credits', href: '#/credits' }, { label: 'Contact', href: 'mailto:apps@jesselind.com' }], '4c1e9a7');
+  it('Settings links to Privacy, Credits, and Contact in order, with IDs to keep focus across redraws', () => {
+    const doc = new MiniDocument();
+    const el = new MiniElement('div', doc);
+    const clock = createFakeClock(NOW);
+    const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+    const { account } = fakeAccount({ status: 'unavailable' });
+    const host = createHost<AppRoute>({ home: HOME, el, nav: { go: () => {}, back: () => {}, href: addressOf }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+    host.show(settingsMount({ course: THEORY, build: '4c1e9a7', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true), privacy: addressOf({ name: 'privacy' }) }), { name: 'settings' });
+    const markup = el.children.map((child) => child.innerHTML).join('');
+    const foot = /<p class="foot99">.*?<\/p>/.exec(markup)?.[0] ?? '';
+    expect([...foot.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[2], match[1]])).toEqual([
+      ['Privacy', '#/privacy'], ['Credits', '#/credits'], ['Contact', 'mailto:apps@jesselind.com'],
+    ]);
     const footAnchors = [...foot.matchAll(/<a\b[^>]*>/g)].map((m) => m[0]);
     expect(footAnchors.length).toBeGreaterThan(0);
     for (const anchor of footAnchors) expect(anchor, anchor).toMatch(/\bid="[^"]+"/);
+    host.dispose();
   });
 
   it('You Report it link carries an ID and You does not rebuild DOM on a no-op 30s tick', () => {

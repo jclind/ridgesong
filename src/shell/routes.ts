@@ -11,6 +11,8 @@ export type CourseRoute = { readonly name: 'course' };
 /** The songbook: a card for every tune. It opens on a section's card when `section` names one, and on the newest otherwise. */
 export type SongbookRoute = { readonly name: 'songbook'; readonly params?: { readonly section?: string } };
 export type CreditsRoute = { readonly name: 'credits' };
+/** The privacy policy. `privacy.html` holds the same words on a page of its own. */
+export type PrivacyRoute = { readonly name: 'privacy' };
 /** You: the learner's streak, cards, and lessons, and the way to an account. The fourth tab. */
 export type YouRoute = { readonly name: 'you' };
 /**
@@ -64,11 +66,11 @@ export type StreakRoute = { readonly name: 'streak' };
  * what is saved, so an address that names another page is moved on to the right one.
  */
 export type FirstRoute = { readonly name: 'first'; readonly params?: { readonly page?: string } };
-export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | YouRoute | SettingsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | ReviewRoute | StreakRoute | FirstRoute;
+export type AppRoute = HomeRoute | CourseRoute | SongbookRoute | CreditsRoute | PrivacyRoute | YouRoute | SettingsRoute | SoundRoute | EdgeRoute | PartsRoute | LessonRoute | CheckpointEndRoute | LessonEndRoute | TestRoute | TestEndRoute | PracticeRoute | ReviewRoute | StreakRoute | FirstRoute;
 export type RouteName = AppRoute['name'];
 
-/** How far behind the You tab a page sits: You itself, Settings, then a page of Settings or the credits. Any other page is not behind it. */
-const behindYou = (route: AppRoute): number | null => (route.name === 'you' ? 0 : route.name === 'settings' ? (route.params?.page ? 2 : 1) : route.name === 'credits' ? 2 : null);
+/** How far behind the You tab a page sits: You itself, Settings, then a page of Settings, the credits, or privacy. Any other page is not behind it. */
+const behindYou = (route: AppRoute): number | null => (route.name === 'you' ? 0 : route.name === 'settings' ? (route.params?.page ? 2 : 1) : route.name === 'credits' || route.name === 'privacy' ? 2 : null);
 
 /**
  * The slide between two pages behind the You tab: `on` to one further in, `back` to one
@@ -85,7 +87,7 @@ export function slideBetween(from: AppRoute, to: AppRoute): 'on' | 'back' | null
 export const HOME: HomeRoute = { name: 'home' };
 
 /** Route names an address may use. A name outside this list shows home. */
-export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'you', 'settings', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak', 'first'];
+export const ROUTE_NAMES: readonly RouteName[] = ['home', 'course', 'songbook', 'credits', 'privacy', 'you', 'settings', 'sound', 'edge', 'parts', 'lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak', 'first'];
 
 export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as readonly string[]).includes(name);
 

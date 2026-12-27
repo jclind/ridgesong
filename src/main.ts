@@ -28,6 +28,7 @@ import type { Finished, TryEnded } from './lesson/next';
 import { lessonEndMount } from './lesson-end';
 import { practiceMount, testEndMount, testMount } from './mastery';
 import type { TestEnded } from './mastery';
+import { CONTACT, policy, privacyPage } from './privacy';
 import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
 import type { Screens, Shell } from './shell';
@@ -35,6 +36,7 @@ import { pageClock, webClockPage } from './shell/clock';
 import { sheetEdgeFor, startTopEdge, webStandalone } from './shell/edge';
 import { edgePage, webEdgeReadings } from './shell/edge-page';
 import { credits, plainPage } from './shell/pages';
+import { addressOf } from './shell/router';
 import { soundPage } from './sound/page';
 import { songbookMount } from './songbook';
 import { inShell, loadPiano, startAppSound, startSound } from './sound/web';
@@ -77,8 +79,6 @@ document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search)
 // Apple's logo on the button is a character of the system's font, which only an Apple device draws.
 document.documentElement.toggleAttribute(APPLE_LOGO_MARK, showsAppleLogo({ inApp, userAgent: window.navigator.userAgent }));
 const course = THEORY;
-/** Where a learner writes to. */
-const CONTACT = 'apps@jesselind.com';
 /** The site's one address. */
 const SITE = 'https://ridgesong.jesselind.com/';
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
@@ -119,8 +119,10 @@ let screens: Screens = {
   songbook: songbookMount({ course }),
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
+  // The policy's words follow the build: one with a Firebase config says what signing in sends.
+  privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),
   you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said }),
-  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', said }),
+  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', privacy: addressOf({ name: 'privacy' }), said }),
   sound: plainPage(() => soundPage(engine, BUILD)),
   edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
