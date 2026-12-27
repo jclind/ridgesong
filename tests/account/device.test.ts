@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { createAccount } from '../../src/account/session';
 import type { Server } from '../../src/account/server';
-import { ACCOUNT_KEY, heldAlone, pageLocks, webAccount } from '../../src/account/web';
+import { ACCOUNT_KEY, heldAlone, heldBehind, pageLocks } from '../../src/account/web';
 import type { Account, AccountSync } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import { STORAGE_KEY } from '../../src/core/storage';
@@ -16,6 +16,7 @@ import { startSync } from '../../src/sync';
 import { SYNC_DEVICE_KEY, forgetSyncMemory, webSyncDevice, webSyncMemory } from '../../src/sync/memory';
 import { SYNC_LOCK } from '../../src/sync/sync';
 import type { SyncLocks } from '../../src/sync/sync';
+import { openedAccount } from '../support/kit';
 import { fakeLocks, origin } from '../support/origin';
 import { world } from '../support/servers';
 
@@ -126,7 +127,7 @@ describe("the device's account record across visits, cleared storage, and tabs",
     const store1 = await visit1.openStore();
     store1.record('theory', answer);
     await store1.settled();
-    const alice = webAccount({ win: visit1.win, store: store1, server: () => Promise.resolve(w.server(() => 'alice')) });
+    const alice = openedAccount({ win: visit1.win, store: store1, server: () => Promise.resolve(w.server(() => 'alice')) });
     expect(await alice.signIn()).toEqual({ ok: true });
     await until(() => syncOf(alice) === 'ok', 'alice synced');
     expect(site.items.get(SYNC_DEVICE_KEY)).toBe('uid-alice');
@@ -138,7 +139,7 @@ describe("the device's account record across visits, cleared storage, and tabs",
     const store2 = await visit2.openStore();
     expect(store2.carried()).toHaveLength(1);
     const who = { name: 'bob' };
-    const account2 = webAccount({ win: visit2.win, store: store2, server: () => Promise.resolve(w.server(() => who.name)) });
+    const account2 = openedAccount({ win: visit2.win, store: store2, server: () => Promise.resolve(w.server(() => who.name)) });
     expect(account2.state()).toEqual({ status: 'signed-out' });
 
     // localStorage is cleared under the open page (with a storage event). Store writes Alice's progress back; webSyncDevice does not restore ridgesong.sync.
@@ -164,7 +165,7 @@ describe("the device's account record across visits, cleared storage, and tabs",
     const store1 = await visit1.openStore();
     store1.record('theory', answer);
     await store1.settled();
-    const alice = webAccount({ win: visit1.win, store: store1, server: () => Promise.resolve(w.server(() => 'alice')) });
+    const alice = openedAccount({ win: visit1.win, store: store1, server: () => Promise.resolve(w.server(() => 'alice')) });
     expect(await alice.signIn()).toEqual({ ok: true });
     await until(() => syncOf(alice) === 'ok', 'alice synced');
     await alice.signOut();
@@ -181,7 +182,7 @@ describe("the device's account record across visits, cleared storage, and tabs",
     const visit2 = site.openPage();
     const store2 = await visit2.openStore();
     expect(store2.carried()).toHaveLength(2);
-    const bob = webAccount({ win: visit2.win, store: store2, server: () => Promise.resolve(w.server(() => 'bob')) });
+    const bob = openedAccount({ win: visit2.win, store: store2, server: () => Promise.resolve(w.server(() => 'bob')) });
     expect(await bob.signIn()).toEqual({ ok: true });
     await rest();
     expect(w.held('uid-bob')).toEqual([]);
@@ -228,6 +229,7 @@ describe("the device's account record across visits, cleared storage, and tabs",
           Promise.resolve({
             start: (uid, remote) => startSync({ store, remote, account: uid, memory: webSyncMemory(() => storageObj, uid), device, now: () => NOW, locks }),
             alone: (work) => heldAlone(locks, SYNC_LOCK, 10_000, work),
+            behind: (work) => heldBehind(locks, SYNC_LOCK, 10_000, work),
           }),
         forget: (uid) => forgetSyncMemory(() => storageObj, uid),
         device,
@@ -284,7 +286,7 @@ describe("the device's account record across visits, cleared storage, and tabs",
     const laptopStore = await bobLaptop.openStore();
     const bobEvent = laptopStore.record('theory', answer);
     await laptopStore.settled();
-    const laptopAccount = webAccount({ win: bobLaptop.win, store: laptopStore, server: () => Promise.resolve(w.server(() => 'bob')) });
+    const laptopAccount = openedAccount({ win: bobLaptop.win, store: laptopStore, server: () => Promise.resolve(w.server(() => 'bob')) });
     await laptopAccount.signIn();
     await until(() => syncOf(laptopAccount) === 'ok', 'bob laptop synced');
 
@@ -336,6 +338,7 @@ describe("the device's account record across visits, cleared storage, and tabs",
           Promise.resolve({
             start: (uid, remote) => startSync({ store, remote, account: uid, memory: webSyncMemory(() => storageObj, uid), device, now: () => NOW, locks }),
             alone: (work) => heldAlone(locks, SYNC_LOCK, 10_000, work),
+            behind: (work) => heldBehind(locks, SYNC_LOCK, 10_000, work),
           }),
         forget: (uid) => forgetSyncMemory(() => storageObj, uid),
         device,
@@ -362,8 +365,9 @@ describe("the device's account record across visits, cleared storage, and tabs",
     const removing = tab1.account.remove();
     await pauseBeforeClear.arrived;
 
-    // Tab 2 opens now, with the delete's marker already set. It can't tell that marker from one a dead tab left, so a sign-in starts there.
+    // Tab 2 opens now, with the delete's mark still set. It comes back as Alice, looks, finds no session for her, and is signed out.
     const tab2 = await openTab({ who: 'bob' });
+    await until(() => tab2.account.state().status === 'signed-out', 'tab 2 signed out');
     // Before the record is looked at, Tab 2 signs in as Bob. Device is bare, so Bob joins, pulls Bob's event onto the device, and signs out.
     expect(await tab2.account.signIn()).toEqual({ ok: true });
     await until(() => syncOf(tab2.account) === 'ok', 'bob synced');

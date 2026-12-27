@@ -10,8 +10,10 @@
  * - `offline`: the server didn't answer. The next try may work.
  * - `trouble`: the server said no to something, or the device couldn't save. The next sync tries again.
  * - `asking`: this device's progress belongs to another account, and nothing syncs until the learner says it may join this one.
+ * - `leaving`: the account is marked as being deleted, and a delete of it didn't finish. Nothing syncs, and the account
+ *   can only be finished deleting, with `remove`.
  */
-export type AccountSync = 'starting' | 'ok' | 'offline' | 'trouble' | 'asking';
+export type AccountSync = 'starting' | 'ok' | 'offline' | 'trouble' | 'asking' | 'leaving';
 
 /**
  * A save to the account that has gone wrong for days: the server said no (`refused`) or the
@@ -26,7 +28,8 @@ export interface Lasting {
 export type AccountState =
   /** This build has no accounts. A screen draws nothing about them. */
   | { readonly status: 'unavailable' }
-  | { readonly status: 'signed-out' }
+  /** `undeleted` is there after a delete that didn't finish and left nobody signed in: the account was not known to be gone. It goes at the next sign-in. */
+  | { readonly status: 'signed-out'; readonly undeleted?: true }
   | { readonly status: 'signing-in' }
   /** `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown. */
   | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting };
@@ -50,6 +53,12 @@ export class AccountError extends Error {
  * store is the only writer of it, and sync only adds to it.
  */
 export interface Account {
+  /**
+   * True when deleting will show the way in once more first, so the page that asks can say
+   * so. False while that is not known: the server's side loads when a learner signs in or
+   * has before, and `prepare` loads it.
+   */
+  asksAgain(): boolean;
   /** What is known now. */
   state(): AccountState;
   /**
@@ -65,9 +74,11 @@ export interface Account {
   join(): Promise<void>;
   /**
    * Deletes the account and its events on the server, after the learner has proved once more
-   * who they are. Progress stays on this device. Call it from a tap. Never rejects.
+   * who they are. Progress stays on this device. Call it from a tap. Never rejects. Deleting is
+   * one way from the moment the account is marked on the server: one that fails after that
+   * leaves the account `leaving`, and calling this again finishes it.
    */
   remove(): Promise<AccountResult>;
-  /** Calls `changed` after the state changes. Returns a function that stops it. */
+  /** Calls `changed` after the state or `asksAgain()` changes. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

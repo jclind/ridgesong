@@ -209,8 +209,57 @@ describe('netlify.toml', () => {
     expect(toml).toMatch(/from\s*=\s*"\/\*"\s+to\s*=\s*"\/index\.html"\s+status\s*=\s*200/);
   });
 
-  it('lets scripts come only from the site', () => {
-    expect(toml).toMatch(/script-src 'self';/);
-    expect(toml).not.toMatch(/script-src[^;]*unsafe/);
+  it('leaves the content policy to the build, so there is one and never two', () => {
+    // A browser holds a page to every policy it is sent, so a second one here could only narrow the build's.
+    expect(toml).not.toMatch(/^\s*Content-Security-Policy\s*=/m);
+  });
+});
+
+describe('the content policy a build writes', () => {
+  const STRICT = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+  const outs: string[] = [];
+  const built = async (mode: string, config?: string) => {
+    const out = mkdtempSync(path.join(tmpdir(), `ridgesong-headers-${mode}-`));
+    outs.push(out);
+    const before = process.env['VITE_FIREBASE_CONFIG'];
+    if (config === undefined) delete process.env['VITE_FIREBASE_CONFIG'];
+    else process.env['VITE_FIREBASE_CONFIG'] = config;
+    try {
+      await build({ root, mode, logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+    } finally {
+      if (before === undefined) delete process.env['VITE_FIREBASE_CONFIG'];
+      else process.env['VITE_FIREBASE_CONFIG'] = before;
+    }
+    const scripts = readdirSync(path.join(out, 'assets')).filter((name) => name.endsWith('.js'));
+    return { headers: readFileSync(path.join(out, '_headers'), 'utf8'), names: scripts, code: scripts.map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') };
+  };
+  afterAll(() => {
+    for (const out of outs) rmSync(out, { recursive: true, force: true });
+  });
+
+  it('is the strict one, on every path, in a build with no Firebase config: the live site and a deploy preview alike', async () => {
+    for (const mode of ['production', 'preview']) expect((await built(mode)).headers, mode).toBe(`/*\n  Content-Security-Policy: ${STRICT}\n`);
+  });
+
+  it('widens only in a build with a config, which is also the only build that holds Sign in with Apple and Firebase', async () => {
+    const config = JSON.stringify({ apiKey: 'a-key', projectId: 'a-project', authDomain: 'a-project.firebaseapp.com' });
+    const [plain, wide] = [await built('production'), await built('production', config)];
+    expect(wide.headers).toContain("script-src 'self' https://apis.google.com;");
+    expect(wide.headers).toContain("connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com;");
+    expect(wide.headers).toContain('frame-src https://a-project.firebaseapp.com;');
+    expect(wide.headers.split('\n')).toHaveLength(3);
+    // The ways in and Firebase's side are files of their own, asked for only on signing in.
+    expect(wide.names.some((name) => /^apple-[\w-]+\.js$/.test(name) && !name.startsWith('apple-app-'))).toBe(true);
+    expect(wide.names.some((name) => name.startsWith('apple-app-'))).toBe(true);
+    expect(wide.code).toContain('identitytoolkit.googleapis.com');
+    expect(wide.code).toContain('a-project.firebaseapp.com');
+    expect(plain.names.some((name) => name.startsWith('apple'))).toBe(false);
+    expect(plain.code).not.toContain('identitytoolkit.googleapis.com');
+  });
+
+  it('stays strict, with no accounts, when the config is not one', async () => {
+    const odd = await built('production', 'not json');
+    expect(odd.headers).toBe(`/*\n  Content-Security-Policy: ${STRICT}\n`);
+    expect(odd.code).toContain('VITE_FIREBASE_CONFIG is not a Firebase config');
   });
 });

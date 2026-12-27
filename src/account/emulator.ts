@@ -8,7 +8,7 @@ import { connectAuthEmulator, OAuthProvider, reauthenticateWithCredential, signI
 import { connectFirestoreEmulator } from 'firebase/firestore/lite';
 import type { Server } from './server';
 import { firebaseServer } from './firebase';
-import type { Way } from './firebase';
+import type { FirebaseOptions, Way } from './firebase';
 
 /** The project the emulators run as. A name that starts with `demo-` never reaches a real project. */
 export const EMULATOR_PROJECT = 'demo-ridgesong';
@@ -24,14 +24,21 @@ export const emulatorWay = (who: () => string): Way => ({
   again: (user) => reauthenticateWithCredential(user, credential(who())),
 });
 
+const connect: NonNullable<FirebaseOptions['connect']> = (auth, db) => {
+  connectAuthEmulator(auth, AUTH_EMULATOR, { disableWarnings: true });
+  connectFirestoreEmulator(db, FIRESTORE_EMULATOR.host, FIRESTORE_EMULATOR.port);
+};
+
 export function emulatorServer(who: () => string, name?: string): Promise<Server> {
-  return firebaseServer({
-    config: { apiKey: 'demo', projectId: EMULATOR_PROJECT },
-    way: emulatorWay(who),
-    connect(auth, db) {
-      connectAuthEmulator(auth, AUTH_EMULATOR, { disableWarnings: true });
-      connectFirestoreEmulator(db, FIRESTORE_EMULATOR.host, FIRESTORE_EMULATOR.port);
-    },
-    ...(name ? { name } : {}),
-  });
+  return firebaseServer({ config: { apiKey: 'demo', projectId: EMULATOR_PROJECT }, way: emulatorWay(who), connect, ...(name ? { name } : {}) });
+}
+
+/**
+ * The site's own way in on the emulators: the window `apple.ts` opens, with a page of the
+ * Auth emulator's standing in for Apple's. It is how `npm run check:accounts` drives the
+ * real sign-in code in a browser. The sign-in domain is made up, and nothing asks it for anything.
+ */
+export async function emulatorWindowServer(): Promise<Server> {
+  const { appleWay } = await import('./apple');
+  return firebaseServer({ config: { apiKey: 'demo', projectId: EMULATOR_PROJECT, authDomain: `${EMULATOR_PROJECT}.firebaseapp.com` }, way: appleWay(), connect });
 }

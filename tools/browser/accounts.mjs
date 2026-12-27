@@ -19,11 +19,32 @@
  *    the device, and signs the second device out the next time it comes to the front.
  * 7. Another account that signs in on that device meets the question first, alone on the
  *    You page. No signs it out with nothing sent, and yes sends the device's progress to it.
+ * 8. The site's own Sign in with Apple, `src/account/apple.ts`, in the window it opens, with
+ *    a page of the Auth emulator's standing in for Apple's: the window asks for no scopes,
+ *    the delete page says the window will show once more, and deleting ends Apple's access
+ *    with the token that second window handed back. The emulator has no answer to that one
+ *    request, so the check answers it and reads what was sent. The page is served with the
+ *    Content-Security-Policy a build with a Firebase config gets, pointed at the emulators
+ *    where it names Firebase's own hosts, and nothing the page does is refused by it. This
+ *    step needs the internet: Firebase loads a script of Google's to hear from its window.
+ * 9. Two tabs of one browser, the second in the middle of a lesson. When the first signs in,
+ *    signs out, or deletes the account, the second loads again and starts from what is
+ *    saved: on the same question, with every answer kept, as whoever is signed in then.
+ * 10. A delete that stops after the account is marked, with the request that removes the
+ *    account dropped. The account stands, marked, with its events erased, You says the delete
+ *    didn't finish, nothing played after is sent, and Finish deleting ends it.
+ * 11. Before that, a device with nothing on it signs in to the marked account from the first
+ *    page's link. It lands on You, with the delete that didn't finish and its one button,
+ *    and not back on the first visit. Settings is a tap away, and signing out there works.
+ * 12. A browser with no Web Locks, on the check build, is as a build with no accounts: no
+ *    offer of one, no account rows, a backup code as the first page's only way back, and
+ *    none of Firebase loaded or asked.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
+import { contentPolicy } from '../headers.ts';
 import { learner } from './learner.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
 
@@ -70,10 +91,12 @@ for (const mode of ['production', 'check']) await build({ root, mode, logLevel: 
 const [live, check] = [await serve(path.join(out, 'production')), await serve(path.join(out, 'check'))];
 
 /** A device: a Chrome with its own profile, one tab, and every address that tab has asked for. */
-async function device(url) {
-  const chrome = await launchChrome();
+const device = async (url, before) => tabOf(await launchChrome(), url, before);
+/** A tab of `chrome`, which a second one shares its storage, its locks, and its session with. */
+async function tabOf(chrome, url, before) {
   const tab = await chrome.newTab('about:blank');
   await tab.send('Network.enable');
+  await before?.(tab);
   await tab.goto(url);
   const asked = () => tab.events.filter((event) => event.method === 'Network.requestWillBeSent').map((event) => event.params.request.url);
   const text = (selector) => tab.evaluate('return document.querySelector(args)?.textContent ?? null', selector);
@@ -92,9 +115,12 @@ async function device(url) {
   const signedIn = () => until(async () => (await has('.band98')) && !(await has('#apple')), 'the You page to be signed in', 20_000);
   /** The page comes back to the front, as far as the page can tell. */
   const wake = () => tab.evaluate('document.dispatchEvent(new Event("visibilitychange"))');
-  return { chrome, tab, asked, text, has, click, go, stored, keys, signedIn, wake, me: await learner(tab) };
+  /** How many times the tab has loaded a page. */
+  const loads = () => tab.events.filter((event) => event.method === 'Page.loadEventFired').length;
+  return { chrome, tab, asked, text, has, click, go, stored, keys, signedIn, wake, loads, me: await learner(tab) };
 }
-const firebaseAsked = (urls) => urls.filter((url) => url.includes(':9099') || url.includes(':8085') || /googleapis|firebase/.test(url));
+/** What was asked of Firebase or Google: the emulators, or a host of theirs. A file of the site's own is not, whatever its name. */
+const firebaseAsked = (urls) => urls.filter((url) => url.includes(':9099') || url.includes(':8085') || /google|firebase/.test(new URL(url).hostname));
 const ids = async (who) => (await who.me.events()).map((event) => event.id).sort();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -153,6 +179,9 @@ if (await phone.has('.newidea')) {
   await until(() => phone.has('.go12 #go:disabled'), 'question 1');
   await sleep(500);
 }
+/** How many requests the page has made to Firestore that write, and that read. A write is what the rules read the delete's mark for. */
+const asksOf = (who) => ({ writes: who.asked().filter((url) => url.includes(':8085') && url.includes(':commit')).length, reads: who.asked().filter((url) => url.includes(':8085') && !url.includes(':commit')).length });
+const asksBefore = asksOf(phone);
 const first = await phone.me.answer(true);
 const after = await until(async () => {
   const now = await ids(phone);
@@ -160,7 +189,8 @@ const after = await until(async () => {
 }, 'the answer to be saved');
 const answered = after.filter((id) => !played.includes(id));
 await until(async () => same(await held(alice), await ids(phone)), 'the answer to reach the server', 20_000);
-note(answered.length > 0, 'an answer given while signed in goes up by itself', `new events: ${answered.join(', ')}`);
+await sleep(500);
+note(answered.length > 0, 'an answer given while signed in goes up by itself', [`new events: ${answered.join(', ')}`, `requests to Firestore for it: ${asksOf(phone).writes - asksBefore.writes} that write, ${asksOf(phone).reads - asksBefore.reads} that read`]);
 
 // 4. A second device, with nothing on it: the app's first page links to the page that signs in.
 const laptop = await device(`${check.url}/?seed=fresh&server=emulator&apple=alice#/`);
@@ -248,12 +278,320 @@ await until(async () => (await laptop.tab.evaluate('return location.hash')) === 
   note(same(await held(bob), await ids(laptop)) && (await laptop.stored('ridgesong.sync')) === bob, "Yes joins the device to the account and sends the device's progress to it", `${(await held(bob)).length} events`);
 }
 
-const errors = [...phone.tab.errors, ...laptop.tab.errors];
+// 8. The site's own window, under the policy a build with a config is served with. Google's script host and every directive but two are
+// the real ones. Where the real policy names Firebase's hosts and the project's sign-in domain, this one names the emulators.
+const real = contentPolicy({ apiKey: 'demo', projectId: PROJECT, authDomain: `${PROJECT}.firebaseapp.com` });
+const policy = real.replace('https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com', `${AUTH} ${FIRESTORE}`).replace(`frame-src https://${PROJECT}.firebaseapp.com`, `frame-src ${AUTH}`);
+if (!policy.includes(`connect-src 'self' ${AUTH} ${FIRESTORE};`) || !policy.includes(`frame-src ${AUTH};`) || !policy.includes("script-src 'self' https://apis.google.com;")) throw new Error(`the policy is not the one this check knows: ${real}`);
+const guarded = await serve(path.join(out, 'check'), { 'content-security-policy': policy });
+/** Keeps whatever the policy refuses, from the page's first moment. */
+const refusals = (tab) => tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__refused = []; document.addEventListener("securitypolicyviolation", (event) => window.__refused.push(`${event.violatedDirective} ${event.blockedURI}`));' });
+const site = await device(`${guarded.url}/?seed=lesson-3-next&server=window#/you`, refusals);
+{
+  await until(() => site.has('#apple'), 'the button that signs in');
+  await sleep(800);
+  /** A click as a finger's, so the browser lets it open a window. */
+  const tap = (selector) => site.tab.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)}).click()`, userGesture: true });
+  const seen = new Set();
+  /** The sign-in window the page just opened, to read its address and press its buttons. */
+  const opened = async () => {
+    const target = await until(async () => (await site.chrome.send('Target.getTargets')).targetInfos.find((info) => info.type === 'page' && info.url.includes('/emulator/auth/handler') && !seen.has(info.targetId)), "the sign-in window, which needs Google's script from the internet", 30_000);
+    seen.add(target.targetId);
+    const { sessionId } = await site.chrome.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+    const run = async (expression) => (await site.chrome.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }, sessionId)).result.value;
+    const press = async (selector) => {
+      await until(() => run(`Boolean(document.querySelector(${JSON.stringify(selector)}))`), `${selector} in the sign-in window`, 20_000);
+      await run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    };
+    return { id: target.targetId, url: new URL(target.url), press, run };
+  };
+  const played = await ids(site);
+  await tap('#apple');
+  const first = await opened();
+  await first.press('.js-new-account');
+  // The emulator's page fills in somebody made up, and signs in only once it has. Its button may be drawn a moment before it listens.
+  await until(async () => {
+    await first.press('#autogen-button');
+    await sleep(300);
+    return first.run('Boolean(document.querySelector("#email-input")?.value)');
+  }, "the emulator's page to make somebody up");
+  const who = await first.run('document.querySelector("#email-input").value');
+  await first.press('#sign-in');
+  await until(async () => !(await site.chrome.send('Target.getTargets')).targetInfos.some((info) => info.targetId === first.id), 'the sign-in window to close', 30_000);
+  await site.signedIn();
+  const carol = await site.stored('ridgesong.account');
+  await until(async () => same(await held(carol), played), 'what was played to reach the server', 20_000);
+  note(first.url.searchParams.get('providerId') === 'apple.com' && !first.url.searchParams.get('scopes') && (await accounts()).includes(carol), "the site's own window signs in with Apple, asking for no scopes, and what was played goes up", `the window asked: ${[...first.url.searchParams.keys()].join(', ')}`);
+
+  await site.go('#/settings?page=delete');
+  const says = await until(() => site.text('#asks'), 'the delete page to say the window will show once more');
+  // The emulator has no answer to the request that ends Apple's access, so this answers it and keeps what was sent.
+  await site.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*accounts:revokeToken*' }] });
+  const from = site.tab.events.length;
+  let sent = null;
+  const answering = (async () => {
+    const answered = new Set();
+    while (!sent) {
+      const paused = await until(() => site.tab.events.slice(from).find((event) => event.method === 'Fetch.requestPaused' && !answered.has(event.params.requestId)), "the request that ends Apple's access", 60_000);
+      answered.add(paused.params.requestId);
+      // The browser asks first whether it may send it. The emulator answers that one itself.
+      if (paused.params.request.method !== 'POST') {
+        await site.tab.send('Fetch.continueRequest', { requestId: paused.params.requestId });
+        continue;
+      }
+      sent = { url: paused.params.request.url, body: JSON.parse(paused.params.request.postData ?? '{}') };
+      await site.tab.send('Fetch.fulfillRequest', { requestId: paused.params.requestId, responseCode: 200, responseHeaders: [{ name: 'Access-Control-Allow-Origin', value: '*' }, { name: 'Content-Type', value: 'application/json' }], body: Buffer.from('{}').toString('base64') });
+    }
+  })();
+  await tap('#delete');
+  const second = await opened();
+  // The learner the first window made up is listed, among the others. One press, once the window's page has loaded and listens, and the window closes.
+  const theirs = `[...document.querySelectorAll('.js-reuse-account')].find((item) => item.textContent.includes(${JSON.stringify(who)}))`;
+  await until(() => second.run(`document.readyState === "complete" && Boolean(${theirs})`), 'the second sign-in window to list the learner');
+  await sleep(500);
+  await second.run(`${theirs}.click()`);
+  await until(async () => !(await site.chrome.send('Target.getTargets')).targetInfos.some((info) => info.targetId === second.id), 'the second sign-in window to close', 30_000);
+  /** Says where the page stood, since a timeout alone says nothing. */
+  const stood = async (error) => {
+    console.log(`       the page: ${(await site.text('.screen'))?.slice(0, 300)}`);
+    console.log(`       asked last: ${site.asked().slice(-8).join(' | ')}`);
+    throw error;
+  };
+  await answering.catch(stood);
+  await until(async () => (await site.tab.evaluate('return location.hash')) === '#/you' && (await site.has('#apple')), 'You, with the account gone', 30_000).catch(stood);
+  await site.tab.send('Fetch.disable');
+  const refused = await site.tab.evaluate('return window.__refused ?? null');
+  note(Array.isArray(refused) && refused.length === 0, "nothing the page did, from loading to signing in to deleting, was refused by the policy a build with a config is served with", [`the policy: ${policy}`, ...(refused ?? ['the page kept no list'])]);
+  note(
+    says === 'Apple will ask you to sign in once more first.' && sent?.url.includes(':9099/') && sent.body.providerId === 'apple.com' && sent.body.tokenType === 'ACCESS_TOKEN' && typeof sent.body.token === 'string' && sent.body.token.length > 0 && typeof sent.body.idToken === 'string' && !(await accounts()).includes(carol) && same(await held(carol), []) && same(await ids(site), played),
+    "deleting says the window will show once more, shows it, ends Apple's access with the token it handed back, and removes the account and its events",
+    [`the page said: ${says}`, `sent: ${JSON.stringify({ ...sent?.body, idToken: sent?.body.idToken ? 'a session token' : undefined })}`],
+  );
+}
+
+// 9. Two tabs of one browser. What one does to the account, the other starts over on, from what is saved: it follows
+// nothing while it runs. The second tab is in the middle of a lesson each time, and loses no answer and no place.
+const pair = [];
+{
+  const one = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=carol#/you`);
+  await until(() => one.has('#apple'), 'the button that signs in');
+  // The second tab takes what the first one seeded, and names the same server and learner, which a tab keeps for itself.
+  const two = await tabOf(one.chrome, `${check.url}/?server=emulator&apple=carol#/`);
+  pair.push(one, two);
+  await until(() => two.tab.evaluate('const el = document.querySelector("#start"); return Boolean(el && !el.closest("[inert]") && getComputedStyle(el).opacity !== "0")'), 'home, in the second tab');
+  await sleep(600);
+  await two.me.press('#start');
+  await until(async () => (await two.tab.evaluate('return location.hash')).startsWith('#/lesson?'), 'the lesson, in the second tab', 20_000);
+  await sleep(700);
+  if (await two.has('.newidea')) {
+    await two.me.press('#go');
+    await until(() => two.has('.go12 #go:disabled'), 'question 1');
+    await sleep(500);
+  }
+  /** Answers the question on the screen and goes on, so the next one is showing with nothing answered on it. */
+  const play = async () => {
+    const before = (await ids(two)).length;
+    const ask = await two.me.answer(true);
+    await until(async () => (await ids(two)).length > before, 'the answer to be saved', 15_000);
+    await two.me.goOn(ask);
+    await until(async () => (await two.has('.prompt')) && !(await two.has('#sheet')), 'the next question');
+    await sleep(700);
+  };
+  /** Where the second tab is: its address, with the run in it, the question it asks, and what the device holds. */
+  const place = async () => ({ ...(await two.tab.evaluate('return { hash: location.hash, asks: document.querySelector(".prompt")?.textContent ?? null }')), held: await ids(two) });
+  /** Waits for the second tab to have loaded `more` times since `from`, and for its lesson to be back on the screen. */
+  const startedOver = async (from, more, what) => {
+    await until(() => two.loads() >= from + more, what, 30_000);
+    await until(() => two.has('.prompt'), 'the lesson, after the page loaded again', 20_000);
+    await sleep(900);
+  };
+  const said = (at) => JSON.stringify({ hash: at.hash, asks: at.asks, held: at.held.length });
+
+  // Signing in, in the first tab.
+  await play();
+  let [was, loaded] = [await place(), two.loads()];
+  await one.click('#apple');
+  await one.signedIn();
+  const carol = await one.stored('ridgesong.account');
+  await startedOver(loaded, 1, 'the second tab to start over on the sign-in');
+  let now = await place();
+  const signedIn = { same: same(was, now) && was.hash.includes('run=') && was.asks !== null, loads: two.loads() - loaded };
+  // The page that loaded is signed in: what it answers next goes up, with everything from before.
+  await play();
+  await until(async () => same(await held(carol), await ids(two)), 'an answer given after the page loaded again to reach the server', 20_000);
+  note(signedIn.same && signedIn.loads === 1, 'two tabs, signing in: the other tab loads again once, on the same question of the same lesson with every answer kept, and is signed in', [`it was at ${said(was)}`, `it is at ${said(now)}`, `loads: ${signedIn.loads}`]);
+
+  // Signing out, in the first tab.
+  [was, loaded] = [await place(), two.loads()];
+  await one.go('#/settings?page=signout');
+  await until(() => one.text('.lead79'), 'the page that asks');
+  await one.click('#signout');
+  await until(async () => (await one.tab.evaluate('return location.hash')) === '#/you' && (await one.has('#apple')), 'You, signed out');
+  await startedOver(loaded, 1, 'the second tab to start over on the sign-out');
+  now = await place();
+  const signedOut = { same: same(was, now), loads: two.loads() - loaded, hint: await two.stored('ridgesong.account') };
+  // The page that loaded has nobody signed in: what it answers next stays on the device.
+  const onServer = await held(carol);
+  await play();
+  await sleep(1500);
+  note(signedOut.same && signedOut.loads === 1 && signedOut.hint === null && same(await held(carol), onServer) && (await ids(two)).length > onServer.length, 'two tabs, signing out: the other tab loads again once, on the same question with every answer kept, and sends nothing more', [`it is at ${said(now)}`, `loads: ${signedOut.loads}`, `the server holds ${onServer.length}, the device ${(await ids(two)).length}`]);
+
+  // Deleting the account, in the first tab, once it has signed in again.
+  loaded = two.loads();
+  await one.click('#apple');
+  await one.signedIn();
+  await startedOver(loaded, 1, 'the second tab to start over on the second sign-in');
+  await until(async () => same(await held(carol), await ids(two)), 'what was answered while signed out to reach the server', 20_000);
+  [was, loaded] = [await place(), two.loads()];
+  await one.go('#/settings?page=delete');
+  await until(() => one.text('.lead79'), 'the page that asks');
+  await one.click('#delete');
+  await until(async () => (await one.tab.evaluate('return location.hash')) === '#/you' && (await one.has('#apple')), 'You, with the account gone', 30_000);
+  // Once for the delete's mark, and once for its end.
+  await startedOver(loaded, 2, 'the second tab to start over on the delete, twice');
+  now = await place();
+  const deleted = { same: same(was, now), loads: two.loads() - loaded, hint: await two.stored('ridgesong.account') };
+  await play();
+  await sleep(1500);
+  const left = { server: await held(carol), accounts: await accounts(), device: (await ids(two)).length };
+  await two.go('#/you');
+  await until(() => two.has('#apple'), 'You, in the second tab, with nobody signed in');
+  note(deleted.same && deleted.loads === 2 && deleted.hint === null && same(left.server, []) && !left.accounts.includes(carol) && left.device > was.held.length, 'two tabs, deleting the account: the other tab loads again for the delete and for its end, on the same question with every answer kept, and ends signed out with nothing put back on the server', [`it is at ${said(now)}`, `loads: ${deleted.loads}`, `the server holds ${left.server.length}, the device ${left.device}`]);
+  await one.chrome.close();
+}
+
+// 10. A delete that stops after the account is marked. There is no way back from the mark: the page says the delete
+// didn't finish, nothing is sent, and the one button finishes it.
+{
+  const tablet = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=dave#/you`);
+  pair.push(tablet);
+  await until(() => tablet.has('#apple'), 'the button that signs in');
+  await tablet.click('#apple');
+  await tablet.signedIn();
+  const dave = await tablet.stored('ridgesong.account');
+  const before = await ids(tablet);
+  await until(async () => same(await held(dave), before), 'what was played to reach the server', 20_000);
+  /** The mark of an account that is being deleted, read past the rules. */
+  const marked = async () => (await fetch(`${FIRESTORE}/v1/projects/${PROJECT}/databases/(default)/documents/leaving/${dave}`, { headers: owner })).status === 200;
+  // The request that removes the account gets no answer, as on a connection that drops just then. Everything before it goes through.
+  await tablet.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*accounts:delete*' }] });
+  let failing = true;
+  const dropped = (async () => {
+    const seen = new Set();
+    while (failing) {
+      const paused = tablet.tab.events.find((event) => event.method === 'Fetch.requestPaused' && !seen.has(event.params.requestId));
+      if (!paused) {
+        await sleep(50);
+        continue;
+      }
+      seen.add(paused.params.requestId);
+      // The browser asks first whether it may send. That is let through, and the request itself is dropped.
+      if (paused.params.request.method !== 'POST') await tablet.tab.send('Fetch.continueRequest', { requestId: paused.params.requestId });
+      else await tablet.tab.send('Fetch.failRequest', { requestId: paused.params.requestId, errorReason: 'ConnectionFailed' });
+    }
+  })();
+  await tablet.go('#/settings?page=delete');
+  await until(() => tablet.text('.lead79'), 'the page that asks');
+  await tablet.click('#delete');
+  const said = await until(() => tablet.text('#said'), 'the page to say the delete failed', 40_000);
+  await tablet.go('#/you');
+  await until(() => tablet.has('#finish'), "You, saying the delete didn't finish", 20_000);
+  const box = await tablet.tab.evaluate('return { line: document.querySelector(".warn99 p")?.textContent ?? null, button: document.querySelector("#finish")?.textContent ?? null, keep: document.body.textContent.includes("Keep my account"), dot: document.querySelector("#tab-you")?.getAttribute("aria-label") ?? null }');
+  // Something played now stays on the device: nothing syncs for an account that is marked.
+  await tablet.go('#/');
+  await until(() => tablet.tab.evaluate('const el = document.querySelector("#start"); return Boolean(el && !el.closest("[inert]") && getComputedStyle(el).opacity !== "0")'), 'home');
+  await sleep(600);
+  await tablet.me.press('#start');
+  await until(async () => (await tablet.tab.evaluate('return location.hash')).startsWith('#/lesson?'), 'the lesson', 20_000);
+  await sleep(700);
+  if (await tablet.has('.newidea')) {
+    await tablet.me.press('#go');
+    await until(() => tablet.has('.go12 #go:disabled'), 'question 1');
+    await sleep(500);
+  }
+  await tablet.me.answer(true);
+  await until(async () => (await ids(tablet)).length > before.length, 'the answer to be saved', 15_000);
+  await sleep(1500);
+  const stopped = { server: await held(dave), marked: await marked(), stands: (await accounts()).includes(dave), device: (await ids(tablet)).length };
+  note(
+    said === "Couldn't delete your account. Check your connection, then try again." && box.line === "Deleting your account didn't finish." && box.button === 'Finish deleting' && !box.keep && box.dot === "You. Deleting your account didn't finish" && same(stopped.server, []) && stopped.marked && stopped.stands && stopped.device > before.length,
+    "a delete that stops after the account is marked: the page says it couldn't delete, You says the delete didn't finish with one button, the account stands marked with its events erased, and nothing played after is sent",
+    [`the page said: ${said}`, `You said: ${JSON.stringify(box)}`, `after: ${JSON.stringify({ ...stopped, server: stopped.server.length })}`],
+  );
+  // 11. A device with nothing on it signs in to the marked account, from the first page's link.
+  {
+    const bare = await device(`${check.url}/?seed=fresh&server=emulator&apple=dave#/`);
+    pair.push(bare);
+    await until(() => bare.has('#have-code'), "the app's first page");
+    await bare.click('#have-code');
+    await until(() => bare.has('#apple'), 'the button that signs in');
+    await bare.click('#apple');
+    await until(() => bare.has('#finish'), "You, saying the delete didn't finish, on a device that has played nothing", 20_000);
+    await sleep(500);
+    const landed = await bare.tab.evaluate('return { hash: location.hash, line: document.querySelector(".warn99 p")?.textContent ?? null, button: document.querySelector("#finish")?.textContent ?? null, gear: Boolean(document.querySelector("#gear")), first: Boolean(document.querySelector("#have-code")) }');
+    const account = await bare.stored('ridgesong.account');
+    note(landed.hash === '#/you' && landed.line === "Deleting your account didn't finish." && landed.button === 'Finish deleting' && landed.gear && !landed.first && account === dave && (await ids(bare)).length === 0, "a device that has played nothing, signed in to the marked account from the first page, lands on You with the delete that didn't finish, and is not sent back to the first visit", `landed: ${JSON.stringify(landed)}`);
+    // The way out is there too: the gear, Settings, and its sign-out page.
+    await bare.click('#gear');
+    await until(() => bare.has('.foot99'), 'Settings');
+    const rows = await bare.tab.evaluate('return [...document.querySelectorAll(".row79 b")].map((row) => row.textContent)');
+    await bare.go('#/settings?page=signout');
+    await until(() => bare.text('.lead79'), 'the page that asks');
+    await bare.click('#signout');
+    await until(async () => (await bare.stored('ridgesong.account')) === null, 'nobody to be signed in', 20_000);
+    await until(() => bare.has('#have-code'), 'the first visit, for a learner who has played nothing and is signed out');
+    note(rows.includes('Sign out') && (await marked()) && (await accounts()).includes(dave), 'that device can sign out from Settings, which leaves the account as it was and the device on the first visit', `rows: ${rows.join(', ')}`);
+    await bare.chrome.close();
+  }
+  // The connection is back. Finish deleting removes the account, and the mark stays on the server.
+  failing = false;
+  await dropped;
+  await tablet.tab.send('Fetch.disable');
+  await tablet.go('#/you');
+  await until(() => tablet.has('#finish'), 'You again');
+  await tablet.click('#finish');
+  await until(() => tablet.has('#apple'), 'You, with the account gone', 40_000);
+  const done = { server: await held(dave), marked: await marked(), stands: (await accounts()).includes(dave), device: (await ids(tablet)).length, keys: await tablet.keys(), joined: await tablet.stored('ridgesong.sync') };
+  note(same(done.server, []) && done.marked && !done.stands && done.device === stopped.device && same(done.keys, ['ridgesong.sync']) && done.joined === '', 'Finish deleting removes the account, leaves its mark on the server and the progress on the device, and leaves the device joined to nobody', [`after: ${JSON.stringify({ ...done, server: done.server.length })}`]);
+  await tablet.chrome.close();
+}
+
+// 12. A browser with no Web Locks. Chrome has them, so the page is opened with them taken away.
+{
+  const without = (tab) => tab.send('Page.addScriptToEvaluateOnNewDocument', { source: 'delete Navigator.prototype.locks;' });
+  const old = await device(`${check.url}/?seed=lesson-3-next&server=emulator&apple=erin#/you`, without);
+  pair.push(old);
+  await until(() => old.has('.band98'), 'You');
+  await sleep(600);
+  const you = { locks: await old.tab.evaluate('return "locks" in navigator'), offered: await old.has('.dot99, #apple, .push99, .keep99') };
+  await old.go('#/settings');
+  await until(() => old.has('.foot99'), 'Settings');
+  const rows = await old.tab.evaluate('return [...document.querySelectorAll(".row79 b")].map((row) => row.textContent)');
+  await old.go('#/settings?page=delete');
+  await sleep(200);
+  const title = await old.text('.title79');
+  // The first page, for a learner with nothing saved: a backup code is the one way back.
+  await old.tab.goto(`${check.url}/?seed=fresh&server=emulator&apple=erin#/`);
+  await until(() => old.has('#have-code'), "the app's first page");
+  const back = await old.text('#have-code');
+  const asked = old.asked();
+  note(
+    !you.locks && !you.offered && !rows.includes('Sign out') && !rows.includes('Delete account') && title === 'Settings' && back === 'I have a backup code' && firebaseAsked(asked).length === 0 && !asked.some((url) => /emulator-|firestore-|sync-/.test(url)),
+    'a browser with no Web Locks is as a build with no accounts: no offer of one, no account rows, a backup code on the first page, and none of Firebase loaded or asked',
+    [`You: ${JSON.stringify(you)}`, `rows: ${rows.join(', ')}`, `the first page offers: ${back}`],
+  );
+  await old.chrome.close();
+}
+
+const errors = [...phone.tab.errors, ...laptop.tab.errors, ...site.tab.errors, ...pair.flatMap((each) => each.tab.errors)];
+
 note(errors.length === 0, 'no page threw', errors);
 await phone.chrome.close();
 await laptop.chrome.close();
+await site.chrome.close();
 await live.close();
 await check.close();
+await guarded.close();
 const failed = results.filter((result) => !result.ok);
 console.log(`\n${results.length - failed.length} of ${results.length} passed`);
 process.exit(failed.length > 0 ? 1 : 0);

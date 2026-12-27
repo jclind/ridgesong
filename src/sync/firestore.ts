@@ -7,7 +7,7 @@
  * full client holds a write until the network is back and its promise never settles, so sync
  * could not say it was offline. The device's own log is the queue here.
  */
-import { collection, doc, documentId, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, writeBatch } from 'firebase/firestore/lite';
+import { collection, doc, documentId, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, writeBatch } from 'firebase/firestore/lite';
 import type { Firestore, QueryConstraint } from 'firebase/firestore/lite';
 import { isLocalDate } from '../core/day';
 import type { CarriedEvent } from '../core/storage';
@@ -172,6 +172,34 @@ export function firestoreRemote(db: Firestore, uid: string, timeLimit = TIME_LIM
       return time ? time.toMillis() : null;
     },
   };
+}
+
+/** Where the mark of an account that is being deleted is kept: `leaving/{uid}`. */
+export const LEAVING = 'leaving';
+
+/** True when the account `uid` is marked as being deleted. Rejects with a `RemoteError`. */
+export async function isLeaving(db: Firestore, uid: string, timeLimit = TIME_LIMIT): Promise<boolean> {
+  try {
+    return (await limited(tracked(db, getDoc(doc(db, LEAVING, uid))), timeLimit)).exists();
+  } catch (error) {
+    throw new RemoteError(failureOf(error), error);
+  }
+}
+
+/**
+ * Marks the account `uid` as being deleted, which Delete account does before it erases anything. From then on the
+ * rules let nothing be added to the account's events, so a device that is still signed in, whose token is good for up
+ * to an hour, can put nothing back. The mark holds the server's time and nothing else, and is never changed or taken
+ * away: an account that is marked can only be finished deleting. One that is marked already is left as it is. The
+ * rules take a new mark only from a learner who signed in within the last five minutes. Rejects with a `RemoteError`.
+ */
+export async function markLeaving(db: Firestore, uid: string, timeLimit = TIME_LIMIT): Promise<void> {
+  if (await isLeaving(db, uid, timeLimit)) return;
+  try {
+    await limited(tracked(db, setDoc(doc(db, LEAVING, uid), { at: serverTimestamp() })), timeLimit);
+  } catch (error) {
+    throw new RemoteError(failureOf(error), error, requestsSettled(db));
+  }
 }
 
 /** How many documents one pass of `eraseEvents` deletes. A batch holds 500 at most. */

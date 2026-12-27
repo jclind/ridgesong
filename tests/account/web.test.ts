@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { heldAlone, pageLocks, webAccount } from '../../src/account/web';
+import { heldAlone, heldBehind, pageLocks, webAccount } from '../../src/account/web';
 import type { Account } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import type { Streams } from '../../src/store/codec';
 import type { SyncLocks, SyncOptions } from '../../src/sync/sync';
+import { openedAccount } from '../support/kit';
 import { fakeLocks, origin } from '../support/origin';
 import type { Origin } from '../support/origin';
 import { world } from '../support/servers';
@@ -73,7 +74,7 @@ describe('work that runs alone on the device', () => {
     expect(runs).toBe(0);
   });
 
-  it('runs at once where there is no lock to wait for: none in the browser, or one that can\'t be asked', async () => {
+  it("does not run when the lock can't be asked for: nothing says no other tab is partway through a step", async () => {
     let runs = 0;
     const work = () => Promise.resolve(++runs);
     const throws: SyncLocks = {
@@ -81,14 +82,43 @@ describe('work that runs alone on the device', () => {
         throw new Error('no locks here');
       },
     };
-    expect(await heldAlone(throws, 'x', 10_000, work)).toBe(1);
+    await expect(heldAlone(throws, 'x', 10_000, work)).rejects.toMatchObject({ why: 'failed' });
     const refuses: SyncLocks = { request: () => Promise.reject(new Error('refused')) };
-    expect(await heldAlone(refuses, 'x', 10_000, work)).toBe(2);
-    expect(await heldAlone(null, 'x', 10_000, work)).toBe(3);
+    await expect(heldAlone(refuses, 'x', 10_000, work)).rejects.toMatchObject({ why: 'failed' });
+    expect(runs).toBe(0);
   });
 
   it('hands on what the work rejects with', async () => {
     await expect(heldAlone(locks(), 'x', 10_000, () => Promise.reject(new Error('the erase failed')))).rejects.toThrow('the erase failed');
+  });
+});
+
+describe('work that runs only behind the lock, and can be tried again', () => {
+  it('says it ran once the work is over, and hands on what the work rejects with', async () => {
+    const log: string[] = [];
+    expect(await heldBehind(locks(), 'x', 10_000, () => Promise.resolve(void log.push('work')))).toBe('ran');
+    expect(log).toEqual(['work']);
+    await expect(heldBehind(locks(), 'x', 10_000, () => Promise.reject(new Error('the look failed')))).rejects.toThrow('the look failed');
+  });
+
+  it("says busy, with the work not run, when the lock is not given in time or can't be asked for", async () => {
+    let runs = 0;
+    const work = () => Promise.resolve(void ++runs);
+    let give: (() => void) | null = null;
+    const late: SyncLocks = { request: (_name, run) => new Promise((resolve) => (give = () => resolve(run()))) };
+    expect(await heldBehind(late, 'x', 10, work)).toBe('busy');
+    // Given late, after the wait was over: still not run.
+    (give as (() => void) | null)?.();
+    await tick();
+    const throws: SyncLocks = {
+      request() {
+        throw new Error('no locks here');
+      },
+    };
+    expect(await heldBehind(throws, 'x', 10_000, work)).toBe('busy');
+    const refuses: SyncLocks = { request: () => Promise.reject(new Error('refused')) };
+    expect(await heldBehind(refuses, 'x', 10_000, work)).toBe('busy');
+    expect(runs).toBe(0);
   });
 });
 
@@ -119,7 +149,10 @@ function page(items = new Map<string, string>(), { locks = true } = {}) {
       return result;
     },
   };
+  const loads = { again: 0 };
   const win = {
+    // Counts each time the page is asked to load again.
+    location: { reload: () => void (loads.again += 1) },
     localStorage: {
       getItem: (key: string) => items.get(key) ?? null,
       setItem: (key: string, text: string) => void items.set(key, text),
@@ -131,7 +164,15 @@ function page(items = new Map<string, string>(), { locks = true } = {}) {
     addEventListener: (type: string, listener: (event: unknown) => void) => void (heard.get(type) ?? heard.set(type, new Set()).get(type))?.add(listener),
     removeEventListener: (type: string, listener: (event: unknown) => void) => void heard.get(type)?.delete(listener),
   } as unknown as Window;
-  return { win, items, asked, tell: (event: Partial<StorageEvent>) => heard.get('storage')?.forEach((listener) => listener(event)) };
+  return {
+    win,
+    items,
+    asked,
+    loads,
+    tell: (event: Partial<StorageEvent>) => heard.get('storage')?.forEach((listener) => listener(event)),
+    /** The browser shows the page again: one it kept for Back and Forward when `kept`, or one it loaded. */
+    shown: (kept: boolean) => heard.get('pageshow')?.forEach((listener) => listener({ persisted: kept })),
+  };
 }
 
 /** The app's own files. `slow` makes each answer a moment late, as a file does beside `localStorage`. */
@@ -153,7 +194,7 @@ describe("the device's account, as the page wires it", () => {
     const store = await openStore();
     store.record('theory', answer);
     const first = page();
-    const alice = webAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')), files });
+    const alice = openedAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')), files });
     expect(await alice.signIn()).toEqual({ ok: true });
     await until(() => syncOf(alice) === 'ok', 'the first account syncs');
     expect(files.texts.get('ridgesong.sync')).toBe('uid-alice');
@@ -163,7 +204,7 @@ describe("the device's account, as the page wires it", () => {
     await alice.signOut();
     // iOS clears the web view's localStorage and keeps the files. Another learner signs in on the next visit.
     const second = page();
-    const bob = webAccount({ win: second.win, store, server: () => Promise.resolve(w.server(() => 'bob')), files });
+    const bob = openedAccount({ win: second.win, store, server: () => Promise.resolve(w.server(() => 'bob')), files });
     expect(await bob.signIn()).toEqual({ ok: true });
     await until(() => syncOf(bob) === 'asking', 'the second account is asked');
     expect(w.held('uid-bob')).toEqual([]);
@@ -176,35 +217,82 @@ describe("the device's account, as the page wires it", () => {
     expect(second.items.has('ridgesong.sync')).toBe(false);
   });
 
-  it('on the web is one record for the page, handed to every sync, that hears the window: a localStorage cleared under the page gets the account back at once', async () => {
+  it('on the web is one record for the page, handed to every sync, that hears the window: a localStorage cleared under the page gets the account back at once, before the page starts over', async () => {
     const w = world();
     const store = await openStore();
     store.record('theory', answer);
     const tab = page();
     const who = { name: 'alice' };
-    const account = webAccount({ win: tab.win, store, server: () => Promise.resolve(w.server(() => who.name)) });
+    const server = w.server(() => who.name);
+    const account = openedAccount({ win: tab.win, store, server: () => Promise.resolve(server) });
     expect(await account.signIn()).toEqual({ ok: true });
     await until(() => syncOf(account) === 'ok', 'the first account syncs');
     expect(tab.items.get('ridgesong.sync')).toBe('uid-alice');
-    // The browser clears the site's localStorage under the open page, and the page hears of it.
+    // Signed out and in again in the same page, the record is the same one.
+    await account.signOut();
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(account) === 'ok', 'the account syncs again');
+    expect(handed.length).toBeGreaterThan(1);
+    expect(new Set(handed.map((options) => options.device)).size).toBe(1);
+    // The browser clears the site's localStorage under the open page, and the page hears of it. The record is put back at once.
     tab.items.clear();
     tab.tell({ key: null });
     expect(tab.items.get('ridgesong.sync')).toBe('uid-alice');
-    // Whoever signs in next in this page is asked, by a sync handed the same record.
+    // The hint went with the rest, which is as if another tab had signed out: the page starts over, once.
+    expect(tab.loads.again).toBe(1);
+    // Whoever signs in next, in the page that loads, is asked: the record was back in storage before it loaded.
+    who.name = 'bob';
+    const next = openedAccount({ win: tab.win, store, server: () => Promise.resolve(server) });
+    expect(next.state()).toEqual({ status: 'signed-out' });
+    expect(await next.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(next) === 'asking', 'the second account is asked');
+    expect(w.held('uid-bob')).toEqual([]);
+  });
+
+  it('looks at the account again when the browser puts the page back from the ones it keeps for Back and Forward, where no other news reaches it', async () => {
+    const w = world();
+    const tab = page();
+    const server = w.server(() => 'alice');
+    const account = openedAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(account) === 'ok', 'the account syncs');
+    // The page as it is first shown says nothing new.
+    tab.shown(false);
+    expect(tab.loads.again).toBe(0);
+    // Another tab signed out while the page was kept aside. No storage event came, and the page is not told it is visible.
+    tab.items.delete('ridgesong.account');
+    tab.shown(true);
+    expect(tab.loads.again).toBe(1);
+  });
+
+  it('hears another tab join the device to an account, on the web, and starts over for it', async () => {
+    const w = world();
+    const store = await openStore();
+    store.record('theory', answer);
+    const tab = page();
+    const who = { name: 'alice' };
+    const server = w.server(() => who.name);
+    const account = openedAccount({ win: tab.win, store, server: () => Promise.resolve(server) });
+    expect(await account.signIn()).toEqual({ ok: true });
+    await until(() => syncOf(account) === 'ok', 'the first account syncs');
     await account.signOut();
     who.name = 'bob';
     expect(await account.signIn()).toEqual({ ok: true });
     await until(() => syncOf(account) === 'asking', 'the second account is asked');
-    expect(w.held('uid-bob')).toEqual([]);
-    expect(handed.length).toBeGreaterThan(1);
-    expect(new Set(handed.map((options) => options.device)).size).toBe(1);
+    // The learner said yes in another tab.
+    tab.items.set('ridgesong.sync', 'uid-bob');
+    tab.tell({ key: 'ridgesong.sync' });
+    expect(tab.loads.again).toBe(1);
+    // Other keys of the page's are no news of the account.
+    tab.tell({ key: 'ridgesong.progress' });
+    expect(tab.loads.again).toBe(1);
   });
 
   it("keeps a sign-out it could not finish under a key of its own, and the next page on that storage finishes it as it opens", async () => {
     const w = world();
     const tab = page();
     const server = w.server(() => 'alice');
-    const first = webAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
+    const first = openedAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
     expect(await first.signIn()).toEqual({ ok: true });
     server.fail.signOut = true;
     await first.signOut();
@@ -213,7 +301,7 @@ describe("the device's account, as the page wires it", () => {
     expect(tab.items.has('ridgesong.account')).toBe(false);
     expect(server.identity.current()).toBe('uid-alice');
     server.fail.signOut = false;
-    const next = webAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
+    const next = openedAccount({ win: tab.win, store: await openStore(), server: () => Promise.resolve(server) });
     await until(() => server.identity.current() === null, 'the session to be ended');
     await until(() => !tab.items.has('ridgesong.account.leaving'), 'nothing to be owed');
     expect(next.state()).toEqual({ status: 'signed-out' });
@@ -228,7 +316,7 @@ describe("the device's account, as the page wires it", () => {
       handed.length = 0;
       const store = await openStore();
       store.record('theory', answer);
-      const account = webAccount({ win: view.win, store, server: () => Promise.resolve(w.server(() => 'alice')), files: appFiles() });
+      const account = openedAccount({ win: view.win, store, server: () => Promise.resolve(w.server(() => 'alice')), files: appFiles() });
       expect(await account.signIn()).toEqual({ ok: true });
       await until(() => syncOf(account) === 'ok', 'it syncs');
       const locks = handed[0]?.locks;
@@ -247,20 +335,33 @@ describe("the device's account, as the page wires it", () => {
       expect(view.asked).toEqual([]);
       await account.signOut();
     }
-    // On the web the browser's lock manager is asked, and a browser with none goes without, as the contract says.
+    // On the web the browser's lock manager is asked.
     handed.length = 0;
     const full = page();
-    const next = webAccount({ win: full.win, store: await openStore(), server: () => Promise.resolve(w.server(() => 'alice')) });
+    const next = openedAccount({ win: full.win, store: await openStore(), server: () => Promise.resolve(w.server(() => 'alice')) });
     expect(await next.signIn()).toEqual({ ok: true });
     await until(() => syncOf(next) === 'ok', 'it syncs');
     expect(full.asked).toContain('ridgesong.sync');
     await next.signOut();
-    handed.length = 0;
-    const old = page(new Map(), { locks: false });
-    const web = webAccount({ win: old.win, store: await openStore(), server: () => Promise.resolve(w.server(() => 'alice')) });
-    expect(await web.signIn()).toEqual({ ok: true });
-    await until(() => syncOf(web) === 'ok', 'it syncs');
-    expect(handed[0]?.locks).toBeNull();
+  });
+
+  it('is not made at all in a browser with no Web Locks, which is then as a build with no accounts: nothing is read, and nothing of the server loads', async () => {
+    const w = world();
+    let loads = 0;
+    const server = () => Promise.resolve((loads += 1, w.server(() => 'alice')));
+    // A hint, a delete's mark, and a note from an earlier visit change nothing: there is no account to come back as.
+    for (const kept of [[], [['ridgesong.account', 'uid-alice']], [['ridgesong.account', '~uid-alice'], ['ridgesong.account.halt', JSON.stringify({ account: 'uid-alice', marked: true })]]] as const) {
+      const old = page(new Map(kept.map(([key, text]) => [key, text])), { locks: false });
+      const before = new Map(old.items);
+      expect(webAccount({ win: old.win, store: await openStore(), server })).toBeNull();
+      await tick();
+      expect(old.items).toEqual(before);
+    }
+    // A lock manager the browser won't hand over is no lock manager.
+    const blocked = page();
+    Object.defineProperty(blocked.win.navigator, 'locks', { get: () => { throw new Error('SecurityError'); } });
+    expect(webAccount({ win: blocked.win, store: await openStore(), server })).toBeNull();
+    expect(loads).toBe(0);
   });
 
   it('keeps one holder at a time for each name, in the order asked, and goes on after work that fails', async () => {
@@ -290,14 +391,14 @@ describe("whose progress a device holds, when the page can't see it", () => {
     const store = await storeOn(saved);
     store.record('theory', answer);
     const first = page();
-    const alice = webAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')) });
+    const alice = openedAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')) });
     expect(await alice.signIn()).toEqual({ ok: true });
     await until(() => syncOf(alice) === 'ok', 'the first account syncs');
     await alice.signOut();
     // A later visit, signed out: a new page on the same storage, with the saved progress.
     const next = page(first.items);
     const later = await storeOn(saved);
-    const bob = webAccount({ win: next.win, store: later, server: () => Promise.resolve(w.server(() => 'bob')) });
+    const bob = openedAccount({ win: next.win, store: later, server: () => Promise.resolve(w.server(() => 'bob')) });
     await tick();
     // The browser clears the site's data under it. The page still holds the progress, and saves it again at the next answer.
     next.items.clear();
@@ -315,7 +416,7 @@ describe("whose progress a device holds, when the page can't see it", () => {
     const first = page();
     const store = await storeOn(saved);
     store.record('theory', answer);
-    const alice = webAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')) });
+    const alice = openedAccount({ win: first.win, store, server: () => Promise.resolve(w.server(() => 'alice')) });
     expect(await alice.signIn()).toEqual({ ok: true });
     await until(() => syncOf(alice) === 'ok', 'the first account syncs');
     await alice.signOut();
@@ -337,7 +438,7 @@ describe("whose progress a device holds, when the page can't see it", () => {
     expect(first.items.get('ridgesong.sync')).toBe('uid-alice');
     // The next visit, and another learner.
     const next = page(first.items);
-    const bob = webAccount({ win: next.win, store: await storeOn(saved), server: () => Promise.resolve(w.server(() => 'bob')) });
+    const bob = openedAccount({ win: next.win, store: await storeOn(saved), server: () => Promise.resolve(w.server(() => 'bob')) });
     expect(await second(bob)).toEqual({ status: 'signed-in', id: 'uid-bob', sync: 'asking' });
     expect(w.held('uid-bob')).toEqual([]);
   });
@@ -371,7 +472,7 @@ describe("whose progress a device holds, when the page can't see it", () => {
     const hers = await storeOn(saved);
     const his = await storeOn(saved, { CompressionStream, DecompressionStream: Slow as unknown as typeof DecompressionStream });
     const first = page();
-    const alice = webAccount({ win: first.win, store: hers, server: () => Promise.resolve(w.server(() => 'alice')) });
+    const alice = openedAccount({ win: first.win, store: hers, server: () => Promise.resolve(w.server(() => 'alice')) });
     expect(await alice.signIn()).toEqual({ ok: true });
     await until(() => syncOf(alice) === 'ok', 'the first account syncs');
     hers.record('theory', answer);
@@ -382,7 +483,7 @@ describe("whose progress a device holds, when the page can't see it", () => {
     expect(his.carried()).toEqual([]);
     expect(his.problem()).toBeNull();
     const next = page(first.items);
-    const bob = webAccount({ win: next.win, store: his, server: () => Promise.resolve(w.server(() => 'bob')) });
+    const bob = openedAccount({ win: next.win, store: his, server: () => Promise.resolve(w.server(() => 'bob')) });
     expect(await bob.signIn()).toEqual({ ok: true });
     // Long enough for a device taken for bare to be joined.
     await new Promise((resolve) => setTimeout(resolve, 40));

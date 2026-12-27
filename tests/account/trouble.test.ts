@@ -5,6 +5,7 @@ import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
+import { lockKit } from '../support/kit';
 import { fakeLocks, origin } from '../support/origin';
 import { world } from '../support/servers';
 import type { World } from '../support/servers';
@@ -48,6 +49,7 @@ async function tab(w: World, opts: { keys?: Map<string, string>; store?: Store; 
             device: joined,
             now: () => NOW,
           }),
+        ...lockKit(),
       }),
     forget: (uid) => Promise.resolve(void keys.delete(`sync.${uid}`)),
     device: joined,
@@ -114,7 +116,7 @@ describe('the days a save went wrong, across a sign-out, a delete, and two tabs'
     await phone.account.signIn();
     await phone.synced();
 
-    // Push fails on 3 days, then delete runs while sync is refused (not offline/failed) so remove() proceeds without clearing trouble.
+    // Push is refused on 3 days. A delete stops there, before anything is marked: its last sync did not go through.
     w.events('uid-alice').fail('refused');
     for (const date of ['2026-12-01', '2026-12-02', '2026-12-03']) {
       phone.day.now = date;
@@ -124,6 +126,11 @@ describe('the days a save went wrong, across a sign-out, a delete, and two tabs'
     }
     expect(phone.keys.get('trouble')).toContain('uid-alice');
 
+    expect(await phone.account.remove()).toEqual({ ok: false, why: 'failed' });
+    expect(w.marked('uid-alice')).toBe(false);
+    expect(phone.keys.get('trouble')).toContain('uid-alice');
+    // The server takes the saves again, and the delete goes through, leaving nothing with the account's ID.
+    w.events('uid-alice').fail(null);
     const result = await phone.account.remove();
     expect(result).toEqual({ ok: true });
     expect(phone.keys.has('trouble')).toBe(false);

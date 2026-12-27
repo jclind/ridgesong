@@ -11,6 +11,9 @@ import type { AccountFailure, AccountState, Lasting } from '../core/account';
 import { aStreak, count } from './saved';
 import type { Saved } from './saved';
 
+/** What the delete page says when Apple will show the way in once more. */
+export const ASKS_AGAIN = 'Apple will ask you to sign in once more first.';
+
 /** Where progress is kept: a browser's storage, or the app on an iPhone. The app runs on no other device. */
 export type Place = 'browser' | 'phone';
 
@@ -87,3 +90,8 @@ export function removeSaid(why: AccountFailure): string | null {
   if (why === 'cancelled') return null;
   return why === 'offline' ? "Couldn't delete your account. Check your connection, then try again." : "Couldn't delete your account. Try again.";
 }
+/** What You says of an account that is marked as being deleted, whose delete didn't finish, and the one thing to do about it. */
+export const LEAVING = "Deleting your account didn't finish.";
+export const LEAVING_FINISH = 'Finish deleting';
+/** What You says by the button that signs in, after a delete that didn't finish and left nobody signed in. */
+export const UNDELETED = "Your account wasn't deleted. Sign in to finish deleting it.";

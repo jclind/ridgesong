@@ -92,7 +92,11 @@ export interface Sync {
   now(): Promise<void>;
   /** Why the last try didn't go through, or `null` when it did. */
   problem(): SyncProblem | null;
-  /** Calls `changed` when the problem changes. Returns a function that stops it. */
+  /**
+   * Calls `changed` when the problem changes, and again each time the server refuses a pull or a push while the
+   * problem is `refused` as before: why the server refuses can change while what sync says of it does not, and whoever
+   * listens looks into each one. Returns a function that stops it.
+   */
   subscribe(changed: () => void): () => void;
   /** Ends sync. A request already on its way finishes, and nothing is merged, sent, or kept after it. */
   stop(): void;
@@ -159,9 +163,9 @@ export function startSync(options: SyncOptions): Sync {
   let stopped = false;
   let failure: SyncProblem | null = null;
   const listeners = new Set<() => void>();
-  const tell = () => {
+  const tell = (again = false) => {
     const next = other ? 'other-account' : (failed.join ?? failed.pull ?? failed.push);
-    if (stopped || next === failure) return;
+    if (stopped || (next === failure && !(again && next === 'refused'))) return;
     failure = next;
     for (const changed of [...listeners]) {
       if (stopped) return;
@@ -172,9 +176,10 @@ export function startSync(options: SyncOptions): Sync {
       }
     }
   };
-  const fail = (step: 'join' | 'pull' | 'push', next: RemoteFailure | null) => {
+  /** `again`: the server refused something in this step. It is told though sync said `refused` already. */
+  const fail = (step: 'join' | 'pull' | 'push', next: RemoteFailure | null, again = false) => {
     failed[step] = next;
-    tell();
+    tell(again);
   };
 
   const live = () => {
@@ -371,9 +376,12 @@ export function startSync(options: SyncOptions): Sync {
    * step that pulls does this, so the entry's own syncs set the pace, and an answer's push never does.
    */
   let retried: number | null = null;
+  /** True when the server refused something in the push now running, or the last one that ran. */
+  let refusedNow = false;
   /** A clock set back says nothing of the time gone by, so the try is due. */
   const due = () => retried === null || now() < retried || now() - retried >= RETRY_MS;
   const push = async (split: boolean) => {
+    refusedNow = false;
     const carried = store.carried();
     const waiting = carried.filter(({ event: { id } }) => !known.sent.has(id) && !unsaved.has(id));
     const fresh = waiting.filter(({ event: { id } }) => !known.refused.has(id));
@@ -401,6 +409,7 @@ export function startSync(options: SyncOptions): Sync {
         await remote.push(list);
       } catch (error) {
         live();
+        if (failureOf(error) === 'refused') refusedNow = true;
         if (!split || failureOf(error) !== 'refused') throw error;
         refusals += 1;
         if (refusals > REFUSALS) throw error;
@@ -492,7 +501,7 @@ export function startSync(options: SyncOptions): Sync {
           live();
           if (error instanceof Away) throw error;
           owed = false;
-          fail('pull', failureOf(error));
+          fail('pull', failureOf(error), failureOf(error) === 'refused');
           // With the pull refused or offline, the push would be too: not this step's, and not the one a page it merged asked for.
           if (wanted && !wanted.pull) wanted = null;
           return true;
@@ -500,13 +509,13 @@ export function startSync(options: SyncOptions): Sync {
       }
       try {
         await push(pulling && !waiting);
-        fail('push', known.refused.size > 0 ? 'refused' : null);
+        fail('push', known.refused.size > 0 ? 'refused' : null, refusedNow);
       } catch (error) {
         live();
         if (error instanceof Away) throw error;
         // The server refuses a signed-out account and a bad event alike. A pull tells them apart: it reads, and sends nothing.
         if (failureOf(error) === 'refused' && !pulling && !waiting) wanted = { pull: true };
-        else fail('push', failureOf(error));
+        else fail('push', failureOf(error), failureOf(error) === 'refused');
       }
       return true;
     } catch (error) {

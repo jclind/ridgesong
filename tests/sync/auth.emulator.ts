@@ -9,11 +9,12 @@ import type { Socket } from 'node:net';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { connectAuthEmulator } from 'firebase/auth';
+import type { Auth } from 'firebase/auth';
 import { collection, getDocs } from 'firebase/firestore';
 import { connectFirestoreEmulator } from 'firebase/firestore/lite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AUTH_EMULATOR, EMULATOR_PROJECT, FIRESTORE_EMULATOR, emulatorServer, emulatorWay } from '../../src/account/emulator';
-import { firebaseServer } from '../../src/account/firebase';
+import { firebaseServer, goneByRefresh } from '../../src/account/firebase';
 import type { Server } from '../../src/account/server';
 import { createAccount } from '../../src/account/session';
 import type { AccountOptions } from '../../src/account/session';
@@ -24,6 +25,7 @@ import { createStore } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import type { SyncDevice, SyncMemory } from '../../src/sync';
 import { RemoteError } from '../../src/sync/remote';
+import { lockKit } from '../support/kit';
 import { fakeLocks, origin } from '../support/origin';
 
 let env: RulesTestEnvironment;
@@ -134,9 +136,11 @@ describe('an account on Firebase', () => {
     await expect(phone.identity.remove('somebody-else')).rejects.toMatchObject({ why: 'failed' });
     expect(phone.identity.current()).toBe(alice);
     await phone.identity.again(alice);
+    await phone.identity.revoke(alice);
     await phone.identity.remove(alice);
     expect(phone.identity.current()).toBeNull();
-    expect(await phone.identity.confirm()).toBe(false);
+    // With no session on the device there is nobody to ask about.
+    expect(await phone.identity.confirm()).toBe('ended');
     const again = await phone.identity.signIn();
     expect(again).not.toBe(alice);
   });
@@ -145,19 +149,47 @@ describe('an account on Firebase', () => {
     const [phone, laptop] = [await device('alice'), await device('alice')];
     const alice = await phone.identity.signIn();
     await laptop.identity.signIn();
-    expect(await laptop.identity.confirm()).toBe(true);
+    expect(await laptop.identity.confirm()).toBe('stands');
     await phone.identity.again(alice);
+    await phone.identity.revoke(alice);
     await phone.erase(alice);
     await phone.identity.remove(alice);
     // The laptop's token is still good for up to an hour, which is why sync asks before it starts and each time the page comes back.
     expect(laptop.identity.current()).toBe(alice);
     const seen: (string | null)[] = [];
     laptop.identity.watch((account) => seen.push(account));
-    expect(await laptop.identity.confirm()).toBe(false);
+    // The server is asked in its own words, and says there is no such user.
+    expect(await laptop.identity.confirm()).toBe('gone');
     expect(laptop.identity.current()).toBeNull();
     expect(seen.at(-1)).toBeNull();
     await refused(laptop.remote(alice).push([made('late')]));
     expect(await held(alice)).toEqual([]);
+  });
+
+  it('marks the account as being deleted with the sign-in the delete has just made, and from then on no device adds to it while any of them can finish the erase', async () => {
+    const [phone, laptop] = [await device('alice'), await device('alice')];
+    const alice = await laptop.identity.signIn();
+    await phone.identity.signIn();
+    await laptop.remote(alice).push([made('one')]);
+    expect(await phone.marked(alice)).toBe(false);
+    await phone.identity.again(alice);
+    await phone.identity.revoke(alice);
+    // The real token's sign-in time is what the rules read, and it is a moment old.
+    await phone.mark(alice);
+    expect(await laptop.marked(alice)).toBe(true);
+    // Neither device adds anything, and both still read.
+    await refused(laptop.remote(alice).push([made('late')]));
+    await refused(phone.remote(alice).push([made('late')]));
+    expect((await laptop.remote(alice).pull(null, 10)).map(({ event }) => event?.event.id)).toEqual(['one']);
+    // Marked already is no error, and the laptop can finish the erase the phone began.
+    await laptop.mark(alice);
+    await laptop.erase(alice);
+    expect(await held(alice)).toEqual([]);
+    await refused(laptop.remote(alice).push([made('after')]));
+    expect(await held(alice)).toEqual([]);
+    // Nobody marks, or looks for the mark of, an account that is not the one signed in.
+    await expect(phone.mark('somebody-else')).rejects.toMatchObject({ why: 'failed' });
+    await refused(phone.marked('somebody-else'));
   });
 
   it("can't ask whether the account stands when the server is out of reach, and says so", async () => {
@@ -187,12 +219,61 @@ describe('an account on Firebase', () => {
       },
     });
     const alice = await phone.identity.signIn();
-    expect(await phone.identity.confirm()).toBe(true);
+    expect(await phone.identity.confirm()).toBe('stands');
     for (const socket of sockets) socket.destroy();
     await new Promise((resolve) => door.close(resolve));
     await expect(phone.identity.confirm()).rejects.toMatchObject({ why: 'offline' });
     // Nothing was decided: the learner is still signed in.
     expect(phone.identity.current()).toBe(alice);
+  });
+});
+
+/**
+ * What the token endpoint says of a refresh token, which is how the app tells an account that is gone from a session
+ * that is over once the token a device holds has run out. Firebase documents `USER_NOT_FOUND` for a deleted user's
+ * refresh. The emulator does not give that answer: it forgets a deleted user's tokens, and says what it says of a
+ * token that never was. So the emulator shows the request, the shape of a refusal, and every answer that must not
+ * count as gone. That the real endpoint says `USER_NOT_FOUND` is unproven until the first real delete.
+ */
+describe("Firebase's token endpoint, asked about a refresh token on the emulator", () => {
+  const post = async (path: string, body: string, type = 'application/json', headers: Record<string, string> = {}) => {
+    const answer = await fetch(`${AUTH_EMULATOR}/${path}`, { method: 'POST', headers: { 'content-type': type, ...headers }, body });
+    return { status: answer.status, body: (await answer.json()) as Record<string, unknown> };
+  };
+  /** A learner signed in with no SDK, so the test holds the tokens itself. */
+  const signedIn = async (sub: string) => (await post('identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=demo', JSON.stringify({ postBody: `id_token=${encodeURIComponent(JSON.stringify({ sub }))}&providerId=apple.com`, requestUri: 'http://localhost', returnSecureToken: true }))).body as { idToken: string; refreshToken: string; localId: string };
+  const refresh = (token: string) => post('securetoken.googleapis.com/v1/token?key=demo', `grant_type=refresh_token&refresh_token=${encodeURIComponent(token)}`, 'application/x-www-form-urlencoded');
+  /** As much of Auth as the question reads: the key, the host, and where the emulator is. */
+  const auth = { config: { apiKey: 'demo', tokenApiHost: 'securetoken.googleapis.com' }, emulatorConfig: { protocol: 'http', host: '127.0.0.1', port: 9099 } } as unknown as Auth;
+  const code = (answer: { body: Record<string, unknown> }) => (answer.body.error as { message?: unknown } | undefined)?.message;
+
+  it('takes the request the app sends, and answers a user who stands with new tokens, which is no word that anybody is gone', async () => {
+    const live = await signedIn('live');
+    const answer = await refresh(live.refreshToken);
+    expect(answer.status).toBe(200);
+    expect(Object.keys(answer.body)).toEqual(expect.arrayContaining(['id_token', 'refresh_token']));
+    expect(await goneByRefresh(auth, live.refreshToken)).toBe(false);
+  });
+
+  it("refuses in the shape the app reads, with the code as the error's message, and none of what it says here counts as gone", async () => {
+    // A user who was deleted. The lookup, asked with the token still held, says there is no such user, in this same shape.
+    const gone = await signedIn('gone');
+    expect((await post('identitytoolkit.googleapis.com/v1/accounts:delete?key=demo', JSON.stringify({ idToken: gone.idToken }))).status).toBe(200);
+    const lookup = await post('identitytoolkit.googleapis.com/v1/accounts:lookup?key=demo', JSON.stringify({ idToken: gone.idToken }));
+    expect([lookup.status, code(lookup)]).toEqual([400, 'USER_NOT_FOUND']);
+    // The token endpoint is where the emulator and Firebase's documents part. Documented: USER_NOT_FOUND. The emulator: the
+    // answer it gives a token that never was. If this line ever fails, the emulator has caught up, and the app's reading can be proved here.
+    const deleted = await refresh(gone.refreshToken);
+    expect([deleted.status, code(deleted)]).toEqual([400, 'INVALID_REFRESH_TOKEN']);
+    expect(await goneByRefresh(auth, gone.refreshToken)).toBe(false);
+    // A user who is shut out stands, and so does one whose token is nonsense.
+    const off = await signedIn('off');
+    expect((await post(`identitytoolkit.googleapis.com/v1/projects/${EMULATOR_PROJECT}/accounts:update`, JSON.stringify({ localId: off.localId, disableUser: true }), 'application/json', { authorization: 'Bearer owner' })).status).toBe(200);
+    const shut = await refresh(off.refreshToken);
+    expect([shut.status, code(shut)]).toEqual([400, 'USER_DISABLED']);
+    expect(await goneByRefresh(auth, off.refreshToken)).toBe(false);
+    expect(code(await refresh('nonsense'))).toBe('INVALID_REFRESH_TOKEN');
+    expect(await goneByRefresh(auth, 'nonsense')).toBe(false);
   });
 });
 
@@ -214,7 +295,7 @@ async function learner(who: string) {
   const options: AccountOptions = {
     store,
     server: async () => (server ??= await device(who)),
-    sync: () => Promise.resolve({ start: (account, remote) => startSync({ store, remote, account, memory: memory(account), device: joined, now: () => Date.now() }) }),
+    sync: () => Promise.resolve({ start: (account, remote) => startSync({ store, remote, account, memory: memory(account), device: joined, now: () => Date.now() }), ...lockKit() }),
     forget: (account) => Promise.resolve(void keys.delete(`sync.${account}`)),
     device: joined,
     hint: { read: () => keys.get('hint') ?? null, write: (account) => void (account === null ? keys.delete('hint') : keys.set('hint', account)) },

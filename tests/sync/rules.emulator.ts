@@ -16,6 +16,10 @@ afterAll(() => env.cleanup());
 beforeEach(() => env.clearFirestore());
 
 const as = (uid: string | null): Firestore => (uid === null ? env.unauthenticatedContext() : env.authenticatedContext(uid, { firebase: { sign_in_provider: 'apple.com', identities: {} } })).firestore() as unknown as Firestore;
+/** A session of `uid` that signed in with Apple at `authTime`, in seconds, as a token says it. */
+const session = (uid: string, authTime: number): Firestore => env.authenticatedContext(uid, { auth_time: authTime, firebase: { sign_in_provider: 'apple.com', identities: {} } }).firestore() as unknown as Firestore;
+/** The mark of an account on its way out. */
+const mark = (db: Firestore, uid: string) => doc(db, 'leaving', uid);
 /** The day `days` from now, in UTC, as the rules count it: 20261223. */
 const day = (days = 0) => Number(new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10).replaceAll('-', ''));
 const event = (id: string) => JSON.stringify({ id, type: 'answer', day: '2026-12-23', at: 1 });
@@ -126,5 +130,70 @@ describe('the rules', () => {
     expect((await getDocs(collection(alice, 'learners', 'alice', 'events'))).docs.map((document) => document.id)).toEqual(['esecond']);
     // Nothing but an event is anyone's to delete.
     await assertFails(deleteDoc(doc(alice, 'learners', 'alice')));
+  });
+});
+
+describe('the mark of an account that is being deleted', () => {
+  /** A sign-in long ago, as on a device left signed in, and one a moment ago, as a delete has just made. In seconds, as a token says them. */
+  const now = () => Math.floor(Date.now() / 1000);
+  const [long, justNow] = [() => session('alice', now() - 86_400), () => session('alice', now() - 20)];
+  const leaving = () => ({ at: serverTimestamp() });
+
+  it('lets nothing be added to the account from then on, by any of its devices, and still lets them read and erase', async () => {
+    const [phone, laptop] = [long(), justNow()];
+    await assertSucceeds(setDoc(place(phone, 'alice'), good()));
+    await assertSucceeds(setDoc(mark(laptop, 'alice'), leaving()));
+    // No new event, no event sent again, and no name, from the device that deletes or any other.
+    for (const db of [phone, laptop, session('alice', now())]) {
+      await assertFails(setDoc(place(db, 'alice', 'elate'), good('late')));
+      await assertFails(setDoc(place(db, 'alice'), good()));
+      await assertFails(setDoc(place(db, 'alice', 'ename'), { c: 'learner', d: day(), e: JSON.stringify({ id: 'name', type: 'name', name: 'Sam', edit: 2, day: '2026-12-23', at: 1 }), t: serverTimestamp() }));
+    }
+    // Any of them reads what is there, which is how one finds what to erase, and erases it.
+    expect((await assertSucceeds(getDocs(collection(phone, 'learners', 'alice', 'events')))).docs.map((document) => document.id)).toEqual(['eabc']);
+    await assertSucceeds(getDoc(place(laptop, 'alice')));
+    await assertSucceeds(deleteDoc(place(phone, 'alice')));
+    expect((await getDocs(collection(laptop, 'learners', 'alice', 'events'))).empty).toBe(true);
+    // Bob is not touched by Alice's mark, and can't read hers or her events.
+    await assertSucceeds(setDoc(place(session('bob', now()), 'bob'), good()));
+    await assertFails(getDoc(mark(session('bob', now()), 'alice')));
+  });
+
+  it('is written only by the learner, with the server\'s time and nothing else, and only within five minutes of signing in', async () => {
+    for (const db of [session('bob', now()), as(null)]) await assertFails(setDoc(mark(db, 'alice'), leaving()));
+    // Not by a sign-in that is not Apple's, which the events are shut to as well.
+    await assertFails(setDoc(mark(env.authenticatedContext('alice', { auth_time: now() }).firestore() as unknown as Firestore, 'alice'), leaving()));
+    // Not by a device left signed in: it could not go on to delete the account, and would only shut it.
+    await assertFails(setDoc(mark(long(), 'alice'), leaving()));
+    await assertFails(setDoc(mark(session('alice', now() - 360), 'alice'), leaving()));
+    const laptop = justNow();
+    await assertFails(setDoc(mark(laptop, 'alice'), { at: Timestamp.fromMillis(Date.now() + 86_400_000) }));
+    await assertFails(setDoc(mark(laptop, 'alice'), {}));
+    await assertFails(setDoc(mark(laptop, 'alice'), { ...leaving(), name: 'Alice' }));
+    await assertFails(setDoc(mark(laptop, 'alice'), { ...leaving(), t: now() }));
+    await assertSucceeds(setDoc(mark(session('alice', now() - 240), 'alice'), leaving()));
+  });
+
+  it('is never changed and never taken away, by anybody: an account that is marked can only be finished deleting', async () => {
+    const laptop = justNow();
+    await assertSucceeds(setDoc(mark(laptop, 'alice'), leaving()));
+    // Not by the session that wrote it, a later one, an earlier one, or anybody else.
+    for (const db of [laptop, session('alice', now()), long(), session('bob', now()), as(null)]) {
+      await assertFails(deleteDoc(mark(db, 'alice')));
+      await assertFails(setDoc(mark(db, 'alice'), leaving()));
+      await assertFails(updateDoc(mark(db, 'alice'), { at: serverTimestamp() }));
+    }
+    await assertFails(setDoc(place(laptop, 'alice'), good()));
+    // The learner's own devices may look for it, old and new, and nobody may list the marks.
+    expect((await assertSucceeds(getDoc(mark(long(), 'alice')))).exists()).toBe(true);
+    expect((await assertSucceeds(getDoc(mark(session('bob', now()), 'bob')))).exists()).toBe(false);
+    for (const db of [laptop, session('bob', now()), as(null)]) await assertFails(getDocs(collection(db, 'leaving')));
+  });
+
+  it('holds for as long as it is there: no day comes when an account that is marked takes events again', async () => {
+    // Written as the server would have a month ago, past the rules, as nothing else can.
+    await env.withSecurityRulesDisabled((admin) => setDoc(doc(admin.firestore() as unknown as Firestore, 'leaving', 'alice'), { at: Timestamp.fromMillis(Date.now() - 30 * 86_400_000) }));
+    await assertFails(setDoc(place(justNow(), 'alice'), good()));
+    await assertFails(setDoc(place(long(), 'alice'), good()));
   });
 });

@@ -4,13 +4,14 @@
  * the push for an account, and the earned cards. A second account is asked
  * its question here, alone on the page, before it takes what the device holds.
  */
+import type { AccountState } from '../core/account';
 import type { Ctx, Mount } from '../core/controller';
 import type { Handoff } from '../core/handoff';
 import { typedName } from '../core/name';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf } from '../offer/saved';
-import { ASK_NO, ASK_YES, askLine, askTitle, offersAccount, onlyLine, problemLine, pushHead, reportHref } from '../offer/words';
+import { ASK_NO, ASK_YES, LEAVING, LEAVING_FINISH, UNDELETED, askLine, askTitle, offersAccount, onlyLine, placeOn, problemLine, pushHead, removeSaid, reportHref } from '../offer/words';
 import type { Place } from '../offer/words';
 import { esc, pill, round } from '../shell/parts';
 import type { AppRoute, YouRoute } from '../shell/routes';
@@ -31,15 +32,22 @@ export interface YouOptions {
 
 type YouCtx = Ctx<YouRoute, AppRoute>;
 
+/** True for an account that is marked as being deleted, whose delete didn't finish. */
+const unfinished = (state: AccountState): boolean => state.status === 'signed-in' && state.sync === 'leaving';
+
 export function youMount({ course, build, contact, place = 'browser', said }: YouOptions): Mount<YouRoute, AppRoute> {
   return (el, ctx: YouCtx) => {
-    /** True while a second account waits for its answer. The question is asked whatever else is true of the learner. */
-    const questioned = () => {
+    /**
+     * True while the account has something only this page can settle: a second account waits for its answer, or a delete
+     * didn't finish and the button that finishes it is here. Either is shown whatever else is true of the learner.
+     */
+    const held = () => {
       const state = ctx.account.state();
-      return state.status === 'signed-in' && state.sync === 'asking';
+      return state.status === 'signed-in' && (state.sync === 'asking' || state.sync === 'leaving');
     };
-    // A learner in the middle of the first visit has no tabs yet, unless there is a question to answer first.
-    if (!questioned() && toFirstVisit(ctx, course)) return () => {};
+    // A learner in the middle of the first visit has no tabs yet, unless the account holds them here first. A device that
+    // has played nothing can sign in to an account whose delete didn't finish, and this is where it finishes it or leaves.
+    if (!held() && toFirstVisit(ctx, course)) return () => {};
     const doc = el.ownerDocument;
     /** True while the name's field is open. The page is not drawn again under it: what is typed, the keyboard, and a letter half composed all stay. */
     let editing = false;
@@ -47,6 +55,9 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     let acting = false;
     let asking = false;
     let failed: string | null = null;
+    /** True while a tap on Finish deleting is at it, and what the last one said went wrong. */
+    let finishing = false;
+    let unfinishedSaid: string | null = null;
     /** What the page was last drawn from. Drawn again only when that has changed, so a look at the clock moves nothing and takes focus from nothing. */
     let drawn = '';
     /** What is under the name's row, as last drawn. */
@@ -100,9 +111,13 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       asking = false;
       const events = ctx.store.events(course.id);
       const today = ctx.store.today();
-      const push = offersAccount(state) ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${failed ? `<p class="said79 bad" id="said">${esc(failed)}</p>` : ''}</section>` : '';
+      // What a sign-in said went wrong, or with nothing from one, that a delete didn't finish and left nobody signed in.
+      const beside = failed ?? (state.status === 'signed-out' && state.undeleted ? UNDELETED : null);
+      const push = offersAccount(state) ? `<section class="push99" aria-label="Create an account"><div><h2>${esc(pushHead(saved))}</h2><p>${esc(onlyLine(place))}</p></div>${appleButton(signing || state.status === 'signing-in')}${beside ? `<p class="said79 bad" id="said">${esc(beside)}</p>` : ''}</section>` : '';
+      // An account that is marked as being deleted, whose delete didn't finish. It can only be finished, and the box is the way to.
+      const leaving = unfinished(state) ? `<div class="warn99" role="status"><p>${esc(LEAVING)}</p><div class="acts99"><button type="button" id="finish"${finishing ? ' disabled' : ''}>${esc(LEAVING_FINISH)}</button></div>${unfinishedSaid ? `<p class="said99" id="finish-said">${esc(unfinishedSaid)}</p>` : ''}</div>` : '';
       const problem = state.status === 'signed-in' && state.lasting ? `<div class="warn99" role="status"><p>${esc(problemLine(place))}</p><a id="report" href="${esc(reportHref(contact, state.lasting, build))}">Report it</a></div>` : '';
-      const under = `${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
+      const under = `${leaving}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
       const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}<div class="under98">${under}</div></div>`;
       // While the name's field is open it is left as it is, with what is typed, the keyboard, and a letter half composed. What is under it is
       // still drawn, so a sign-in tapped meanwhile shows how it went. The row itself, the top row, and the tab bar wait for the field to close.
@@ -142,6 +157,27 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
         const input = el.querySelector<HTMLInputElement>('#name-field');
         input?.focus();
         input?.select();
+        return;
+      }
+      if (target?.closest('#finish')) {
+        if (finishing) return;
+        // Inside the tap: finishing shows the way in once more, and a browser opens that only from a tap that waited for nothing.
+        const removing = ctx.account.remove();
+        finishing = true;
+        unfinishedSaid = null;
+        redraw();
+        void removing.then((result) => {
+          if (ctx.signal.aborted) return;
+          finishing = false;
+          const now = ctx.account.state();
+          // What went wrong is said under the button, so only while the button is there to try again.
+          unfinishedSaid = !result.ok && unfinished(now) ? removeSaid(result.why) : null;
+          if (result.ok) ctx.live.say(`Account deleted. Your progress is still ${placeOn(place)}.`);
+          // The session ended with the delete unfinished. Nobody is signed in, and the page says so by the button that signs in.
+          else if (now.status === 'signed-out' && now.undeleted) ctx.live.say(UNDELETED);
+          else if (unfinishedSaid) ctx.live.say(unfinishedSaid, 'assertive');
+          redraw();
+        });
         return;
       }
       const join = target?.closest('#join');
@@ -194,6 +230,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
     const stopAccount = ctx.account.subscribe(() => {
       // What a sign-in said went wrong is about that try. Once the account has moved on, it is said no more.
       if (!offersAccount(ctx.account.state())) failed = null;
+      // The same for a try at finishing a delete, once the account is no longer one to finish deleting.
+      if (!unfinished(ctx.account.state())) unfinishedSaid = null;
       redraw();
     });
     // What the page before left to say: a sign-out or a delete ends here, and its own words went with it.

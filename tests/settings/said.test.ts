@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ASKS_AGAIN } from '../../src/offer/words';
 import { savedSaid } from '../../src/offer/saved';
 import { KEEP, bringSaid, confirmMarkup, footMarkup, restoreSaid, rowMarkup } from '../../src/settings';
 import { automaticSaid, reminderValue } from '../../src/settings/reminder';
@@ -78,6 +79,12 @@ describe("Settings' rows, foot, and the pages that ask once", () => {
   it('asks once with a title, what the tap leaves and takes, and room for two buttons, and says what went wrong under them', () => {
     expect(confirmMarkup({ title: 'Sign out?', line: 'It stays.' })).toBe('<h1 class="title79">Sign out?</h1><p class="lead79">It stays.</p><div class="two99"></div>');
     expect(confirmMarkup({ title: 'Delete your account?', line: 'It goes.', said: 'It failed.' })).toContain('<div class="two99"></div><p class="said79 bad" id="said">It failed.</p>');
+  });
+
+  it('puts a note right after the first paragraph only when one is given, and escapes it', () => {
+    expect(confirmMarkup({ title: 'Delete?', line: 'It goes.' })).not.toContain('id="asks"');
+    expect(confirmMarkup({ title: 'Delete?', line: 'It goes.', note: ASKS_AGAIN })).toContain(`<p class="lead79">It goes.</p><p class="lead79" id="asks">${ASKS_AGAIN}</p><div class="two99">`);
+    expect(confirmMarkup({ title: 'Delete?', line: 'It goes.', note: '<once & more>' })).toContain('&lt;once &amp; more&gt;');
   });
 
   it('says where a copied code goes back in, on the same page', () => {

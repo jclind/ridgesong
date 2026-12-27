@@ -1,0 +1,7 @@
+// The team that signs the app is read from a file git ignores, so its ID never enters
+// this repo. To sign for a phone, make Signing.local.xcconfig beside this file with one line:
+//
+//   DEVELOPMENT_TEAM = <the team's ID>
+//
+// A build for the simulator needs no team, and builds without that file.
+#include? "Signing.local.xcconfig"

@@ -22,8 +22,8 @@ describe('the sync folder', () => {
     }
   });
 
-  it('is the only code that imports Firebase, with the two files of the account that sign a learner in', () => {
-    const account = [join('src', 'account', 'firebase.ts'), join('src', 'account', 'emulator.ts')];
+  it("is the only code that imports Firebase, with the account's own side of it and its three ways in", () => {
+    const account = ['firebase.ts', 'apple.ts', 'apple-app.ts', 'emulator.ts'].map((name) => join('src', 'account', name));
     for (const file of sources()) {
       if (file.startsWith(FOLDER) || account.includes(file)) continue;
       for (const path of importsIn(readFileSync(file, 'utf8'))) expect(path.startsWith('firebase') || path.startsWith('@firebase'), `${file} imports ${path}`).toBe(false);
