@@ -8,24 +8,6 @@
  * `tests/privacy.test.ts` holds the claims a test can check.
  */
 
-/**
- * Turn this on, and change `UPDATED`, in the pull request that turns accounts on for the
- * live site. A build can have accounts before the live site does.
- *
- * What the words say with it on, which that pull request has to make true:
- * - Signing in is Sign in with Apple, on You, and no progress is sent before it.
- * - It asks Apple for no name and no email address.
- * - In Safari and in a phone's browser, a page with the sign-in button loads Google's script and
- *   the sign-in address's frame before a tap, with no learner details or progress.
- * - The account is on Firebase Authentication, and the events on Cloud Firestore in the
- *   United States, with the name if given, readable only by their own account.
- * - Signing out leaves progress on the device and on the server.
- * - Delete account, in Settings, removes the account and its events, the name among them,
- *   and ends access to Apple. A record of the deletion and its time stays, with no name
- *   or progress, and Google clears the rest from backups within about six months.
- */
-export const ACCOUNTS_ON = false;
-
 /** The day the words last changed. */
 export const UPDATED = 'December 23, 2026';
 
@@ -67,8 +49,26 @@ const NETLIFY: PolicyLink = { text: "Netlify's privacy policy", href: 'https://w
 const AKISMET: PolicyLink = { text: "Akismet's privacy policy", href: 'https://akismet.com/privacy/' };
 const FIREBASE: PolicyLink = { text: "Google's page on privacy in Firebase", href: 'https://firebase.google.com/support/privacy' };
 
-/** The policy. `accounts` is whether the app offers signing in. */
-export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
+/**
+ * The policy. `accounts` is whether the build has accounts, which is whether it was built
+ * with a Firebase config. The entry and the build each hand it that fact, so no page says
+ * there are no accounts where there is a way to sign in, and none describes signing in
+ * where there is none. The live site's words change on the day its build gets a config:
+ * set `UPDATED` to that day.
+ *
+ * What the words say with accounts, which the code has to keep true:
+ * - Signing in is Sign in with Apple, on You, and no progress is sent before it.
+ * - It asks Apple for no name and no email address.
+ * - In Safari and in a phone's browser, a page with the sign-in button loads Google's script and
+ *   the sign-in address's frame before a tap, with no learner details or progress.
+ * - The account is on Firebase Authentication, and the events on Cloud Firestore in the
+ *   United States, with the name if given, readable only by their own account.
+ * - Signing out leaves progress on the device and on the server.
+ * - Delete account, in Settings, removes the account and its events, the name among them,
+ *   and ends access to Apple. A record of the deletion and its time stays, with no name
+ *   or progress, and Google clears the rest from backups within about six months.
+ */
+export function policy(accounts: boolean): Policy {
   return {
     updated: UPDATED,
     lead: accounts
@@ -174,7 +174,7 @@ export function policy(accounts: boolean = ACCOUNTS_ON): Policy {
 const pieces = (words: Words): readonly (string | PolicyLink)[] => (typeof words === 'string' ? [words] : words);
 
 /** Every word of a policy as one text, for a test and for a search. */
-export function policyText(from: Policy = policy()): string {
+export function policyText(from: Policy): string {
   const said = (words: Words) => pieces(words).map((piece) => (typeof piece === 'string' ? piece : piece.text)).join('');
   return [
     from.lead,
@@ -192,7 +192,7 @@ const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').
  * `<!--policy-->`, and the page inside the app is made of the same text. A link to another
  * site opens outside the app.
  */
-export function policyHtml(from: Policy = policy()): string {
+export function policyHtml(from: Policy): string {
   const fill = (words: Words) =>
     pieces(words)
       .map((piece) => (typeof piece === 'string' ? esc(piece) : `<a href="${esc(piece.href)}"${outside(piece.href) ? ' target="_blank" rel="noopener noreferrer"' : ''}>${esc(piece.text)}</a>`))
@@ -213,7 +213,7 @@ export function policyHtml(from: Policy = policy()): string {
 }
 
 /** The Privacy page inside the app: the same text, under a Back link. */
-export function privacyPage(from: Policy = policy()): HTMLElement {
+export function privacyPage(from: Policy): HTMLElement {
   const page = document.createElement('div');
   page.className = 'page policy';
   page.innerHTML = `<a class="back" href="#">Back</a>${policyHtml(from)}`;

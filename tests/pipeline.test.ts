@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { policyText } from '../src/privacy';
+import { policy, policyText } from '../src/privacy';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -79,7 +79,8 @@ describe('the built site', () => {
     expect(headers.startsWith('/*\n  Content-Security-Policy: ')).toBe(true);
     expect(headers).toContain("style-src 'self' 'unsafe-inline';");
     expect(headers).toContain("font-src 'self';");
-    for (const line of policyText().split('\n')) expect(page.replace(/<[^>]+>/g, ''), line).toContain(line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+    // This build has no Firebase config, so its words are the ones with no accounts.
+    for (const line of policyText(policy(false)).split('\n')) expect(page.replace(/<[^>]+>/g, ''), line).toContain(line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
     const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? '').filter((ref) => !ref.startsWith('mailto:') && !ref.startsWith('https://'));
     // Every link off the site is one a person follows. The page loads nothing from any of them.
     expect(page).not.toMatch(/<(?:link|img|script|iframe)[^>]+(?:src|href)="https?:/);
@@ -266,7 +267,7 @@ describe('the content policy a build writes', () => {
       else process.env['VITE_FIREBASE_CONFIG'] = before;
     }
     const scripts = readdirSync(path.join(out, 'assets')).filter((name) => name.endsWith('.js'));
-    return { headers: readFileSync(path.join(out, '_headers'), 'utf8'), names: scripts, code: scripts.map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') };
+    return { headers: readFileSync(path.join(out, '_headers'), 'utf8'), policy: readFileSync(path.join(out, 'privacy.html'), 'utf8'), names: scripts, code: scripts.map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') };
   };
   afterAll(() => {
     for (const out of outs) rmSync(out, { recursive: true, force: true });
@@ -290,6 +291,11 @@ describe('the content policy a build writes', () => {
     expect(wide.code).toContain('a-project.firebaseapp.com');
     expect(plain.names.some((name) => name.startsWith('apple'))).toBe(false);
     expect(plain.code).not.toContain('identitytoolkit.googleapis.com');
+    // The privacy policy follows: each build's page says what that build does.
+    expect(plain.policy).toContain('Ridgesong has no accounts.');
+    expect(plain.policy).not.toContain('Sign in with Apple');
+    expect(wide.policy).toContain('Signing in is with Sign in with Apple');
+    expect(wide.policy).not.toContain('Ridgesong has no accounts.');
   });
 
   it('stays strict, with no accounts, when the config is not one', async () => {

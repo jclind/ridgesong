@@ -28,7 +28,7 @@ import type { Finished, TryEnded } from './lesson/next';
 import { lessonEndMount } from './lesson-end';
 import { practiceMount, testEndMount, testMount } from './mastery';
 import type { TestEnded } from './mastery';
-import { CONTACT, privacyPage } from './privacy';
+import { CONTACT, policy, privacyPage } from './privacy';
 import { REPORTS_ON, netlifyReports } from './report';
 import { startShell } from './shell';
 import type { Screens, Shell } from './shell';
@@ -119,7 +119,8 @@ let screens: Screens = {
   songbook: songbookMount({ course }),
   first: firstMount({ course, over: finished, ...(REPORTS_ON ? { report } : {}) }),
   credits,
-  privacy: plainPage(() => ({ el: privacyPage() })),
+  // The policy's words follow the build: one with a Firebase config says what signing in sends.
+  privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),
   you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said }),
   settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', privacy: addressOf({ name: 'privacy' }), said }),
   sound: plainPage(() => soundPage(engine, BUILD)),

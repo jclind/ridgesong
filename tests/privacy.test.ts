@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ACCOUNTS_ON, CONTACT, UPDATED, policy, policyHtml, policyText } from '../src/privacy';
+import { CONTACT, UPDATED, policy, policyHtml, policyText } from '../src/privacy';
 import { reportBody } from '../src/report';
 import { addressOf } from '../src/shell/router';
 import { appRoute } from '../src/shell/routes';
@@ -44,11 +44,14 @@ describe('the privacy policy', () => {
     expect(on).not.toContain('no accounts');
   });
 
-  it('keeps the two variants apart and uses the one ACCOUNTS_ON picks', () => {
+  it('keeps the two variants apart, and the build picks: the entry and the build config each hand over whether there is a Firebase config', () => {
     expect(off).toContain('Ridgesong has no accounts.');
     for (const word of ['Apple', 'Google', 'Firebase', 'Delete account', 'sync']) expect(off.includes(word), word).toBe(false);
     for (const word of ['Apple', 'Google', 'Firebase', 'Delete account']) expect(on, word).toContain(word);
-    expect(policyText()).toBe(ACCOUNTS_ON ? on : off);
+    // tests/pipeline.test.ts builds both ways and reads the words each build wrote.
+    expect(read('src/main.ts')).toContain('privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),');
+    expect(read('vite.config.ts')).toContain('policyHtml(policy(firebaseConfig(config) !== null))');
+    expect(read('src/privacy.ts')).not.toMatch(/accounts: boolean =|from: Policy =/);
   });
 
   it('says in both variants that a name is optional, kept with progress, and carried by a backup code', () => {
@@ -117,7 +120,7 @@ describe('the privacy policy', () => {
   it('has a page inside the app, which Settings links to', () => {
     expect(appRoute({ name: 'privacy' })).toEqual({ name: 'privacy' });
     expect(addressOf({ name: 'privacy' })).toBe('#/privacy');
-    expect(read('src/main.ts')).toContain('privacy: plainPage(() => ({ el: privacyPage() })),');
+    expect(read('src/main.ts')).toContain('privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),');
     // It is made of the same text as the page of its own, so the two can't differ.
     expect(read('src/privacy.ts')).toContain('page.innerHTML = `<a class="back" href="#">Back</a>${policyHtml(from)}`;');
     // Settings gets the policy's address to write to and the router's address for privacy.
