@@ -34,10 +34,10 @@ export type AccountState =
   /** `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown. */
   | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting };
 
-/** Why a sign-in or a delete didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
+/** Why an account action didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
 export type AccountFailure = 'cancelled' | 'offline' | 'failed';
 
-/** What a sign-in or a delete came to. */
+/** What a sign-in, Settings sign-out, or delete came to. */
 export type AccountResult = { readonly ok: true } | { readonly ok: false; readonly why: AccountFailure };
 
 /** Thrown by whatever keeps accounts, so the three failures can be told apart. */
@@ -67,8 +67,10 @@ export interface Account {
   prepare(): void;
   /** Shows the way in. Call it from a tap. Sync starts once the learner is in. Never rejects. */
   signIn(): Promise<AccountResult>;
-  /** Settings passes `true`: saves everything to the account, erases the device, and ends the session. Other sign-outs keep progress. Never rejects. */
-  signOut(clear?: true): Promise<AccountResult> | Promise<void>;
+  /** Ends the session and keeps progress on the device. Never rejects. */
+  signOut(): Promise<void>;
+  /** Settings saves everything to the account, erases the device, and ends the session. Unjoined progress stays. Never rejects. */
+  signOutAndErase(): Promise<AccountResult>;
   /** The learner's yes to `asking`: this device's progress joins the account signed in, and sync starts. A no is `signOut`. Never rejects. */
   join(): Promise<void>;
   /**

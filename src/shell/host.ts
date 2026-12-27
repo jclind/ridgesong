@@ -10,6 +10,7 @@
 import type { Account } from '../core/account';
 import type { Clock, Ctx, Dispose, Haptics, Mount, Navigation, Reminders, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
+import { ProgressPausedError } from '../core/storage';
 import { screenClock } from './clock';
 import type { Live } from './live';
 
@@ -76,11 +77,12 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
 
   return {
     show(mount, route) {
+      if (!deps.store.writable()) return;
       dispose();
       let gone = false;
       const isGone = () => gone;
       const abort = new AbortController();
-      const clock = screenClock(deps.clock);
+      const clock = screenClock(deps.clock, () => deps.store.writable());
       const sound = deps.sound();
       const ctx: Ctx<typeof route, Any> = {
         route,
@@ -122,6 +124,7 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         if (gone) made();
         else disposeScreen = made;
       } catch (error) {
+        if (error instanceof ProgressPausedError) return;
         deps.problem?.(gone ? 'dispose' : 'mount', error);
         if (!gone) {
           dispose();

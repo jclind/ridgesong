@@ -3,6 +3,7 @@
  * engine's page wiring are the only code in `src` that sets a timer on the page itself.
  */
 import type { Cancel, Clock } from '../core/controller';
+import { tryProgress } from '../core/storage';
 
 /** The parts of a page a clock needs. A test passes stand-ins. */
 export interface ClockPage {
@@ -61,7 +62,7 @@ export interface ScreenClock {
  * One screen's view of a clock: it remembers what the screen started, so the host can
  * cancel all of it at dispose. After `cancelAll`, a timer the screen asks for never runs.
  */
-export function screenClock(base: Clock): ScreenClock {
+export function screenClock(base: Clock, mayRun: () => boolean = () => true): ScreenClock {
   const live = new Set<Cancel>();
   let over = false;
   const track = (start: (run: () => void) => Cancel, once: boolean, run: () => void): Cancel => {
@@ -75,7 +76,7 @@ export function screenClock(base: Clock): ScreenClock {
       // A timer that was cancelled in the same turn it came due does not run.
       if (over || !live.has(stop)) return;
       if (once) live.delete(stop);
-      run();
+      if (mayRun()) tryProgress(run);
     });
     live.add(stop);
     return stop;

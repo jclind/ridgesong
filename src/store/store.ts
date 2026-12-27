@@ -17,11 +17,10 @@ import { newId } from '../core/events';
 import type { EventDraft, ProgressEvent } from '../core/events';
 import { EDIT_LIMIT, LEARNER_LOG, cleanName, newestName } from '../core/name';
 import type { NameEvent } from '../core/name';
-import { COURSE_IDS, JOURNAL_PREFIX, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
+import { COURSE_IDS, JOURNAL_PREFIX, ProgressPausedError, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../core/storage';
 import type { BackupCode, CarriedEvent, CourseId, RestoreResult, StorageBackend, Store, StoreProblem } from '../core/storage';
 import { decodeDocument, encodeDocument } from './codec';
 import { erasableBackend } from './erasure';
-import type { ProgressPeers } from './peers';
 import type { Streams } from './codec';
 import { countStored, emptyStored, holdsAll, idsOf, inOrder, journalEntry, journalText, lastDayStored, mergeStored, readableEvents, storedFromJson, withEvent } from './document';
 import type { StoredDocument, StoredEvent } from './document';
@@ -38,8 +37,6 @@ export interface StoreOptions {
   readonly backend: StorageBackend;
   /** Reloads a page that learns another tab erased the device. */
   readonly onErase?: () => void;
-  /** Live browser pages, including events that could not reach their journals. */
-  readonly peers?: ProgressPeers;
   /** The device clock, epoch milliseconds. */
   readonly now: () => number;
   /** Web Locks, or `null` where the browser has none. */
@@ -103,11 +100,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     });
   };
 
-  let peerPaused = false;
   const erasable = await erasableBackend(options.backend, makeId, () => {
     reset();
     options.onErase?.();
-  }, eraseAlone, () => { peerPaused = false; });
+  }, eraseAlone, () => tell());
   const backend = erasable.backend;
 
   /** Every event seen in this generation: read from storage, recorded here, or restored. Only erase clears it. */
@@ -173,6 +169,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    * own, and any it found. A key leaves this map only when it has been removed.
    */
   const journal = new Map<string, string>();
+  /** A failed journal write stays a refusal until a confirmed document save clears that entry. */
+  const failedJournalWrites = new Set<string>();
   /** Journal keys whose text is no entry this build can read. They are left alone, and not read twice. */
   const foreign = new Set<string>();
 
@@ -185,9 +183,12 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     const key = JOURNAL_PREFIX + event.id;
     journal.set(key, event.id);
     try {
-      backend.write(key, journalText(course, event)).catch(() => undefined);
+      backend.write(key, journalText(course, event)).catch(() => {
+        if (journal.has(key)) failedJournalWrites.add(key);
+      });
     } catch {
       // A backend that throws in place of rejecting. The event is still in memory.
+      failedJournalWrites.add(key);
     }
   };
 
@@ -246,6 +247,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       try {
         await backend.remove(key);
         journal.delete(key);
+        failedJournalWrites.delete(key);
       } catch {
         // Left for the next confirmed save. Until then a reload reads it and merges by ID.
       }
@@ -472,6 +474,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     seen = null;
     saved = null;
     journal.clear();
+    failedJournalWrites.clear();
     foreign.clear();
     heard.length = 0;
     writeFailed = unreadable = newerBuild = heardNewer = heardSealed = false;
@@ -483,13 +486,14 @@ export async function createStore(options: StoreOptions): Promise<Store> {
 
   const store: Store = {
     today,
+    writable: () => erasable.writable(),
     events(course) {
       let events = cache.get(course);
       if (!events) cache.set(course, (events = readableEvents(known, course)));
       return events;
     },
     record(course: CourseId, draft: EventDraft): ProgressEvent {
-      if (erasing || !erasable.writable() || peerPaused) throw new Error('The device is being erased. Reload the page.');
+      if (erasing || !erasable.writable()) throw new ProgressPausedError();
       const at = now();
       const event = { ...draft, id: makeId(), day: dayOf(at, lastDay, timeZone), at } as ProgressEvent;
       const entry = event as unknown as StoredEvent;
@@ -510,7 +514,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return newestName(known.courses[LEARNER_LOG]?.events ?? [])?.name ?? '';
     },
     rename(text: string): string {
-      if (erasing || !erasable.writable() || peerPaused) throw new Error('The device is being erased. Reload the page.');
+      if (erasing || !erasable.writable()) throw new ProgressPausedError();
       const name = cleanName(text);
       const newest = newestName(known.courses[LEARNER_LOG]?.events ?? []);
       if ((newest?.name ?? '') === name) return name;
@@ -531,7 +535,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return Object.entries(known.courses).flatMap(([course, log]) => log.events.map((event) => ({ course, event })));
     },
     async merge(events: readonly CarriedEvent[]): Promise<number> {
-      if (!erasable.writable() || peerPaused) return 0;
+      if (!erasable.writable()) return 0;
       const courses = new Map<CourseId, unknown[]>();
       for (const item of events as readonly unknown[]) {
         if (typeof item !== 'object' || item === null) continue;
@@ -549,7 +553,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       const added = countStored(known) - before;
       if (fresh) tell();
       // After a write that failed, events merged before are still only in the page. Sync hands them in again, and this is the try that saves them.
-      if (fresh || writeFailed) void sync();
+      if (fresh || writeFailed || failedJournalWrites.size > 0) void sync();
       await settled();
       return added;
     },
@@ -562,9 +566,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
           // Web taps check this fence synchronously before accepting an answer. Everything
           // journaled before it is loaded before the final save. Native has only this page.
           await erasable.freeze();
-          if (save && options.peers) await store.merge(await options.peers.collect());
           await pass();
-          if (save && (currentProblem() !== null || journalFailed || foreign.size > 0 || !await save())) return false;
+          if (save && (currentProblem() !== null || journalFailed || failedJournalWrites.size > 0 || foreign.size > 0 || !await save())) return false;
           await settled();
           await erasable.erase();
           committed = true;
@@ -577,8 +580,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
           return true;
         } finally {
           erasing = false;
-          try { if (!committed) await erasable.thaw(); }
-          finally { options.peers?.release(committed); }
+          if (!committed) await erasable.thaw();
         }
       };
       return eraseAlone(erase);
@@ -594,12 +596,12 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return encodeDocument(newerBuild ? known : { ...known, version: STORAGE_VERSION }, streams);
     },
     async restore(code: BackupCode): Promise<RestoreResult> {
-      if (!erasable.writable() || peerPaused) return { ok: false, reason: 'unreadable' };
+      if (!erasable.writable()) return { ok: false, reason: 'unreadable' };
       const decoded = await decodeDocument(code, streams, RESTORE_LIMIT);
       if (decoded.kind === 'newer-build') return { ok: false, reason: 'newer-build' };
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
-      if (!erasable.writable() || peerPaused) return { ok: false, reason: 'unreadable' };
+      if (!erasable.writable()) return { ok: false, reason: 'unreadable' };
       const before = countStored(known);
       const latest = addDays(calendarDay(now(), timeZone), 2);
       // No bound on the past: a device whose clock was once far behind made honest events with
@@ -626,13 +628,5 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   });
   await sync();
   await settled();
-  await options.peers?.start(() => {
-    peerPaused = true;
-    erasable.pause();
-    return store.carried();
-  }, (committed) => {
-    peerPaused = false;
-    if (committed) erasable.retire();
-  });
   return store;
 }

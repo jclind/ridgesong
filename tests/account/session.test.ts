@@ -2296,7 +2296,7 @@ describe('Settings sign-out clears the device', () => {
     let atEnd: readonly unknown[] = ['not called'];
     const end = page.server.identity.signOut;
     page.server.identity.signOut = async () => { atEnd = page.store.carried(); await end(); };
-    expect(await page.account.signOut(true)).toEqual({ ok: true });
+    expect(await page.account.signOutAndErase()).toEqual({ ok: true });
     expect(atEnd).toEqual([]);
     expect(page.ids()).toEqual([]);
     expect(page.store.name()).toBe('');
@@ -2319,7 +2319,7 @@ describe('Settings sign-out clears the device', () => {
     if (reason === 'busy') page.lock.stuck = true;
     else if (reason === 'no-sync') { page.account.stop(); }
     else w.events('uid-learner').fail(reason);
-    const result = await page.account.signOut(true);
+    const result = await page.account.signOutAndErase();
     expect(result).toMatchObject({ ok: false });
     expect(page.ids()).toEqual(before);
     expect(page.server.identity.current()).toBe('uid-learner');
@@ -2338,7 +2338,7 @@ describe('Settings sign-out clears the device', () => {
     await page.account.signIn();
     await until(() => page.sync() === 'asking');
     const before = page.ids();
-    await page.account.signOut(true);
+    await page.account.signOutAndErase();
     expect(page.ids()).toEqual(before);
     expect(w.held('uid-second')).toEqual([]);
     page.account.stop();
@@ -2352,12 +2352,12 @@ describe('Settings sign-out clears the device', () => {
     await page.synced();
     const erase = page.store.erase;
     page.store.erase = async () => { throw new Error('closed before erase'); };
-    expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+    expect(await page.account.signOutAndErase()).toMatchObject({ ok: false });
     expect(page.ids()).toHaveLength(1);
     expect(page.account.state()).toMatchObject({ status: 'signed-in' });
     page.store.erase = erase;
     await page.synced();
-    expect(await page.account.signOut(true)).toEqual({ ok: true });
+    expect(await page.account.signOutAndErase()).toEqual({ ok: true });
     page.account.stop();
   });
 
@@ -2369,7 +2369,7 @@ describe('Settings sign-out clears the device', () => {
     await page.synced();
     const before = page.ids();
     page.server.fail.signOut = true;
-    expect(await page.account.signOut(true)).toEqual({ ok: true });
+    expect(await page.account.signOutAndErase()).toEqual({ ok: true });
     expect(page.ids()).toEqual([]);
     expect(page.keys.get(OWED)).toBe('uid-learner');
     expect(w.held('uid-learner')).toHaveLength(1);
@@ -2388,7 +2388,7 @@ it('refuses Settings sign-out if the loop could not carry an event, even when th
   await page.synced();
   w.events('uid-learner').unfit.add('cannot-send');
   await page.store.merge([{ course: 'future', event: { id: 'cannot-send', type: 'future' } }]);
-  expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+  expect(await page.account.signOutAndErase()).toMatchObject({ ok: false });
   expect(page.ids()).toEqual(['cannot-send']);
   expect(w.held('uid-learner')).toEqual([]);
   expect(page.account.state()).toMatchObject({ status: 'signed-in' });
@@ -2400,7 +2400,7 @@ it('refuses Settings sign-out before any sync has started in the page', async ()
   const keys = new Map([[HINT, 'uid-learner']]);
   const page = await device(w, 'learner', { keys, session: 'uid-learner', unloaded: true });
   page.store.record('theory', answer);
-  expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+  expect(await page.account.signOutAndErase()).toMatchObject({ ok: false });
   expect(page.ids()).toHaveLength(1);
   expect(page.account.state()).toMatchObject({ status: 'signed-in' });
   page.account.stop();
@@ -2423,7 +2423,7 @@ it('a new visit after an erase cut short before ending the session restores the 
     if (result) throw new Error('page closed after erase');
     return result;
   };
-  await page.account.signOut(true);
+  await page.account.signOutAndErase();
   expect(page.store.carried()).toEqual([]);
   expect(page.server.identity.current()).toBe('uid-learner');
   expect(w.held('uid-learner')).toEqual(before);
@@ -2431,7 +2431,7 @@ it('a new visit after an erase cut short before ending the session restores the 
   const fresh = await device(w, 'learner', { keys: page.keys, store: page.store, session: 'uid-learner' });
   await fresh.synced();
   expect(fresh.ids()).toEqual(before);
-  expect(await fresh.account.signOut(true)).toEqual({ ok: true });
+  expect(await fresh.account.signOutAndErase()).toEqual({ ok: true });
   fresh.account.stop();
 });
 
@@ -2443,7 +2443,7 @@ it('keeps progress when another device marked the account and the last save has 
   await page.synced();
   const before = page.ids();
   await page.server.mark('uid-learner');
-  expect(await page.account.signOut(true)).toMatchObject({ ok: false });
+  expect(await page.account.signOutAndErase()).toMatchObject({ ok: false });
   await until(() => page.account.state().status === 'signed-out');
   expect(page.ids()).toEqual(before);
   page.account.stop();

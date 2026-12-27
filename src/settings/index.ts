@@ -377,9 +377,9 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       ctx.nav.go({ name: 'first' }, { replace: true });
     };
     const onSignOut = () => during(async () => {
-      const result = await ctx.account.signOut(true);
+      const result = await ctx.account.signOutAndErase();
       if (ctx.signal.aborted) return;
-      if (result && !result.ok) {
+      if (!result.ok) {
         failed = signOutSaid(result.why);
         ctx.live.say(failed, 'assertive');
         return;

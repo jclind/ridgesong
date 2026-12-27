@@ -11,6 +11,7 @@ import type { Run } from '../core/events';
 import { createHandoff } from '../core/handoff';
 import type { Handoff } from '../core/handoff';
 import type { QuestionId } from '../core/question-id';
+import { tryProgress } from '../core/storage';
 import type { CourseSpec } from '../engine/course';
 import { PICKED_LOOK } from '../lesson/asks';
 import type { Ask } from '../lesson/asks';
@@ -105,14 +106,14 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
         break;
       }
       case 'hello':
-        helloPage(el, ctx, () => {
+        helloPage(el, ctx, () => tryProgress(() => {
           // Another tab may have started the visit while this one sat here.
           if (visit().page === 'hello') {
             const started: Run = { kind: 'warmup', id: newId() };
             store.record(course.id, { type: 'start', run: started, questions: warmupList(warmup) });
           }
           onward();
-        });
+        }));
         break;
       case 'questions':
         lessonScreen(el, ctx, {

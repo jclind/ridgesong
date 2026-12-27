@@ -117,7 +117,7 @@ window.proveShell = async () => {
   const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, headStart: cue, five: cue, stats: cue, streak: cue, week: cue, barFull: cue, reveal: cue, climb: cue, lanterns: cue, question: cue, times: CUE_TIMES } });
   const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
   history.replaceState(null, '', '#/');
-  const shell = startShell({ win: window, app, sound, store: { record: () => ({}) } as unknown as Store, clock: pageClock(webClockPage(window)), screens });
+  const shell = startShell({ win: window, app, sound, store: { writable: () => true, subscribe: () => () => {}, carried: () => [], record: () => ({}) } as unknown as Store, clock: pageClock(webClockPage(window)), screens });
   const screen = app.querySelector<HTMLElement>('.screen') as HTMLElement;
   const shown = () => ({ toys: [...screen.children].map((child) => (child as HTMLElement).dataset['toy'] ?? child.tagName), stamp: screen.dataset['screen'], hash: location.hash, focus: document.activeElement === screen, polite: app.querySelector('.liveline')?.textContent ?? null });
   const atStart = shown();

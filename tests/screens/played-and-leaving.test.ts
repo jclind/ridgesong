@@ -203,7 +203,7 @@ function fakeSound(): Sound {
 
 const fakeHaptics: Haptics = { tap: () => {}, notify: () => {}, play: () => {}, stop: () => {} };
 
-function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
+function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'signOutAndErase' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
   let current = initial;
   const listeners = new Set<() => void>();
   const set = (next: AccountState) => {
@@ -216,6 +216,7 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
     prepare: overrides.prepare ?? (() => {}),
     signIn: overrides.signIn ?? (() => Promise.resolve({ ok: true })),
     signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
+    signOutAndErase: overrides.signOutAndErase ?? (async () => { set({ status: 'signed-out' }); return { ok: true }; }),
     join: overrides.join ?? (() => Promise.resolve()),
     remove: overrides.remove ?? (async () => (set({ status: 'signed-out' }), { ok: true })),
     subscribe(changed) {
@@ -228,6 +229,7 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
 
 function fakeStore(events = [done.warmup(day(14)), done.lesson(day(14))]): Store {
   return {
+    writable: () => true,
     today: () => day(14),
     events: () => events,
     record: () => {

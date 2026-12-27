@@ -8,6 +8,7 @@ import type { AccountState } from '../core/account';
 import type { Ctx, Mount } from '../core/controller';
 import type { Handoff } from '../core/handoff';
 import { typedName } from '../core/name';
+import { tryProgress } from '../core/storage';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf } from '../offer/saved';
@@ -219,7 +220,7 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       event.preventDefault();
       if (!editing) return;
       const before = ctx.store.name();
-      ctx.store.rename(el.querySelector<HTMLInputElement>('#name-field')?.value ?? before);
+      if (!tryProgress(() => { ctx.store.rename(el.querySelector<HTMLInputElement>('#name-field')?.value ?? before); })) return;
       // What the page now shows, which is what the store says stands.
       const kept = ctx.store.name();
       finishName();

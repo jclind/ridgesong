@@ -120,8 +120,24 @@ export type StoreProblem =
   /** A newer build wrote the stored document. This page reads it and never rewrites it, so its own events wait in the journal. */
   | 'newer-build';
 
+/** Another tab closed progress between the screen's input check and its write. */
+export class ProgressPausedError extends Error {
+  constructor() { super('The device is being erased. Reload the page.'); }
+}
+
+/** Stops that screen callback without hiding any other error. The fence pauses the page until it reloads. */
+export function tryProgress(work: () => void): boolean {
+  try { work(); return true; }
+  catch (error) {
+    if (error instanceof ProgressPausedError) return false;
+    throw error;
+  }
+}
+
 /** What a screen sees of saved progress, through `ctx.store`. */
 export interface Store {
+  /** False while another tab holds the erase fence or this page belongs to a retired generation. */
+  writable(): boolean;
   /** Today, from `dayOf` with the clock and the last stored day. Every "today" in the app is this one. */
   today(): LocalDate;
   /**
@@ -134,7 +150,7 @@ export interface Store {
   /**
    * Adds an event. The store stamps `id`, `day`, and `at` and returns the event at once, so
    * a screen never waits on storage. The event is in the journal before this returns, and
-   * the write of the document starts right away.
+   * the write of the document starts right away. Throws `ProgressPausedError` during an erase.
    */
   record(course: CourseId, draft: EventDraft): ProgressEvent;
   /** The learner's name, or empty text when they have given none. The newest edit stands, from this device or another. */
@@ -143,6 +159,7 @@ export interface Store {
    * Gives the learner a name, or with empty text takes it away. The name is trimmed and cut to
    * `NAME_LIMIT` characters, and is saved as an event, the way `record` saves one. Returns
    * the name that then stands, which is the one given. Saves nothing when that is the name already.
+   * Throws `ProgressPausedError` during an erase.
    */
   rename(name: string): string;
   /** Resolves when every event recorded so far has been written or has failed. Never rejects. */
@@ -166,6 +183,6 @@ export interface Store {
   erase(save?: () => Promise<boolean>): Promise<boolean>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
-  /** Calls `changed` after the events, the name, or the problem change, from this page or another. Returns a function that stops it. */
+  /** Calls `changed` after events, the name, the problem, or the erase fence change. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

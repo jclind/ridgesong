@@ -398,7 +398,7 @@ it('lets the shell resume a saved test and leaves routes without run params inde
   shell.stop();
   // The browser's shell checks use a toy store on routes that need no run.
   location.hash = '#/';
-  const toy = startShell({ win, app: node() as unknown as HTMLElement, store: {} as typeof store, clock, sound: () => ({ hush() {} }) as unknown as Sound, screens: { home: () => () => {} } });
+  const toy = startShell({ win, app: node() as unknown as HTMLElement, store: { ...store }, clock, sound: () => ({ hush() {} }) as unknown as Sound, screens: { home: () => () => {} } });
   expect(toy.current()).toEqual(HOME);
   toy.stop();
 });

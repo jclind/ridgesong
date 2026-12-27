@@ -4,6 +4,7 @@ import type { Account, AccountResult, AccountState } from '../../src/core/accoun
 import type { Ctx, Haptics, Navigation, Sound } from '../../src/core/controller';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
+import { ProgressPausedError } from '../../src/core/storage';
 import { cleanName } from '../../src/core/name';
 import { createHandoff } from '../../src/core/handoff';
 import { webReminders } from '../../src/core/web';
@@ -254,7 +255,7 @@ function fakeSound(): Sound {
 
 const fakeHaptics: Haptics = { tap: () => {}, notify: () => {}, play: () => {}, stop: () => {} };
 
-function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
+function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'signIn' | 'signOut' | 'signOutAndErase' | 'remove' | 'join' | 'prepare' | 'asksAgain'>> = {}) {
   let current = initial;
   const listeners = new Set<() => void>();
   const set = (next: AccountState) => {
@@ -267,6 +268,7 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
     prepare: overrides.prepare ?? (() => {}),
     signIn: overrides.signIn ?? (() => Promise.resolve({ ok: true })),
     signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
+    signOutAndErase: overrides.signOutAndErase ?? (async () => { set({ status: 'signed-out' }); return { ok: true }; }),
     join: overrides.join ?? (() => Promise.resolve()),
     remove: overrides.remove ?? (async () => (set({ status: 'signed-out' }), { ok: true })),
     subscribe(changed) {
@@ -317,6 +319,7 @@ function fakeRouterPage(start = '#/you') {
 
 function fakeStore(events = [done.warmup(day(14)), done.lesson(day(14))]): Store {
   return {
+    writable: () => true,
     today: () => day(14),
     events: () => events,
     record: () => {
@@ -866,7 +869,7 @@ describe('editing the name on You', () => {
       el.emit('submit', control('name-form'));
       clock.advance(LIVE_GAP + 10);
     };
-    return { doc, el, clock, lines, set, host, renamed, control, type, save, changed: (outsideName?: string) => { if (outsideName !== undefined) name = outsideName; changed(); } };
+    return { doc, el, clock, lines, set, host, store, renamed, control, type, save, changed: (outsideName?: string) => { if (outsideName !== undefined) name = outsideName; changed(); } };
   }
 
   it('saves the typed text through the store and announces the kept name', () => {
@@ -881,6 +884,18 @@ describe('editing the name on You', () => {
     expect(w.el.innerHTML).toContain('>Robin</h2>');
     expect(w.lines.polite.textContent).toContain('Name saved');
     expect(w.doc.activeElement?.id).toBe('name-edit');
+    w.host.dispose();
+  });
+
+  it('keeps the name form intact when the fence rises just before its write', () => {
+    const w = setup();
+    w.el.clickId('name-edit');
+    w.type('Changed');
+    w.store.rename = () => { throw new ProgressPausedError(); };
+    expect(() => w.save()).not.toThrow();
+    expect(w.store.name()).toBe('Sam');
+    expect(w.control('name-field').value).toBe('Changed');
+    expect(w.lines.polite.textContent).toBe('');
     w.host.dispose();
   });
 
@@ -968,6 +983,18 @@ describe('the Danger zone and clearing pages', () => {
     page.host.dispose();
   });
 
+  it.each([false, true])('Settings without accounts shows Start over and its heading only with saved progress: %s', async (saved) => {
+    const store = await createStore({ backend: origin().tab(), now: () => NOW });
+    if (saved) store.record('theory', answer);
+    const page = setup({ status: 'unavailable' }, store);
+    page.host.show(page.settings, { name: 'settings' });
+    const html = markup(page.el);
+    const rows = [...html.matchAll(/<b>([^<]+)<\/b>/g)].map((match) => match[1]);
+    expect(rows).toEqual(saved ? ['Backup code', 'Start over'] : ['Backup code']);
+    expect(html.includes('<h2 class="h99">Danger zone</h2>')).toBe(saved);
+    page.host.dispose();
+  });
+
   it('asks once, erases through the store, keeps an unfinished delete note, and leaves words for the first page', async () => {
     const store = await createStore({ backend: origin().tab(), now: () => NOW });
     store.rename('Learner');
@@ -987,7 +1014,7 @@ describe('the Danger zone and clearing pages', () => {
 
   it.each(['offline', 'failed'] as const)('keeps the sign-out page and says why when %s', async (why) => {
     const store = fakeStore();
-    const page = setup({ status: 'signed-in', id: 'account', sync: 'ok' }, store, { signOut: async (clear) => { expect(clear).toBe(true); return { ok: false, why }; } });
+    const page = setup({ status: 'signed-in', id: 'account', sync: 'ok' }, store, { signOutAndErase: async () => ({ ok: false, why }) });
     page.host.show(page.settings, { name: 'settings', params: { page: 'signout' } });
     expect(markup(page.el)).toContain('Your progress is saved to your account. This browser goes back to the start');
     page.el.clickId('signout');

@@ -913,7 +913,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     });
   };
 
-  const clearSignOut = (): Promise<AccountResult> => inTurn(async () => {
+  const eraseAndSignOut = (): Promise<AccountResult> => inTurn(async () => {
     const was = who;
     if (was === null || stopped) return { ok: false, why: 'failed' };
     // This progress has not joined the account. Leaving must keep it, as ASK_NO does.
@@ -966,9 +966,7 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     }
   });
 
-  const signOut = (clear?: true): Promise<AccountResult> | Promise<void> => clear && run?.sync.problem() !== 'other-account' && leaving !== who && unfinished === null ? clearSignOut() :
-
-    inTurn(async () => {
+  const signOut = (): Promise<void> => inTurn(async () => {
       // A delete that has not been looked at is looked at first. If it still can't be, the sign-out goes ahead and leaves the mark, and the next visit finds no session under it.
       if (unfinished !== null) await resume();
       const was = who;
@@ -1305,6 +1303,9 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
     prepare: () => void load().catch(() => {}),
     signIn,
     signOut,
+    signOutAndErase: () => run?.sync.problem() === 'other-account' || leaving === who || unfinished !== null
+      ? signOut().then(() => OK)
+      : eraseAndSignOut(),
     join() {
       // The yes is to the account asking now. If somebody else is signed in by its turn, it is no yes to them.
       const asked = who;

@@ -368,7 +368,7 @@ describe('the account on a device, on Firebase', () => {
     await synced(phone.account);
     const uid = signedIn(phone.account);
     const before = phone.ids();
-    expect(await phone.account.signOut(true)).toEqual({ ok: true });
+    expect(await phone.account.signOutAndErase()).toEqual({ ok: true });
     expect(phone.ids()).toEqual([]);
     expect(phone.store.name()).toBe('');
     expect(await held(uid)).toEqual(before.map((id) => `e${id}`));

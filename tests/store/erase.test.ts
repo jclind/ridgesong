@@ -81,6 +81,10 @@ it('a paused second tab cannot put its old events back, even with a write alread
   await tick();
   expect(reloads).toBe(1);
   expect(other.carried()).toEqual([]);
+  // Let the eraser hear the old write too, before opening another page to clean it up.
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  await actor.settled();
+  expect(actor.carried()).toEqual([]);
   const fresh = await createStore({ backend: home.tab(), now });
   expect(fresh.carried()).toEqual([]);
   expect(home.texts.has(STORAGE_KEY)).toBe(false);
@@ -96,12 +100,32 @@ it('closes all tabs to new answers during a final save, includes the journal, an
   expect(await actor.erase(async () => {
     expect(actor.carried()).toEqual(before);
     expect(() => other.record('theory', draft)).toThrow('being erased');
+    expect(() => other.rename('During erase')).toThrow('being erased');
     return false;
   })).toBe(false);
   expect(actor.carried()).toEqual(before);
   other.record('theory', draft);
   await other.settled();
   expect(other.carried()).toHaveLength(2);
+});
+
+it('cannot save an event held only in another tab whose journal and document writes failed', async () => {
+  const home = origin();
+  const blocked = home.tab();
+  const other = await createStore({ backend: blocked, now });
+  const actor = await createStore({ backend: home.tab(), now });
+  blocked.failWrites = true;
+  other.record('theory', draft);
+  await other.settled();
+  expect(other.problem()).toBe('write-failed');
+  expect(other.carried()).toHaveLength(1);
+  expect(await actor.erase(async () => {
+    expect(actor.carried()).toEqual([]);
+    return true;
+  })).toBe(true);
+  await tick();
+  expect(other.carried()).toEqual([]);
+  expect(actor.carried()).toEqual([]);
 });
 
 it('an old fast copy on the phone cannot bring back an erased name, journal, or course', async () => {
@@ -142,6 +166,27 @@ it('refuses a final-save erase if any journal entry cannot be read, and never ca
   expect(await store.erase(async () => { asked = true; return true; })).toBe(false);
   expect(asked).toBe(false);
   expect(await backend.read(JOURNAL_PREFIX + 'future')).toBe('a later journal format');
+});
+
+it('refuses a final save after this page failed to journal an answer, until a confirmed save clears the failure', async () => {
+  const home = origin();
+  const base = home.tab();
+  let failDocument = true;
+  const store = await createStore({ backend: {
+    ...base,
+    write: (key, text) => key.startsWith(JOURNAL_PREFIX) || (key === STORAGE_KEY && failDocument)
+      ? Promise.reject(new Error('full')) : base.write(key, text),
+  }, now });
+  store.record('theory', draft);
+  await store.settled();
+  failDocument = false;
+  let asked = false;
+  expect(await store.erase(async () => { asked = true; return true; })).toBe(false);
+  expect(asked).toBe(false);
+  expect(store.carried()).toHaveLength(1);
+  // The next normal save confirms the document and clears the failed journal entry.
+  await store.merge(store.carried());
+  expect(await store.erase(async () => true)).toBe(true);
 });
 
 it('recovers an abandoned freeze on opening and keeps the old progress', async () => {

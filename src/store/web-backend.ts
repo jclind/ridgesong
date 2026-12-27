@@ -4,8 +4,6 @@
  */
 import type { StorageBackend, Store } from '../core/storage';
 import { createStore } from './store';
-import { progressPeers } from './peers';
-import type { ProgressPeers } from './peers';
 import type { Locks } from './store';
 
 type TextStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>;
@@ -80,18 +78,5 @@ export interface WebStoreOptions {
 /** The store for a page in a browser. */
 export function openWebStore(options: WebStoreOptions = {}): Promise<Store> {
   const locks: Locks | null = typeof navigator !== 'undefined' && navigator.locks ? { request: (name, run) => navigator.locks.request(name, run) } : null;
-  let peers: ProgressPeers | undefined;
-  if (locks) {
-    peers = {
-      start: () => Promise.resolve(),
-      collect: () => Promise.reject(new Error('The browser cannot confirm other pages')),
-      release: () => {},
-    };
-    try {
-      if (typeof BroadcastChannel !== 'undefined') peers = progressPeers(navigator.locks, new BroadcastChannel('ridgesong.progress.pages'), crypto.randomUUID());
-    } catch {
-      // Progress still works where the browser blocks channels. A confirmed erase is refused.
-    }
-  }
-  return createStore({ ...(peers ? { peers } : {}), backend: webBackend(() => window.localStorage, window), now: options.now ?? (() => Date.now()), locks, onErase: () => window.location.reload() });
+  return createStore({ backend: webBackend(() => window.localStorage, window), now: options.now ?? (() => Date.now()), locks, onErase: () => window.location.reload() });
 }

@@ -95,7 +95,9 @@ export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as 
 const FROM_ABOUT: Readonly<Record<string, string>> = { backup: 'backup', restore: 'backup', reminder: 'reminder', delete: 'delete' };
 
 /** Narrows a parsed address to a route the app has. Anything else is home. */
-export function appRoute(route: Route, savedRunIds: readonly string[] = []): AppRoute {
+export function appRoute(route: Route, savedRunIds: readonly string[] = [], hasProgress = true): AppRoute {
+  // A reload after erasing may still carry a lesson or result address from the old log.
+  if (!hasProgress && ['lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak'].includes(route.name) && route.params?.['sample'] === undefined) return { name: 'first' };
   if (route.params) {
     route = { ...route, params: Object.fromEntries(Object.entries(route.params).filter(([key, value]) =>
       (key !== 'run' && key !== 'streak') || isNewId(value) || savedRunIds.includes(value),

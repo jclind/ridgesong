@@ -623,11 +623,6 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
     say(`  ${tab.name} opens${wants ? `, signed in as ${wants}` : ''}`);
     void createStore({
       backend,
-      peers: {
-        start: () => Promise.resolve(),
-        collect: () => Promise.resolve(device.tabs.filter((other) => other !== tab && !other.dead).flatMap((other) => other.store?.carried() ?? [])),
-        release: () => {},
-      },
       now: () => clock.now,
       timeZone: 'UTC',
       locks: device.locks?.of(tab) ?? null,
@@ -912,13 +907,16 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       const name = tab.run.account;
       if (sync.problem() !== null || !sync.holds(tab.store.carried())) return;
       const before = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
-      const erased = [...holds(device)];
+      const erased = new Set([...stored(device), ...inTab(tab)]);
+      const volatile = [...holds(device)].filter((id) => !erased.has(id));
       for (const other of device.tabs) stop(other);
       if (!await tab.store.erase(async () => sync.holds(tab.store?.carried() ?? []))) return;
       for (const id of erased) {
         if (!before.has(id)) fault('erased-unsent', `device ${device.index} erased ${id}, absent from its account`);
         device.mine.delete(id);
       }
+      // Only another tab's memory can hold these. This tab cannot save or promise them.
+      for (const id of volatile) device.mine.delete(id);
       const after = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
       for (const id of before) if (!after.has(id)) fault('erased-server-event', `erasing device ${device.index} removed ${id} from the server`);
       for (const key of [...device.local.keys()]) if (key === SYNC_DEVICE_KEY || key.startsWith(SYNC_PREFIX)) device.local.delete(key);

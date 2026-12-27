@@ -16,7 +16,7 @@ const generationFrom = (text: string | null): Generation | null => {
 };
 const prefix = (id: string) => `${STORAGE_KEY}.generation.${id}.`;
 
-export async function erasableBackend(source: StorageBackend, makeId: () => string, changed: () => void, wait: <T>(work: () => Promise<T>) => Promise<T>, thawed: () => void) {
+export async function erasableBackend(source: StorageBackend, makeId: () => string, changed: () => void, wait: <T>(work: () => Promise<T>) => Promise<T>, fenceChanged: () => void) {
   let generation: Generation | null = null;
   let readable = true;
   try {
@@ -55,7 +55,7 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
     }
     const wasFrozen = frozen;
     frozen = current?.frozen === true;
-    if (wasFrozen && !frozen) thawed();
+    if (wasFrozen !== frozen) fenceChanged();
     return !stale && (ownFreeze || !frozen);
   };
   const writable = () => {
@@ -104,11 +104,15 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
       return (await source.keys(mapped)).map((key) => start + key.slice(mapped.length));
     },
     watch(key, notify) {
-      return source.watch?.(keyFor(key), (text) => { if (!stale) notify(text); }) ?? (() => {});
+      const watched = keyFor(key);
+      return source.watch?.(watched, (text) => {
+        // A delayed write to a retired key is never news for the active generation.
+        if (!stale && watched === keyFor(key)) notify(text);
+      }) ?? (() => {});
     },
   };
   return {
-    backend, writable, retire, pause: () => { frozen = true; }, stale: () => stale,
+    backend, writable, stale: () => stale,
     async freeze() {
       ownFreeze = true;
       await source.write(ERASE_KEY, JSON.stringify({ id: generation?.id ?? '', frozen: true }));

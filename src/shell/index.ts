@@ -63,7 +63,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
   const known = (route: Route): AppRoute => {
     const needsRun = route.params?.['run'] !== undefined || route.params?.['streak'] !== undefined;
     const courses = needsRun ? [...new Set(store.carried().map(({ course }) => course))] : [];
-    const found = appRoute(route, courses.flatMap((course) => store.events(course).map((event) => event.run.id)));
+    const found = appRoute(route, courses.flatMap((course) => store.events(course).map((event) => event.run.id)), store.carried().length > 0);
     return screens[found.name] ? found : HOME;
   };
   // The host and the router need each other: the host's screens navigate, and the router's changes mount screens.
@@ -134,13 +134,34 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
   screen.addEventListener('click', again);
   const router = createRouter<AppRoute>({ page: webRouterPage(win), known, home: HOME, show: (route, sent) => show(route, true, sent) });
   const stopPress = mountPress(screen, () => host.haptics());
-  show(router.current(), false);
+  // Check the fence inside each input task too: its storage event may still be waiting.
+  // Timers use the same check in the host. When the fence falls, reload the saved place.
+  let paused = false;
+  const ready = () => {
+    const writable = store.writable();
+    if (!writable) {
+      paused = true;
+      app.inert = true;
+    } else if (paused) win.location.reload();
+    return writable && !paused;
+  };
+  const guard = (event: Event) => {
+    if (ready()) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  const inputs = ['click', 'pointerdown', 'pointerup', 'pointercancel', 'keydown', 'keyup', 'submit', 'input', 'change', 'compositionend'];
+  for (const input of inputs) app.addEventListener(input, guard, { capture: true });
+  const stopFence = store.subscribe(ready);
+  if (ready()) show(router.current(), false);
 
   return {
     nav,
     current: () => router.current(),
     stop() {
       router.stop();
+      stopFence();
+      for (const input of inputs) app.removeEventListener(input, guard, { capture: true });
       stopPress();
       screen.removeEventListener('click', again);
       host.dispose();

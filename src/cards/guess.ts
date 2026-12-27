@@ -5,6 +5,7 @@
  * `onGuess` at once, before any of the motion.
  */
 import type { Cancel, Ctx } from '../core/controller';
+import { tryProgress } from '../core/storage';
 import { esc, stillness } from '../shell/parts';
 import { SHEEN, SPARKS, handle, level } from './handle';
 import { HOLLOW } from './opens';
@@ -148,7 +149,7 @@ export function guessCard(el: HTMLElement, ctx: Pick<Ctx, 'clock' | 'sound' | 'l
 
   function guess(button: HTMLButtonElement, name: string, typed: boolean) {
     const right = name === tune.title;
-    options.onGuess(right, name);
+    if (!tryProgress(() => options.onGuess(right, name))) return;
     if (right) return reveal(button, typed);
     missed = true;
     quiet();
