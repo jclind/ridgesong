@@ -5,6 +5,7 @@ import type { Account, AccountSync } from '../../src/core/account';
 import type { EventDraft, Run } from '../../src/core/events';
 import type { Store } from '../../src/core/storage';
 import { createStore } from '../../src/store/store';
+import type { Locks } from '../../src/store/store';
 import { startSync } from '../../src/sync';
 import { fakeLocks, origin } from '../support/origin';
 import { world } from '../support/servers';
@@ -2296,7 +2297,7 @@ describe('Settings sign-out clears the device', () => {
     let atEnd: readonly unknown[] = ['not called'];
     const end = page.server.identity.signOut;
     page.server.identity.signOut = async () => { atEnd = page.store.carried(); await end(); };
-    expect(await page.account.signOutAndErase()).toEqual({ ok: true });
+    expect(await page.account.signOutAndErase()).toEqual({ ok: true, erased: true });
     expect(atEnd).toEqual([]);
     expect(page.ids()).toEqual([]);
     expect(page.store.name()).toBe('');
@@ -2357,7 +2358,7 @@ describe('Settings sign-out clears the device', () => {
     expect(page.account.state()).toMatchObject({ status: 'signed-in' });
     page.store.erase = erase;
     await page.synced();
-    expect(await page.account.signOutAndErase()).toEqual({ ok: true });
+    expect(await page.account.signOutAndErase()).toEqual({ ok: true, erased: true });
     page.account.stop();
   });
 
@@ -2369,7 +2370,7 @@ describe('Settings sign-out clears the device', () => {
     await page.synced();
     const before = page.ids();
     page.server.fail.signOut = true;
-    expect(await page.account.signOutAndErase()).toEqual({ ok: true });
+    expect(await page.account.signOutAndErase()).toEqual({ ok: true, erased: true });
     expect(page.ids()).toEqual([]);
     expect(page.keys.get(OWED)).toBe('uid-learner');
     expect(w.held('uid-learner')).toHaveLength(1);
@@ -2414,8 +2415,8 @@ it('a new visit after an erase cut short before ending the session restores the 
   await page.synced();
   const before = page.ids();
   const erase = page.store.erase;
-  page.store.erase = async (save) => {
-    const result = await erase(save);
+  page.store.erase = async (check) => {
+    const result = await erase(check);
     // This fixture keeps account bookkeeping separately from its progress backend.
     page.keys.delete(memoryKey('uid-learner'));
     page.keys.delete(DEVICE);
@@ -2431,7 +2432,7 @@ it('a new visit after an erase cut short before ending the session restores the 
   const fresh = await device(w, 'learner', { keys: page.keys, store: page.store, session: 'uid-learner' });
   await fresh.synced();
   expect(fresh.ids()).toEqual(before);
-  expect(await fresh.account.signOutAndErase()).toEqual({ ok: true });
+  expect(await fresh.account.signOutAndErase()).toEqual({ ok: true, erased: true });
   fresh.account.stop();
 });
 
@@ -2446,5 +2447,107 @@ it('keeps progress when another device marked the account and the last save has 
   expect(await page.account.signOutAndErase()).toMatchObject({ ok: false });
   await until(() => page.account.state().status === 'signed-out');
   expect(page.ids()).toEqual(before);
+  page.account.stop();
+});
+
+it.each([1, 2, 3])('rechecks another tab\'s answers after %s network saves and uses at most three rounds', async (busyRounds) => {
+  const w = world();
+  const home = origin();
+  const locks = fakeLocks();
+  const store = await createStore({ backend: home.tab(), now: () => NOW, locks });
+  const other = await createStore({ backend: home.tab(), now: () => NOW, locks });
+  const page = await device(w, 'learner', { store });
+  await page.account.signIn();
+  await page.synced();
+  let rounds = 0;
+  const marked = page.server.marked;
+  page.server.marked = async (uid) => {
+    const result = await marked(uid);
+    rounds++;
+    if (rounds <= busyRounds) {
+      other.record('theory', answer);
+    }
+    return result;
+  };
+  const result = await page.account.signOutAndErase();
+  expect(rounds).toBe(Math.min(busyRounds + 1, 3));
+  if (busyRounds < 3) {
+    expect(result).toEqual({ ok: true, erased: true });
+    expect(w.held('uid-learner')).toHaveLength(busyRounds);
+    expect(store.carried()).toEqual([]);
+  } else {
+    expect(result).toEqual({ ok: false, why: 'failed' });
+    expect(store.carried()).toHaveLength(3);
+    expect(page.account.state()).toMatchObject({ status: 'signed-in' });
+  }
+  page.account.stop();
+});
+
+it('finishes sign-out after cleanup throws following the generation commit', async () => {
+  const home = origin();
+  const base = home.tab();
+  let fail = false;
+  const store = await createStore({ backend: { ...base, remove: (key) => fail ? Promise.reject(new Error('closed')) : base.remove(key) }, now: () => NOW });
+  const w = world();
+  const page = await device(w, 'learner', { store });
+  store.record('theory', answer);
+  await page.account.signIn();
+  await page.synced();
+  fail = true;
+  expect(await page.account.signOutAndErase()).toEqual({ ok: true, erased: true });
+  expect(page.account.state()).toEqual({ status: 'signed-out' });
+  expect(store.carried()).toEqual([]);
+  expect(w.held('uid-learner')).toHaveLength(1);
+  expect(page.keys.has(DEVICE)).toBe(false);
+  page.account.stop();
+});
+
+it('decides Settings sign-out inside its turn and does nothing when nobody is signed in', async () => {
+  const w = world();
+  const page = await device(w, 'learner');
+  page.store.record('theory', answer);
+  const before = page.ids();
+  expect(await page.account.signOutAndErase()).toEqual({ ok: false, why: 'failed' });
+  expect(w.log).toEqual([]);
+  await page.account.signIn();
+  await page.synced();
+  const leaving = page.account.signOut();
+  const queued = page.account.signOutAndErase();
+  await leaving;
+  const calls = w.log.length;
+  expect(await queued).toEqual({ ok: false, why: 'failed' });
+  expect(w.log).toHaveLength(calls);
+  expect(page.ids()).toEqual(before);
+  page.account.stop();
+});
+
+it('leaves the progress lock free while the final network response waits', async () => {
+  const w = world();
+  const home = origin();
+  const baseLocks = fakeLocks();
+  let held = false;
+  const locks: Locks = { request: (name, work) => baseLocks.request(name, async () => {
+    held = true;
+    try { return await work(); } finally { held = false; }
+  }) };
+  const store = await createStore({ backend: home.tab(), now: () => NOW, locks, lockWait: 10 });
+  const other = await createStore({ backend: home.tab(), now: () => NOW, locks, lockWait: 10 });
+  const page = await device(w, 'learner', { store });
+  await page.account.signIn();
+  await page.synced();
+  const marked = page.server.marked;
+  let once = true;
+  page.server.marked = async (uid) => {
+    if (once) {
+      once = false;
+      expect(held).toBe(false);
+      other.record('theory', answer);
+      await other.settled();
+      expect(other.problem()).toBeNull();
+    }
+    return marked(uid);
+  };
+  expect(await page.account.signOutAndErase()).toEqual({ ok: true, erased: true });
+  expect(w.held('uid-learner')).toHaveLength(1);
   page.account.stop();
 });

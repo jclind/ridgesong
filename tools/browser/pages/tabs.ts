@@ -29,6 +29,12 @@ interface TabHarness {
   /** Lets the waiting writes land. Returns the event IDs in storage the instant after. */
   release(): Promise<string[]>;
   erase(): Promise<boolean>;
+  /** A held network save, then up to three local checked erases. */
+  signOut(): void;
+  saving(): boolean;
+  releaseSave(): void;
+  signOutResult(): boolean | null;
+  saved(): string[];
   reloaded(): boolean;
   settled(): Promise<void>;
   /** Event IDs the store knows. */
@@ -61,6 +67,9 @@ export function createTabHarness(win: Window): TabHarness {
   let heard = 0;
   let made = 0;
   let reloaded = false;
+  let releaseSave: (() => void) | null = null;
+  let result: boolean | null = null;
+  const saved = new Set<string>();
   const waiting: (() => Promise<void>)[] = [];
   const opened = (): Store => {
     if (!store) throw new Error('open the store first');
@@ -118,6 +127,22 @@ export function createTabHarness(win: Window): TabHarness {
       return harness.stored();
     },
     erase: () => opened().erase(),
+    signOut() {
+      result = null;
+      void (async () => {
+        for (let round = 0; round < 3; round++) {
+          const sending = opened().carried().map(({ event }) => event.id);
+          if (round === 0) await new Promise<void>((resolve) => { releaseSave = resolve; });
+          for (const id of sending) saved.add(id);
+          if (await opened().erase(() => opened().carried().every(({ event }) => saved.has(event.id)))) return true;
+        }
+        return false;
+      })().then((erased) => { result = erased; });
+    },
+    saving: () => releaseSave !== null,
+    releaseSave() { releaseSave?.(); releaseSave = null; },
+    signOutResult: () => result,
+    saved: () => [...saved].sort(),
     reloaded: () => reloaded,
     settled: () => opened().settled(),
     known: () => opened().events(COURSE).map((event) => event.id).sort(),

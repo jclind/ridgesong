@@ -97,7 +97,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     const signedIn = () => ctx.account.state().status === 'signed-in';
     const toSettings: AppRoute = { name: 'settings' };
     // Only a signed-in learner has an account to leave or delete.
-    if (((page === 'signout' || page === 'delete') && !signedIn()) || (page === 'startover' && (signedIn() || ctx.account.state().status === 'signing-in'))) {
+    if (((page === 'signout' || page === 'delete') && !signedIn()) || (page === 'startover' && (signedIn() || ctx.account.state().status === 'signing-in' || (ctx.store.carried().length === 0 && ctx.store.problem() === null)))) {
       ctx.nav.go(toSettings, { replace: true });
       return () => {};
     }
@@ -374,27 +374,25 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     const toFirst = (words: string) => {
       leaving = true;
       arrival?.leave(words);
-      ctx.nav.go({ name: 'first' }, { replace: true });
+      ctx.nav.go({ name: 'first' }, { replace: true, afterErase: true });
     };
     const onSignOut = () => during(async () => {
       const result = await ctx.account.signOutAndErase();
+      if (result.ok && result.erased) return toFirst(SIGNED_OUT);
       if (ctx.signal.aborted) return;
       if (!result.ok) {
         failed = signOutSaid(result.why);
         ctx.live.say(failed, 'assertive');
         return;
       }
-      if (ctx.store.carried().length === 0) toFirst(SIGNED_OUT);
-      else {
-        leaving = true;
-        ctx.nav.back({ name: 'you' });
-      }
+      leaving = true;
+      ctx.nav.back({ name: 'you' });
     });
     const onStartOver = () => during(async () => {
       if (signedIn() || ctx.account.state().status === 'signing-in') return away();
       try {
-        await ctx.store.erase();
-        if (!ctx.signal.aborted) toFirst(ERASED);
+        if (await ctx.store.erase()) return toFirst(ERASED);
+        if (!ctx.signal.aborted) { failed = ERASE_FAILED; ctx.live.say(failed, 'assertive'); }
       } catch {
         failed = ERASE_FAILED;
         ctx.live.say(failed, 'assertive');

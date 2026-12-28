@@ -4,7 +4,7 @@ import { THEORY } from '../../src/courses';
 import { firstVisit } from '../../src/first/place';
 import { mirroredBackend, openMirror } from '../../src/store/native-backend';
 import { createStore } from '../../src/store/store';
-import { fakeLocks, origin, tick, until } from '../support/origin';
+import { fakeLocks, origin, tick, until, unwatched } from '../support/origin';
 
 const now = () => Date.parse('2026-12-27T12:00:00Z');
 const draft = { type: 'end', run: { kind: 'warmup', id: 'first' }, result: 'completed' } as const;
@@ -53,7 +53,7 @@ for (const native of [false, true]) describe(native ? 'erasing mirrored progress
     store.record('theory', draft);
     await store.settled();
     cut = true;
-    await expect(store.erase()).rejects.toThrow('closed');
+    expect(await store.erase()).toBe(true);
     expect(store.carried()).toEqual([]);
     expect(JSON.parse((await base.read(ERASE_KEY)) ?? '{}').pending).toBe(true);
     cut = false;
@@ -90,23 +90,21 @@ it('a paused second tab cannot put its old events back, even with a write alread
   expect(home.texts.has(STORAGE_KEY)).toBe(false);
 });
 
-it('closes all tabs to new answers during a final save, includes the journal, and keeps everything when that save fails', async () => {
+it('reads the other tab before its local check and refuses without pausing that tab', async () => {
   const home = origin();
   const locks = fakeLocks();
   const actor = await createStore({ backend: home.tab(), now, locks });
   const other = await createStore({ backend: home.tab(), now, locks });
   other.record('theory', draft);
   const before = other.carried();
-  expect(await actor.erase(async () => {
+  expect(await actor.erase(() => {
     expect(actor.carried()).toEqual(before);
-    expect(() => other.record('theory', draft)).toThrow('being erased');
-    expect(() => other.rename('During erase')).toThrow('being erased');
+    other.record('theory', draft);
+    other.rename('During erase');
     return false;
   })).toBe(false);
-  expect(actor.carried()).toEqual(before);
-  other.record('theory', draft);
   await other.settled();
-  expect(other.carried()).toHaveLength(2);
+  expect(other.carried()).toHaveLength(3);
 });
 
 it('cannot save an event held only in another tab whose journal and document writes failed', async () => {
@@ -119,7 +117,7 @@ it('cannot save an event held only in another tab whose journal and document wri
   await other.settled();
   expect(other.problem()).toBe('write-failed');
   expect(other.carried()).toHaveLength(1);
-  expect(await actor.erase(async () => {
+  expect(await actor.erase(() => {
     expect(actor.carried()).toEqual([]);
     return true;
   })).toBe(true);
@@ -163,12 +161,12 @@ it('refuses a final-save erase if any journal entry cannot be read, and never ca
   const store = await createStore({ backend, now });
   await backend.write(JOURNAL_PREFIX + 'future', 'a later journal format');
   let asked = false;
-  expect(await store.erase(async () => { asked = true; return true; })).toBe(false);
+  expect(await store.erase(() => { asked = true; return true; })).toBe(false);
   expect(asked).toBe(false);
   expect(await backend.read(JOURNAL_PREFIX + 'future')).toBe('a later journal format');
 });
 
-it('refuses a final save after this page failed to journal an answer, until a confirmed save clears the failure', async () => {
+it('clears a failed journal write when the local pass confirms its document', async () => {
   const home = origin();
   const base = home.tab();
   let failDocument = true;
@@ -180,44 +178,20 @@ it('refuses a final save after this page failed to journal an answer, until a co
   store.record('theory', draft);
   await store.settled();
   failDocument = false;
-  let asked = false;
-  expect(await store.erase(async () => { asked = true; return true; })).toBe(false);
-  expect(asked).toBe(false);
-  expect(store.carried()).toHaveLength(1);
-  // The next normal save confirms the document and clears the failed journal entry.
-  await store.merge(store.carried());
-  expect(await store.erase(async () => true)).toBe(true);
+  let checked = false;
+  expect(await store.erase(() => { checked = true; return true; })).toBe(true);
+  expect(checked).toBe(true);
 });
 
-it('recovers an abandoned freeze on opening and keeps the old progress', async () => {
+it('retires a tab when browser storage loses its generation', async () => {
   const home = origin();
-  const backend = home.tab();
-  const store = await createStore({ backend, now });
-  store.record('theory', draft);
-  await store.settled();
-  await backend.write(ERASE_KEY, JSON.stringify({ id: '', frozen: true }));
-  const opened = await createStore({ backend, now, locks: fakeLocks() });
-  expect(opened.carried()).toHaveLength(1);
-  opened.record('theory', draft);
-  await opened.settled();
-  expect(opened.carried()).toHaveLength(2);
-});
-
-it('losing browser storage after an erase preserves the current page and repairs its generation', async () => {
-  const home = origin();
-  const store = await createStore({ backend: home.tab(), now });
+  let reloads = 0;
+  const store = await createStore({ backend: home.tab(), now, onErase: () => { reloads++; } });
   await store.erase();
-  store.record('theory', draft);
-  await store.settled();
-  const before = store.carried();
   home.texts.clear();
-  store.record('theory', draft);
-  await store.settled();
-  expect(store.carried()).toHaveLength(2);
-  expect(store.carried()).toEqual(expect.arrayContaining([...before]));
-  expect(home.texts.has(ERASE_KEY)).toBe(true);
-  const fresh = await createStore({ backend: home.tab(), now });
-  expect(fresh.carried()).toEqual(store.carried());
+  expect(() => store.record('theory', draft)).toThrow('being erased');
+  expect(reloads).toBe(1);
+  expect(home.texts.has(ERASE_KEY)).toBe(false);
 });
 
 it('keeps cleanup pending when the native bridge resolves a removal but leaves the file', async () => {
@@ -229,11 +203,106 @@ it('keeps cleanup pending when the native bridge resolves a removal but leaves t
   store.record('theory', draft);
   await store.settled();
   stuck = true;
-  await expect(store.erase()).rejects.toThrow('cleanup did not finish');
+  expect(await store.erase()).toBe(true);
   expect(store.carried()).toEqual([]);
   expect(JSON.parse((await files.read(ERASE_KEY)) ?? '{}').pending).toBe(true);
   stuck = false;
   const fresh = await createStore({ backend, now });
   expect(fresh.carried()).toEqual([]);
   expect(await files.read(STORAGE_KEY)).toBeNull();
+});
+
+it('drains a pass that gave way before running the local check', async () => {
+  const home = origin();
+  const base = home.tab();
+  const other = await createStore({ backend: home.tab(), now });
+  other.record('theory', draft);
+  await other.settled();
+  const otherText = home.texts.get(STORAGE_KEY) as string;
+  home.texts.clear();
+  let reads = 0;
+  let racing = false;
+  const actor = await createStore({ backend: { ...unwatched(base), read: async (key) => {
+    if (racing && key === STORAGE_KEY && ++reads === 2) home.texts.set(key, otherText);
+    return base.read(key);
+  } }, now });
+  actor.record('theory', draft);
+  await actor.settled();
+  home.texts.delete(STORAGE_KEY);
+  racing = true;
+  let checked = false;
+  expect(await actor.erase(() => {
+    checked = true;
+    expect(actor.carried()).toHaveLength(2);
+    return false;
+  })).toBe(false);
+  expect(checked).toBe(true);
+  expect(reads).toBeGreaterThan(2);
+});
+
+it('blocks record and rename locally, and defers merge, restore, and watch until the erase ends', async () => {
+  const home = origin();
+  const base = home.tab();
+  const store = await createStore({ backend: base, now });
+  store.record('theory', draft);
+  await store.settled();
+  const code = await store.backupCode();
+  let release!: () => void;
+  let commit = false;
+  const gated = await createStore({ backend: { ...home.tab(), write: async (key, text) => {
+    if (key === ERASE_KEY && JSON.parse(text).pending) {
+      commit = true;
+      await new Promise<void>((resolve) => { release = resolve; });
+    }
+    await base.write(key, text);
+  } }, now });
+  const erasing = gated.erase(() => true);
+  await until(() => commit);
+  expect(() => gated.record('theory', draft)).toThrow('being erased');
+  expect(() => gated.rename('Later')).toThrow('being erased');
+  const merging = gated.merge([{ course: 'future', event: { id: 'after' } }]);
+  const restoring = gated.restore(code);
+  // An old-generation watch must not change the memory that reset will clear.
+  await base.write(STORAGE_KEY, JSON.stringify({ version: 1, courses: { future: { events: [{ id: 'old-watch' }] } } }));
+  await tick();
+  expect(gated.carried()).toHaveLength(1);
+  release();
+  expect(await erasing).toBe(true);
+  expect(await merging).toBe(1);
+  expect(await restoring).toEqual({ ok: true, added: 1 });
+  expect(gated.carried().map(({ event }) => event.id)).not.toContain('old-watch');
+  expect((await createStore({ backend: home.tab(), now })).carried()).toHaveLength(2);
+});
+
+it('watches the new generation even when cleanup throws', async () => {
+  const home = origin();
+  const base = home.tab();
+  let fail = false;
+  const actor = await createStore({ backend: { ...base, remove: (key) => fail ? Promise.reject(new Error('closed')) : base.remove(key) }, now });
+  actor.record('theory', draft);
+  await actor.settled();
+  fail = true;
+  expect(await actor.erase()).toBe(true);
+  const other = await createStore({ backend: home.tab(), now });
+  other.record('theory', draft);
+  await other.settled();
+  await until(() => actor.carried().length === 1);
+});
+
+it('retires instead of adopting a generation after the first metadata read failed', async () => {
+  const home = origin();
+  const base = home.tab();
+  home.texts.set(ERASE_KEY, JSON.stringify({ id: 'current' }));
+  let blocked = true;
+  let reloads = 0;
+  const store = await createStore({ backend: { ...unwatched(base), read: (key) => blocked && key === ERASE_KEY ? Promise.reject(new Error('blocked')) : base.read(key) }, now, onErase: () => { reloads++; } });
+  store.record('theory', draft);
+  await store.settled();
+  expect(home.texts.has(STORAGE_KEY)).toBe(false);
+  expect(await base.keys(JOURNAL_PREFIX)).toEqual([]);
+  blocked = false;
+  await store.merge([]);
+  expect(reloads).toBe(1);
+  expect(store.writable()).toBe(false);
+  expect(store.carried()).toEqual([]);
 });

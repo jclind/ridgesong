@@ -107,6 +107,19 @@ try {
     note(cleared.known.length === 0 && cleared.stored.length === 0 && cleared.journal.length === 0, 'an erase reaches both tabs and a paused old write cannot bring the log back', JSON.stringify(cleared));
   }
 
+  // The network save leaves tab two free to answer. A local recheck saves its new event.
+  {
+    await fresh(true);
+    await a.evaluate('window.tab.signOut()');
+    await until(() => a.evaluate('return window.tab.saving()'), 'the held final save');
+    const accepted = await b.evaluate('return window.tab.record(1)');
+    await b.evaluate('await window.tab.settled()');
+    const inert = await b.evaluate('return Boolean(document.querySelector("#app")?.inert || document.body.inert)');
+    await a.evaluate('window.tab.releaseSave()');
+    const outcome = await until(() => a.evaluate('return window.tab.signOutResult() === null ? null : { erased: window.tab.signOutResult(), saved: window.tab.saved(), stored: await window.tab.stored() }'), 'the checked erase to finish');
+    note(!inert && accepted.every((id) => outcome.erased ? outcome.saved.includes(id) : outcome.stored.includes(id)), 'an answer in tab two during the final save is saved before erasing or stays on the device after refusal; tab two stays active', JSON.stringify(outcome));
+  }
+
   // 1. Web Locks on, both tabs record at once.
   {
     await fresh(true);

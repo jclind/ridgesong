@@ -2,6 +2,7 @@
  * The web's backend and store. The text sits in `localStorage`, and another tab's write
  * arrives as a `storage` event.
  */
+import { ERASE_KEY } from '../core/storage';
 import type { StorageBackend, Store } from '../core/storage';
 import { createStore } from './store';
 import type { Locks } from './store';
@@ -64,8 +65,16 @@ export function webBackend(storage: () => TextStorage, events?: StorageEvents): 
         if (event.key === key) changed(event.newValue);
         else if (event.key === null) changed();
       };
+      const back = (event: PageTransitionEvent) => {
+        if (key !== ERASE_KEY || !event.persisted) return;
+        void backend.read(ERASE_KEY).then(changed).catch(() => {});
+      };
       events.addEventListener('storage', heard);
-      return () => events.removeEventListener('storage', heard);
+      events.addEventListener('pageshow', back);
+      return () => {
+        events.removeEventListener('storage', heard);
+        events.removeEventListener('pageshow', back);
+      };
     },
   };
 }

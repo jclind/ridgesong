@@ -90,7 +90,7 @@ describe('the web stand-ins', () => {
   });
 });
 
-it('stops a callback at an erase fence and still reports other errors', () => {
+it('stops a callback from a retired generation and still reports other errors', () => {
   let advanced = false;
   const write = () => { throw new ProgressPausedError(); };
   expect(tryProgress(() => { write(); advanced = true; })).toBe(false);

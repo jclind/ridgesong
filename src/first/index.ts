@@ -127,9 +127,11 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
         break;
       case 'tune':
         tunePage(el, ctx, warmup.tune, () => {
-          answer(startTuneId(warmup.tune), true);
-          finished.leave(true);
-          onward();
+          tryProgress(() => {
+            answer(startTuneId(warmup.tune), true);
+            finished.leave(true);
+            onward();
+          });
         });
         break;
       case 'card':

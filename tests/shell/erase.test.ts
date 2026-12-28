@@ -1,11 +1,10 @@
 import { expect, it } from 'vitest';
-import type { Clock, Ctx, Sound } from '../../src/core/controller';
+import type { Sound } from '../../src/core/controller';
 import { ERASE_KEY } from '../../src/core/storage';
 import { createFakeClock } from '../../src/dev/clocks';
 import { startShell } from '../../src/shell';
-import type { AppRoute } from '../../src/shell/routes';
 import { createStore } from '../../src/store/store';
-import { origin, tick } from '../support/origin';
+import { origin } from '../support/origin';
 
 const draft = { type: 'end', run: { kind: 'warmup', id: 'first' }, result: 'completed' } as const;
 
@@ -27,37 +26,6 @@ function page(hash: string) {
   return { win, app, location, reloads: () => reloads };
 }
 
-it.each(['click', 'submit', 'keydown', 'pointerup'])('blocks %s before a missed fence event, pauses timers, and reloads after a refusal', async (input) => {
-  const home = origin();
-  const backend = home.tab();
-  const store = await createStore({ backend, now: () => 0 });
-  store.record('theory', draft);
-  await store.settled();
-  const clock = createFakeClock(0);
-  const view = page('#/');
-  let ctx: Ctx<AppRoute, AppRoute> | undefined;
-  const shell = startShell({ ...view, clock, store, sound: () => ({ hush() {} }) as Sound, screens: { home: (_el, mounted) => { ctx = mounted; return () => {}; } } });
-  const before = store.carried();
-  (ctx?.clock as Clock).after(10, () => store.record('theory', draft));
-  // No storage event has reached this page. Its tap and timer must read the fence now.
-  home.texts.set(ERASE_KEY, JSON.stringify({ id: '', frozen: true }));
-  const event = new Event(input, { cancelable: true });
-  view.app.dispatchEvent(event);
-  if (!event.defaultPrevented) {
-    store.record('theory', draft);
-    store.rename('Changed');
-  }
-  clock.advance(20);
-  expect(event.defaultPrevented).toBe(true);
-  expect(view.app.inert).toBe(true);
-  expect(store.carried()).toEqual(before);
-  expect(store.name()).toBe('');
-  await home.tab().write(ERASE_KEY, JSON.stringify({ id: '' }));
-  await tick();
-  expect(view.reloads()).toBe(1);
-  shell.stop();
-});
-
 it('opens the first page with nothing saved when an erased device reloads at an old lesson address', async () => {
   const home = origin();
   const store = await createStore({ backend: home.tab(), now: () => 0 });
@@ -78,7 +46,7 @@ it('opens the first page with nothing saved when an erased device reloads at an 
   shell.stop();
 });
 
-it('stops a timer safely when the fence rises inside its callback, after the host checked it', async () => {
+it('stops a timer safely when the generation moves inside its callback', async () => {
   const home = origin();
   const store = await createStore({ backend: home.tab(), now: () => 0 });
   store.record('theory', draft);
@@ -89,7 +57,7 @@ it('stops a timer safely when the fence rises inside its callback, after the hos
   const shell = startShell({ ...view, clock, store, sound: () => ({ hush() {} }) as Sound, screens: {
     home: (_el, ctx) => {
       ctx.clock.after(10, () => {
-        home.texts.set(ERASE_KEY, JSON.stringify({ id: '', frozen: true }));
+        home.texts.set(ERASE_KEY, JSON.stringify({ id: 'next' }));
         store.record('theory', draft);
         advanced = true;
       });
@@ -98,7 +66,7 @@ it('stops a timer safely when the fence rises inside its callback, after the hos
   } });
   expect(() => clock.advance(20)).not.toThrow();
   expect(advanced).toBe(false);
-  expect(view.app.inert).toBe(true);
-  expect(store.carried()).toHaveLength(1);
+  expect(view.app.inert).toBe(false);
+  expect(store.carried()).toHaveLength(0);
   shell.stop();
 });

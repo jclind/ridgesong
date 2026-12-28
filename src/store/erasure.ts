@@ -1,40 +1,26 @@
 /**
- * Erasing first closes the journal to new answers, then moves progress to a new generation.
- * A paused writer can only write its retired generation. A pending cleanup is repeatable.
+ * Erasing moves progress to a new generation. A delayed writer can only write its retired
+ * generation. A pending cleanup is repeatable.
  */
 import { ERASE_KEY, STORAGE_KEY, SYNC_DEVICE_KEY, SYNC_PREFIX } from '../core/storage';
 import type { StorageBackend } from '../core/storage';
 
-interface Generation { readonly id: string; readonly pending?: boolean; readonly frozen?: boolean }
-const generationFrom = (text: string | null): Generation | null => {
+interface Generation { readonly id: string; readonly pending?: boolean }
+/** Missing means the original generation. Unreadable text never means generation 0. */
+export const generationFrom = (text: string | null): Generation | null => {
   if (text === null) return null;
-  try {
-    const value: unknown = JSON.parse(text);
-    if (typeof value !== 'object' || value === null || !('id' in value) || typeof value.id !== 'string') return null;
-    return value as Generation;
-  } catch { return null; }
+  const value: unknown = JSON.parse(text);
+  if (typeof value !== 'object' || value === null || !('id' in value) || typeof value.id !== 'string') throw new Error('Progress generation is unreadable');
+  return { id: value.id, ...('pending' in value && value.pending === true ? { pending: true } : {}) };
 };
 const prefix = (id: string) => `${STORAGE_KEY}.generation.${id}.`;
 
-export async function erasableBackend(source: StorageBackend, makeId: () => string, changed: () => void, wait: <T>(work: () => Promise<T>) => Promise<T>, fenceChanged: () => void) {
+export async function erasableBackend(source: StorageBackend, makeId: () => string, changed: () => void) {
   let generation: Generation | null = null;
   let readable = true;
-  try {
-    generation = generationFrom(await source.read(ERASE_KEY));
-    if (generation?.frozen) {
-      // The eraser holds the progress lock. Once it is free, its freeze either committed or was cut short.
-      await wait(async () => {
-        generation = generationFrom(await source.read(ERASE_KEY));
-        if (generation?.frozen) {
-          generation = { id: generation.id };
-          await source.write(ERASE_KEY, JSON.stringify(generation));
-        }
-      });
-    }
-  } catch { readable = false; }
+  try { generation = generationFrom(await source.read(ERASE_KEY)); }
+  catch { readable = false; }
   let stale = false;
-  let ownFreeze = false;
-  let frozen = false;
   const retire = () => {
     if (stale) return;
     stale = true;
@@ -44,31 +30,25 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
   const hear = (text: string | null) => {
     if (stale) return false;
     const current = generationFrom(text);
-    // Losing browser storage is not an erase. Put the fence back with the progress this
-    // page still holds, just as the device account record is put back after a clear.
-    if (current === null && generation?.id) {
-      void source.write(ERASE_KEY, JSON.stringify(generation)).catch(() => {});
-      return !stale;
-    }
-    if ((current?.id ?? '') !== (generation?.id ?? '') && !stale) {
-      retire();
-    }
-    const wasFrozen = frozen;
-    frozen = current?.frozen === true;
-    if (wasFrozen !== frozen) fenceChanged();
-    return !stale && (ownFreeze || !frozen);
+    if ((current?.id ?? '') !== (generation?.id ?? '')) retire();
+    readable = true;
+    return !stale;
   };
   const writable = () => {
     if (stale) return false;
-    try { return source.peek ? hear(source.peek(ERASE_KEY)) : ownFreeze || !frozen; }
+    try { return source.peek ? hear(source.peek(ERASE_KEY)) : true; }
     catch {
-      // A blocked browser store still accepts an answer in memory, as before. Its save
-      // reports the failure, and no confirmed erase can start through that blocked store.
-      return ownFreeze || !frozen;
+      readable = false;
+      // Accept in memory while storage is blocked. No key is written without a known generation.
+      return true;
     }
   };
+  const ready = async () => {
+    if (!readable) hear(await source.read(ERASE_KEY));
+    if (stale) throw new Error('Progress generation changed');
+  };
   const clean = async () => {
-    if (!generation?.id) return;
+    if (!readable || !generation?.id) return;
     const current = prefix(generation.id);
     const remove = async (key: string) => {
       await source.remove(key);
@@ -79,27 +59,29 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
     if (generation.pending) {
       await source.write(SYNC_DEVICE_KEY, '');
       for (const key of await source.keys(SYNC_PREFIX)) await remove(key);
-      generation = { id: generation.id };
-      await source.write(ERASE_KEY, JSON.stringify(generation));
+      const finished = { id: generation.id };
+      await source.write(ERASE_KEY, JSON.stringify(finished));
+      generation = finished;
     }
   };
   try { await clean(); } catch { /* The pending flag keeps cleanup owed to the next open. */ }
   source.watch?.(ERASE_KEY, (text) => {
-    if (text !== undefined) hear(text);
+    if (text !== undefined) {
+      try { hear(text); } catch { readable = false; }
+    }
   });
   const backend: StorageBackend = {
     read: async (key) => {
-      if (!readable) {
-        generation = generationFrom(await source.read(ERASE_KEY));
-        readable = true;
-      }
-      if (stale) return null;
+      await ready();
       return source.read(keyFor(key));
     },
-    write: (key, text) => writable() ? source.write(keyFor(key), text) : Promise.reject(new Error('Progress is being erased')),
-    remove: (key) => source.remove(keyFor(key)),
+    write: (key, text) => {
+      if (!writable() || !readable) return Promise.reject(new Error('Progress generation is unavailable'));
+      return source.write(keyFor(key), text);
+    },
+    remove: async (key) => { await ready(); await source.remove(keyFor(key)); },
     keys: async (start) => {
-      if (stale) return [];
+      await ready();
       const mapped = keyFor(start);
       return (await source.keys(mapped)).map((key) => start + key.slice(mapped.length));
     },
@@ -113,15 +95,6 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
   };
   return {
     backend, writable, stale: () => stale,
-    async freeze() {
-      ownFreeze = true;
-      await source.write(ERASE_KEY, JSON.stringify({ id: generation?.id ?? '', frozen: true }));
-    },
-    async thaw() {
-      ownFreeze = false;
-      const current = generationFrom(source.peek ? source.peek(ERASE_KEY) : await source.read(ERASE_KEY));
-      if ((current?.id ?? '') === (generation?.id ?? '') && current?.frozen) await source.write(ERASE_KEY, JSON.stringify({ id: generation?.id ?? '' }));
-    },
     async erase() {
       const next = { id: makeId(), pending: true };
       try { await source.write(ERASE_KEY, JSON.stringify(next)); }
@@ -130,7 +103,7 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
         if (generationFrom(await source.read(ERASE_KEY))?.id !== next.id) throw error;
       }
       generation = next;
-      ownFreeze = false;
+      readable = true;
     },
     clean,
   };

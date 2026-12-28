@@ -22,8 +22,8 @@ export interface Route {
 }
 
 export interface Navigation<Any extends Route = Route> {
-  /** Shows another screen. `replace` swaps the current entry, so Back skips it. */
-  go(to: Any, options?: { readonly replace?: boolean }): void;
+  /** Shows another screen. `replace` skips it on Back. `afterErase` completes a committed erase even after this screen leaves. */
+  go(to: Any, options?: { readonly replace?: boolean; readonly afterErase?: boolean }): void;
   /**
    * Goes to the screen before this one, or to the app's first screen when there is none.
    * Handed a route, it goes back to the nearest screen under this one that is that route, so

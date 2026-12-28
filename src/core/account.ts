@@ -37,8 +37,8 @@ export type AccountState =
 /** Why an account action didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
 export type AccountFailure = 'cancelled' | 'offline' | 'failed';
 
-/** What a sign-in, Settings sign-out, or delete came to. */
-export type AccountResult = { readonly ok: true } | { readonly ok: false; readonly why: AccountFailure };
+/** What an account action came to. `erased` confirms this tab's commit, even if new progress arrived afterward. */
+export type AccountResult = { readonly ok: true; readonly erased?: true } | { readonly ok: false; readonly why: AccountFailure };
 
 /** Thrown by whatever keeps accounts, so the three failures can be told apart. */
 export class AccountError extends Error {

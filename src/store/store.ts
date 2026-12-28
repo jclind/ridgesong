@@ -103,7 +103,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
   const erasable = await erasableBackend(options.backend, makeId, () => {
     reset();
     options.onErase?.();
-  }, eraseAlone, () => tell());
+  });
   const backend = erasable.backend;
 
   /** Every event seen in this generation: read from storage, recorded here, or restored. Only erase clears it. */
@@ -244,10 +244,10 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     const ids = idsOf(held);
     for (const [key, id] of [...journal]) {
       if (!ids.has(id)) continue;
+      failedJournalWrites.delete(key);
       try {
         await backend.remove(key);
         journal.delete(key);
-        failedJournalWrites.delete(key);
       } catch {
         // Left for the next confirmed save. Until then a reload reads it and merges by ID.
       }
@@ -390,8 +390,9 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    * granted, which may be never.
    */
   let erasing = false;
+  let erased: Promise<void> = Promise.resolve();
   const guardedPass = (): Promise<boolean> => {
-    if (erasing || !locks || lockStuck) return pass();
+    if (!locks || lockStuck) return pass();
     const held = locks;
     return new Promise<boolean>((resolve, reject) => {
       let state: 'waiting' | 'running' | 'gave-up' = 'waiting';
@@ -429,6 +430,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
 
   let running: Promise<void> | null = null;
   const sync = (): Promise<void> => {
+    if (erasing) { again = true; return Promise.resolve(); }
     if (running) {
       again = true;
       return running;
@@ -486,7 +488,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
 
   const store: Store = {
     today,
-    writable: () => erasable.writable(),
+    writable: () => !erasing && erasable.writable(),
     events(course) {
       let events = cache.get(course);
       if (!events) cache.set(course, (events = readableEvents(known, course)));
@@ -535,6 +537,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return Object.entries(known.courses).flatMap(([course, log]) => log.events.map((event) => ({ course, event })));
     },
     async merge(events: readonly CarriedEvent[]): Promise<number> {
+      while (erasing) await erased;
       if (!erasable.writable()) return 0;
       const courses = new Map<CourseId, unknown[]>();
       for (const item of events as readonly unknown[]) {
@@ -557,33 +560,39 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       await settled();
       return added;
     },
-    async erase(save) {
-      await settled();
-      const erase = async () => {
-        erasing = true;
-        let committed = false;
-        try {
-          // Web taps check this fence synchronously before accepting an answer. Everything
-          // journaled before it is loaded before the final save. Native has only this page.
-          await erasable.freeze();
-          await pass();
-          if (save && (currentProblem() !== null || journalFailed || failedJournalWrites.size > 0 || foreign.size > 0 || !await save())) return false;
-          await settled();
+    async erase(check) {
+      while (erasing) await erased;
+      erasing = true;
+      let release!: () => void;
+      erased = new Promise<void>((resolve) => { release = resolve; });
+      try {
+        await settled();
+        return await eraseAlone(async () => {
+          do {
+            again = false;
+            await pass();
+            if (saved) {
+              const held = saved;
+              saved = null;
+              await clearJournal(held);
+            }
+            if (!yielded) gaveWay = 0;
+            yielded = false;
+          } while (again);
+          if (erasable.stale()) return false;
+          if (check && (currentProblem() !== null || journalFailed || failedJournalWrites.size > 0 || foreign.size > 0 || !check())) return false;
+          // The check is local. Only the generation write can yield before it commits.
           await erasable.erase();
-          committed = true;
           reset();
-          await erasable.clean();
-          backend.watch?.(STORAGE_KEY, (text) => {
-            if (typeof text === 'string') heard.push(text);
-            void sync();
-          });
+          watch();
+          try { await erasable.clean(); } catch { /* Committed: the next open finishes cleanup. */ }
           return true;
-        } finally {
-          erasing = false;
-          if (!committed) await erasable.thaw();
-        }
-      };
-      return eraseAlone(erase);
+        });
+      } finally {
+        erasing = false;
+        release();
+        if (again || heard.length > 0) void sync();
+      }
     },
     problem: currentProblem,
     subscribe(changed) {
@@ -596,11 +605,13 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       return encodeDocument(newerBuild ? known : { ...known, version: STORAGE_VERSION }, streams);
     },
     async restore(code: BackupCode): Promise<RestoreResult> {
+      while (erasing) await erased;
       if (!erasable.writable()) return { ok: false, reason: 'unreadable' };
       const decoded = await decodeDocument(code, streams, RESTORE_LIMIT);
       if (decoded.kind === 'newer-build') return { ok: false, reason: 'newer-build' };
       if (decoded.kind !== 'document') return { ok: false, reason: 'unreadable' };
       if (decoded.document.version > STORAGE_VERSION) return { ok: false, reason: 'newer-build' };
+      while (erasing) await erased;
       if (!erasable.writable()) return { ok: false, reason: 'unreadable' };
       const before = countStored(known);
       const latest = addDays(calendarDay(now(), timeZone), 2);
@@ -622,10 +633,11 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     },
   };
 
-  backend.watch?.(STORAGE_KEY, (text) => {
+  const watch = () => backend.watch?.(STORAGE_KEY, (text) => {
     if (typeof text === 'string') heard.push(text);
     void sync();
   });
+  watch();
   await sync();
   await settled();
   return store;

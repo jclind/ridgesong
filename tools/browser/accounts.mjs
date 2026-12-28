@@ -424,11 +424,40 @@ const pair = [];
   await until(async () => same(await held(carol), await ids(two)), 'an answer given after the page loaded again to reach the server', 20_000);
   note(signedIn.same && signedIn.loads === 1, 'two tabs, signing in: the other tab loads again once, on the same question of the same lesson with every answer kept, and is signed in', [`it was at ${said(was)}`, `it is at ${said(now)}`, `loads: ${signedIn.loads}`]);
 
-  // Signing out, in the first tab, clears both tabs and keeps the server copy.
-  [was, loaded] = [await place(), two.loads()];
+  // Hold a final network read while the second tab answers. It must stay active.
+  loaded = two.loads();
   await one.go('#/settings?page=signout');
   await until(() => one.text('.lead79'), 'the page that asks');
+  await two.tab.evaluate(`
+    window.signOutWasInert = false;
+    window.signOutObserver = new MutationObserver(() => {
+      if (document.querySelector('#app')?.inert) window.signOutWasInert = true;
+    });
+    window.signOutObserver.observe(document.querySelector('#app'), { attributes: true, attributeFilter: ['inert'] });
+  `);
+  const fromSave = one.tab.events.length;
+  await one.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*:8085/*:runQuery' }] });
   await one.click('#signout');
+  const continued = new Set();
+  let saving;
+  while (!saving) {
+    const paused = await until(() => one.tab.events.slice(fromSave).find((event) => event.method === 'Fetch.requestPaused' && !continued.has(event.params.requestId)), 'the final save request');
+    continued.add(paused.params.requestId);
+    if (paused.params.request.method === 'POST') saving = paused.params;
+    else await one.tab.send('Fetch.continueRequest', { requestId: paused.params.requestId });
+  }
+  await play();
+  was = await place();
+  const active = await two.tab.evaluate('return !document.querySelector("#app").inert && !window.signOutWasInert');
+  await one.tab.send('Fetch.continueRequest', { requestId: saving.requestId });
+  await one.tab.send('Fetch.disable');
+  await until(async () => (await one.has('#have-code')) || (await one.has('#said')), 'sign-out or its refusal', 30_000);
+  const refused = await one.has('#said');
+  const deviceHeld = refused ? await ids(two) : [];
+  const serverHeld = await held(carol);
+  note(active && was.held.every((id) => refused ? deviceHeld.includes(id) : serverHeld.includes(id)), 'two tabs, an answer during sign-out: it reaches the server or a refused sign-out keeps it on the device; tab two is never inert');
+  if (refused) await two.tab.evaluate('window.signOutObserver.disconnect()');
+  if (refused) await one.click('#signout');
   await until(() => one.has('#have-code'), 'the first page, signed out', 30_000);
   await until(() => two.loads() > loaded, 'the second tab to reload after the erase', 30_000);
   await until(() => two.has('#have-code'), 'the second tab on the first page', 30_000);

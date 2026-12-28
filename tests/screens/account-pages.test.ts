@@ -268,7 +268,7 @@ function fakeAccount(initial: AccountState, overrides: Partial<Pick<Account, 'si
     prepare: overrides.prepare ?? (() => {}),
     signIn: overrides.signIn ?? (() => Promise.resolve({ ok: true })),
     signOut: overrides.signOut ?? (async () => set({ status: 'signed-out' })),
-    signOutAndErase: overrides.signOutAndErase ?? (async () => { set({ status: 'signed-out' }); return { ok: true }; }),
+    signOutAndErase: overrides.signOutAndErase ?? (async () => { set({ status: 'signed-out' }); return { ok: true, erased: true }; }),
     join: overrides.join ?? (() => Promise.resolve()),
     remove: overrides.remove ?? (async () => (set({ status: 'signed-out' }), { ok: true })),
     subscribe(changed) {
@@ -887,7 +887,7 @@ describe('editing the name on You', () => {
     w.host.dispose();
   });
 
-  it('keeps the name form intact when the fence rises just before its write', () => {
+  it('keeps the name form intact when its generation retires just before its write', () => {
     const w = setup();
     w.el.clickId('name-edit');
     w.type('Changed');
@@ -1022,6 +1022,35 @@ describe('the Danger zone and clearing pages', () => {
     expect(markup(page.el)).toContain('id="said"');
     expect(page.words.at(-1)).toContain(why === 'offline' ? "when you're online." : 'in a moment.');
     expect(page.routes).toEqual([]);
+    page.host.dispose();
+  });
+
+  it('redirects an empty Start over address to Settings', async () => {
+    const store = await createStore({ backend: origin().tab(), now: () => NOW });
+    const page = setup({ status: 'unavailable' }, store);
+    page.host.show(page.settings, { name: 'settings', params: { page: 'startover' } });
+    expect(page.routes).toEqual(['settings']);
+    expect(markup(page.el)).not.toContain('Start over?');
+    page.host.dispose();
+  });
+
+  it.each(['signout', 'startover'] as const)('opens the first page and leaves its words when %s commits after Settings was left', async (which) => {
+    const store = await createStore({ backend: origin().tab(), now: () => NOW });
+    store.rename('Learner');
+    await store.settled();
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => { release = resolve; });
+    const erase = store.erase;
+    store.erase = async (check) => { await waiting; return erase(check); };
+    const page = setup(which === 'signout' ? { status: 'signed-in', id: 'account', sync: 'ok' } : { status: 'unavailable' }, store, {
+      signOutAndErase: async () => { await store.erase(); store.rename('After erase'); return { ok: true, erased: true }; },
+    });
+    page.host.show(page.settings, { name: 'settings', params: { page: which } });
+    page.el.clickId(which);
+    page.host.show(() => () => {}, { name: 'you' });
+    release();
+    await until(() => page.routes.includes('first'));
+    expect(page.said.take()).toBe(which === 'signout' ? 'Signed out. Your progress is saved to your account.' : 'Progress erased.');
     page.host.dispose();
   });
 

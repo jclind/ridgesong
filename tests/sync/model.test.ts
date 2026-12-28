@@ -29,6 +29,16 @@ group('the model of sync', () => {
     expect(outcome.stats['confirmed device erases']).toBe(1);
   });
 
+  it.each([1, 3])('checks an answer in another tab during each of %s final saves', async (racing) => {
+    const outcome = await play({ seed: 0, setup: { devices: 2, accounts: 1, noLocks: 0, pullPage: 2, pushBatch: 2 }, ops: [
+      ['open', 0, 0], ['open', 0, 0], ['drain'], ['record', 0], ['drain'],
+      ['erase', 0, 0, racing], ['drain'],
+    ] }, { trace: true });
+    expect(outcome.ok, outcome.message + '\n' + outcome.trace.join('\n')).toBe(true);
+    expect(outcome.stats['answers during sign-out saves']).toBe(racing);
+    expect(outcome.stats[racing < 3 ? 'confirmed device erases' : 'refused device erases']).toBe(1);
+  });
+
   it('stops at an unsaved middle page, skips a second ask, pulls once after reload, and recovers at rest', async () => {
     const outcome = await play({ seed: 0,
       setup: { devices: 2, accounts: 1, noLocks: 0, pullPage: 1, pushBatch: 400 },

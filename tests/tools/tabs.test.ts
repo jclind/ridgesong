@@ -64,3 +64,20 @@ it.each([false, true])('a held write stays retired when erasing, including an ex
   expect(await fresh.stored()).toEqual([]);
   expect(fresh.journal()).toEqual([]);
 });
+
+it('keeps tab two writable during the held final save and rechecks its new answer', async () => {
+  const page = pages();
+  const a = page();
+  const b = page();
+  await a.open({ name: 'a', locks: false });
+  await b.open({ name: 'b', locks: false });
+  a.signOut();
+  await until(() => a.saving());
+  const ids = await b.record(1);
+  await b.settled();
+  a.releaseSave();
+  await until(() => a.signOutResult() !== null);
+  expect(a.signOutResult()).toBe(true);
+  expect(a.saved()).toEqual(ids);
+  expect(await a.stored()).toEqual([]);
+});

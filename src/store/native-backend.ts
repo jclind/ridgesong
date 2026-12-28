@@ -15,6 +15,7 @@
 import { ERASE_KEY, STORAGE_KEY } from '../core/storage';
 import type { StorageBackend, Store } from '../core/storage';
 import { createStore } from './store';
+import { generationFrom } from './erasure';
 import type { Locks } from './store';
 import { webBackend } from './web-backend';
 
@@ -98,8 +99,17 @@ export interface NativeStoreOptions {
  * included, is left for the store to settle through `behind`.
  */
 export async function openMirror(fast: StorageBackend, files: AppFiles): Promise<StorageBackend> {
-  const erase = await files.read(ERASE_KEY).catch(() => null);
-  const generation = erase === null ? null : JSON.parse(erase) as { id: string };
+  let generation;
+  try { generation = generationFrom(await files.read(ERASE_KEY)); }
+  catch {
+    // Keep fast copies available to watch, but copy nothing under an unknown generation.
+    const behind = new Map<string, string>();
+    for (const key of await fast.keys(STORAGE_KEY).catch(() => [])) {
+      const text = await fast.read(key).catch(() => null);
+      if (text !== null) behind.set(key, text);
+    }
+    return mirroredBackend(fast, files, behind);
+  }
   const key = generation?.id ? `${STORAGE_KEY}.generation.${generation.id}.${STORAGE_KEY}` : STORAGE_KEY;
   const [file, here] = await Promise.all([
     files.read(key).then((text) => ({ text }), () => null),

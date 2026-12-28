@@ -87,7 +87,7 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
       const ctx: Ctx<typeof route, Any> = {
         route,
         nav: {
-          go: (to, options) => void (gone || deps.nav.go(to, options)),
+          go: (to, options) => void ((gone && !options?.afterErase) || deps.nav.go(to, options)),
           back: (to) => void (gone || deps.nav.back(to)),
           href: (to) => deps.nav.href(to),
         },

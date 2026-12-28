@@ -103,7 +103,7 @@ const STEPS: readonly (readonly [name: string, weight: number, args: number])[] 
   ['auth', 2, 3],
   ['stop', 1, 2],
   ['out', 2, 3],
-  ['erase', 2, 2],
+  ['erase', 2, 3],
   ['in', 3, 3],
   ['yes', 3, 3],
   ['lag', 2, 1],
@@ -773,7 +773,7 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       let event;
       try { event = tab.store.record('theory', answer); }
       catch (error) {
-        // A fence noticed inside this tap reloads before accepting the answer.
+        // A generation change noticed inside this tap reloads before accepting the answer.
         if (tab.dead) return;
         throw error;
       }
@@ -898,27 +898,60 @@ export async function play(script: Script, options: PlayOptions = {}): Promise<O
       }
       say(`  ${tab.name} signs out`);
     },
-    async erase(d = 0, t = 0) {
+    async erase(d = 0, t = 0, racing = 0) {
       const tab = tabOf(d, t);
       if (!tab?.store || !tab.run || tab.run.stopped) return;
       const device = tab.device;
       if (!device.online || device.diskFails || device.blocked || hold || pending.some((request) => request.tab.device === device)) return;
-      const sync = tab.run.sync;
       const name = tab.run.account;
-      if (sync.problem() !== null || !sync.holds(tab.store.carried())) return;
-      const before = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
-      const erased = new Set([...stored(device), ...inTab(tab)]);
-      const volatile = [...holds(device)].filter((id) => !erased.has(id));
+      if (tab.run.sync.problem() !== null) return;
       for (const other of device.tabs) stop(other);
-      if (!await tab.store.erase(async () => sync.holds(tab.store?.carried() ?? []))) return;
+      const beforeServer = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
+      let erased = new Set<string>();
+      let volatile: string[] = [];
+      let committed = false;
+      for (let round = 0; round < 3; round++) {
+        startOn(tab, name);
+        const final = (tab.run as SyncRun).sync;
+        const saving = final.now();
+        await drain();
+        await saving;
+        // This is the last network response before the local step. Another tab can answer here.
+        const other = device.tabs.find((other) => other !== tab && other.store && !other.dead);
+        if (other && round < racing % 4) {
+          steps['record']?.(d, device.tabs.indexOf(other));
+          count('answers during sign-out saves');
+        }
+        let missing = false;
+        try {
+          if (final.problem() !== null) break;
+          committed = await tab.store.erase(() => {
+            missing = !final.holds(tab.store?.carried() ?? []);
+            if (missing) return false;
+            erased = new Set([...stored(device), ...inTab(tab)]);
+            volatile = [...holds(device)].filter((id) => !erased.has(id));
+            return true;
+          });
+        } catch {
+          // The network save can reveal a disk failure. A precommit failure refuses sign-out.
+          committed = false;
+        } finally { stop(tab); }
+        if (committed || !missing) break;
+        count('sign-out rechecks');
+      }
+      if (!committed) {
+        startOn(tab, name);
+        count('refused device erases');
+        return;
+      }
+      const onServer = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
+      for (const id of beforeServer) if (!onServer.has(id)) fault('erased-server-event', `erasing device ${device.index} removed ${id} from the server`);
       for (const id of erased) {
-        if (!before.has(id)) fault('erased-unsent', `device ${device.index} erased ${id}, absent from its account`);
+        if (!onServer.has(id)) fault('erased-unsent', `device ${device.index} erased ${id}, absent from its account`);
         device.mine.delete(id);
       }
       // Only another tab's memory can hold these. This tab cannot save or promise them.
       for (const id of volatile) device.mine.delete(id);
-      const after = new Set((servers.get(name)?.held ?? []).map(({ id }) => id));
-      for (const id of before) if (!after.has(id)) fault('erased-server-event', `erasing device ${device.index} removed ${id} from the server`);
       for (const key of [...device.local.keys()]) if (key === SYNC_DEVICE_KEY || key.startsWith(SYNC_PREFIX)) device.local.delete(key);
       for (const other of [...device.tabs]) kill(other);
       openTab(device, null);

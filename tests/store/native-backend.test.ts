@@ -234,3 +234,18 @@ describe('the native backend', () => {
     });
   });
 });
+
+it.each(['{', '{}', 'null'])('opens with unreadable generation metadata %s without writing a generation 0 journal', async (text) => {
+  const storage = fakeStorage();
+  const { files, api } = fakeFiles();
+  files.set('ridgesong.erase', text);
+  files.set(`${STORAGE_KEY}.generation.current.${STORAGE_KEY}`, 'saved in another generation');
+  const before = new Map(files);
+  const backend = await openMirror(webBackend(() => storage), api);
+  const store = await createStore({ backend, now: () => 0 });
+  expect(store.problem()).toBe('write-failed');
+  store.rename('Learner');
+  await store.settled();
+  expect(files).toEqual(before);
+  expect(storage.items.size).toBe(0);
+});

@@ -84,12 +84,12 @@ export function lastStoredDay(document: StorageDocument): LocalDate | null {
 
 /**
  * Holds text under a key. On the web this is `localStorage`; in a native shell it is a file
- * the app owns. Text operations are async because a file is. The web also offers a synchronous peek at the erase fence.
+ * the app owns. Text operations are async because a file is. The web also offers a synchronous peek at the generation.
  */
 export interface StorageBackend {
   /** The text under `key`, or `null` when there is none. */
   read(key: string): Promise<string | null>;
-  /** Web storage's immediate read of the erase fence, before a tap can record an answer. */
+  /** Web storage's immediate read of the generation, before a tap can record an answer. */
   peek?(key: string): string | null;
   /**
    * Replaces the text under `key`. Rejects when the write fails, such as a full or blocked store.
@@ -120,12 +120,12 @@ export type StoreProblem =
   /** A newer build wrote the stored document. This page reads it and never rewrites it, so its own events wait in the journal. */
   | 'newer-build';
 
-/** Another tab closed progress between the screen's input check and its write. */
+/** The local erase or a retired generation stopped progress between the screen's input check and its write. */
 export class ProgressPausedError extends Error {
   constructor() { super('The device is being erased. Reload the page.'); }
 }
 
-/** Stops that screen callback without hiding any other error. The fence pauses the page until it reloads. */
+/** Stops that screen callback without hiding any other error. A stale page reloads. */
 export function tryProgress(work: () => void): boolean {
   try { work(); return true; }
   catch (error) {
@@ -136,7 +136,7 @@ export function tryProgress(work: () => void): boolean {
 
 /** What a screen sees of saved progress, through `ctx.store`. */
 export interface Store {
-  /** False while another tab holds the erase fence or this page belongs to a retired generation. */
+  /** False during the local erase step or while this page belongs to a retired generation. */
   writable(): boolean;
   /** Today, from `dayOf` with the clock and the last stored day. Every "today" in the app is this one. */
   today(): LocalDate;
@@ -177,12 +177,13 @@ export interface Store {
   merge(events: readonly CarriedEvent[]): Promise<number>;
   /**
    * Erases every log, journal entry, and device account record. Keeps the reminder choice.
-   * With `save`, closes the journal to new answers and asks for a final confirmed server copy first. Rejects on
-   * storage failure. A later open finishes an erase that committed before it was cut short.
+   * With `check`, drains local reads under the progress lock, then checks without yielding before
+   * the generation write. False refuses the erase. Rejects only before the commit. A later open
+   * finishes cleanup that stopped after the commit.
    */
-  erase(save?: () => Promise<boolean>): Promise<boolean>;
+  erase(check?: () => boolean): Promise<boolean>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
-  /** Calls `changed` after events, the name, the problem, or the erase fence change. Returns a function that stops it. */
+  /** Calls `changed` after events, the name, or the problem change. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }
