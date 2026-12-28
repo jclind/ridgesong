@@ -284,7 +284,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
           return;
         }
         if (checkedErase) {
-          writeFailed = true;
+          // Nothing failed: the erase refuses, and the pass after it saves as usual.
           eraseRefused = true;
           return;
         }
@@ -580,7 +580,12 @@ export async function createStore(options: StoreOptions): Promise<Store> {
           do {
             again = false;
             await pass();
-            if (eraseRefused) return false;
+            if (eraseRefused) {
+              // The count starts over, so the save that follows gives way again before it forces a write.
+              gaveWay = 0;
+              yielded = false;
+              return false;
+            }
             if (saved) {
               const held = saved;
               saved = null;
@@ -602,7 +607,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
         erasing = false;
         checkedErase = false;
         release();
-        if (again || heard.length > 0) void sync();
+        if (again || heard.length > 0 || eraseRefused) void sync();
+        eraseRefused = false;
       }
     },
     problem: currentProblem,

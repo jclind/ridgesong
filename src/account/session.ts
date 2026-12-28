@@ -935,6 +935,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
             await final.now();
             const problem = final.problem();
             if (await got.server.marked(was)) {
+              // Stopped first: while the sign-out runs, the last save must not write its memory back.
+              final.stop();
               await over('marked', { account: was, session });
               return OK;
             }

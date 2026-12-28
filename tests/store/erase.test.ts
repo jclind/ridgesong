@@ -512,4 +512,81 @@ it('refuses a checked erase after five give-ways without forcing a write over un
   expect(home.writes).toHaveLength(before);
   expect(home.texts.get(STORAGE_KEY)).toContain('racing-12');
   expect(home.texts.has(ERASE_KEY)).toBe(false);
+  // Nothing failed. The save that follows gives way afresh, reads what the other writer left, and writes over nothing unread.
+  await until(() => home.writes.length > before);
+  await store.settled();
+  expect(store.problem()).toBeNull();
+  expect(reads).toBe(12);
+});
+
+it('holds writes through a generation read that fails mid-visit, and goes on without a reload when it reads the same again', async () => {
+  const home = origin();
+  const base = home.tab();
+  let blocked = false;
+  let reloads = 0;
+  const store = await createStore({ backend: { ...base, peek: (key) => {
+    if (blocked) throw new Error('blocked');
+    return base.peek?.(key) ?? null;
+  } }, now, onErase: () => { reloads++; } });
+  blocked = true;
+  // Taken in memory while the generation can't be read, as a blocked store always has.
+  store.record('theory', draft);
+  await store.settled();
+  expect(home.journal).toEqual([]);
+  blocked = false;
+  store.rename('Learner');
+  await store.settled();
+  expect(reloads).toBe(0);
+  expect(store.writable()).toBe(true);
+  expect(store.carried()).toHaveLength(2);
+  expect(store.problem()).toBeNull();
+  const fresh = await createStore({ backend: home.tab(), now });
+  expect(fresh.carried()).toHaveLength(2);
+  expect(fresh.name()).toBe('Learner');
+});
+
+it('with no lock, stops open cleanup at the step another tab erases under, and neither rolls the generation back nor deletes its keys', async () => {
+  const home = origin();
+  const base = home.tab();
+  const current = `${STORAGE_KEY}.generation.current.${STORAGE_KEY}`;
+  home.texts.set(ERASE_KEY, JSON.stringify({ id: 'opening', pending: true }));
+  home.texts.set(STORAGE_KEY, 'retired');
+  let reloads = 0;
+  const store = await createStore({ backend: { ...base, write: async (key, text) => {
+    await base.write(key, text);
+    if (key !== SYNC_DEVICE_KEY) return;
+    // Another tab starts over here, between this cleanup's steps, and saves under its new generation.
+    home.texts.set(ERASE_KEY, JSON.stringify({ id: 'current', pending: true }));
+    home.texts.set(current, 'current progress');
+    home.texts.set(SYNC_PREFIX + 'next-account', 'next memory');
+  } }, locks: null, now, onErase: () => { reloads++; } });
+  expect(reloads).toBe(1);
+  expect(store.writable()).toBe(false);
+  expect(JSON.parse(home.texts.get(ERASE_KEY) ?? '{}')).toEqual({ id: 'current', pending: true });
+  expect(home.texts.get(current)).toBe('current progress');
+});
+
+it('tries the sync record three times, leaves it owed when it will not clear, and still removes the retired keys', async () => {
+  const home = origin();
+  const base = home.tab();
+  let tries = 0;
+  let full = false;
+  const backend = { ...base, write: (key: string, text: string) => {
+    if (full && key === SYNC_DEVICE_KEY) { tries++; return Promise.reject(new Error('storage full')); }
+    return base.write(key, text);
+  } };
+  const store = await createStore({ backend, now });
+  store.record('theory', draft);
+  await store.settled();
+  expect(home.texts.has(STORAGE_KEY)).toBe(true);
+  full = true;
+  expect(await store.erase()).toBe(true);
+  expect(tries).toBe(3);
+  expect(home.texts.has(STORAGE_KEY)).toBe(false);
+  expect(JSON.parse(home.texts.get(ERASE_KEY) ?? '{}').pending).toBe(true);
+  // The next open, with room again, finishes it.
+  full = false;
+  await createStore({ backend, now });
+  expect(JSON.parse(home.texts.get(ERASE_KEY) ?? '{}').pending).toBeUndefined();
+  expect(home.texts.get(SYNC_DEVICE_KEY)).toBe('');
 });

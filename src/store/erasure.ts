@@ -20,8 +20,10 @@ const prefix = (id: string) => `${STORAGE_KEY}.generation.${id}.`;
 export async function erasableBackend(source: StorageBackend, makeId: () => string, changed: () => void) {
   let generation: Generation | null = null;
   let readable = true;
+  /** True when this open never learned its generation. The first read that works loads the page again. A read that fails later only holds writes until one works. */
+  let blind = false;
   try { generation = generationFrom(await source.read(ERASE_KEY)); }
-  catch { readable = false; }
+  catch { readable = false; blind = true; }
   let stale = false;
   const retire = () => {
     if (stale) return;
@@ -32,7 +34,7 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
   const hear = (text: string | null) => {
     if (stale) return false;
     const current = generationFrom(text);
-    if (!readable || (current?.id ?? '') !== (generation?.id ?? '')) retire();
+    if (blind || (current?.id ?? '') !== (generation?.id ?? '')) retire();
     else generation = current;
     readable = true;
     return !stale;
@@ -58,20 +60,41 @@ export async function erasableBackend(source: StorageBackend, makeId: () => stri
     if (!readable || !generation?.id || stale) return;
     await alone(async () => {
       if (!await readGeneration() || !generation?.id) return;
-      const current = prefix(generation.id);
+      const id = generation.id;
+      const current = prefix(id);
+      // With no lock to hold, another tab can erase between any two steps here. Each step that
+      // writes or deletes looks at storage first, and stops once the generation is no longer this one.
+      const mine = () => {
+        if (stale || generation?.id !== id) return false;
+        try { return source.peek ? hear(source.peek(ERASE_KEY)) : true; }
+        catch { return false; }
+      };
       const remove = async (key: string) => {
         await source.remove(key);
         // The native bridge can resolve a removal even when its file is still there.
         if (await source.read(key) !== null) throw new Error('Progress cleanup did not finish');
       };
-      if (generation.pending) {
-        await source.write(SYNC_DEVICE_KEY, '');
-        for (const key of await source.keys(SYNC_PREFIX)) await remove(key);
-        const finished = { id: generation.id };
-        await source.write(ERASE_KEY, JSON.stringify(finished));
-        generation = finished;
+      // The sync record is what a later open must never clear late, so it is tried again here
+      // before it is left owed. Its failure doesn't keep the retired keys, which may be what fills storage.
+      let failed: unknown = null;
+      for (let tries = 0; generation.pending && tries < 3; tries += 1) {
+        try {
+          if (!mine()) return;
+          await source.write(SYNC_DEVICE_KEY, '');
+          for (const key of await source.keys(SYNC_PREFIX)) await remove(key);
+          if (!mine()) return;
+          const finished = { id };
+          await source.write(ERASE_KEY, JSON.stringify(finished));
+          generation = finished;
+          failed = null;
+        } catch (error) { failed = error; }
       }
-      for (const key of await source.keys(STORAGE_KEY)) if (!key.startsWith(current)) await remove(key);
+      for (const key of await source.keys(STORAGE_KEY)) {
+        if (key.startsWith(current)) continue;
+        if (!mine()) return;
+        await remove(key);
+      }
+      if (failed !== null) throw failed;
     });
   };
   source.watch?.(ERASE_KEY, (text) => {

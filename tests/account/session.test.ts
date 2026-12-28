@@ -2445,7 +2445,10 @@ it('resolves a preserving sign-out without restarting sync when the final save f
   const before = page.ids();
   await page.server.mark('uid-learner');
   const starts = page.starts.length;
+  const from = w.log.length;
   expect(await page.account.signOutAndErase()).toEqual({ ok: true });
+  // The last save is stopped before the sign-out forgets its memory, so it can't write that memory back meanwhile.
+  expect(w.log.slice(from)).toEqual(['stop uid-learner', 'alone', 'start uid-learner', 'stop uid-learner', 'forget uid-learner', 'signOut', 'stop uid-learner', 'together']);
   expect(page.account.state()).toEqual({ status: 'signed-out' });
   expect(page.server.identity.current()).toBeNull();
   // The final save is the only new sync. No sync starts on the marked account afterward.
