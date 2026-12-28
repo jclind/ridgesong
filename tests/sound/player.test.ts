@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RATE, clipOf, createPlayerEngine } from '../../src/sound/player';
+import { playTune } from '../../src/cards/tune';
+import { AHEAD as TUNE_AHEAD, RATE, clipOf, createPlayerEngine } from '../../src/sound/player';
 import type { NativePlayer, PlayerEnv, PlayerInfo } from '../../src/sound/player';
 import { FakeContext } from '../support/audio';
 
@@ -183,6 +184,19 @@ describe('the app player engine', () => {
     sound.note(64, { when: 0.5, length: 2, level: 0.3, shape: 'ring' });
     await settle();
     expect(calls.note).toEqual([{ midi: 64, length: 2, amp: 0.3, at: 0.8, release: 0.16, start: expect.closeTo(there(0.5), 6) as number, owner: calls.clip[0]?.owner }]);
+  });
+
+  it('asks for a tune ahead, so its first note is sent with a moment to start on like the rest', async () => {
+    const { engine, calls, there } = rig();
+    await engine.load(() => Promise.resolve(new Map()));
+    const sound = engine.screen();
+    expect(sound.ahead).toBe(TUNE_AHEAD);
+    expect(TUNE_AHEAD).toBeGreaterThanOrEqual(0.05);
+    const now = there(0);
+    playTune({ notes: [[60, 1], [62, 1], [64, 2]], beat: 0.5 }, { sound, over: 0.3, least: 0.9, tail: 0.4, later: () => {}, stop: () => {}, end: () => {} });
+    await settle();
+    // Each note starts on its beat after the one moment ahead, the first among them.
+    expect(calls.note.map((note) => note.start)).toEqual([now + TUNE_AHEAD, now + TUNE_AHEAD + 0.5, now + TUNE_AHEAD + 1].map((value) => expect.closeTo(value, 6) as number));
   });
 
   it('times a note from `from` on the same clock as `now`', async () => {

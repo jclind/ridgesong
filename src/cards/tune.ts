@@ -34,12 +34,6 @@ const LEVEL = 0.22;
 const CHORD_LEVEL = 0.065;
 const ROLL = 0.02;
 const CHORD_OVER = 0.6;
-/**
- * How long after it is asked for a tune starts, in seconds. A note asked for at once starts
- * when the ask reaches the player, which is a little late, and every later note starts on its
- * moment. With no time ahead of it, a tune's first note was heard too close to its second.
- */
-export const AHEAD = 0.1;
 
 export interface PlayTune extends TuneStyle {
   readonly sound: Sound;
@@ -57,15 +51,17 @@ export function ridgeNotes({ notes, stops }: Pick<CardTune, 'notes' | 'stops'>):
 
 /** Plays it, and says how many seconds from now it counts as over. */
 export function playTune({ notes, stops, beat, chords = [], arranged }: CardTune, { sound, over, least, tail, later, stop, end }: PlayTune): number {
-  const late = sound.latency() + AHEAD;
-  // Every note is counted from one moment, a little ahead of now.
-  const from = sound.now() + AHEAD;
+  // Where a sound asked for now starts late, the whole tune is asked for a little ahead, so its
+  // first note starts on its moment like the rest. The lights and the end wait as long.
+  const ahead = sound.ahead ?? 0;
+  const late = sound.latency() + ahead;
   /** Says a note has reached the ear, when it is a stop. */
   const light = (note: number, when: number) => {
     const at = stops ? stops.indexOf(note) : note;
     if (at >= 0) later(late + when, () => stop(at));
   };
   if (arranged) {
+    const from = sound.now() + ahead;
     for (const { midi, start, length, level, release, stop: lights } of arranged) {
       sound.note(midi, { when: start, length, level, shape: release === undefined ? 'ring' : { release, at: 1 }, from });
       if (lights !== undefined) light(lights, start);
@@ -74,10 +70,12 @@ export function playTune({ notes, stops, beat, chords = [], arranged }: CardTune
     later(lasts, end);
     return lasts;
   }
+  // Counted from one moment only when the tune is asked for ahead. With nothing ahead, each note counts from when it plays, as it always has.
+  const from = ahead > 0 ? { from: sound.now() + ahead } : {};
   let beats = 0;
   notes.forEach(([midi, length], i) => {
     const when = beats * beat;
-    sound.note(midi, { when, length: Math.max(least, length * beat + over), level: LEVEL, shape: 'ring', from });
+    sound.note(midi, { when, length: Math.max(least, length * beat + over), level: LEVEL, shape: 'ring', ...from });
     light(i, when);
     beats += length;
   });
@@ -85,7 +83,7 @@ export function playTune({ notes, stops, beat, chords = [], arranged }: CardTune
     // It rings into the next one, by no more than half its own time, so quick changes don't pile up.
     const own = ((chords[i + 1]?.beat ?? beats) - chord.beat) * beat;
     const length = own + Math.min(CHORD_OVER, own / 2);
-    chord.notes.forEach((midi, k) => sound.note(midi, { when: chord.beat * beat + k * ROLL, length, level: CHORD_LEVEL, shape: 'ring', from }));
+    chord.notes.forEach((midi, k) => sound.note(midi, { when: chord.beat * beat + k * ROLL, length, level: CHORD_LEVEL, shape: 'ring', ...from }));
   });
   // The last note is left to ring.
   const lasts = late + beats * beat + tail;

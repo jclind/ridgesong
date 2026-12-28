@@ -139,6 +139,12 @@ export interface Sound {
   readonly awake: boolean;
   /** The audio clock in seconds. Schedule sound against this, not against `Clock`. */
   now(): number;
+  /**
+   * Seconds ahead of now a run of sounds is asked for, so its first starts on its moment like
+   * the rest. Left out, none: a sound asked for now starts now, as on the site. In the app such
+   * a sound starts when the ask reaches the player, which is a little late.
+   */
+  readonly ahead?: number;
   /** Stops and forgets every sound this screen queued. The host also calls it at dispose. */
   hush(): void;
   /** How long sound takes to reach the ear after it is scheduled, in seconds, 0.3 at most. Bluetooth headphones add a tenth of a second or more. A picture that must land with a sound waits this long. */

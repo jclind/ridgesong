@@ -145,6 +145,12 @@ const shapeOf = (shape: NoteOptions['shape']): NoteRelease => (shape === 'ring' 
 
 /** How many readings of the two clocks are taken, keeping the one whose round trip was shortest. */
 const CLOCK_READINGS = 4;
+/**
+ * How far ahead a tune is asked for, in seconds. A note asked for at once plays when the ask
+ * reaches the player: across the bridge, through the queue, and into the next buffer. A note
+ * asked for ahead plays on its moment.
+ */
+export const AHEAD = 0.1;
 
 export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundEngine {
   const lines: string[] = [];
@@ -379,6 +385,7 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
         return awake;
       },
       now,
+      ahead: AHEAD,
       hush() {
         round += 1;
         void player.hush({ owner }).catch(failed('a hush'));
