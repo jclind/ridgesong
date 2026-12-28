@@ -66,7 +66,16 @@ export function askLine({ lessons, streak }: Counted, place: Place): string {
 export const ASK_YES = 'Add it to this account';
 export const ASK_NO = 'Sign out';
 
-export const signOutLine = (place: Place): string => `Your progress stays ${NAMES[place].on}, and what's saved to your account stays there.`;
+export const signOutLine = (place: Place): string => `Your progress is saved to your account. ${place === 'phone' ? 'This iPhone' : 'This browser'} goes back to the start, and signing in brings your progress back.`;
+export const SIGNED_OUT = 'Signed out. Your progress is saved to your account.';
+export const DANGER_ZONE = 'Danger zone';
+export const START_OVER = 'Start over';
+export const START_OVER_TITLE = 'Start over?';
+export const CANCEL = 'Cancel';
+export const ERASED = 'Progress erased.';
+export const startOverLine = (place: Place): string => `This erases everything saved ${placeOn(place)}: your lessons, streak, cards, and name. This can't be undone.`;
+export const signOutSaid = (why: AccountFailure): string => `Couldn't sign out. Your latest progress isn't saved to your account yet. Try again ${why === 'offline' ? "when you're online" : 'in a moment'}.`;
+export const ERASE_FAILED = "Couldn't erase your progress. Try again.";
 export const removeLine = (place: Place): string =>
   `This deletes your account and the progress saved to it. Progress ${NAMES[place].on} stays. Your other devices are signed out and keep what's on them. This can't be undone.`;
 /** What a learner sees at the end of the Sign out row, and under You's blocks. */

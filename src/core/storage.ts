@@ -13,7 +13,7 @@ export const COURSE_IDS: readonly CourseId[] = ['theory'];
 
 export const STORAGE_VERSION = 1;
 
-/** Everything a course stores. Append-only: an event is never changed or removed. */
+/** Everything a course stores. Append-only until an explicit erase: an event is never edited. */
 export interface CourseLog {
   readonly events: readonly ProgressEvent[];
 }
@@ -37,6 +37,11 @@ export const UNREADABLE_KEY = 'ridgesong.progress.unreadable';
  */
 export const JOURNAL_PREFIX = 'ridgesong.progress.journal.';
 export const JOURNAL_VERSION = 1;
+/** The generation of saved progress. Retired generations are never read again. */
+export const ERASE_KEY = 'ridgesong.erase';
+/** Device account records, kept separately from progress. An erase forgets both. */
+export const SYNC_DEVICE_KEY = 'ridgesong.sync';
+export const SYNC_PREFIX = 'ridgesong.sync.';
 
 /** One journal entry: a single event and the course it belongs to. */
 export interface JournalEntry {
@@ -79,11 +84,13 @@ export function lastStoredDay(document: StorageDocument): LocalDate | null {
 
 /**
  * Holds text under a key. On the web this is `localStorage`; in a native shell it is a file
- * the app owns. Every method is async because a file is.
+ * the app owns. Text operations are async because a file is. The web also offers a synchronous peek at the generation.
  */
 export interface StorageBackend {
   /** The text under `key`, or `null` when there is none. */
   read(key: string): Promise<string | null>;
+  /** Web storage's immediate read of the generation, before a tap can record an answer. */
+  peek?(key: string): string | null;
   /**
    * Replaces the text under `key`. Rejects when the write fails, such as a full or blocked store.
    * The write is whole or not at all: a reader never finds half of a text. A file backend
@@ -113,8 +120,24 @@ export type StoreProblem =
   /** A newer build wrote the stored document. This page reads it and never rewrites it, so its own events wait in the journal. */
   | 'newer-build';
 
+/** The local erase or a retired generation stopped progress between the screen's input check and its write. */
+export class ProgressPausedError extends Error {
+  constructor() { super('The device is being erased. Reload the page.'); }
+}
+
+/** Stops that screen callback without hiding any other error. A stale page reloads. */
+export function tryProgress(work: () => void): boolean {
+  try { work(); return true; }
+  catch (error) {
+    if (error instanceof ProgressPausedError) return false;
+    throw error;
+  }
+}
+
 /** What a screen sees of saved progress, through `ctx.store`. */
 export interface Store {
+  /** False during the local erase step or while this page belongs to a retired generation. */
+  writable(): boolean;
   /** Today, from `dayOf` with the clock and the last stored day. Every "today" in the app is this one. */
   today(): LocalDate;
   /**
@@ -127,7 +150,7 @@ export interface Store {
   /**
    * Adds an event. The store stamps `id`, `day`, and `at` and returns the event at once, so
    * a screen never waits on storage. The event is in the journal before this returns, and
-   * the write of the document starts right away.
+   * the write of the document starts right away. Throws `ProgressPausedError` during an erase.
    */
   record(course: CourseId, draft: EventDraft): ProgressEvent;
   /** The learner's name, or empty text when they have given none. The newest edit stands, from this device or another. */
@@ -136,6 +159,7 @@ export interface Store {
    * Gives the learner a name, or with empty text takes it away. The name is trimmed and cut to
    * `NAME_LIMIT` characters, and is saved as an event, the way `record` saves one. Returns
    * the name that then stands, which is the one given. Saves nothing when that is the name already.
+   * Throws `ProgressPausedError` during an erase.
    */
   rename(name: string): string;
   /** Resolves when every event recorded so far has been written or has failed. Never rejects. */
@@ -151,8 +175,15 @@ export interface Store {
    * Resolves to how many were new. An entry with no ID, or no course, is left out. Never rejects.
    */
   merge(events: readonly CarriedEvent[]): Promise<number>;
+  /**
+   * Erases every log, journal entry, and device account record. Keeps the reminder choice.
+   * With `check`, drains local reads under the progress lock, then checks without yielding before
+   * the generation write. False refuses the erase. Rejects only before the commit. A later open
+   * finishes cleanup that stopped after the commit.
+   */
+  erase(check?: () => boolean): Promise<boolean>;
   /** The current problem, or `null`. */
   problem(): StoreProblem | null;
-  /** Calls `changed` after the events, the name, or the problem change, from this page or another. Returns a function that stops it. */
+  /** Calls `changed` after events, the name, or the problem change. Returns a function that stops it. */
   subscribe(changed: () => void): () => void;
 }

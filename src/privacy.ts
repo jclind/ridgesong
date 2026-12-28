@@ -63,7 +63,7 @@ const FIREBASE: PolicyLink = { text: "Google's page on privacy in Firebase", hre
  *   the sign-in address's frame before a tap, with no learner details or progress.
  * - The account is on Firebase Authentication, and the events on Cloud Firestore in the
  *   United States, with the name if given, readable only by their own account.
- * - Signing out leaves progress on the device and on the server.
+ * - Signing out clears the device once the account holds all its progress.
  * - Delete account, in Settings, removes the account and its events, the name among them,
  *   and ends access to Apple. A record of the deletion and its time stays, with no name
  *   or progress, and Google clears the rest from backups within about six months.
@@ -135,7 +135,7 @@ export function policy(accounts: boolean): Policy {
               'Google stores this for Ridgesong in the United States. It sees your IP address when your device signs in or syncs, and it keeps the IP addresses of sign-ins for a few weeks to guard against abuse.',
               'Only your account can read your progress there. I run the server, so I can see it too. I use it for nothing but keeping your devices in step: no ads, no statistics, and no sharing.',
               'A signed-in device also remembers which account it joined and which entries it has sent.',
-              'Signing out stops the syncing. Your progress stays on the device and on the server.',
+              'Signing out removes your progress from the device, once the account holds all of it. It stays on the server.',
             ],
           }
         : {
@@ -146,6 +146,7 @@ export function policy(accounts: boolean): Policy {
         title: 'Deleting what is saved',
         paragraphs: [],
         list: [
+          'Start over, in Settings, erases everything saved on the device.',
           "In a browser, close every Ridgesong tab, then clear this site's data in the browser's settings. A tab left open saves your progress again. The browser's history still lists the pages you opened, until you clear that too.",
           'For the iPhone app, delete the app. A backup of the phone made before that still holds it.',
           ...(accounts ? ["Delete account, in Settings, removes your account and every entry stored under it, your name included, and ends Ridgesong's access to your Apple account. Ridgesong keeps a record that the account was deleted and when, with no name and no progress in it. Google clears the rest from its backups within about six months. Progress already on your devices stays until you remove it there."] : []),

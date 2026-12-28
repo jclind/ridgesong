@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EventDraft, Run } from '../../src/core/events';
-import { STORAGE_KEY, UNREADABLE_KEY } from '../../src/core/storage';
+import { ERASE_KEY, STORAGE_KEY, UNREADABLE_KEY } from '../../src/core/storage';
 import type { Store } from '../../src/core/storage';
 import { STORED_PREFIX, decodeDocument, encodeDocument } from '../../src/store/codec';
 import { RESTORE_LIMIT, createStore } from '../../src/store/store';
@@ -330,7 +330,8 @@ describe('a write that fails', () => {
     const home = origin();
     const tab = home.tab();
     tab.failReads = true;
-    const { store } = await open(tab, '2026-12-07T15:00:00Z');
+    // The generation is known. Only reads of progress fail.
+    const { store } = await open({ ...tab, read: (key) => key === ERASE_KEY ? Promise.resolve(null) : tab.read(key) }, '2026-12-07T15:00:00Z');
     expect(store.problem()).toBe('write-failed');
     store.record('theory', miss);
     await store.settled();

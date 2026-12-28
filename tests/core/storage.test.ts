@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newId } from '../../src/core/events';
 import type { ProgressEvent, Run } from '../../src/core/events';
-import { emptyDocument, lastStoredDay, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../../src/core/storage';
+import { ProgressPausedError, tryProgress, emptyDocument, lastStoredDay, STORAGE_KEY, STORAGE_VERSION, UNREADABLE_KEY } from '../../src/core/storage';
 import type { StorageDocument } from '../../src/core/storage';
 import { dayOf } from '../../src/core/day';
 import type { LocalDate } from '../../src/core/day';
@@ -88,4 +88,12 @@ describe('the web stand-ins', () => {
     expect(webReminders.state().choice.on).toBe(false);
     expect(webReminders.openSettings()).toBeUndefined();
   });
+});
+
+it('stops a callback from a retired generation and still reports other errors', () => {
+  let advanced = false;
+  const write = () => { throw new ProgressPausedError(); };
+  expect(tryProgress(() => { write(); advanced = true; })).toBe(false);
+  expect(advanced).toBe(false);
+  expect(() => tryProgress(() => { throw new Error('screen bug'); })).toThrow('screen bug');
 });

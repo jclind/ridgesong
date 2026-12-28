@@ -20,6 +20,25 @@ async function firstBroken(options: PlayOptions) {
 }
 
 group('the model of sync', () => {
+  it('erases a confirmed device copy without changing the server, then signs in and brings it back', async () => {
+    const outcome = await play({ seed: 0, setup: { devices: 2, accounts: 1, noLocks: 0, pullPage: 2, pushBatch: 2 }, ops: [
+      ['open', 0, 0], ['drain'], ['record', 0], ['record', 0], ['drain'],
+      ['erase', 0], ['drain'], ['in', 0, 0, 0], ['drain'],
+    ] }, { trace: true });
+    expect(outcome.ok, outcome.message + '\n' + outcome.trace.join('\n')).toBe(true);
+    expect(outcome.stats['confirmed device erases']).toBe(1);
+  });
+
+  it.each([1, 3])('checks an answer in another tab during each of %s final saves', async (racing) => {
+    const outcome = await play({ seed: 0, setup: { devices: 2, accounts: 1, noLocks: 0, pullPage: 2, pushBatch: 2 }, ops: [
+      ['open', 0, 0], ['open', 0, 0], ['drain'], ['record', 0], ['drain'],
+      ['erase', 0, 0, racing], ['drain'],
+    ] }, { trace: true });
+    expect(outcome.ok, outcome.message + '\n' + outcome.trace.join('\n')).toBe(true);
+    expect(outcome.stats['answers during sign-out saves']).toBe(racing);
+    expect(outcome.stats[racing < 3 ? 'confirmed device erases' : 'refused device erases']).toBe(1);
+  });
+
   it('stops at an unsaved middle page, skips a second ask, pulls once after reload, and recovers at rest', async () => {
     const outcome = await play({ seed: 0,
       setup: { devices: 2, accounts: 1, noLocks: 0, pullPage: 1, pushBatch: 400 },
@@ -107,5 +126,13 @@ group('the model of sync', () => {
     const spoil = (remote: Remote): Remote => ({ ...remote, pull: (after, page) => remote.pull(after, page).catch((error: unknown) => (error instanceof RemoteError && error.failure === 'refused' ? remote.pull(after, page) : Promise.reject(error))) });
     const found = await firstBroken({ spoil });
     expect(found?.code).toBe('after-stop');
+  });
+});
+
+group('regressions after adding device erase to the model', () => {
+  it.each([648, 2989, 3657, 4533, 6354, 7567, 9152, 9157])('holds the reduced failure found by seed %s', async (seed) => {
+    const script = scriptOf(seed);
+    const outcome = await play(script, { trace: true });
+    expect(outcome.ok, outcome.message + '\n' + outcome.trace.join('\n')).toBe(true);
   });
 });

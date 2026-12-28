@@ -156,7 +156,7 @@ export function webAccount({ win, store, server, files }: WebAccountOptions): Ac
       // A clock a changed device clock can't move while the page is open.
       const now = () => win.performance.timeOrigin + win.performance.now();
       return {
-        start: (account, remote) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks }),
+        start: (account, remote, held) => startSync({ store, remote, account, memory: webSyncMemory(storage, account), device, now, locks: held ? null : locks }),
         alone: (work) => heldAlone(locks, SYNC_LOCK, LOCK_WAIT, work),
         behind: (work) => heldBehind(locks, SYNC_LOCK, LOCK_WAIT, work),
       };

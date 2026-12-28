@@ -43,6 +43,7 @@ export function origin(): Origin {
     tab() {
       const held: (() => void)[] = [];
       const tab: Tab = {
+        peek: (key) => texts.get(key) ?? null,
         holdReads: false,
         failWrites: false,
         failReads: false,

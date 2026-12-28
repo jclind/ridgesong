@@ -63,7 +63,7 @@ export function startShell({ win, app, sound, store, clock, screens, haptics = w
   const known = (route: Route): AppRoute => {
     const needsRun = route.params?.['run'] !== undefined || route.params?.['streak'] !== undefined;
     const courses = needsRun ? [...new Set(store.carried().map(({ course }) => course))] : [];
-    const found = appRoute(route, courses.flatMap((course) => store.events(course).map((event) => event.run.id)));
+    const found = appRoute(route, courses.flatMap((course) => store.events(course).map((event) => event.run.id)), store.carried().length > 0);
     return screens[found.name] ? found : HOME;
   };
   // The host and the router need each other: the host's screens navigate, and the router's changes mount screens.

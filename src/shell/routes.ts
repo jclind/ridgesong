@@ -17,7 +17,7 @@ export type PrivacyRoute = { readonly name: 'privacy' };
 export type YouRoute = { readonly name: 'you' };
 /**
  * Settings, behind You's gear: the daily reminder, the backup code, and the account's two
- * rows. `page` is `backup`, `reminder`, `signout`, `delete`, or `played` where those have
+ * rows. `page` is `backup`, `reminder`, `signout`, `delete`, `startover`, or `played` where those have
  * pages of their own. An address written for About, which this replaced, lands here.
  */
 export type SettingsRoute = { readonly name: 'settings'; readonly params?: { readonly page?: string } };
@@ -95,7 +95,9 @@ export const isRouteName = (name: string): name is RouteName => (ROUTE_NAMES as 
 const FROM_ABOUT: Readonly<Record<string, string>> = { backup: 'backup', restore: 'backup', reminder: 'reminder', delete: 'delete' };
 
 /** Narrows a parsed address to a route the app has. Anything else is home. */
-export function appRoute(route: Route, savedRunIds: readonly string[] = []): AppRoute {
+export function appRoute(route: Route, savedRunIds: readonly string[] = [], hasProgress = true): AppRoute {
+  // A reload after erasing may still carry a lesson or result address from the old log.
+  if (!hasProgress && ['lesson', 'checkpoint-end', 'lesson-end', 'test', 'test-end', 'practice', 'review', 'streak'].includes(route.name) && route.params?.['sample'] === undefined) return { name: 'first' };
   if (route.params) {
     route = { ...route, params: Object.fromEntries(Object.entries(route.params).filter(([key, value]) =>
       (key !== 'run' && key !== 'streak') || isNewId(value) || savedRunIds.includes(value),

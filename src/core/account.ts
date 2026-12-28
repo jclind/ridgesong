@@ -34,11 +34,11 @@ export type AccountState =
   /** `lasting` is there only while a failure has lasted. It is the one sync problem a learner is shown. */
   | { readonly status: 'signed-in'; readonly id: string; readonly sync: AccountSync; readonly lasting?: Lasting };
 
-/** Why a sign-in or a delete didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
+/** Why an account action didn't go through. `cancelled` is the learner closing the sheet: nothing is wrong. */
 export type AccountFailure = 'cancelled' | 'offline' | 'failed';
 
-/** What a sign-in or a delete came to. */
-export type AccountResult = { readonly ok: true } | { readonly ok: false; readonly why: AccountFailure };
+/** What an account action came to. `erased` confirms this tab's commit, even if new progress arrived afterward. */
+export type AccountResult = { readonly ok: true; readonly erased?: true } | { readonly ok: false; readonly why: AccountFailure };
 
 /** Thrown by whatever keeps accounts, so the three failures can be told apart. */
 export class AccountError extends Error {
@@ -49,8 +49,7 @@ export class AccountError extends Error {
 
 /**
  * The account on this device. In a build with no accounts the state is `unavailable` and
- * every method does nothing. Progress on the device is never touched by any of these: the
- * store is the only writer of it, and sync only adds to it.
+ * every method does nothing. Settings sign-out asks the store to erase saved progress only after the account holds it.
  */
 export interface Account {
   /**
@@ -68,8 +67,10 @@ export interface Account {
   prepare(): void;
   /** Shows the way in. Call it from a tap. Sync starts once the learner is in. Never rejects. */
   signIn(): Promise<AccountResult>;
-  /** Stops sync and signs out. Progress stays on this device and in the account. Never rejects. */
+  /** Ends the session and keeps progress on the device. Never rejects. */
   signOut(): Promise<void>;
+  /** Settings saves everything to the account, erases the device, and ends the session. Unjoined progress stays. Never rejects. */
+  signOutAndErase(): Promise<AccountResult>;
   /** The learner's yes to `asking`: this device's progress joins the account signed in, and sync starts. A no is `signOut`. Never rejects. */
   join(): Promise<void>;
   /**

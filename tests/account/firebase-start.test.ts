@@ -139,7 +139,7 @@ describe("a later visit after the held token has run out, with Firebase Auth's o
     // The account on the page: its key names the account, and the delete wrote down that it had asked for the removal.
     const keys = { hint: UID as string | null, note: JSON.stringify({ account: UID, marked: true, asked: true }) as string | null, device: UID as string | null };
     const account = createAccount({
-      store: { carried: () => [], problem: () => null, settled: () => Promise.resolve() },
+      store: { carried: () => [], merge: async () => 0, erase: async () => true, problem: () => null, settled: () => Promise.resolve() },
       server: () => Promise.resolve(server),
       sync: () =>
         Promise.resolve({

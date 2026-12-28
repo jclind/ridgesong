@@ -36,7 +36,7 @@ function rig() {
   const live = createLive(lines, clock);
   const haptics: Haptics = { tap: (weight) => void log.push(`tap ${weight ?? 'light'}`), notify: (kind) => void log.push(`notify ${kind}`), play: (name) => void log.push(`play ${name}`), stop: () => void log.push('haptics stop') };
   const recorded: string[] = [];
-  const store = { record: (course: string) => (recorded.push(course), {}) } as unknown as Store;
+  const store = { writable: () => true, record: (course: string) => (recorded.push(course), {}) } as unknown as Store;
   const problems: string[] = [];
   const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav, store, clock, sound, live, haptics, reminders: webReminders, account: noAccount, problem: (what, error) => problems.push(`${what}: ${String(error)}`) });
   return { host, nav, log, clock, el, lines, recorded, problems };

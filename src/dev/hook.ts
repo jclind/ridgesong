@@ -20,7 +20,7 @@
  */
 import type { Clock } from '../core/controller';
 import type { ProgressEvent } from '../core/events';
-import { JOURNAL_PREFIX, STORAGE_KEY, UNREADABLE_KEY } from '../core/storage';
+import { ERASE_KEY, STORAGE_KEY, UNREADABLE_KEY } from '../core/storage';
 import type { CourseSpec } from '../engine';
 import { shiftClock } from './clocks';
 import { SEED_STATES, seed } from './seed';
@@ -72,7 +72,7 @@ export function createDevTools(page: DevPage, course: CourseSpec): DevTools {
     const keys: string[] = [];
     for (let index = 0; index < page.localStorage.length; index++) {
       const key = page.localStorage.key(index);
-      if (key?.startsWith(JOURNAL_PREFIX)) keys.push(key);
+      if (key?.startsWith(STORAGE_KEY) || key === ERASE_KEY) keys.push(key);
     }
     for (const key of keys) page.localStorage.removeItem(key);
   };

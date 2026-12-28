@@ -18,6 +18,7 @@
  */
 import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
 import type { Given } from '../core/events';
+import { tryProgress } from '../core/storage';
 import { esc, round, stillness } from '../shell/parts';
 import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
@@ -995,7 +996,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const named = ask.form === 'change' ? openPlaces(ask).map((place) => st.slots?.[place] ?? '') : ask.form === 'chart' ? chartOpen(ask).map((bar) => st.slots?.[bar] ?? '') : [];
     const [label = st.a] = named;
     const given: Given | undefined = ask.form === 'keys' ? { keys: gave } : named.length > 1 ? { labels: named } : label === undefined ? undefined : { label };
-    options.onAnswer?.(ask, ok, { ...(given ? { given } : {}), ms: Math.round(clock.elapsed() - askedAt) });
+    if (!tryProgress(() => options.onAnswer?.(ask, ok, { ...(given ? { given } : {}), ms: Math.round(clock.elapsed() - askedAt) }))) return;
     sitting.answer(ok);
     inRow = ok ? inRow + 1 : 0;
     // Once a lesson, and never on its last question, which has the bar's own ending. A test says nothing that isn't the verdict.
@@ -1386,7 +1387,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     gave = [];
     if (!started) {
       started = true;
-      options.onStart?.();
+      if (!tryProgress(() => options.onStart?.())) return;
     }
     question();
     if (focusPrompt) {
@@ -1455,7 +1456,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (place === 'review') return review(arriving);
     quiet();
     const results = sitting.results();
-    options.onDone({ right: results.filter(Boolean).length, total: sitting.total, results });
+    tryProgress(() => options.onDone({ right: results.filter(Boolean).length, total: sitting.total, results }));
   }
 
   function begin() {

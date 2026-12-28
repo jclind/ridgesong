@@ -29,6 +29,8 @@ describe('the slide between pages behind the You tab', () => {
   it('goes on to a page one step further in, and back to one a step nearer', () => {
     expect(slideBetween(YOU, SETTINGS)).toBe('on');
     expect(slideBetween(SETTINGS, BACKUP)).toBe('on');
+    expect(slideBetween(SETTINGS, { name: 'settings', params: { page: 'startover' } })).toBe('on');
+    expect(slideBetween({ name: 'settings', params: { page: 'startover' } }, SETTINGS)).toBe('back');
     expect(slideBetween(SETTINGS, { name: 'credits' })).toBe('on');
     expect(slideBetween(SETTINGS, { name: 'privacy' })).toBe('on');
     expect(slideBetween(BACKUP, SETTINGS)).toBe('back');
