@@ -436,7 +436,7 @@ const pair = [];
     window.signOutObserver.observe(document.querySelector('#app'), { attributes: true, attributeFilter: ['inert'] });
   `);
   const fromSave = one.tab.events.length;
-  await one.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*:8085/*:runQuery' }] });
+  await one.tab.send('Fetch.enable', { patterns: [{ urlPattern: '*:8085/*:runQuery*' }] });
   await one.click('#signout');
   const continued = new Set();
   let saving;
