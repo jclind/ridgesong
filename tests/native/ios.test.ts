@@ -92,6 +92,9 @@ describe('the iOS app, for Sign in with Apple', () => {
     // The two calls that need one, and where they are.
     expect(read(APP, 'RidgeReminders.swift')).toContain('UserDefaults.standard');
     expect(read(APP, 'RidgeAudio.swift')).toContain('mach_absolute_time()');
+    // The page starts the player on a tap, ahead of the first sound.
+    expect(read(APP, 'RidgeAudio.swift')).toContain('CAPPluginMethod(name: "wake", returnType: CAPPluginReturnPromise)');
+    expect(read(APP, 'RidgeAudio.swift')).toMatch(/@objc func wake\(_ call: CAPPluginCall\) \{\s+queue\.async \{\s+self\.start\(\)/);
     // And no other of the listed kinds, anywhere in the app's own Swift: file times, free space, the keyboards, or the time since boot by another name.
     for (const file of ['RidgeApple.swift', 'RidgeAudio.swift', 'RidgeHaptics.swift', 'RidgeReminders.swift', 'RidgeStore.swift', 'CapacitorView.swift', 'App.swift', 'AppDelegate.swift', 'SceneDelegate.swift']) {
       expect(read(APP, file), file).not.toMatch(/creationDate|modificationDate|attributesOfItem|ModificationDateKey|CreationDateKey|\b[fl]?stat\(|statfs|getattrlist|volumeAvailableCapacity|systemFreeSize|systemSize|activeInputModes|systemUptime/);

@@ -37,6 +37,8 @@ export interface NativePlayer {
   info(): Promise<PlayerInfo>;
   /** The player's clock now, in seconds. */
   clock(): Promise<{ now: number }>;
+  /** Starts the player ahead of the first sound, and answers whether it runs. Safe to call again. */
+  wake(): Promise<{ running?: boolean }>;
   /** Calls `listener` when the time to the ear changes, as when headphones come or go. */
   onChange(listener: (facts: { latency?: number }) => void): void;
 }
@@ -143,6 +145,12 @@ const shapeOf = (shape: NoteOptions['shape']): NoteRelease => (shape === 'ring' 
 
 /** How many readings of the two clocks are taken, keeping the one whose round trip was shortest. */
 const CLOCK_READINGS = 4;
+/**
+ * How far ahead a tune is asked for, in seconds. A note asked for at once plays when the ask
+ * reaches the player: across the bridge, through the queue, and into the next buffer. A note
+ * asked for ahead plays on its moment.
+ */
+export const AHEAD = 0.1;
 
 export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundEngine {
   const lines: string[] = [];
@@ -154,6 +162,9 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
   let latency = FIRST_LATENCY;
   let info: PlayerInfo = {};
   let played = false;
+  /** True once the player has said it runs. It starts on the first tap, see `rouse`. */
+  let awake = false;
+  let waking = false;
   let screens = 0;
   /** The clips the player holds, by name, with each one's lead. Oldest first. */
   const held = new Map<string, number>();
@@ -174,6 +185,7 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
       (facts) => {
         info = facts;
         heard(facts.latency);
+        if (facts.running === true) awake = true;
         if (facts.lastError) log(`the player says: ${facts.lastError}`);
         tell();
         return facts;
@@ -187,6 +199,26 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
 
   const now = () => env.now() / 1000;
   const failed = (what: string) => (error: unknown) => log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`);
+
+  // The player starts on the first tap, ahead of the first sound. Starting it takes about a
+  // sixth of a second on a phone. Left to the first sound, that sound came out late: a tune's
+  // first note landed on top of its second, since every later note was on time.
+  const rouse = () => {
+    if (awake || waking) return;
+    waking = true;
+    player.wake().then(
+      (facts) => {
+        waking = false;
+        awake = facts.running === true;
+        if (awake) log('the player is running');
+        tell();
+      },
+      (error: unknown) => {
+        waking = false;
+        failed('waking the player')(error);
+      },
+    );
+  };
 
   // The page times a sound on its own clock, and the player plays it on the host clock. The
   // two are set side by side once: the page reads its clock either side of asking the player
@@ -348,9 +380,12 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
     };
 
     const sound: Sound = {
-      wake: () => void 0,
-      awake: true,
+      wake: rouse,
+      get awake() {
+        return awake;
+      },
       now,
+      ahead: AHEAD,
       hush() {
         round += 1;
         void player.hush({ owner }).catch(failed('a hush'));
@@ -386,7 +421,7 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
     screen: () => bench().sound,
     bench,
     latency: () => latency,
-    tapped: () => void 0,
+    tapped: rouse,
     lifted: () => void 0,
     shown(visible) {
       log(`page ${visible ? 'visible' : 'hidden'}`);

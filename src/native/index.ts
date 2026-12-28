@@ -36,6 +36,7 @@ interface RidgeAudioPlugin {
   hush(options: { owner: string }): Promise<unknown>;
   info(): Promise<Record<string, unknown>>;
   clock(): Promise<{ now: number }>;
+  wake(): Promise<{ running?: boolean }>;
   addListener(event: 'change', listener: (facts: { latency?: number }) => void): Promise<unknown>;
 }
 
@@ -59,6 +60,7 @@ export const appPlayer = {
   hush: (options: Parameters<RidgeAudioPlugin['hush']>[0]) => RidgeAudio.hush(options),
   info: () => RidgeAudio.info(),
   clock: () => RidgeAudio.clock(),
+  wake: () => RidgeAudio.wake(),
   onChange: (listener: (facts: { latency?: number }) => void) => {
     // Where the bridge has no listeners, Capacitor throws at once rather than rejecting. The latency is then read when the page comes back.
     try {

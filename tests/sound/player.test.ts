@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { RATE, clipOf, createPlayerEngine } from '../../src/sound/player';
+import { playTune } from '../../src/cards/tune';
+import { AHEAD as TUNE_AHEAD, RATE, clipOf, createPlayerEngine } from '../../src/sound/player';
 import type { NativePlayer, PlayerEnv, PlayerInfo } from '../../src/sound/player';
 import { FakeContext } from '../support/audio';
 
@@ -21,13 +22,14 @@ interface Calls {
   clip: Parameters<NativePlayer['clip']>[0][];
   play: Parameters<NativePlayer['play']>[0][];
   hush: string[];
+  wake: number;
 }
 
 /** How far the player's clock runs ahead of the page's, in seconds. */
 const AHEAD = 500;
 
-function rig(options: { loads?: boolean; notes?: boolean; missing?: boolean; info?: PlayerInfo } = {}) {
-  const calls: Calls = { load: [], note: [], clip: [], play: [], hush: [] };
+function rig(options: { loads?: boolean; notes?: boolean; missing?: boolean; info?: PlayerInfo; wakes?: boolean } = {}) {
+  const calls: Calls = { load: [], note: [], clip: [], play: [], hush: [], wake: 0 };
   let clock = 1000;
   const player: NativePlayer = {
     load: (paths) => {
@@ -54,6 +56,10 @@ function rig(options: { loads?: boolean; notes?: boolean; missing?: boolean; inf
     // The player's clock runs 500 s ahead of the page's.
     clock: () => Promise.resolve({ now: clock / 1000 + AHEAD }),
     onChange: (listener) => void changes.push(listener),
+    wake: () => {
+      calls.wake += 1;
+      return Promise.resolve({ running: options.wakes !== false });
+    },
   };
   const changes: ((facts: { latency?: number }) => void)[] = [];
   const renders: FakeOffline[] = [];
@@ -180,6 +186,19 @@ describe('the app player engine', () => {
     expect(calls.note).toEqual([{ midi: 64, length: 2, amp: 0.3, at: 0.8, release: 0.16, start: expect.closeTo(there(0.5), 6) as number, owner: calls.clip[0]?.owner }]);
   });
 
+  it('asks for a tune ahead, so its first note is sent with a moment to start on like the rest', async () => {
+    const { engine, calls, there } = rig();
+    await engine.load(() => Promise.resolve(new Map()));
+    const sound = engine.screen();
+    expect(sound.ahead).toBe(TUNE_AHEAD);
+    expect(TUNE_AHEAD).toBeGreaterThanOrEqual(0.05);
+    const now = there(0);
+    playTune({ notes: [[60, 1], [62, 1], [64, 2]], beat: 0.5 }, { sound, over: 0.3, least: 0.9, tail: 0.4, later: () => {}, stop: () => {}, end: () => {} });
+    await settle();
+    // Each note starts on its beat after the one moment ahead, the first among them.
+    expect(calls.note.map((note) => note.start)).toEqual([now + TUNE_AHEAD, now + TUNE_AHEAD + 0.5, now + TUNE_AHEAD + 1].map((value) => expect.closeTo(value, 6) as number));
+  });
+
   it('times a note from `from` on the same clock as `now`', async () => {
     const { engine, calls, tick, there } = rig();
     await engine.load(() => Promise.resolve(new Map()));
@@ -226,6 +245,42 @@ describe('the app player engine', () => {
     two.cues.chip();
     await settle();
     expect(calls.clip[0]?.owner).not.toBe(calls.hush[0]);
+  });
+
+  it('starts the player on the first tap, once, and is awake when the player says it runs', async () => {
+    // The player has not started: the app opening alone starts nothing.
+    const { engine, calls } = rig({ info: { latency: 0.012, running: false } });
+    await settle();
+    expect(engine.screen().awake).toBe(false);
+    expect(calls.wake).toBe(0);
+    engine.tapped();
+    engine.tapped();
+    expect(calls.wake).toBe(1);
+    await settle();
+    expect(engine.screen().awake).toBe(true);
+    // Awake, a tap asks nothing more of the player.
+    engine.tapped();
+    engine.screen().wake();
+    expect(calls.wake).toBe(1);
+  });
+
+  it('is asked again by the next tap when the player did not start, and a screen can ask too', async () => {
+    const { engine, calls } = rig({ info: { latency: 0.012, running: false }, wakes: false });
+    await settle();
+    const sound = engine.screen();
+    sound.wake();
+    await settle();
+    expect(sound.awake).toBe(false);
+    engine.tapped();
+    expect(calls.wake).toBe(2);
+  });
+
+  it('is awake from the start when the player already runs', async () => {
+    const { engine, calls } = rig({ info: { latency: 0.012, running: true } });
+    await settle();
+    expect(engine.screen().awake).toBe(true);
+    engine.tapped();
+    expect(calls.wake).toBe(0);
   });
 
   it('takes its latency from the player, and again when the player says the way out changed', async () => {
