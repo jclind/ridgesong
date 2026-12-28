@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -83,6 +83,15 @@ describe('the iOS app, for Sign in with Apple', () => {
     // No email, and nothing else of the kind.
     for (const word of ['EmailAddress', 'PhoneNumber', 'DeviceID', 'Location', 'Contacts', 'Advertising']) expect(manifest.includes(`NSPrivacyCollectedDataType${word}`), word).toBe(false);
     for (const purpose of manifest.matchAll(/<string>(NSPrivacyCollectedDataTypePurpose\w+)<\/string>/g)) expect(purpose[1]).toBe('NSPrivacyCollectedDataTypePurposeAppFunctionality');
+  });
+
+  it('says it uses no encryption of its own, which stays true while its only cryptography is a SHA-256 and the system\'s HTTPS', () => {
+    expect(read(APP, 'Info.plist')).toMatch(/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
+    // A hash is not encryption. A cipher, a key, or a crypto package of the app's own would make the answer a new question.
+    const swift = readdirSync(APP).filter((name) => name.endsWith('.swift')).map((name) => read(APP, name)).join('\n');
+    expect(swift).not.toMatch(/AES|ChaChaPoly|SecKey|CCCrypt|Curve25519|P256|SymmetricKey|HMAC/);
+    expect(swift.match(/import CryptoKit/g)).toHaveLength(1);
+    expect(swift).toContain('SHA256.hash');
   });
 
   it("gives a reason for each of the system's listed calls the app's own code makes", () => {
