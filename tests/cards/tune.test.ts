@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sectionFace, sectionTune, wholeTune } from '../../src/cards/section';
-import { onceHeard, playTune, ridgeNotes } from '../../src/cards/tune';
+import { AHEAD, onceHeard, playTune, ridgeNotes } from '../../src/cards/tune';
 import type { CardTune } from '../../src/cards/tune';
 import type { NoteOptions, Sound } from '../../src/core/controller';
 import { SECTION_1 } from '../../src/courses/theory';
@@ -9,13 +9,16 @@ import { createFakeClock } from '../../src/dev/clocks';
 const STYLE = { over: 0.3, least: 0.9, tail: 0.4 };
 const TUNE: CardTune = { notes: [[60, 1], [62, 0.5], [64, 2]], beat: 0.5 };
 
+/** The tune's own start, in ms after it is asked for. The times below count from it. */
+const START = AHEAD * 1000;
+
 function play(tune: CardTune, latency = 0, lasts = 10_000) {
   const clock = createFakeClock(0);
   const notes: { midi: number; options: NoteOptions }[] = [];
   const lit: [number, number][] = [];
   let ended = -1;
   const sound = { latency: () => latency, now: () => 5, note: (midi: number, options: NoteOptions) => void notes.push({ midi, options }) } as unknown as Sound;
-  playTune(tune, { ...STYLE, sound, later: (seconds, run) => void clock.after(seconds * 1000, run), stop: (i) => void lit.push([i, Math.round(clock.elapsed())]), end: () => (ended = Math.round(clock.elapsed())) });
+  playTune(tune, { ...STYLE, sound, later: (seconds, run) => void clock.after(seconds * 1000, run), stop: (i) => void lit.push([i, Math.round(clock.elapsed() - START)]), end: () => (ended = Math.round(clock.elapsed() - START)) });
   clock.advance(lasts);
   return { notes, lit, ended };
 }
@@ -27,6 +30,13 @@ describe("a card's tune", () => {
     expect(notes.map(({ options }) => options.length)).toEqual([0.9, 0.9, 1.3]);
     expect(lit).toEqual([[0, 0], [1, 500], [2, 750]]);
     expect(ended).toBe(2150);
+  });
+
+  it('starts a little ahead of the ask, with every note counted from that one moment, so the first is timed like the rest', () => {
+    const { notes } = play({ ...TUNE, chords: [{ beat: 0, notes: [48] }] });
+    expect(AHEAD).toBeGreaterThanOrEqual(0.05);
+    expect(notes).toHaveLength(4);
+    for (const { options } of notes) expect(options.from).toBe(5 + AHEAD);
   });
 
   it('lights its stops late by as much as the speaker is', () => {
@@ -82,7 +92,7 @@ describe('an arrangement', () => {
   it('plays its own notes at its own times, in place of the tune, all counted from one moment', () => {
     const arranged = [{ midi: 48, start: 0, length: 3, level: 0.1 }, { midi: 60, start: 0.13, length: 1, level: 0.3, stop: 0 }, { midi: 62, start: 1.41, length: 2.2, level: 0.18, stop: 1 }];
     const { notes, lit, ended } = play({ ...TUNE, chords: [{ beat: 0, notes: [48] }], arranged }, 0.2);
-    expect(notes).toEqual(arranged.map(({ midi, start, length, level }) => ({ midi, options: { when: start, length, level, shape: 'ring', from: 5 } })));
+    expect(notes).toEqual(arranged.map(({ midi, start, length, level }) => ({ midi, options: { when: start, length, level, shape: 'ring', from: 5 + AHEAD } })));
     expect(lit).toEqual([[0, 330], [1, 1610]]);
     // A note with a fade of its own is held for all of its length.
     expect(play({ ...TUNE, arranged: [{ midi: 60, start: 0, length: 1, level: 0.2, release: 0.5 }] }, 0).notes[0]?.options.shape).toEqual({ release: 0.5, at: 1 });
