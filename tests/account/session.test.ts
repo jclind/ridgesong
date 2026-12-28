@@ -2436,7 +2436,7 @@ it('a new visit after an erase cut short before ending the session restores the 
   fresh.account.stop();
 });
 
-it('keeps progress when another device marked the account and the last save has nothing left to push', async () => {
+it('resolves a preserving sign-out without restarting sync when the final save finds another device\'s delete mark', async () => {
   const w = world();
   const page = await device(w, 'learner');
   page.store.record('theory', answer);
@@ -2444,9 +2444,31 @@ it('keeps progress when another device marked the account and the last save has 
   await page.synced();
   const before = page.ids();
   await page.server.mark('uid-learner');
-  expect(await page.account.signOutAndErase()).toMatchObject({ ok: false });
-  await until(() => page.account.state().status === 'signed-out');
+  const starts = page.starts.length;
+  expect(await page.account.signOutAndErase()).toEqual({ ok: true });
+  expect(page.account.state()).toEqual({ status: 'signed-out' });
+  expect(page.server.identity.current()).toBeNull();
+  // The final save is the only new sync. No sync starts on the marked account afterward.
+  expect(page.starts).toHaveLength(starts + 1);
+  await rest();
+  expect(page.starts).toHaveLength(starts + 1);
   expect(page.ids()).toEqual(before);
+  page.account.stop();
+});
+
+it('does not retry a refused erase whose local check found no missing event', async () => {
+  const w = world();
+  const page = await device(w, 'learner');
+  page.store.record('theory', answer);
+  await page.account.signIn();
+  await page.synced();
+  const before = page.ids();
+  let attempts = 0;
+  page.store.erase = () => { attempts++; return Promise.resolve(false); };
+  expect(await page.account.signOutAndErase()).toEqual({ ok: false, why: 'failed' });
+  expect(attempts).toBe(1);
+  expect(page.ids()).toEqual(before);
+  expect(page.account.state()).toMatchObject({ status: 'signed-in' });
   page.account.stop();
 });
 

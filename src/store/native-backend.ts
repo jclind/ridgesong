@@ -101,14 +101,14 @@ export interface NativeStoreOptions {
 export async function openMirror(fast: StorageBackend, files: AppFiles): Promise<StorageBackend> {
   let generation;
   try { generation = generationFrom(await files.read(ERASE_KEY)); }
-  catch {
-    // Keep fast copies available to watch, but copy nothing under an unknown generation.
-    const behind = new Map<string, string>();
-    for (const key of await fast.keys(STORAGE_KEY).catch(() => [])) {
-      const text = await fast.read(key).catch(() => null);
-      if (text !== null) behind.set(key, text);
-    }
-    return mirroredBackend(fast, files, behind);
+  catch (error) {
+    const backend = mirroredBackend(fast, files);
+    let first = true;
+    return { ...backend, read: (key) => {
+      // The store must hear that this open skipped reconciliation, even if files recover now.
+      if (key === ERASE_KEY && first) { first = false; return Promise.reject(error); }
+      return backend.read(key);
+    } };
   }
   const key = generation?.id ? `${STORAGE_KEY}.generation.${generation.id}.${STORAGE_KEY}` : STORAGE_KEY;
   const [file, here] = await Promise.all([
@@ -123,5 +123,5 @@ export async function openMirror(fast: StorageBackend, files: AppFiles): Promise
 /** The store for the page inside the iOS app. */
 export async function openNativeStore({ files, now }: NativeStoreOptions): Promise<Store> {
   const locks: Locks | null = typeof navigator !== 'undefined' && navigator.locks ? { request: (name, run) => navigator.locks.request(name, run) } : null;
-  return createStore({ backend: await openMirror(webBackend(() => window.localStorage), files), now: now ?? (() => Date.now()), locks });
+  return createStore({ backend: await openMirror(webBackend(() => window.localStorage), files), now: now ?? (() => Date.now()), locks, onErase: () => window.location.reload() });
 }

@@ -283,6 +283,11 @@ export async function createStore(options: StoreOptions): Promise<Store> {
           again = true;
           return;
         }
+        if (checkedErase) {
+          writeFailed = true;
+          eraseRefused = true;
+          return;
+        }
         // Past five in a row the write goes ahead, except over a newer build's text.
         if (last !== null && isNewer(await decodeDocument(last, streams))) {
           leaveToNewer();
@@ -390,6 +395,8 @@ export async function createStore(options: StoreOptions): Promise<Store> {
    * granted, which may be never.
    */
   let erasing = false;
+  let checkedErase = false;
+  let eraseRefused = false;
   let erased: Promise<void> = Promise.resolve();
   const guardedPass = (): Promise<boolean> => {
     if (!locks || lockStuck) return pass();
@@ -568,9 +575,12 @@ export async function createStore(options: StoreOptions): Promise<Store> {
       try {
         await settled();
         return await eraseAlone(async () => {
+          checkedErase = check !== undefined;
+          eraseRefused = false;
           do {
             again = false;
             await pass();
+            if (eraseRefused) return false;
             if (saved) {
               const held = saved;
               saved = null;
@@ -579,17 +589,18 @@ export async function createStore(options: StoreOptions): Promise<Store> {
             if (!yielded) gaveWay = 0;
             yielded = false;
           } while (again);
-          if (erasable.stale()) return false;
           if (check && (currentProblem() !== null || journalFailed || failedJournalWrites.size > 0 || foreign.size > 0 || !check())) return false;
+          if (!erasable.writable()) return false;
           // The check is local. Only the generation write can yield before it commits.
           await erasable.erase();
           reset();
           watch();
-          try { await erasable.clean(); } catch { /* Committed: the next open finishes cleanup. */ }
+          try { await erasable.clean(); } catch { /* Committed: the next open retries cleanup. */ }
           return true;
         });
       } finally {
         erasing = false;
+        checkedErase = false;
         release();
         if (again || heard.length > 0) void sync();
       }
@@ -637,6 +648,7 @@ export async function createStore(options: StoreOptions): Promise<Store> {
     if (typeof text === 'string') heard.push(text);
     void sync();
   });
+  try { await erasable.clean(eraseAlone); } catch { /* The next open retries cleanup. */ }
   watch();
   await sync();
   await settled();

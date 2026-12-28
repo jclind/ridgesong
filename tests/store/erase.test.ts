@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ERASE_KEY, JOURNAL_PREFIX, STORAGE_KEY, SYNC_DEVICE_KEY, SYNC_PREFIX, UNREADABLE_KEY } from '../../src/core/storage';
 import { THEORY } from '../../src/courses';
 import { firstVisit } from '../../src/first/place';
+import { generationFrom } from '../../src/store/erasure';
 import { mirroredBackend, openMirror } from '../../src/store/native-backend';
 import { createStore } from '../../src/store/store';
 import { fakeLocks, origin, tick, until, unwatched } from '../support/origin';
@@ -55,7 +56,7 @@ for (const native of [false, true]) describe(native ? 'erasing mirrored progress
     cut = true;
     expect(await store.erase()).toBe(true);
     expect(store.carried()).toEqual([]);
-    expect(JSON.parse((await base.read(ERASE_KEY)) ?? '{}').pending).toBe(true);
+    expect(JSON.parse((await base.read(ERASE_KEY)) ?? '{}').pending).toBeUndefined();
     cut = false;
     const reopened = await createStore({ backend, now });
     expect(reopened.carried()).toEqual([]);
@@ -194,7 +195,7 @@ it('retires a tab when browser storage loses its generation', async () => {
   expect(home.texts.has(ERASE_KEY)).toBe(false);
 });
 
-it('keeps cleanup pending when the native bridge resolves a removal but leaves the file', async () => {
+it('retries retired keys without pending when the native bridge resolves a removal but leaves the file', async () => {
   const fast = origin().tab();
   const files = origin().tab();
   let stuck = false;
@@ -205,7 +206,7 @@ it('keeps cleanup pending when the native bridge resolves a removal but leaves t
   stuck = true;
   expect(await store.erase()).toBe(true);
   expect(store.carried()).toEqual([]);
-  expect(JSON.parse((await files.read(ERASE_KEY)) ?? '{}').pending).toBe(true);
+  expect(JSON.parse((await files.read(ERASE_KEY)) ?? '{}').pending).toBeUndefined();
   stuck = false;
   const fresh = await createStore({ backend, now });
   expect(fresh.carried()).toEqual([]);
@@ -289,10 +290,10 @@ it('watches the new generation even when cleanup throws', async () => {
   await until(() => actor.carried().length === 1);
 });
 
-it('retires instead of adopting a generation after the first metadata read failed', async () => {
+it.each([null, '{', JSON.stringify({ id: 'current' })])('retires after the first metadata read failed, whatever the recovered record says: %s', async (text) => {
   const home = origin();
   const base = home.tab();
-  home.texts.set(ERASE_KEY, JSON.stringify({ id: 'current' }));
+  if (text !== null) home.texts.set(ERASE_KEY, text);
   let blocked = true;
   let reloads = 0;
   const store = await createStore({ backend: { ...unwatched(base), read: (key) => blocked && key === ERASE_KEY ? Promise.reject(new Error('blocked')) : base.read(key) }, now, onErase: () => { reloads++; } });
@@ -305,4 +306,210 @@ it('retires instead of adopting a generation after the first metadata read faile
   expect(reloads).toBe(1);
   expect(store.writable()).toBe(false);
   expect(store.carried()).toEqual([]);
+});
+
+it.each(['{', '{}', 'null', '{"id":4}'])('treats malformed metadata as the first generation, keeps retired keys until an erase, and takes the server copy: %s', async (text) => {
+  const home = origin();
+  home.texts.set(ERASE_KEY, text);
+  const retired = `${STORAGE_KEY}.generation.retired.${STORAGE_KEY}`;
+  home.texts.set(retired, 'retired progress');
+  expect(generationFrom(text)).toBeNull();
+  const store = await createStore({ backend: home.tab(), now });
+  expect(store.problem()).toBeNull();
+  expect(home.texts.get(retired)).toBe('retired progress');
+  await store.merge([{ course: 'future', event: { id: 'from-server' } }]);
+  expect(store.carried().map(({ event }) => event.id)).toEqual(['from-server']);
+  store.record('theory', draft);
+  await store.settled();
+  expect(home.texts.has(STORAGE_KEY)).toBe(true);
+  expect(await store.erase()).toBe(true);
+  expect(home.texts.has(retired)).toBe(false);
+  expect(home.texts.has(STORAGE_KEY)).toBe(false);
+  expect(store.carried()).toEqual([]);
+});
+
+it('keeps answers in memory and touches no progress key while generation reads reject', async () => {
+  const base = origin().tab();
+  const read = vi.fn((key: string) => key === ERASE_KEY ? Promise.reject(new Error('blocked')) : base.read(key));
+  const write = vi.fn(base.write);
+  const keys = vi.fn(base.keys);
+  const remove = vi.fn(base.remove);
+  const store = await createStore({ backend: { read, write, keys, remove }, now });
+  store.record('theory', draft);
+  store.rename('Learner');
+  await store.settled();
+  expect(store.carried()).toHaveLength(2);
+  expect(store.name()).toBe('Learner');
+  expect(store.problem()).toBe('write-failed');
+  await expect(store.erase()).rejects.toThrow('generation is unavailable');
+  expect(read.mock.calls.every(([key]) => key === ERASE_KEY)).toBe(true);
+  expect(write).not.toHaveBeenCalled();
+  expect(keys).not.toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+  expect(store.carried()).toHaveLength(2);
+});
+
+it('ignores the mirror watch copy while the generation is unknown', async () => {
+  const fast = origin().tab();
+  const files = origin().tab();
+  const retired = JSON.stringify({ version: 1, courses: { future: { events: [{ id: 'retired' }] } } });
+  const backend = mirroredBackend(fast, { ...files, read: (key) => key === ERASE_KEY ? Promise.reject(new Error('disk')) : files.read(key) }, new Map([[STORAGE_KEY, retired]]));
+  const store = await createStore({ backend, now });
+  expect(store.problem()).toBe('write-failed');
+  expect(store.carried()).toEqual([]);
+});
+
+it('clears sync state and pending before a retired key can fail, and preserves the next account on retry', async () => {
+  const home = origin();
+  const base = home.tab();
+  const steps: string[] = [];
+  let stuck = false;
+  const backend = {
+    ...base,
+    write: (key: string, text: string) => {
+      if (stuck) steps.push(key === ERASE_KEY ? (JSON.parse(text).pending ? 'commit' : 'finished') : key);
+      return base.write(key, text);
+    },
+    remove: (key: string) => {
+      if (stuck) steps.push(key);
+      return stuck && key === STORAGE_KEY ? Promise.reject(new Error('stuck')) : base.remove(key);
+    },
+  };
+  const store = await createStore({ backend, now });
+  store.record('theory', draft);
+  await store.settled();
+  home.texts.set(SYNC_DEVICE_KEY, 'old-account');
+  home.texts.set(SYNC_PREFIX + 'old-account', 'old memory');
+  stuck = true;
+  expect(await store.erase()).toBe(true);
+  expect(steps).toEqual(['commit', SYNC_DEVICE_KEY, SYNC_PREFIX + 'old-account', 'finished', STORAGE_KEY]);
+  expect(JSON.parse(home.texts.get(ERASE_KEY) ?? '{}').pending).toBeUndefined();
+  expect(home.texts.has(STORAGE_KEY)).toBe(true);
+  home.texts.set(SYNC_DEVICE_KEY, 'next-account');
+  home.texts.set(SYNC_PREFIX + 'next-account', 'next memory');
+  stuck = false;
+  await createStore({ backend, now });
+  expect(home.texts.has(STORAGE_KEY)).toBe(false);
+  expect(home.texts.get(SYNC_DEVICE_KEY)).toBe('next-account');
+  expect(home.texts.get(SYNC_PREFIX + 'next-account')).toBe('next memory');
+});
+
+it.each([false, true])('rechecks the generation before open cleanup and deletes nothing if it moved, with locks: %s', async (locking) => {
+  const home = origin();
+  const base = home.tab();
+  home.texts.set(ERASE_KEY, JSON.stringify({ id: 'opening', pending: true }));
+  home.texts.set(STORAGE_KEY, 'retired');
+  home.texts.set(`${STORAGE_KEY}.generation.current.${STORAGE_KEY}`, 'current progress');
+  home.texts.set(SYNC_DEVICE_KEY, 'next-account');
+  let reads = 0;
+  let watched = false;
+  let held = false;
+  let reloads = 0;
+  const locks = { request: async <T>(_name: string, work: () => Promise<T>) => {
+    held = true;
+    try { return await work(); } finally { held = false; }
+  } };
+  const remove = vi.fn(base.remove);
+  const write = vi.fn(base.write);
+  const store = await createStore({ backend: {
+    ...base, write, remove,
+    read: (key) => {
+      if (key === ERASE_KEY && ++reads === 2) {
+        expect(watched).toBe(true);
+        expect(held).toBe(locking);
+        home.texts.set(ERASE_KEY, JSON.stringify({ id: 'current' }));
+      }
+      return base.read(key);
+    },
+    watch: (key, changed) => {
+      if (key === ERASE_KEY) watched = true;
+      return base.watch?.(key, changed) ?? (() => {});
+    },
+  }, locks: locking ? locks : null, now, onErase: () => { reloads++; } });
+  expect(reloads).toBe(1);
+  expect(store.writable()).toBe(false);
+  expect(store.carried()).toEqual([]);
+  expect(remove).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  expect(home.texts.get(SYNC_DEVICE_KEY)).toBe('next-account');
+});
+
+it('skips open cleanup when its lock does not arrive, including a late grant', async () => {
+  const home = origin();
+  home.texts.set(ERASE_KEY, JSON.stringify({ id: 'current', pending: true }));
+  home.texts.set(STORAGE_KEY, 'retired');
+  home.texts.set(SYNC_DEVICE_KEY, 'old-account');
+  const waiting: (() => Promise<unknown>)[] = [];
+  const locks = { request: <T>(_name: string, work: () => Promise<T>) => new Promise<T>((resolve, reject) => {
+    waiting.push(() => work().then(resolve, reject));
+  }) };
+  await createStore({ backend: home.tab(), locks, lockWait: 5, now });
+  expect(waiting).toHaveLength(2);
+  await waiting[0]?.();
+  await waiting[1]?.();
+  expect(home.texts.get(STORAGE_KEY)).toBe('retired');
+  expect(home.texts.get(SYNC_DEVICE_KEY)).toBe('old-account');
+  expect(JSON.parse(home.texts.get(ERASE_KEY) ?? '{}').pending).toBe(true);
+});
+
+it('uses pending from the cleanup read when another page already finished that generation', async () => {
+  const home = origin();
+  const base = home.tab();
+  home.texts.set(ERASE_KEY, JSON.stringify({ id: 'current', pending: true }));
+  home.texts.set(STORAGE_KEY, 'retired');
+  home.texts.set(SYNC_DEVICE_KEY, 'next-account');
+  home.texts.set(SYNC_PREFIX + 'next-account', 'next memory');
+  let reads = 0;
+  await createStore({ backend: { ...base, read: (key) => {
+    if (key === ERASE_KEY && ++reads === 2) home.texts.set(ERASE_KEY, JSON.stringify({ id: 'current' }));
+    return base.read(key);
+  } }, now, locks: fakeLocks() });
+  expect(home.texts.has(STORAGE_KEY)).toBe(false);
+  expect(home.texts.get(SYNC_DEVICE_KEY)).toBe('next-account');
+  expect(home.texts.get(SYNC_PREFIX + 'next-account')).toBe('next memory');
+});
+
+it('takes no cleanup lock in the first generation', async () => {
+  const locks = fakeLocks();
+  let requests = 0;
+  await createStore({ backend: origin().tab(), locks: { request: (name, work) => {
+    requests++;
+    return locks.request(name, work);
+  } }, now });
+  // Only the first progress pass asks for a lock.
+  expect(requests).toBe(1);
+});
+
+it('peeks at storage before committing an erase even when no generation event arrived', async () => {
+  const home = origin();
+  const store = await createStore({ backend: home.tab(), now });
+  expect(await store.erase(() => {
+    home.texts.set(ERASE_KEY, JSON.stringify({ id: 'another-page' }));
+    return true;
+  })).toBe(false);
+  expect(home.texts.get(ERASE_KEY)).toBe(JSON.stringify({ id: 'another-page' }));
+  expect(home.writes.filter(({ key }) => key === ERASE_KEY)).toEqual([]);
+});
+
+it('refuses a checked erase after five give-ways without forcing a write over unread text', async () => {
+  const home = origin();
+  const base = home.tab();
+  let racing = false;
+  let reads = 0;
+  const store = await createStore({ backend: { ...unwatched(base), read: (key) => {
+    if (racing && key === STORAGE_KEY) home.texts.set(key, JSON.stringify({ version: 1, courses: { future: { events: [{ id: `racing-${++reads}` }] } } }));
+    return base.read(key);
+  } }, now });
+  store.record('theory', draft);
+  await store.settled();
+  const before = home.writes.length;
+  racing = true;
+  const check = vi.fn(() => true);
+  expect(await store.erase(check)).toBe(false);
+  racing = false;
+  expect(reads).toBe(12);
+  expect(check).not.toHaveBeenCalled();
+  expect(home.writes).toHaveLength(before);
+  expect(home.texts.get(STORAGE_KEY)).toContain('racing-12');
+  expect(home.texts.has(ERASE_KEY)).toBe(false);
 });

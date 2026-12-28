@@ -99,3 +99,21 @@ it.each([false, true])('checks the generation on a persisted pageshow without re
   expect(reloads).toBe(persisted ? 1 : 0);
   if (persisted) expect(store.writable()).toBe(false);
 });
+
+it('reads the generation after a storage clear event and retires the page at once', async () => {
+  const { ERASE_KEY } = await import('../../src/core/storage');
+  const { createStore } = await import('../../src/store/store');
+  const storage = fakeStorage();
+  const target = new EventTarget();
+  storage.items.set(ERASE_KEY, JSON.stringify({ id: 'current' }));
+  let reloads = 0;
+  const store = await createStore({ backend: webBackend(() => storage, target as unknown as Window), now: () => 0, onErase: () => { reloads++; } });
+  store.rename('Learner');
+  await store.settled();
+  storage.items.clear();
+  target.dispatchEvent(Object.assign(new Event('storage'), { key: null, newValue: null }));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(reloads).toBe(1);
+  expect(store.carried()).toEqual([]);
+  expect(storage.items.size).toBe(0);
+});

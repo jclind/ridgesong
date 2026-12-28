@@ -935,9 +935,8 @@ export function createAccount(options: AccountOptions): Account & { stop(): void
             await final.now();
             const problem = final.problem();
             if (await got.server.marked(was)) {
-              const about = { account: was, session };
-              void inTurn(() => over('marked', about));
-              throw new AccountError('failed');
+              await over('marked', { account: was, session });
+              return OK;
             }
             const same = () => !stopped && who === was && readHint() === was && got.server.identity.current() === was;
             if (!same() || problem !== null) throw new AccountError(problem === 'offline' ? 'offline' : 'failed');
