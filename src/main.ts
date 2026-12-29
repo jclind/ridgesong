@@ -57,7 +57,7 @@ const { engine } = native ? startAppSound(window, native.appPlayer) : startSound
 const pianoReady = engine.load(() => loadPiano(window));
 
 let clock = pageClock(webClockPage(window));
-const intro = (await introCode)?.startIntro({ doc: document, clock, ...(inApp ? { sound: engine.screen() } : {}) });
+const intro = (await introCode)?.startIntro({ doc: document, clock });
 // A pattern is timed by the sound it belongs to, so it waits as long as the sound takes to reach the ear.
 let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 let now: (() => number) | undefined;

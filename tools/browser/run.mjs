@@ -1493,8 +1493,8 @@ try {
   await until(() => a.evaluate('return window.__calls.some((call) => call.method === "clip" && call.key === "right []")'), 'the right-answer cue handed to the app ahead of time');
   // The startup screen shows in the app, over whichever page it opens on, and takes the taps until it goes.
   await until(() => a.evaluate('return !document.querySelector(".intro")'), 'the startup screen to go');
-  const opened = await a.evaluate('return { wood: window.__calls.filter((call) => call.key === "slot []" && (call.method === "play" || call.plays)).length, code: performance.getEntriesByType("resource").filter((one) => /assets\\/intro-/.test(one.name)).length, page: document.querySelector(".screen").dataset.screen }');
-  note(opened.wood > 0 && opened.code > 0 && opened.page === 'sound', "production build with the app's bridge object on the window: the startup screen shows, asks the app's player for its wood tap, and goes", JSON.stringify(opened));
+  const opened = await a.evaluate('return { sounded: window.__calls.filter((call) => call.plugin === "RidgeAudio" && (["note", "play", "wake"].includes(call.method) || call.plays)).length, code: performance.getEntriesByType("resource").filter((one) => /assets\\/intro-/.test(one.name)).length, page: document.querySelector(".screen").dataset.screen }');
+  note(opened.sounded === 0 && opened.code > 0 && opened.page === 'sound', "production build with the app's bridge object on the window: the startup screen shows and goes, and the app's player is asked to play nothing and never woken", JSON.stringify(opened));
   const sentAt = await a.evaluate('return performance.now() / 1000 + 100');
   await tap('[data-sound="right"]');
   await until(() => a.evaluate('return window.__calls.some((call) => call.method === "clip" && call.key === "right []" && call.plays)'), 'the right-answer cue played by the app');

@@ -56,7 +56,7 @@ A new state is a few lines in `SEED_STATES` and a test in `tests/dev/seed.test.t
 
 ## The startup screen
 
-The app shows it each time it is opened, and the site never does. `?startup` in the address shows it in a dev build, a check build, or a deploy preview, with no sound, since a browser starts none before a tap. It goes with a seed or a try link, as in `?seed=lesson-3-next&startup`.
+The app shows it each time it is opened, and the site never does. `?startup` in the address shows it in a dev build, a check build, or a deploy preview. It goes with a seed or a try link, as in `?seed=lesson-3-next&startup`.
 
 ## The dev hook
 

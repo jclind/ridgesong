@@ -4,12 +4,12 @@
  * it, and they go down again as the line widens into the page's own ground. Home's mountain
  * then comes up from it, or the first visit's ridge.
  *
- * It lies over the page from before anything is drawn, so the page is ready behind it. A tap
+ * It makes no sound. It lies over the page from before anything is drawn, so the page is ready behind it. A tap
  * or a key ends it. For a learner who asked for less motion the mark and the name are there,
  * still, and the page fades in. The entry loads this only for the app, and for a preview or a
  * check build whose address asks.
  */
-import type { Clock, Sound } from '../core/controller';
+import type { Clock } from '../core/controller';
 import { RIDGE } from '../home/ridge';
 import { MARK, stillness } from '../shell/parts';
 import './intro.css';
@@ -17,8 +17,6 @@ import './intro.css';
 export interface IntroOptions {
   readonly doc: Document;
   readonly clock: Clock;
-  /** Left out where nothing can sound before a tap, which is every browser. */
-  readonly sound?: Sound;
 }
 
 export interface Intro {
@@ -27,9 +25,8 @@ export interface Intro {
 }
 
 // Every time is in seconds, from the start of its own part.
-/** The mark and the name come up. The wood tap falls as the ground line is open. */
+/** The ground line opens, and the mark and the name come up. */
 const COMES = 0.82;
-const TAP = 0.2;
 /** They stand still. */
 const HOLDS = 0.28;
 /** They go down as the line goes to the page's ground. */
@@ -41,10 +38,8 @@ const STILL = 0.5;
 const FADES = 0.24;
 /** The page fades in this fast after a tap. */
 const SKIPS = 0.12;
-/** How long the name's typeface and the app's player are waited for. Without the one the name is in the phone's own type, and without the other there is no tap. */
+/** How long the name's typeface is waited for. Without it the name is in the phone's own type. */
 const WAITS = 0.4;
-/** How far apart the player is asked after, while it starts. */
-const ASKS = 0.03;
 
 /** Points along the mark's line. */
 const POINTS = 90;
@@ -65,7 +60,7 @@ const part = (t: number, from: number, to: number) => clamp((t - from) / (to - f
 const inOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 const out = (p: number) => 1 - (1 - p) ** 3;
 
-export function startIntro({ doc, clock, sound }: IntroOptions): Intro {
+export function startIntro({ doc, clock }: IntroOptions): Intro {
   const still = stillness(doc);
   const frame = doc.createElement('div');
   frame.className = 'intro';
@@ -78,8 +73,6 @@ export function startIntro({ doc, clock, sound }: IntroOptions): Intro {
   const ground = frame.querySelector('b') as HTMLElement;
   const line = Array.from({ length: POINTS + 1 }, (_, i) => mark.getPointAtLength((mark.getTotalLength() * i) / POINTS));
   doc.body.append(frame);
-  // The app's player takes a moment to start, so it starts now.
-  sound?.wake();
 
   let skipped = false;
   /** True once the ground is on its way to the page's. What is left is shorter than a fade would be, so nothing ends it. */
@@ -89,7 +82,6 @@ export function startIntro({ doc, clock, sound }: IntroOptions): Intro {
   const end = () => {
     if (skipped || going) return;
     skipped = true;
-    sound?.hush();
     skip();
   };
   /** A key, heard before the page hears it. It never reaches a page that can't be seen. */
@@ -183,20 +175,11 @@ export function startIntro({ doc, clock, sound }: IntroOptions): Intro {
     await frameDrawn();
     const type = doc.fonts.load(`400 40px Onest`, 'Ridgesong').then(() => {}, () => {});
     await Promise.race([type, wait(WAITS)]);
-    const late = clock.elapsed() + WAITS * 1000;
-    while (sound && !sound.awake && !skipped && clock.elapsed() < late) await wait(ASKS);
     if (skipped) return fade(SKIPS);
 
     const stand = measure();
-    const quiet = still();
-    if (sound?.awake) {
-      const ahead = sound.ahead ?? 0;
-      sound.cues.slot(ahead + (quiet ? 0 : TAP));
-      // The picture waits for the ear.
-      await wait(ahead + sound.latency());
-    }
     frame.classList.add('begun');
-    if (quiet) {
+    if (still()) {
       ink(stand, 0);
       await wait(STILL);
       return fade(skipped ? SKIPS : FADES);

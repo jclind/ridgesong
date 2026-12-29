@@ -14,9 +14,9 @@ describe('the startup screen', () => {
     expect(importsIn(code).sort()).toEqual(['../core/controller', '../home/ridge', '../shell/parts', './intro.css']);
   });
 
-  it('takes its clock, its page, and its sound from the entry', () => {
+  it('takes its clock and its page from the entry, and makes no sound', () => {
     const lines = code.split('\n').filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join('\n');
-    for (const word of ['window', 'document.', 'setTimeout', 'requestAnimationFrame', 'performance.', 'Date.now', 'AudioContext', 'localStorage', 'location', 'history.']) expect(lines.includes(word), word).toBe(false);
+    for (const word of ['window', 'document.', 'setTimeout', 'requestAnimationFrame', 'performance.', 'Date.now', 'AudioContext', 'localStorage', 'location', 'history.', 'sound.', 'cues.', '.wake(']) expect(lines.includes(word), word).toBe(false);
   });
 
   it('is loaded on demand, in the app or where the address of a build that is not production asks', () => {

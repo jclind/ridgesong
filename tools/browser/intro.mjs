@@ -1,8 +1,7 @@
 /**
  * The startup screen on the built app, asked for with `?startup`, as the app shows it each
  * time it is opened: the mark and the name come up and go, the ground line lands on the
- * page's own, and the page is left as it would be with none. The check build plays it with
- * no sound, since a browser starts none before a tap.
+ * page's own, and the page is left as it would be with none.
  */
 import { launchChrome, sleep, until } from './lib.mjs';
 
