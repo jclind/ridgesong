@@ -9,7 +9,7 @@
  */
 
 /** The day the words last changed. */
-export const UPDATED = 'December 28, 2026';
+export const UPDATED = 'December 29, 2026';
 
 /** Where a reader writes to. */
 export const CONTACT = 'apps@jesselind.com';
