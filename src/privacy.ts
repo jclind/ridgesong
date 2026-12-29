@@ -9,7 +9,7 @@
  */
 
 /** The day the words last changed. */
-export const UPDATED = 'December 27, 2026';
+export const UPDATED = 'December 29, 2026';
 
 /** Where a reader writes to. */
 export const CONTACT = 'apps@jesselind.com';
@@ -65,8 +65,8 @@ const FIREBASE: PolicyLink = { text: "Google's page on privacy in Firebase", hre
  *   United States, with the name if given, readable only by their own account.
  * - Signing out clears the device once the account holds all its progress.
  * - Delete account, in Settings, removes the account and its events, the name among them,
- *   and ends access to Apple. A record of the deletion and its time stays, with no name
- *   or progress, and Google clears the rest from backups within about six months.
+ *   and ends access to Apple. A record of the deletion stays, the account's ID and the
+ *   time, with no name or progress, and Google clears the rest from backups within about six months.
  */
 export function policy(accounts: boolean): Policy {
   return {
@@ -149,7 +149,7 @@ export function policy(accounts: boolean): Policy {
           'Start over, in Settings, erases everything saved on the device.',
           "In a browser, close every Ridgesong tab, then clear this site's data in the browser's settings. A tab left open saves your progress again. The browser's history still lists the pages you opened, until you clear that too.",
           'For the iPhone app, delete the app. A backup of the phone made before that still holds it.',
-          ...(accounts ? ["Delete account, in Settings, removes your account and every entry stored under it, your name included, and ends Ridgesong's access to your Apple account. Ridgesong keeps a record that the account was deleted and when, with no name and no progress in it. Google clears the rest from its backups within about six months. Progress already on your devices stays until you remove it there."] : []),
+          ...(accounts ? ["Delete account, in Settings, removes your account and every entry stored under it, your name included, and ends Ridgesong's access to your Apple account. Ridgesong keeps a record of the deletion, with the account's ID and the time, and no name and no progress. Google clears the rest from its backups within about six months. Progress already on your devices stays until you remove it there."] : []),
           ['For a report, write to ', mail, '.'],
         ],
       },

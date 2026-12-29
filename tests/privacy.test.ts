@@ -72,7 +72,7 @@ describe('the privacy policy', () => {
   });
 
   it('says only with accounts that a deletion record stays without a name or progress', () => {
-    const record = 'Ridgesong keeps a record that the account was deleted and when, with no name and no progress in it.';
+    const record = 'Ridgesong keeps a record of the deletion, with the account\'s ID and the time, and no name and no progress.';
     expect(on).toContain(record);
     expect(off).not.toContain(record);
   });
