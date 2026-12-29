@@ -9,7 +9,7 @@
  * still, and the page fades in. The entry loads this only for the app, and for a preview or a
  * check build whose address asks.
  */
-import type { Clock } from '../core/controller';
+import type { Clock, Haptics } from '../core/controller';
 import { RIDGE } from '../home/ridge';
 import { MARK, stillness } from '../shell/parts';
 import './intro.css';
@@ -17,6 +17,8 @@ import './intro.css';
 export interface IntroOptions {
   readonly doc: Document;
   readonly clock: Clock;
+  /** The phone's. Left out, nothing is felt. */
+  readonly haptics?: Haptics;
 }
 
 export interface Intro {
@@ -31,6 +33,8 @@ const COMES = 0.82;
 const HOLDS = 0.28;
 /** They go down as the line goes to the page's ground. */
 const GOES = 0.36;
+/** The line slows as it gets there, and the nudge falls as the eye sees it land. */
+const LANDS = 0.32;
 /** The page's mountain comes up. The stylesheet's `intro-rise` is as long. */
 const RISES = 0.75;
 /** With less motion: how long the mark and the name are there, and how long the page takes to fade in. */
@@ -60,7 +64,7 @@ const part = (t: number, from: number, to: number) => clamp((t - from) / (to - f
 const inOut = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
 const out = (p: number) => 1 - (1 - p) ** 3;
 
-export function startIntro({ doc, clock }: IntroOptions): Intro {
+export function startIntro({ doc, clock, haptics }: IntroOptions): Intro {
   const still = stillness(doc);
   const frame = doc.createElement('div');
   frame.className = 'intro';
@@ -197,6 +201,7 @@ export function startIntro({ doc, clock }: IntroOptions): Intro {
     if (skipped || to === null) return fade(skipped ? SKIPS : FADES);
 
     going = true;
+    haptics?.play('opening', { at: LANDS });
     const wide = frame.clientWidth;
     await run(GOES, (t) => {
       const p = inOut(t / GOES);

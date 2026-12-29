@@ -1484,7 +1484,7 @@ try {
       return "listener";
     };
     window.Capacitor.nativePromise = (plugin, method, options) => {
-      window.__calls.push({ plugin, method, key: options && options.key, plays: options && options.plays, start: options && options.start });
+      window.__calls.push({ plugin, method, key: options && options.key, plays: options && options.plays, start: options && options.start, events: options && options.events });
       return new Promise((resolve) => setTimeout(() => resolve(answer(method)), 2));
     };`;
   const { identifier: bridgeScript } = await a.send('Page.addScriptToEvaluateOnNewDocument', { source: bridge });
@@ -1499,6 +1499,17 @@ try {
   await tap('[data-sound="right"]');
   await until(() => a.evaluate('return window.__calls.some((call) => call.method === "clip" && call.key === "right []" && call.plays)'), 'the right-answer cue played by the app');
   const inApp = await a.evaluate('return { type: window.__session.type, live: window.__live, calls: window.__calls.filter((call) => call.plugin === "RidgeAudio"), state: document.querySelector(".fact b").textContent }');
+  // The page the app opens on has a ground, so the startup screen's line lands on it, and the phone is nudged once. Ended by a tap, it lands on nothing.
+  const nudges = [];
+  for (const ended of [false, true]) {
+    await a.goto('about:blank');
+    await a.goto(`${site.url}/production/index.html`);
+    await until(() => a.evaluate('return Boolean(document.querySelector(".intro.begun"))'), 'the startup screen to begin');
+    if (ended) await tap('.intro');
+    await until(() => a.evaluate('return !document.querySelector(".intro")'), 'the startup screen to go');
+    nudges.push(await a.evaluate('return window.__calls.filter((call) => call.plugin === "RidgeHaptics" && call.method === "play").map((call) => call.events.map((event) => event.t))'));
+  }
+  note(same(nudges, [[[0.32, 0.32]], []]), "production build with the app's bridge object on the window: the startup screen nudges the phone once, as its line lands, and not at all when a tap ends it", JSON.stringify(nudges));
   await a.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: bridgeScript });
   const methods = new Set(inApp.calls.map((call) => call.method));
   const appPlayed = inApp.calls.filter((call) => call.method === 'clip' && call.key === 'right []' && call.plays);
