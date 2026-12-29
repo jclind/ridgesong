@@ -67,6 +67,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Settled 2026-12-28 from four rounds of designs. A line of ground opens on the paper. The mark and the name come up from behind it, hold for about a quarter of a second, and go down again as the line widens into the page's own ground. Home's mountain then comes up from that line, and the rest of home fades in. On the first visit it is that page's ridge. It takes 1.5 seconds, and the page is whole 0.8 seconds later.
 - A tap or a key ends it, and presses nothing on the page behind it. A page with no ground of its own fades in instead.
 - With reduced motion the mark and the name are there, still, for half a second, and the page fades in.
+- In the app one soft nudge is felt as the line lands on the page's ground. Settled 2026-12-28 on a phone, over a light tap as the name comes to rest, and over a nudge with a swell under the rising mountain. A tap that ends the screen before the landing leaves it out, and so does reduced motion.
 - It is silent. A low wood tap was tried and dropped the same day: opening the app makes no sound, and starts none of the app's audio.
 - It waits for the page to be drawn, and up to 0.4 seconds for the typeface.
 - An account loads the app again when it is signed out or changed elsewhere, and that shows none.
