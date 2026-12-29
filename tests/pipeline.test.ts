@@ -70,6 +70,18 @@ describe('the built site', () => {
     expect(script).toMatch(/name:\s*["'`]credits["'`]/);
   });
 
+  it("has the help page the App Store's support link opens: no script, one address to write to, nothing loaded from another site, and rows Settings still has", () => {
+    const page = readFileSync(path.join(out, 'support.html'), 'utf8');
+    expect(page).not.toMatch(/<script/);
+    expect(page).toContain('href="mailto:apps@jesselind.com"');
+    expect(page).not.toMatch(/https?:/);
+    const settings = ['settings/index.ts', 'offer/words.ts'].map((file) => readFileSync(path.join(root, 'src', file), 'utf8')).join('');
+    for (const words of ['Danger zone', 'Delete account', 'backup code']) {
+      expect(page, words).toContain(words);
+      expect(settings.toLowerCase(), words).toContain(words.toLowerCase());
+    }
+  });
+
   it('has the privacy policy on a page of its own, whole with no script, every path relative', () => {
     const page = readFileSync(path.join(out, 'privacy.html'), 'utf8');
     expect(page).not.toContain('<!--policy-->');
