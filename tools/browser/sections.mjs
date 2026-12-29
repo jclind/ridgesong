@@ -22,6 +22,12 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await load(`${base}?seed=${state}${at}`);
     await sleep(500);
   };
+  /** Opens a state in the lesson it left open. Home starts a lesson over, so this goes in by the lesson's own address. */
+  const openLesson = async (state) => {
+    await open(state);
+    const { run } = (await me.events()).filter((event) => event.type === 'start').at(-1);
+    await tab.evaluate('location.hash = args', `#/lesson?${new URLSearchParams({ lesson: run.lesson, run: run.id, section: run.section })}`);
+  };
   const reload = async (at = tab) => {
     const from = at.events.length;
     await at.send('Page.reload');
@@ -253,8 +259,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
   });
 
   await check('a change heard by ear: one chord left out, then four to name, each saved with what was picked', async () => {
-    await open('heard-change');
-    await me.press('#start');
+    await openLesson('heard-change');
     await until(() => me.has('.change82'), 'the change');
     const places = () => tab.evaluate('return [...document.querySelectorAll(".slot82")].map((one) => (one.classList.contains("given") ? "given" : one.classList.contains("at") ? "at" : one.classList.contains("empty") ? "empty" : one.classList.contains("right") ? "right" : one.classList.contains("fix") ? "fix" : "held")).join()');
     const missing = await me.now();
@@ -299,8 +304,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
   });
 
   await check('a chord chart: one bar to name, then every bar to write again in another key, each saved with what was picked', async () => {
-    await open('read-chart');
-    await me.press('#start');
+    await openLesson('read-chart');
     await until(() => me.has('.chart84'), 'the chart');
     const drawn = () => tab.evaluate(`
       const given = [...document.querySelectorAll('.slot82.given')];
