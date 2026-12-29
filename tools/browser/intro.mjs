@@ -4,7 +4,7 @@
  * page's own, and the page is left as it would be with none. The check build plays it with
  * no sound, since a browser starts none before a tap.
  */
-import { sleep, until } from './lib.mjs';
+import { launchChrome, sleep, until } from './lib.mjs';
 
 /** Watches the startup screen from before the page's own code runs. */
 const WATCH = `(() => {
@@ -33,7 +33,9 @@ const PAGE = `const land = document.querySelector('.land69 > .ridge')?.getBoundi
   return { ...window.seenIntro, pageGround: land ? land.top + land.height * 348 / 356 - .75 : hill ? hill.bottom - 1.5 : null, room: document.querySelector('#app').clientWidth,
     intro: Boolean(document.querySelector('.intro')), rising: Boolean(document.querySelector('.intro-rise')), running: document.getAnimations().filter((one) => /^(intro|rise61)/.test(one.animationName ?? '') && one.playState === 'running').length, screen: document.querySelector('.screen').dataset.screen };`;
 
-export async function proveIntro({ chrome, check, production, note }) {
+export async function proveIntro({ check, production, note }) {
+  // A Chrome of its own: a tab another check left open on the app would write its saved progress back over a seed's.
+  const chrome = await launchChrome();
   const tab = await chrome.newTab('about:blank');
   await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: WATCH });
   await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
@@ -82,6 +84,6 @@ export async function proveIntro({ chrome, check, production, note }) {
     note(site.frames === 0 && site.code === 0, 'production build in a browser: no startup screen, and none of its code is loaded', JSON.stringify(site));
     note(tab.errors.length === 0, 'the startup screen throws nothing', tab.errors);
   } finally {
-    await tab.close();
+    await chrome.close();
   }
 }
