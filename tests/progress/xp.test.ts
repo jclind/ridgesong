@@ -88,3 +88,11 @@ describe('XP', () => {
     expect(firstTries(log.slice(1), run.id).asked).toHaveLength(2);
   });
 });
+
+
+it('ignores unknown run kinds that name inherited properties', () => {
+  for (const kind of ['toString', 'constructor', 'valueOf', 'hasOwnProperty', 'future']) {
+    const run = { kind, id: 'unknown-run' } as Run;
+    expect(runXp([end(run, day(0))], run.id)).toBeNull();
+  }
+});

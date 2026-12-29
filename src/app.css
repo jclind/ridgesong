@@ -71,11 +71,11 @@ html:is([data-top='bar'], [data-top='frame'], [data-top='cover']) {
   --screen-room: calc(100svh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--top-band, 24px));
 }
 
-/* Home, the course, and the songbook start at the safe area, with no band: the space over
+/* Home, the course, the songbook, and You start at the safe area, with no band: the space over
    their top row is that row's own, 12 px of plain paper, so it can match the space under
    it. A 12 px bar still lies over it for iOS to find, below. `!important` is what beats the
    band src/shell/edge.ts writes on the root element. */
-html:has(#app > .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'])) {
+html:has(#app > .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'], [data-screen='you'])) {
   --top-band: 0px !important;
 }
 
@@ -159,12 +159,15 @@ html[data-top='cover'] #app::before {
   outline: none;
 }
 
-/* The top row of home, the course, and the songbook sticks to the top as the page scrolls. The screen clips what hangs off its
+/* The top row of home, the course, the songbook, and You sticks to the top as the page scrolls. The screen clips what hangs off its
    sides rather than hiding it, because a box that hides its overflow is the one a sticky
    row would stick to. It stops under the clock, and under the band from the Home
-   Screen. In the frame the screen is the box that scrolls, and it starts below both. */
-#app .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook']) {
+   Screen. In the frame the screen is the box that scrolls, and it starts below both.
+   A box that only clips is as wide as the longest line in it unless it is told otherwise,
+   so it is told: the screen is never wider than the page, whatever a row holds. */
+#app .screen:is([data-screen='home'], [data-screen='course'], [data-screen='songbook'], [data-screen='you']) {
   overflow: clip;
+  min-width: 0;
 }
 
 #app .hdr60 {
@@ -176,6 +179,12 @@ html:is([data-top='bar'], [data-top='cover']) #app .hdr60 {
 }
 
 html[data-top='frame'] #app .hdr60 {
+  top: 0;
+}
+
+/* The picture of a page that slides away is a box of its own, laid over the screen, with no
+   clock above it to stop under. Its top row stays where it was. */
+html #app .left62 > .hdr60 {
   top: 0;
 }
 
@@ -342,6 +351,66 @@ html[data-sheet='edge'] #app .sheet12.almost > .edge12 {
 .credits .work {
   font-size: 18px;
   font-weight: 500;
+}
+
+/* The privacy policy, at #/privacy and in privacy.html. One card says what leaves the
+   device, and the sections under it are plain headings and text. */
+.policy {
+  font-size: 16px;
+}
+
+.policy h1 {
+  margin-bottom: 4px;
+}
+
+.policy .updated {
+  color: var(--muted);
+  font-size: 15px;
+  margin-bottom: 20px;
+}
+
+.policy .lead {
+  font-size: 18px;
+  line-height: 1.45;
+  margin-bottom: 20px;
+}
+
+.policy .leavesbox {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 16px 18px 6px;
+}
+
+.policy .leaves dt {
+  font-weight: 500;
+}
+
+.policy .leaves dd {
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+
+.policy > h2 {
+  font-size: 19px;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: var(--ink);
+  margin: 32px 0 8px;
+}
+
+.policy p + p,
+.policy p + ul {
+  margin-top: 10px;
+}
+
+.policy ul {
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+
+.policy a {
+  overflow-wrap: anywhere;
 }
 
 .soundhead {

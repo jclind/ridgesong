@@ -144,13 +144,24 @@ export function playerEnv(page: Window): PlayerEnv {
 
 /**
  * Sound inside the iOS app: the app's player plays it, so it is heard over other apps'
- * audio and under the silent switch. The page makes no live audio context, so there is no
- * tap to wait for, and the engine only hears when the page comes back.
+ * audio and under the silent switch. The page makes no live audio context. A finger or a
+ * key down starts the player, so it runs before the first sound is asked for, and the
+ * engine hears when the page comes back.
  */
 export function startAppSound(page: Window, player: NativePlayer): { engine: SoundEngine; stop: () => void } {
   const engine = createPlayerEngine(player, playerEnv(page));
   const doc = page.document;
   const seen = () => engine.shown(doc.visibilityState === 'visible');
+  const down = () => engine.tapped();
   doc.addEventListener('visibilitychange', seen);
-  return { engine, stop: () => doc.removeEventListener('visibilitychange', seen) };
+  doc.addEventListener('pointerdown', down, true);
+  doc.addEventListener('keydown', down, true);
+  return {
+    engine,
+    stop: () => {
+      doc.removeEventListener('visibilitychange', seen);
+      doc.removeEventListener('pointerdown', down, true);
+      doc.removeEventListener('keydown', down, true);
+    },
+  };
 }

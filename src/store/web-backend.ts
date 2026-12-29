@@ -2,6 +2,7 @@
  * The web's backend and store. The text sits in `localStorage`, and another tab's write
  * arrives as a `storage` event.
  */
+import { ERASE_KEY } from '../core/storage';
 import type { StorageBackend, Store } from '../core/storage';
 import { createStore } from './store';
 import type { Locks } from './store';
@@ -16,6 +17,7 @@ type StorageEvents = Pick<Window, 'addEventListener' | 'removeEventListener'>;
  */
 export function webBackend(storage: () => TextStorage, events?: StorageEvents): StorageBackend {
   const backend: StorageBackend = {
+    peek: (key) => storage().getItem(key),
     read: (key) => {
       try {
         return Promise.resolve(storage().getItem(key));
@@ -63,8 +65,16 @@ export function webBackend(storage: () => TextStorage, events?: StorageEvents): 
         if (event.key === key) changed(event.newValue);
         else if (event.key === null) changed();
       };
+      const back = (event: PageTransitionEvent) => {
+        if (key !== ERASE_KEY || !event.persisted) return;
+        void backend.read(ERASE_KEY).then(changed).catch(() => {});
+      };
       events.addEventListener('storage', heard);
-      return () => events.removeEventListener('storage', heard);
+      events.addEventListener('pageshow', back);
+      return () => {
+        events.removeEventListener('storage', heard);
+        events.removeEventListener('pageshow', back);
+      };
     },
   };
 }
@@ -77,5 +87,5 @@ export interface WebStoreOptions {
 /** The store for a page in a browser. */
 export function openWebStore(options: WebStoreOptions = {}): Promise<Store> {
   const locks: Locks | null = typeof navigator !== 'undefined' && navigator.locks ? { request: (name, run) => navigator.locks.request(name, run) } : null;
-  return createStore({ backend: webBackend(() => window.localStorage, window), now: options.now ?? (() => Date.now()), locks });
+  return createStore({ backend: webBackend(() => window.localStorage, window), now: options.now ?? (() => Date.now()), locks, onErase: () => window.location.reload() });
 }

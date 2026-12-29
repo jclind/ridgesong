@@ -2,6 +2,7 @@
  * The contract every screen follows. A screen is a module that exports `mount`.
  * CONTRACTS.md says what a controller may and may not do.
  */
+import type { Account } from './account';
 import type { LocalDate } from './day';
 import type { Store } from './storage';
 
@@ -21,10 +22,16 @@ export interface Route {
 }
 
 export interface Navigation<Any extends Route = Route> {
-  /** Shows another screen. `replace` swaps the current entry, so Back skips it. */
-  go(to: Any, options?: { readonly replace?: boolean }): void;
-  /** Goes to the screen before this one, or to the app's first screen when there is none. */
-  back(): void;
+  /** Shows another screen. `replace` skips it on Back. `afterErase` completes a committed erase even after this screen leaves. */
+  go(to: Any, options?: { readonly replace?: boolean; readonly afterErase?: boolean }): void;
+  /**
+   * Goes to the screen before this one, or to the app's first screen when there is none.
+   * Handed a route, it goes back to the nearest screen under this one that is that route, so
+   * the screens between are under it no more and Back from there never opens them. With no
+   * such screen under this one, the route takes the place of this screen and of the screens
+   * of the same name right under it, as Settings is under one of its own pages.
+   */
+  back(to?: Any): void;
   /** The address for a route, for the `href` of a real link. Treat it as opaque. */
   href(to: Any): string;
 }
@@ -132,6 +139,12 @@ export interface Sound {
   readonly awake: boolean;
   /** The audio clock in seconds. Schedule sound against this, not against `Clock`. */
   now(): number;
+  /**
+   * Seconds ahead of now a run of sounds is asked for, so its first starts on its moment like
+   * the rest. Left out, none: a sound asked for now starts now, as on the site. In the app such
+   * a sound starts when the ask reaches the player, which is a little late.
+   */
+  readonly ahead?: number;
   /** Stops and forgets every sound this screen queued. The host also calls it at dispose. */
   hush(): void;
   /** How long sound takes to reach the ear after it is scheduled, in seconds, 0.3 at most. Bluetooth headphones add a tenth of a second or more. A picture that must land with a sound waits this long. */
@@ -220,6 +233,8 @@ export interface Ctx<Here extends Route = Route, Any extends Route = Route> {
   readonly live: LiveRegion;
   readonly haptics: Haptics;
   readonly reminders: Reminders;
+  /** The learner's account, and how its sync stands. In a build with no accounts the state is `unavailable`. */
+  readonly account: Account;
   /**
    * Aborts when the screen is disposed. Pass it to any listener on `window` or `document`,
    * and check it after any `await`, so nothing outlives the screen.

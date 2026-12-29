@@ -1,0 +1,56 @@
+{
+  "state": "freeze-used",
+  "course": "theory",
+  "now": 1797105600000,
+  "timeZone": "America/New_York",
+  "today": "2026-12-12",
+  "text": "rs1.1ZpNc9owEIb_SkfneAbJxoCvubSXHtreMjm4WARPjU0lGybN8N-7ApoC60w2iwRJhgwgf-37rrR6LPwkVtrYsqlFJm_EtOmM1VZkT6Kd68Y8uk96pesW2u6g8XGpRSZsm5tW3AjT1W6HX2VdQOs6N4tuCc2l-2a1LrKZ0fqPjjoLn9VApZFU8MrguEiKzY343WnbwsV3Z98et5LZDM73uVno7Bb2OW7-2rTQnKmjDXW-0PsNMVx-Om_KqRNxJyR8VfDvmhNx_8LZhmJzfxB1dBB19D_qyJ2syMES8a9xMIamvAXrRpN0lA52f-4qe6Py2q618enUF-yRS5sxegpxtKbTBCWKoEReUslzWt-uJSZoUZfSctoT36glIWiJr5CXIUPLkKAluZSWbcH60dU6mzdtNDWNtdHPDsrO23WlBF3DS_Y3P7JGBFnpsSwNKjxoMtp2FVwGQl4sK93qQhDiHRPiHZHSUGlrYfojhuxKlAVjtzMmTJKwZwQTjimc6ftTZaKp962vDKzRYaZmeWUpqZoQpI_fp_SD-jhidFI5IEifvF_pt24jaIeCpDVHPwFBJA1BLq7fLnVVPRvAEU-gFkmjlmsO-YQjnQA5kgY51xzyHIyQBCaSNCa6ZtZTjnQCQkkaQl0z6yzpBMqSNMq6ZtY59wCSQGIyfb_S2TelkoB08oMhHVU6Aenk-HX6Dq6bx-qKgG0yBLbFJIWzckXktuEpt1GRXfWA2-TAgXGSJsS1o8s7cERunDlc9ZAbUh-C3HznX2au3-eGw-6qh-GQCSEYzocJc52bfX07y4MemEMehIA5Hx6cWeNVD80h7SFozn8RPKMD9HAdMiEE151vgjocBElWNWuO_h64Q_pDwJ3_SshbwVA9kIcMCAF5njuA5HaAHtJD-kMs3nmugJxVjLgHA5H2D4mBVAMIFHi6fHc-5nPU8zg_JnBekBW6hCax6QwtwQmX82MMeds1270DI7jNUUE434cDR5zPGuAY77D6j5F_PuLEmPOwCSE4_3wT1MkU7-a7bFEWHBcw6GEXQpC-767ArvWY9LABIXDfvwFnjAVMe9iEELjvw4RZUwHj3c7z-mFHfAl4wfnhKsbMh10IAf2-K8JwVxHWZcHpDAnGP2xDCPT3PSK49z4Jxj9sQAj29w4HnFGQYDjE6kPQf3A4pBpAYEP_9M9Rz6P_hEB_O_q_37hL56aG3PY-X-rshiO3b5n4ni8-fSuLB9eki7LdPqn6ejg9HKYOwpGD4e6BTQhns_kL",
+  "earned": {
+    "lessons": [
+      "three-chords/five-chord",
+      "three-chords/four-chord",
+      "three-chords/one-chord"
+    ],
+    "cards": [],
+    "mastered": [],
+    "streak": {
+      "current": 3,
+      "best": 3,
+      "freezes": 1,
+      "coveredDays": [
+        "2026-12-10"
+      ]
+    },
+    "answered": [
+      "v1:findHome:C",
+      "v1:findNote:C:2",
+      "v1:findNote:C:3",
+      "v1:findNote:C:4",
+      "v1:findNote:C:5",
+      "v1:findNote:C:6",
+      "v1:findNote:C:7",
+      "v1:followChange:C:1:4:5:1",
+      "v1:hearNote:C:1:compare",
+      "v1:nameChord:C:1:compare",
+      "v1:nameChord:C:1:see",
+      "v1:nameChord:C:4:compare",
+      "v1:nameChord:C:4:see",
+      "v1:nameChord:C:5:compare",
+      "v1:nameChord:C:5:see",
+      "v1:nameNote:C:3",
+      "v1:nameNote:C:5",
+      "v1:nameNote:C:6",
+      "v1:nameNote:C:7",
+      "v1:nameTune:hot-cross-buns",
+      "v1:spellChord:C:1",
+      "v1:spellChord:C:4",
+      "v1:spellChord:C:5",
+      "v1:startTune:hot-cross-buns",
+      "v2:hearNote:C:1:low",
+      "v2:hearNote:C:4:low",
+      "v2:nameChord:C:1:hear:mid",
+      "v2:nameChord:C:5:hear:wide"
+    ]
+  },
+  "name": "Sam Ridge"
+}

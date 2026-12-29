@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { policy, policyText } from '../src/privacy';
 
 const root = path.resolve(import.meta.dirname, '..');
 
@@ -43,6 +44,13 @@ describe('the built site', () => {
     expect(readFileSync(path.join(out, 'licenses', 'Onest-OFL.txt'), 'utf8')).toContain('SIL Open Font License');
   });
 
+  it('ships the licenses of the code a signed-in learner is sent, and NOTICE names each', () => {
+    expect(readFileSync(path.join(out, 'licenses', 'Firebase-Apache-2.0.txt'), 'utf8')).toContain('Apache License');
+    expect(readFileSync(path.join(out, 'licenses', 'idb-ISC.txt'), 'utf8')).toContain('ISC License');
+    const notice = readFileSync(path.join(root, 'NOTICE'), 'utf8');
+    for (const fact of ['Firebase JavaScript SDK', 'Copyright Google LLC', 'Apache License, Version 2.0', 'licenses/Firebase-Apache-2.0.txt', 'idb', 'ISC License', 'licenses/idb-ISC.txt']) expect(notice, fact).toContain(fact);
+  });
+
   it('carries the 17 piano samples itself, by relative path', () => {
     const samples = assets.filter((name) => name.endsWith('.mp3'));
     expect(samples).toHaveLength(17);
@@ -58,8 +66,43 @@ describe('the built site', () => {
     for (const fact of ['Salamander Grand Piano V3', 'Alexander Holm', 'https://archive.org/details/SalamanderGrandPianoV3', 'Creative Commons Attribution 3.0', 'https://creativecommons.org/licenses/by/3.0/', 'cut to its first 6 seconds']) {
       expect(script, fact).toContain(fact);
     }
-    // And the page has a route: the browser check follows home's link to it.
+    // And the page has a route: the browser check follows Settings' link to it.
     expect(script).toMatch(/name:\s*["'`]credits["'`]/);
+  });
+
+  it('has the privacy policy on a page of its own, whole with no script, every path relative', () => {
+    const page = readFileSync(path.join(out, 'privacy.html'), 'utf8');
+    expect(page).not.toContain('<!--policy-->');
+    expect(page).not.toMatch(/<script/);
+    // The policy on every path lets this page load its own sheet and typeface.
+    const headers = readFileSync(path.join(out, '_headers'), 'utf8');
+    expect(headers.startsWith('/*\n  Content-Security-Policy: ')).toBe(true);
+    expect(headers).toContain("style-src 'self' 'unsafe-inline';");
+    expect(headers).toContain("font-src 'self';");
+    // This build has no Firebase config, so its words are the ones with no accounts.
+    for (const line of policyText(policy(false)).split('\n')) expect(page.replace(/<[^>]+>/g, ''), line).toContain(line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+    const refs = [...page.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1] ?? '').filter((ref) => !ref.startsWith('mailto:') && !ref.startsWith('https://'));
+    // Every link off the site is one a person follows. The page loads nothing from any of them.
+    expect(page).not.toMatch(/<(?:link|img|script|iframe)[^>]+(?:src|href)="https?:/);
+    // Its sheet, the icon, and the way back to the app, which is the folder the page is in.
+    expect(refs.length).toBe(3);
+    for (const ref of refs) expect(ref, ref).toMatch(/^\.\/(assets\/[\w-]+\.css|icons\/icon\.svg)?$/);
+    const sheet = refs.find((ref) => ref.endsWith('.css')) ?? '';
+    const css = readFileSync(path.join(out, sheet), 'utf8');
+    // The sheet carries the typeface by relative path and asks no other site for anything.
+    expect(css).toMatch(/url\(\.\/onest-latin-400-normal-[\w-]+\.woff2\)/);
+    expect(css.replace(/url\((['"])data:.*?\1\)/g, '')).not.toMatch(/https?:\/\//);
+    // The app has the same page, for inside the iOS app and for Settings' foot link.
+    const script = assets.filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
+    expect(script).toMatch(/name:\s*["'`]privacy["'`]/);
+    expect(script).toContain('What leaves your device');
+  });
+
+  it('asks no other site for anything: the only outside addresses in the build are links a person follows', () => {
+    const built = assets.filter((name) => /\.(js|css)$/.test(name)).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') + html;
+    const outside = new Set((built.match(/https?:\/\/[\w.-]+/g) ?? []).filter((address) => address !== 'http://www.w3.org'));
+    // The credits' sources, the policies of the companies the privacy policy names, and the site itself, which the app posts a report to.
+    expect([...outside].sort()).toEqual(['https://akismet.com', 'https://archive.org', 'https://creativecommons.org', 'https://firebase.google.com', 'https://github.com', 'https://ridgesong.jesselind.com', 'https://www.netlify.com']);
   });
 
   it('can be added to a home screen: a manifest and icons, every path relative', () => {
@@ -93,11 +136,35 @@ const SAMPLE_WORDS = ['stand-in-home', 'g-stand-in', 'stand-in-checkpoint', 'Mov
 /** Words of sections 2 to 4: each one's ID, a lesson, and its tune. */
 const SECTION_WORDS = ['key-of-g', 'tune-you-earned', 'Ode to Joy', 'six-minor-in-g', 'which-is-home', 'Auld Lang Syne', 'key-of-d', 'tunes-in-d', 'Come, Thou Fount'];
 
+/** Addresses only Firebase's own code names: Auth's, and Firestore's. */
+const FIREBASE_WORDS = ['identitytoolkit.googleapis.com', 'firestore.googleapis.com'];
+/** Words only the stand-in for the server's side of accounts holds: its keys. */
+const STAND_IN_WORDS = ['ridgesong.standin.session', 'ridgesong.standin.events.'];
+/** Words only the emulators' way in holds: the project they run as, and the Auth emulator's address. */
+const EMULATOR_WORDS = ['demo-ridgesong', '127.0.0.1:9099'];
+
 describe('the dev hook, which replaces saved progress', () => {
   const scripts = (dir: string) => readdirSync(path.join(dir, 'assets')).filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(dir, 'assets', name), 'utf8')).join('\n');
+  /** The scripts a page loads before anything asks for more: the one the page names, and every script that one imports outright, and so on. */
+  const first = (dir: string) => {
+    const page = readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const entry = /<script[^>]+src="\.\/assets\/([^"]+\.js)"/.exec(page)?.[1];
+    if (!entry) throw new Error('the built page names no script');
+    const reached = new Map<string, string>();
+    const walk = (name: string) => {
+      if (reached.has(name)) return;
+      const code = readFileSync(path.join(dir, 'assets', name), 'utf8');
+      reached.set(name, code);
+      // A built script imports another outright as `import ... from "./x.js"` or `import "./x.js"`. `import("./x.js")` waits until it runs.
+      for (const match of code.matchAll(/\bimport\s*(?:[^"'()]*?\bfrom\s*)?["']\.\/([^"']+\.js)["']/g)) walk(match[1] as string);
+    };
+    walk(entry);
+    return [...reached.values()].join('\n');
+  };
   let production = '';
   let checking = '';
   let preview = '';
+  const firsts: Record<string, string> = {};
   const outs: string[] = [];
 
   beforeAll(async () => {
@@ -105,6 +172,7 @@ describe('the dev hook, which replaces saved progress', () => {
       const out = mkdtempSync(path.join(tmpdir(), `ridgesong-${mode}-`));
       outs.push(out);
       await build({ root, mode, logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+      firsts[mode] = first(out);
       if (mode === 'production') production = scripts(out);
       else if (mode === 'preview') preview = scripts(out);
       else checking = scripts(out);
@@ -143,6 +211,27 @@ describe('the dev hook, which replaces saved progress', () => {
   it('is in a build made with --mode check', () => {
     for (const word of DEV_WORDS) expect(checking.includes(word), word).toBe(true);
   });
+
+  it('loads none of Firebase with the page, in any build: only signing in asks for it', () => {
+    // Addresses only Firebase Auth and Firestore name. A check build holds both, for the emulators, in scripts the page asks for later.
+    for (const word of FIREBASE_WORDS) expect(checking.includes(word), word).toBe(true);
+    for (const [mode, loaded] of Object.entries(firsts)) {
+      expect(loaded.length, mode).toBeGreaterThan(100_000);
+      for (const word of FIREBASE_WORDS) expect(loaded.includes(word), `${mode}: ${word}`).toBe(false);
+    }
+  });
+
+  it('gives a production build no accounts: no Firebase config, no server to sign in to, and no stand-in for one', () => {
+    for (const word of [...FIREBASE_WORDS, ...STAND_IN_WORDS, ...EMULATOR_WORDS]) expect(production.includes(word), word).toBe(false);
+    // What You would say of an account is in the build, since You is one screen. With no server it draws none of it.
+    expect(production).toContain('Continue with Apple');
+  });
+
+  it('gives a deploy preview the stand-in and its ways in, and never the emulators', () => {
+    for (const word of [...STAND_IN_WORDS, 'You, signed in', 'You, another account was here', "Delete account, it doesn't go through"]) expect(preview.includes(word), word).toBe(true);
+    for (const word of [...FIREBASE_WORDS, ...EMULATOR_WORDS]) expect(preview.includes(word), word).toBe(false);
+    for (const word of EMULATOR_WORDS) expect(checking.includes(word), word).toBe(true);
+  });
 });
 
 describe('netlify.toml', () => {
@@ -156,8 +245,62 @@ describe('netlify.toml', () => {
     expect(toml).toMatch(/from\s*=\s*"\/\*"\s+to\s*=\s*"\/index\.html"\s+status\s*=\s*200/);
   });
 
-  it('lets scripts come only from the site', () => {
-    expect(toml).toMatch(/script-src 'self';/);
-    expect(toml).not.toMatch(/script-src[^;]*unsafe/);
+  it('leaves the content policy to the build, so there is one and never two', () => {
+    // A browser holds a page to every policy it is sent, so a second one here could only narrow the build's.
+    expect(toml).not.toMatch(/^\s*Content-Security-Policy\s*=/m);
+  });
+});
+
+describe('the content policy a build writes', () => {
+  const STRICT = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+  const outs: string[] = [];
+  const built = async (mode: string, config?: string) => {
+    const out = mkdtempSync(path.join(tmpdir(), `ridgesong-headers-${mode}-`));
+    outs.push(out);
+    const before = process.env['VITE_FIREBASE_CONFIG'];
+    if (config === undefined) delete process.env['VITE_FIREBASE_CONFIG'];
+    else process.env['VITE_FIREBASE_CONFIG'] = config;
+    try {
+      await build({ root, mode, logLevel: 'silent', build: { outDir: out, emptyOutDir: true } });
+    } finally {
+      if (before === undefined) delete process.env['VITE_FIREBASE_CONFIG'];
+      else process.env['VITE_FIREBASE_CONFIG'] = before;
+    }
+    const scripts = readdirSync(path.join(out, 'assets')).filter((name) => name.endsWith('.js'));
+    return { headers: readFileSync(path.join(out, '_headers'), 'utf8'), policy: readFileSync(path.join(out, 'privacy.html'), 'utf8'), names: scripts, code: scripts.map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') };
+  };
+  afterAll(() => {
+    for (const out of outs) rmSync(out, { recursive: true, force: true });
+  });
+
+  it('is the strict one, on every path, in a build with no Firebase config: the live site and a deploy preview alike', async () => {
+    for (const mode of ['production', 'preview']) expect((await built(mode)).headers, mode).toBe(`/*\n  Content-Security-Policy: ${STRICT}\n`);
+  });
+
+  it('widens only in a build with a config, which is also the only build that holds Sign in with Apple and Firebase', async () => {
+    const config = JSON.stringify({ apiKey: 'a-key', projectId: 'a-project', authDomain: 'a-project.firebaseapp.com' });
+    const [plain, wide] = [await built('production'), await built('production', config)];
+    expect(wide.headers).toContain("script-src 'self' https://apis.google.com;");
+    expect(wide.headers).toContain("connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com;");
+    expect(wide.headers).toContain('frame-src https://a-project.firebaseapp.com;');
+    expect(wide.headers.split('\n')).toHaveLength(3);
+    // The ways in and Firebase's side are files of their own, asked for only on signing in.
+    expect(wide.names.some((name) => /^apple-[\w-]+\.js$/.test(name) && !name.startsWith('apple-app-'))).toBe(true);
+    expect(wide.names.some((name) => name.startsWith('apple-app-'))).toBe(true);
+    expect(wide.code).toContain('identitytoolkit.googleapis.com');
+    expect(wide.code).toContain('a-project.firebaseapp.com');
+    expect(plain.names.some((name) => name.startsWith('apple'))).toBe(false);
+    expect(plain.code).not.toContain('identitytoolkit.googleapis.com');
+    // The privacy policy follows: each build's page says what that build does.
+    expect(plain.policy).toContain('Ridgesong has no accounts.');
+    expect(plain.policy).not.toContain('Sign in with Apple');
+    expect(wide.policy).toContain('Signing in is with Sign in with Apple');
+    expect(wide.policy).not.toContain('Ridgesong has no accounts.');
+  });
+
+  it('stays strict, with no accounts, when the config is not one', async () => {
+    const odd = await built('production', 'not json');
+    expect(odd.headers).toBe(`/*\n  Content-Security-Policy: ${STRICT}\n`);
+    expect(odd.code).toContain('VITE_FIREBASE_CONFIG is not a Firebase config');
   });
 });

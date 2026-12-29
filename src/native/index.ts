@@ -1,10 +1,12 @@
 /**
  * What the iOS app adds to the page: saved progress mirrored to the app's own files,
- * haptics played on Core Haptics, a sound player of the app's own, and the daily reminder.
- * The entry loads this only inside the app, so the site never downloads it. The four
- * plugins are Swift in `ios/App/App`.
+ * haptics played on Core Haptics, a sound player of the app's own, the daily reminder, and
+ * the system's Sign in with Apple sheet. The entry loads this only inside the app, so the
+ * site never downloads it. The five plugins are Swift in `ios/App/App`.
  */
 import { registerPlugin } from '@capacitor/core';
+import type { AppleProof } from '../account/apple-app';
+import { AccountError } from '../core/account';
 import type { Haptics, HapticTiming } from '../core/controller';
 import type { AppFiles } from '../store';
 import { partsFor } from './haptics';
@@ -34,7 +36,13 @@ interface RidgeAudioPlugin {
   hush(options: { owner: string }): Promise<unknown>;
   info(): Promise<Record<string, unknown>>;
   clock(): Promise<{ now: number }>;
+  wake(): Promise<{ running?: boolean }>;
   addListener(event: 'change', listener: (facts: { latency?: number }) => void): Promise<unknown>;
+}
+
+/** The sheet takes nothing: no scopes, so Apple hands over no name and no email. It hands back the three things below and no more. */
+interface RidgeApplePlugin {
+  signIn(): Promise<{ identityToken?: unknown; nonce?: unknown; authorizationCode?: unknown }>;
 }
 
 const RidgeStore = registerPlugin<RidgeStorePlugin>('RidgeStore');
@@ -52,6 +60,7 @@ export const appPlayer = {
   hush: (options: Parameters<RidgeAudioPlugin['hush']>[0]) => RidgeAudio.hush(options),
   info: () => RidgeAudio.info(),
   clock: () => RidgeAudio.clock(),
+  wake: () => RidgeAudio.wake(),
   onChange: (listener: (facts: { latency?: number }) => void) => {
     // Where the bridge has no listeners, Capacitor throws at once rather than rejecting. The latency is then read when the page comes back.
     try {
@@ -61,6 +70,25 @@ export const appPlayer = {
     }
   },
 };
+
+const RidgeApple = registerPlugin<RidgeApplePlugin>('RidgeApple');
+
+/**
+ * Shows the system's Sign in with Apple sheet, through the RidgeApple plugin, and hands back
+ * what Apple gave. A learner who closes the sheet is `cancelled`, and anything else is `failed`.
+ */
+export async function appleSheet(): Promise<AppleProof> {
+  let got: Awaited<ReturnType<RidgeApplePlugin['signIn']>>;
+  try {
+    got = await RidgeApple.signIn();
+  } catch (error) {
+    const code: unknown = typeof error === 'object' && error !== null && 'code' in error ? error.code : null;
+    throw new AccountError(code === 'cancelled' ? 'cancelled' : 'failed', error);
+  }
+  const { identityToken, nonce, authorizationCode } = got;
+  if (typeof identityToken !== 'string' || identityToken === '' || typeof nonce !== 'string' || nonce === '' || typeof authorizationCode !== 'string' || authorizationCode === '') throw new AccountError('failed');
+  return { identityToken, nonce, authorizationCode };
+}
 
 /** The app's files, through the RidgeStore plugin. */
 export const appFiles: AppFiles = {
@@ -75,12 +103,12 @@ function playParts(parts: readonly HapticPart[], late = 0): void {
   for (const part of parts) void RidgeHaptics.play({ events: part.events, curve: part.curve ?? [], sharp: part.sharp ?? [], delay: (part.delay ?? 0) + late }).catch(() => {});
 }
 
-/** The ticks a finger feels as it goes down. They answer the finger, so they don't wait for any sound. */
-const TICKS = new Set(['tap', 'select', 'key']);
+/** The ticks a finger feels as it goes down, which answer the finger, and the startup screen's nudge, which is silent. None of them waits for a sound. */
+const AT_ONCE = new Set(['tap', 'select', 'key', 'opening']);
 
 /**
  * Haptics on Core Haptics. `latency` is how long sound takes to reach the ear: every pattern
- * but a finger's tick waits that long, so it lands with its sound, as the screens' motion does.
+ * but those in `AT_ONCE` waits that long, so it lands with its sound, as the screens' motion does.
  */
 export function appHaptics(latency: () => number): Haptics {
   const late = (): number => {
@@ -90,7 +118,7 @@ export function appHaptics(latency: () => number): Haptics {
   return {
     tap: () => playParts(partsFor('tap')),
     notify: (kind) => playParts(partsFor(kind), late()),
-    play: (name: string, timing?: HapticTiming) => playParts(partsFor(name, timing), TICKS.has(name) ? 0 : late()),
+    play: (name: string, timing?: HapticTiming) => playParts(partsFor(name, timing), AT_ONCE.has(name) ? 0 : late()),
     stop: () => void RidgeHaptics.stop().catch(() => {}),
   };
 }

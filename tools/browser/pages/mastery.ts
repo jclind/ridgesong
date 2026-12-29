@@ -261,7 +261,7 @@ window.proveMastery = async () => {
   await check('a right answer says so and no more; a miss gives the answer, with no reason, no fix, and no word of review', async () => {
     // A try from its first question, so a chord to build is still to come.
     const it = await open('test-ready');
-    it.go({ name: 'test', params: { section: section.id, run: 'said' } });
+    it.go({ name: 'test', params: { section: section.id, run: 'said-0000001' } });
     it.clock.advance(600);
     const spare = () => find('.spare47')?.getAttribute('aria-label');
     const wrong: (string | false)[] = [is(spare() === '2 misses left' && find('.spare47 .used') === null, 'misses left', spare())];
@@ -301,7 +301,7 @@ window.proveMastery = async () => {
     ];
     goOn(it);
     wrong.push(is(at().startsWith('test-end ') && find('h1')?.textContent === '8 right', 'where it went', [at(), find('h1')?.textContent]));
-    it.go({ name: 'test', params: { section: section.id, run: 'another' } });
+    it.go({ name: 'test', params: { section: section.id, run: 'another-0001' } });
     // The try gave the day its lesson, so its end page still owes the streak page.
     wrong.push(is(at() === `test-end #/test-end?run=${encodeURIComponent(run)}&streak=${encodeURIComponent(run)}`, 'a second try today', at()));
     it.go({ name: 'test', params: { section: section.id } });

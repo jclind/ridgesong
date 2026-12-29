@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EventDraft, Run } from '../../src/core/events';
-import { JOURNAL_PREFIX, STORAGE_KEY } from '../../src/core/storage';
+import { ERASE_KEY, JOURNAL_PREFIX, STORAGE_KEY } from '../../src/core/storage';
 import type { AppFiles } from '../../src/store/native-backend';
-import { mirroredBackend, openMirror } from '../../src/store/native-backend';
+import { mirroredBackend, openMirror, openNativeStore } from '../../src/store/native-backend';
 import { createStore } from '../../src/store/store';
 import { webBackend } from '../../src/store/web-backend';
 
@@ -147,7 +147,7 @@ describe('the native backend', () => {
       const state = { down: false, unreadable: false };
       const flaky: AppFiles = {
         ...api,
-        read: (key) => (state.unreadable ? Promise.reject(new Error('disk')) : api.read(key)),
+        read: (key) => (state.unreadable && key === STORAGE_KEY ? Promise.reject(new Error('disk')) : api.read(key)),
         write: (key, text) => (state.down ? Promise.reject(new Error('disk')) : api.write(key, text)),
       };
       return { files, api: flaky, state };
@@ -233,4 +233,80 @@ describe('the native backend', () => {
       expect(ids).toHaveLength(4);
     });
   });
+});
+
+it.each(['{', '{}', 'null'])('opens malformed native metadata %s as the first generation and clears older keys on erase', async (text) => {
+  const storage = fakeStorage();
+  const { files, api } = fakeFiles();
+  files.set(ERASE_KEY, text);
+  const retired = `${STORAGE_KEY}.generation.current.${STORAGE_KEY}`;
+  files.set(retired, 'saved in another generation');
+  const backend = await openMirror(webBackend(() => storage), api);
+  const store = await createStore({ backend, now: () => Date.parse('2026-12-27T12:00:00Z') });
+  expect(store.problem()).toBeNull();
+  store.rename('Learner');
+  await store.settled();
+  expect(store.name()).toBe('Learner');
+  expect(files.get(STORAGE_KEY)).toBeDefined();
+  expect(files.get(retired)).toBe('saved in another generation');
+  expect(await store.erase()).toBe(true);
+  expect(files.has(retired)).toBe(false);
+  expect(files.has(STORAGE_KEY)).toBe(false);
+});
+
+it('reconciles nothing and hands over no fast copy when the generation file read rejects at open', async () => {
+  const storage = fakeStorage();
+  storage.items.set(STORAGE_KEY, 'retired progress');
+  const fast = webBackend(() => storage);
+  const read = vi.fn(fast.read);
+  const keys = vi.fn(fast.keys);
+  const { api } = fakeFiles();
+  const fileRead = vi.fn((key: string) => key === ERASE_KEY ? Promise.reject(new Error('disk')) : api.read(key));
+  const write = vi.fn(api.write);
+  const backend = await openMirror({ ...fast, read, keys }, { ...api, read: fileRead, write });
+  const changed = vi.fn();
+  backend.watch?.(STORAGE_KEY, changed);
+  expect(fileRead.mock.calls).toEqual([[ERASE_KEY]]);
+  expect(read).not.toHaveBeenCalled();
+  expect(keys).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+  expect(changed).not.toHaveBeenCalled();
+});
+
+it('reloads the native window when an unknown generation becomes readable, even with no record', async () => {
+  const storage = fakeStorage();
+  const { api } = fakeFiles();
+  let blocked = true;
+  const reload = vi.fn();
+  vi.stubGlobal('window', { localStorage: storage, location: { reload } });
+  vi.stubGlobal('navigator', {});
+  try {
+    const store = await openNativeStore({ files: { ...api, read: (key) => blocked && key === ERASE_KEY ? Promise.reject(new Error('disk')) : api.read(key) } });
+    store.rename('In memory');
+    await store.settled();
+    expect(store.problem()).toBe('write-failed');
+    expect(store.name()).toBe('In memory');
+    blocked = false;
+    await store.merge([{ course: 'future', event: { id: 'from-server' } }]);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(store.carried()).toEqual([]);
+    expect(store.writable()).toBe(false);
+    expect(storage.items.size).toBe(0);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('reloads when the generation file recovers between opening the mirror and opening the store', async () => {
+  const storage = fakeStorage();
+  storage.items.set(STORAGE_KEY, JSON.stringify({ version: 1, courses: { future: { events: [{ id: 'old-fast-copy' }] } } }));
+  const { api } = fakeFiles();
+  let reads = 0;
+  const reload = vi.fn();
+  vi.stubGlobal('window', { localStorage: storage, location: { reload } });
+  vi.stubGlobal('navigator', {});
+  try {
+    const store = await openNativeStore({ files: { ...api, read: (key) => key === ERASE_KEY && ++reads === 1 ? Promise.reject(new Error('disk')) : api.read(key) } });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(store.writable()).toBe(false);
+    expect(store.carried()).toEqual([]);
+  } finally { vi.unstubAllGlobals(); }
 });

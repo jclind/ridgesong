@@ -25,7 +25,8 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "play", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "hush", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "clock", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "clock", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "wake", returnType: CAPPluginReturnPromise)
     ]
 
     /** Every buffer is this format, so a player is connected once. */
@@ -124,8 +125,8 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         AVAudioTime.seconds(forHostTime: mach_absolute_time())
     }
 
-    // The session goes active only when a sound is about to play, so opening the app alone
-    // never touches what another app is playing.
+    // The session goes active on the first tap or when a sound is about to play, so opening
+    // the app alone never touches what another app is playing.
     private func start() {
         if players.isEmpty {
             for _ in 0..<RidgeAudioPlugin.firstVoices { addVoice() }
@@ -309,6 +310,15 @@ public class RidgeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     /// straight from the bridge's thread, so the answer is as fresh as it can be.
     @objc func clock(_ call: CAPPluginCall) {
         call.resolve(["now": RidgeAudioPlugin.hostSeconds()])
+    }
+
+    /// Starts the engine ahead of the first sound. The page calls it on a tap: starting takes
+    /// long enough that a sound which had to wait for it would be heard late.
+    @objc func wake(_ call: CAPPluginCall) {
+        queue.async {
+            self.start()
+            call.resolve(["running": self.engine.isRunning])
+        }
     }
 
     // MARK: Making and playing buffers

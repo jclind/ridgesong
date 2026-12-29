@@ -123,8 +123,12 @@ public class RidgeRemindersPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             group.notify(queue: .global()) {
                 UserDefaults.standard.set(due, forKey: Self.setKey)
-                // The simulator check reads this from the log.
+                // The simulator check reads the reminders' days and words. Only a debug simulator build writes them.
+                #if targetEnvironment(simulator)
+                #if DEBUG
                 NSLog("RidgeReminders set %d: %@", wanted.count, wanted.map { "\($0.identifier.dropFirst(Self.prefix.count)) \($0.content.body)" }.joined(separator: " | "))
+                #endif
+                #endif
                 if let failed { return call.reject("add: \(failed.localizedDescription)") }
                 call.resolve()
             }

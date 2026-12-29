@@ -1,3 +1,5 @@
+import { COURSES } from '../../src/courses';
+import { COURSE_IDS } from '../../src/core/storage';
 import { describe, expect, it } from 'vitest';
 import { STORED_PREFIX, decodeDocument, encodeDocument } from '../../src/store/codec';
 import type { Streams } from '../../src/store/codec';
@@ -92,7 +94,37 @@ describe('merging', () => {
 
   it('finds the latest day and ignores a day that is not a date', () => {
     const document: StoredDocument = { version: 1, courses: { a: { events: [{ id: '1', day: '2026-12-05' }, { id: '2', day: '9999-99-99' }, { id: '3', day: 20261209 }] }, b: { events: [{ id: '4', day: '2026-12-08' }] } } };
-    expect(lastDayStored(document)).toBe('2026-12-08');
+    // Dates without readable events do not hold the app's day ahead.
+    expect(lastDayStored(document)).toBeNull();
+    const event = { id: 'known', day: '2026-12-08', at: 1, type: 'end', run: { kind: 'review', id: 'review' }, result: 'completed' };
+    expect(lastDayStored({ version: 1, courses: { theory: { events: [event] } } })).toBe('2026-12-08');
     expect(lastDayStored(emptyStored())).toBeNull();
   });
+});
+
+
+it('reads each ID only once across courses, keeping the first occurrence', () => {
+  const document = storedFromJson({ version: 1, courses: { a: { events: [{ id: 'same', value: 1 }] }, b: { events: [{ id: 'same', value: 2 }] } } });
+  expect(document?.courses.a?.events).toEqual([{ id: 'same', value: 1 }]);
+  expect(document?.courses.b?.events).toEqual([]);
+});
+
+it('keeps a held ID even when the incoming course comes first in the document', () => {
+  const first: StoredDocument = { version: 1, courses: { a: { events: [] }, b: { events: [{ id: 'same', value: 'held' }] } } };
+  const second: StoredDocument = { version: 1, courses: { a: { events: [{ id: 'same', value: 'incoming' }] } } };
+  expect(mergeStored(first, second).courses.b?.events).toEqual(first.courses.b?.events);
+  expect(mergeStored(first, second).courses.a?.events).toEqual([]);
+});
+
+
+it('knows exactly the courses the build holds', () => {
+  expect([...COURSE_IDS].sort()).toEqual(Object.keys(COURSES).sort());
+});
+
+
+it('counts an ID held in another course as already stored, in either merge direction', () => {
+  const a = doc('same');
+  const b: StoredDocument = { version: 1, courses: { other: { events: [{ id: 'same' }] } } };
+  expect(holdsAll(a, mergeStored(b, a))).toBe(true);
+  expect(holdsAll(b, mergeStored(a, b))).toBe(true);
 });

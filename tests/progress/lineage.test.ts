@@ -29,6 +29,8 @@ interface Fixture {
   readonly today: LocalDate;
   readonly text: string;
   readonly earned: Earned;
+  /** The name the learner had given, in a folder recorded with one. */
+  readonly name?: string;
 }
 
 const ROOT = join(import.meta.dirname, '../fixtures/progress');
@@ -36,9 +38,9 @@ const fixtures: readonly (Fixture & { readonly folder: string })[] = readdirSync
   .filter((entry) => entry.isDirectory())
   .flatMap((dir) => readdirSync(join(ROOT, dir.name)).filter((file) => file.endsWith('.json')).map((file) => ({ folder: dir.name, ...(JSON.parse(readFileSync(join(ROOT, dir.name, file), 'utf8')) as Fixture) })));
 
+const storeOf = (fixture: Fixture) => createStore({ backend: memoryBackend({ [STORAGE_KEY]: fixture.text }), now: () => fixture.now, timeZone: fixture.timeZone, locks: null });
 async function eventsOf(fixture: Fixture): Promise<readonly ProgressEvent[]> {
-  const store = await createStore({ backend: memoryBackend({ [STORAGE_KEY]: fixture.text }), now: () => fixture.now, timeZone: fixture.timeZone, locks: null });
-  return store.events(fixture.course);
+  return (await storeOf(fixture)).events(fixture.course);
 }
 
 /** Saved answers that no build asks again, so they need no question to rebuild. */
@@ -101,6 +103,23 @@ describe('saved progress from every shipped course', () => {
       expect(() => slotsOf(events, THEORY, fixture.today)).not.toThrow();
     });
   }
+});
+
+describe("a learner's name in saved progress", () => {
+  it('is read from every log recorded with one, and is none in a log from before names', async () => {
+    const named = fixtures.filter((fixture) => fixture.name !== undefined);
+    expect(named.length).toBeGreaterThan(0);
+    for (const fixture of fixtures) expect((await storeOf(fixture)).name(), `${fixture.folder}/${fixture.state}`).toBe(fixture.name ?? '');
+    expect(named.every((fixture) => fixture.name === 'Sam Ridge' && fixture.folder === '2026-12-named')).toBe(true);
+  });
+
+  it('is no part of the progress beside it: the same learner reads the same with the name as without', async () => {
+    for (const fixture of fixtures.filter((item) => item.name !== undefined)) {
+      const events = await eventsOf(fixture);
+      expect(events.some((event) => (event as { type: string }).type === 'name')).toBe(false);
+      expect(lost(events, fixture.earned, THEORY, fixture.today)).toEqual([]);
+    }
+  });
 });
 
 describe('a rule that came after a log was recorded', () => {

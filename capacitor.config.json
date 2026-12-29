@@ -1,5 +1,7 @@
 {
   "appId": "com.jesselind.ridgesong",
   "appName": "Ridgesong",
-  "webDir": "dist"
+  "webDir": "dist",
+  "loggingBehavior": "debug",
+  "backgroundColor": "#F4F4EF"
 }

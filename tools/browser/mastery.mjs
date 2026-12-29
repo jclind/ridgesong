@@ -141,7 +141,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await go(`#/songbook?section=${at}`);
     const before = await card();
     const tries = [];
-    for (const address of [`#/test?section=${at}`, `#/test?section=${at}&run=early`]) {
+    for (const address of [`#/test?section=${at}`, `#/test?section=${at}&run=early-000001`]) {
       await go(address);
       await sleep(400);
       tries.push(await hash());
@@ -218,7 +218,7 @@ export async function proveMastery({ chrome, tab, base, note }) {
     const ended = await hash();
     const said = [await text('h1'), await text('.next53'), await text('#go')].join();
     const tries = [];
-    for (const address of [`#/test?section=${at}`, `#/test?section=${at}&run=another`, `#/test?section=${at}&${ended.split('?')[1]}`]) {
+    for (const address of [`#/test?section=${at}`, `#/test?section=${at}&run=another-0001`, `#/test?section=${at}&${ended.split('?')[1]}`]) {
       await go(address);
       tries.push((await hash()) === ended);
     }

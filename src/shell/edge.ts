@@ -30,7 +30,7 @@ export const TOP_EDGES: readonly TopEdge[] = ['bar', 'frame', 'cover', 'off'];
 
 /**
  * How far below the safe area the screen starts, in px. One report on the bug measured the
- * blur 20 px past it. Home, the course, and the songbook ignore it and start at the safe
+ * blur 20 px past it. Home, the course, the songbook, and You ignore it and start at the safe
  * area: `src/app.css` says why.
  */
 export const TOP_BAND = 24;

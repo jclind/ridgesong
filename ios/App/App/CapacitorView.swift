@@ -11,6 +11,7 @@ final class ShellViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RidgeStorePlugin())
         bridge?.registerPluginInstance(RidgeAudioPlugin())
         bridge?.registerPluginInstance(RidgeRemindersPlugin())
+        bridge?.registerPluginInstance(RidgeApplePlugin())
     }
 
     override func viewDidLayoutSubviews() {
