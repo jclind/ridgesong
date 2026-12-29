@@ -45,6 +45,16 @@ describe('the iOS app, for Sign in with Apple', () => {
     expect(swift).toContain('cancelled ? "cancelled" : "failed"');
   });
 
+  it("opens on the page's paper: a plain color, since iOS drops a launch picture over 25 MB and shows black in its place", () => {
+    const paper = /--paper: #([0-9a-f]{6});/.exec(read('src', 'app.css'))?.[1] ?? '';
+    const launch = read(APP, 'Base.lproj', 'LaunchScreen.storyboard');
+    expect(launch).not.toContain('<imageView');
+    const [red = 0, green = 0, blue = 0] = ['red', 'green', 'blue'].map((name) => Math.round(255 * Number(new RegExp(` ${name}="([\\d.]+)"`).exec(launch)?.[1])));
+    expect([red, green, blue].map((value) => value.toString(16).padStart(2, '0')).join('')).toBe(paper);
+    // The web view is that color too, until the page has drawn. Left alone it is white, or black in dark mode.
+    expect((JSON.parse(read('capacitor.config.json')) as { backgroundColor?: string }).backgroundColor?.toLowerCase()).toBe(`#${paper}`);
+  });
+
   it("keeps Capacitor's own log to a debug build, since it prints what a plugin hands back, the sign-in's token and code among it", () => {
     // `debug` logs only in a build made for debugging, and `none` never. `production` would log in the app a learner runs.
     const config = JSON.parse(read('capacitor.config.json')) as { loggingBehavior?: string; ios?: { loggingBehavior?: string } };

@@ -1,0 +1,25 @@
+/* The startup screen. src/intro/index.ts moves it. It covers the app's own column. */
+.intro { position: fixed; inset: 0; z-index: 1000; max-width: 430px; margin: 0 auto; overflow: hidden; background: var(--paper); color: var(--ink); transition: opacity .24s; -webkit-user-select: none; user-select: none; }
+.intro.leaving { opacity: 0; }
+.intro > * { visibility: hidden; }
+.intro.begun > * { visibility: visible; }
+.intro .lockup { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 14px; padding-bottom: 6vh; font-size: 40px; font-weight: 400; letter-spacing: -0.04em; line-height: 1.1; }
+/* The room the mark takes beside the name. */
+.intro .lockup i { flex: none; width: 54px; height: 34px; }
+.intro .lockup span { will-change: transform; }
+.intro svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.intro b { position: absolute; left: 0; top: 0; width: 0; height: 1.5px; background: var(--ink); }
+/* Nothing shows under the ground. */
+.intro .lockup, .intro svg { clip-path: polygon(0 0, 100% 0, 100% var(--ground, 100%), 0 var(--ground, 100%)); }
+
+/* The page's mountain comes up from the ground, and the rest of the page fades in. */
+@keyframes intro-land { from { transform: translateY(92%); } }
+@keyframes intro-hill { from { transform: translateY(344px); } }
+@keyframes intro-sky { from { background-color: var(--paper); } }
+@keyframes intro-in { from { opacity: 0; } }
+.intro-rise .sky69 { clip-path: inset(0 0 1px); animation: intro-sky .7s cubic-bezier(.2, .9, .3, 1) both; }
+.intro-rise .sky69::before { z-index: 2; }
+.intro-rise .sky69::after { content: ''; position: absolute; left: 0; right: 0; bottom: calc(var(--wide) * 8 / 390 - .75px); z-index: 3; border-top: 1.5px solid var(--ink); }
+.intro-rise .land69 { animation: intro-land .75s cubic-bezier(.35, .15, .2, 1) both; }
+.intro-rise .hill61 .rise { animation: intro-hill .75s cubic-bezier(.35, .15, .2, 1) both; }
+.intro-rise :is(.hdr60, .dots69, .range69 > .cards, .tabs57, .name61, .have79, .lead61, .lead61 + .sub, .sound61, .go12) { animation: intro-in .35s .05s ease-out both; }

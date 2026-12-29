@@ -162,7 +162,7 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
   let latency = FIRST_LATENCY;
   let info: PlayerInfo = {};
   let played = false;
-  /** True once the player has said it runs. It starts on the first tap, see `rouse`. */
+  /** True once the player has said it runs. The startup screen starts it, or the first tap, see `rouse`. */
   let awake = false;
   let waking = false;
   let screens = 0;
@@ -200,8 +200,8 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
   const now = () => env.now() / 1000;
   const failed = (what: string) => (error: unknown) => log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`);
 
-  // The player starts on the first tap, ahead of the first sound. Starting it takes about a
-  // sixth of a second on a phone. Left to the first sound, that sound came out late: a tune's
+  // The player starts as the app opens, for the startup screen's wood tap, or on the first tap
+  // after a load with no startup screen. Starting it takes about a sixth of a second on a phone. Left to the first sound, that sound came out late: a tune's
   // first note landed on top of its second, since every later note was on time.
   const rouse = () => {
     if (awake || waking) return;
@@ -434,6 +434,8 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
       );
     },
     async load(loader) {
+      // The startup screen's tap is the first sound of all, and it needs no piano.
+      warm(keyOf('slot', []), (rig, t) => cue.slot(rig, t));
       // The player makes the notes. Until it has the piano, notes are rendered on the page like cues.
       const native = player.load(env.samplePaths()).then(
         () => {
@@ -465,7 +467,6 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
       warm(keyOf('right', []), (rig, t) => cue.right(rig, t));
       warm(keyOf('wrong', []), (rig, t) => cue.wrong(rig, t));
       warm(keyOf('question', []), (rig, t) => cue.question(rig, t));
-      warm(keyOf('slot', []), (rig, t) => cue.slot(rig, t));
       warm(keyOf('chip', []), (rig, t) => cue.chip(rig, t));
       warm(keyOf('headStart', []), (rig, t) => cue.headStart(rig, t));
       warm(keyOf('five', []), (rig, t) => cue.five(rig, t));

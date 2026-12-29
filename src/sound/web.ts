@@ -144,9 +144,9 @@ export function playerEnv(page: Window): PlayerEnv {
 
 /**
  * Sound inside the iOS app: the app's player plays it, so it is heard over other apps'
- * audio and under the silent switch. The page makes no live audio context. A finger or a
- * key down starts the player, so it runs before the first sound is asked for, and the
- * engine hears when the page comes back.
+ * audio and under the silent switch. The page makes no live audio context. The startup
+ * screen starts the player, or else a finger or a key down, so it runs before the first
+ * sound is asked for, and the engine hears when the page comes back.
  */
 export function startAppSound(page: Window, player: NativePlayer): { engine: SoundEngine; stop: () => void } {
   const engine = createPlayerEngine(player, playerEnv(page));

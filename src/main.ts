@@ -45,6 +45,10 @@ import { streakMount } from './streak';
 
 // Inside the iOS app the page also has the app's files, its haptics, and its sound player. The site never loads that code.
 const inApp = inShell(window);
+// The startup screen, each time the app is opened. An account loads the app again in the middle, and that shows none.
+// The site has none either. A preview and a dev build show it where the address asks, with `?startup`.
+const opens = inApp ? window.performance.getEntriesByType('navigation').every((entry) => (entry as PerformanceNavigationTiming).type !== 'reload') : import.meta.env.MODE !== 'production' && new URLSearchParams(window.location.search).has('startup');
+const introCode = opens ? import('./intro') : null;
 const native = inApp ? await import('./native') : null;
 
 // In the app, the app's player plays every sound, so the silent switch doesn't mute it and other apps' audio keeps playing.
@@ -53,6 +57,7 @@ const { engine } = native ? startAppSound(window, native.appPlayer) : startSound
 const pianoReady = engine.load(() => loadPiano(window));
 
 let clock = pageClock(webClockPage(window));
+const intro = (await introCode)?.startIntro({ doc: document, clock, ...(inApp ? { sound: engine.screen() } : {}) });
 // A pattern is timed by the sound it belongs to, so it waits as long as the sound takes to reach the ear.
 let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 let now: (() => number) | undefined;
@@ -172,3 +177,4 @@ const shell = startShell({
   ...(account ? { account } : {}),
 });
 started?.(shell, store);
+intro?.ready();

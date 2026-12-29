@@ -142,11 +142,23 @@ describe('the app player engine', () => {
     expect(calls.play[0]?.start).toBeCloseTo(there(0.01), 6);
   });
 
-  it('hands the player the right and wrong cues when it loads, to keep without playing', async () => {
+  it("hands the player the startup screen's tap before the piano is there, since it is the first sound of all", async () => {
+    const { engine, calls, renders, there } = rig();
+    void engine.load(() => new Promise(() => {}));
+    await settle();
+    expect(calls.clip.map((clip) => [clip.key, clip.plays])).toEqual([['slot []', false]]);
+    engine.screen().cues.slot(0.3);
+    await settle();
+    expect(renders).toHaveLength(1);
+    expect(calls.play[0]?.start).toBeCloseTo(there(0.31), 6);
+  });
+
+  it('hands the player the cues asked for at once when it loads, to keep without playing', async () => {
     const { engine, calls, renders, there } = rig();
     await engine.load(() => Promise.resolve(new Map()));
     await settle();
-    expect(calls.clip.slice(0, 2).map((clip) => [clip.key, clip.plays])).toEqual([
+    expect(calls.clip.slice(0, 3).map((clip) => [clip.key, clip.plays])).toEqual([
+      ['slot []', false],
       ['right []', false],
       ['wrong []', false],
     ]);

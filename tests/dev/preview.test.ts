@@ -59,7 +59,7 @@ describe("a deploy preview's links", () => {
     expect(links.length).toBeGreaterThan(20);
     const at = links.findIndex(({ label }) => label === 'Delete account');
     expect(links[at + 1]).toEqual({ label: 'Delete account, Apple asks once more', href: './?try=delete-asks' });
-    for (const { label, href } of links) expect(href, label).toMatch(/^\.\/\?try=[a-z0-9-]+$/);
+    for (const { label, href } of links) expect(href, label).toMatch(/^\.\/\?try=[a-z0-9-]+(&startup)?$/);
     expect(new Set(links.map(({ href }) => href)).size).toBe(links.length);
   });
 
