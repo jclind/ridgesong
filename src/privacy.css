@@ -9,7 +9,7 @@
    indicator. Its text can be selected, which a screen's can't. */
 .doc {
   min-height: 100svh;
-  max-width: 430px;
+  max-width: var(--column);
   margin: 0 auto;
   background: var(--paper);
   padding: env(safe-area-inset-top) calc(20px + env(safe-area-inset-right)) env(safe-area-inset-bottom) calc(20px + env(safe-area-inset-left));

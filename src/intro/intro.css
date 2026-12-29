@@ -1,5 +1,5 @@
 /* The startup screen. src/intro/index.ts moves it. It covers the app's own column. */
-.intro { position: fixed; inset: 0; z-index: 1000; max-width: 430px; margin: 0 auto; overflow: hidden; background: var(--paper); color: var(--ink); transition: opacity .24s; -webkit-user-select: none; user-select: none; }
+.intro { position: fixed; inset: 0; z-index: 1000; max-width: var(--column); margin: 0 auto; overflow: hidden; background: var(--paper); color: var(--ink); transition: opacity .24s; -webkit-user-select: none; user-select: none; }
 .intro.leaving { opacity: 0; }
 .intro > * { visibility: hidden; }
 .intro.begun > * { visibility: visible; }

@@ -6,6 +6,15 @@
   --muted: #65655e;
   --butter: #f3db80;
   color-scheme: light;
+  /* How wide the screen's column gets. */
+  --column: 430px;
+}
+
+/* Every phone held upright is this narrow, the widest at 440, and there the screen fills it. */
+@media (max-width: 480px) {
+  :root {
+    --column: 100%;
+  }
 }
 
 * {
@@ -21,7 +30,7 @@ body {
   -webkit-text-size-adjust: 100%;
 }
 
-@media (max-width: 430px) {
+@media (max-width: 480px) {
   body {
     background: var(--paper);
   }
@@ -46,7 +55,7 @@ body {
 #app {
   position: relative;
   min-height: 100svh;
-  max-width: 430px;
+  max-width: var(--column);
   margin: 0 auto;
   background: var(--paper);
   display: grid;
@@ -101,13 +110,13 @@ html[data-top='bar'] #topbar {
 html[data-top='bar'] #topbar::before {
   content: '';
   display: block;
-  width: min(100%, 430px);
+  width: min(100%, var(--column));
   height: 100%;
   margin: 0 auto;
   background: var(--paper);
 }
 
-@media (max-width: 430px) {
+@media (max-width: 480px) {
   html[data-top='bar'] #topbar {
     background: var(--paper);
   }
@@ -142,7 +151,7 @@ html[data-top='cover'] #app::before {
   z-index: 9;
   top: 0;
   left: 50%;
-  width: min(100%, 430px);
+  width: min(100%, var(--column));
   height: calc(env(safe-area-inset-top) + var(--top-band, 24px));
   transform: translateX(-50%);
   background: var(--paper);
@@ -227,7 +236,7 @@ html:not([data-sheet='edge']) #app .sheet12 > .bg12 {
 html[data-sheet='edge'] #app .sheet12 {
   position: fixed;
   bottom: env(safe-area-inset-bottom);
-  max-width: 430px;
+  max-width: var(--column);
   margin: 0 auto;
 }
 
@@ -245,7 +254,7 @@ html[data-sheet='edge'] #app .sheet12 > .edge12 {
   left: 0;
   right: 0;
   bottom: 0;
-  max-width: 430px;
+  max-width: var(--column);
   height: 12px;
   margin: 0 auto;
   pointer-events: none;
@@ -581,7 +590,7 @@ html[data-sheet='edge'] #app .sheet12.almost > .edge12 {
   position: fixed;
   z-index: 20;
   top: 0;
-  left: max(0px, calc(50% - 215px));
+  left: max(0px, calc(50% - var(--column) / 2));
   width: 96px;
   list-style: none;
   padding: 0;

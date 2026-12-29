@@ -1092,7 +1092,7 @@ a.pill { display: flex; align-items: center; justify-content: center; text-decor
 a.round, a.textbtn, a.chip { color: var(--ink); text-decoration: none; }
 a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* Fixed to the bottom of the page, over the home indicator's own room. It is a real element with a background of its own, full width, so Safari tints the strip around its toolbar to match. src/shell/edge.ts has the rule. */
-.tabs57 { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: grid; grid-template-columns: repeat(3, 1fr); max-width: 430px; margin: 0 auto; padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #E2E2DC; background: var(--paper); }
+.tabs57 { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; display: grid; grid-template-columns: repeat(3, 1fr); max-width: var(--column); margin: 0 auto; padding: 6px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid #E2E2DC; background: var(--paper); }
 /* Room for the bar at the end of the page. What the keyboard moves to stops short of it, and of the top row. */
 .screen:has(> .tabs57) { padding-bottom: 69px; }
 html:has(.tabs57), .screen:has(> .tabs57) { scroll-padding: 81px 0; }
@@ -1335,7 +1335,7 @@ a.sec60 { text-decoration: none; }
 
 /* A checkpoint passed: the night, over everything, the band at the top of the page included.
    The scene stays the size of the screen while the page it's in gets smaller. */
-.stage58c { position: fixed; z-index: 10; top: 0; bottom: 0; left: max(0px, calc(50% - 215px)); width: min(100%, 430px); overflow: hidden; }
+.stage58c { position: fixed; z-index: 10; top: 0; bottom: 0; left: max(0px, calc(50% - var(--column) / 2)); width: min(100%, var(--column)); overflow: hidden; }
 .page58c { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: var(--paper); overflow: hidden; }
 .page58c::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--ink); opacity: var(--edge, 0); pointer-events: none; }
 .cam58c { position: absolute; left: 0; top: 0; }
@@ -1427,7 +1427,7 @@ a.sec60 { text-decoration: none; }
 }
 
 /* The reveal goes dark over everything, the band at the top of the page included. */
-.dim48 { position: fixed; z-index: 10; top: 0; bottom: 0; left: max(0px, calc(50% - 215px)); right: auto; width: min(100%, 430px); }
+.dim48 { position: fixed; z-index: 10; top: 0; bottom: 0; left: max(0px, calc(50% - var(--column) / 2)); right: auto; width: min(100%, var(--column)); }
 .stage48.over49 { z-index: 11; }
 
 /* ---- round 64 ---- */
