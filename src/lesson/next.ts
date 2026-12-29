@@ -44,8 +44,6 @@ export interface NextUp {
    * written is done and the learner waits for the next section. Until then each day has a review.
    */
   readonly waitingFor: null | 'section';
-  /** True when the lesson was left partway. The button then picks that sitting back up. */
-  readonly partway: boolean;
   readonly route: LessonRoute | ReviewRoute;
 }
 
@@ -72,35 +70,20 @@ export function movedOnFrom(events: readonly ProgressEvent[], course: CourseSpec
   return nextLesson(events, section) === null && nextLesson(before, section) !== null ? section : null;
 }
 
-/** The sitting of a lesson that was left partway: its latest one, if that has an answer and no end. A try that failed has ended. */
-function leftPartway(events: readonly ProgressEvent[], section: SectionSpec, lesson: LessonSpec): RunId | null {
-  const own = events.filter(({ run }) => (run.kind === 'lesson' || run.kind === 'checkpoint') && run.section === section.id && run.lesson === lesson.id);
-  return lastOpen(own);
-}
-
-/** The latest sitting among some events, if it has an answer and no end. */
-function lastOpen(own: readonly ProgressEvent[]): RunId | null {
-  const last = own.filter((event) => event.type === 'answer').at(-1)?.run.id;
-  return last === undefined || own.some((event) => event.type === 'end' && event.run.id === last) ? null : last;
-}
-
+/**
+ * What the learner plays next. A lesson, a checkpoint, or a review is done in one sitting,
+ * so one that was left is not offered back: the button starts a new sitting. Its answers
+ * stay in the log, where review reads them.
+ */
 export function nextUp(events: readonly ProgressEvent[], course: CourseSpec): NextUp {
   const section = sectionNow(events, course);
   const done = lessonsDone(events, section);
   const next = section.lessons.find((lesson) => !done.has(lesson.id)) ?? null;
   const stop = next ? section.lessons.indexOf(next) : null;
   if (next) {
-    const run = leftPartway(events, section, next);
-    const route: LessonRoute = run === null ? { name: 'lesson' } : { name: 'lesson', params: { section: section.id, lesson: next.id, run } };
-    return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, partway: run !== null, route };
+    return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, route: { name: 'lesson' } };
   }
-  const run = lastOpen(events.filter((event) => event.run.kind === 'review'));
-  return {
-    section, done, stop, lesson: null, number: section.lessons.length,
-    waitingFor: 'section',
-    partway: run !== null,
-    route: run === null ? { name: 'review' } : { name: 'review', params: { run } },
-  };
+  return { section, done, stop, lesson: null, number: section.lessons.length, waitingFor: 'section', route: { name: 'review' } };
 }
 
 /**
@@ -110,7 +93,6 @@ export function nextUp(events: readonly ProgressEvent[], course: CourseSpec): Ne
  * checkpoint went.
  */
 export function startWords(up: NextUp, { todayDone, headStart }: { readonly todayDone: boolean; readonly headStart: boolean }): string {
-  if (up.partway) return 'Resume';
   if (up.lesson === null) return todayDone ? 'Keep going' : 'Start';
   if (up.lesson.kind === 'checkpoint') return 'Take the checkpoint';
   if (up.number === 1) return headStart && !todayDone ? 'Complete your streak' : 'Start';
@@ -118,7 +100,7 @@ export function startWords(up: NextUp, { todayDone, headStart }: { readonly toda
 }
 
 /** What it says on the streak page, where nothing else names the lesson. */
-export const playLabel = (up: NextUp): string => `${up.partway ? 'Resume' : 'Start'} ${up.lesson === null ? 'the review' : `lesson ${up.number}`}`;
+export const playLabel = (up: NextUp): string => `Start ${up.lesson === null ? 'the review' : `lesson ${up.number}`}`;
 
 /**
  * What a day's reminder says, under the app's name. It names a section and never a tune,

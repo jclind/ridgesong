@@ -2095,3 +2095,33 @@ html[data-apple-logo] .logo99 { display: inline; }
 .none98 { margin: 0; font-size: 15px; line-height: 21px; color: var(--muted); }
 .you98 :is(a, button, input):focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 /* -- end of You -- */
+
+/* -- Leaving a lesson -- */
+.leaving { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; max-width: var(--column); margin: 0 auto; overflow: hidden; }
+.shade100 { position: absolute; inset: 0; background: rgba(42, 42, 39, .34); animation: fade20 .2s ease-out; transition: opacity .2s ease-in; }
+.ask100 { position: relative; width: 100%; padding: 14px 20px calc(22px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: var(--paper); box-shadow: 0 60px 0 var(--paper); text-align: center; animation: up100 .45s cubic-bezier(.3, 1.3, .55, 1); transition: transform .2s ease-in; }
+.ask100 h2 { font-size: 24px; line-height: 30px; font-weight: 500; letter-spacing: -.01em; }
+.ask100 p { margin: 4px 0 20px; font-size: 16px; line-height: 22px; color: var(--muted); }
+.ask100 .pill { display: block; }
+.ask100 .pill + .pill { margin-top: 10px; }
+.gone100 .shade100 { opacity: 0; }
+.gone100 .ask100 { transform: translateY(110%); }
+/* The note hops as the sheet lands, and then leans over. */
+.note100 { height: 76px; margin-bottom: 12px; }
+.note100 svg { display: block; width: 60px; height: 75px; margin: 0 auto; overflow: visible; fill: none; stroke: var(--ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transform-origin: 31% 92%; animation: hop100 .8s .4s backwards; }
+.note100 ellipse { fill: var(--butter); }
+.sad100 svg { transform: translate(-5px, 0) rotate(24deg); animation: lean100 1.7s .4s backwards; }
+@keyframes up100 { from { transform: translateY(100%); } }
+@keyframes hop100 {
+  0%, 100% { transform: none; animation-timing-function: cubic-bezier(.2, .8, .4, 1); }
+  45% { transform: translateY(-16px); animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+}
+@keyframes lean100 {
+  0% { transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(.2, .8, .4, 1); }
+  18% { transform: translate(0, -16px) rotate(0deg); animation-timing-function: cubic-bezier(.6, 0, .9, .6); }
+  32%, 52% { transform: translate(0, 0) rotate(0deg); animation-timing-function: cubic-bezier(.4, 0, .3, 1.3); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shade100, .ask100, .note100 svg { animation: none; transition: none; }
+}
+/* -- end of leaving a lesson -- */

@@ -174,8 +174,12 @@ export async function proveMastery({ chrome, tab, base, note }) {
     await sleep(500);
     const resumed = [await text('.prompt'), await bar(), await hash()];
     await me.press('#close');
+    await sleep(700);
+    const asks = await text('#leave-line');
+    await me.press('#leave');
     await sleep(600);
     return [
+      [asks === 'You can come back to it until midnight.', 'the sheet', asks],
       [same, 'question 1 after a reload', first],
       [here.join() === there.join() && here.join() === resumed.join(), 'reloaded, and opened from the card', [here, there, resumed]],
       [back[0].startsWith('#/songbook') && back[1] === 'Key of CQuestion 4 of 12 | Finish the mastery test | false', 'Back', back],

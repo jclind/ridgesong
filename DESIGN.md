@@ -140,7 +140,9 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A stack of up to six sits 9 px a card. A taller one closes up to stay within 45 px, and the count stays within 2 seconds.
 - A black key's tap zone reaches past the key: 16 percent of a white key's width at the top, 6 percent at the key's foot. A key shows the press while the finger is down and flashes once after a tap.
 - The lesson asks for touch feedback by name: a key, a right or wrong Check, a chord built, a chord fixed, the guide's ripple, a card landing on the review page, and a tap on a Continue that is waiting. The patterns belong to the iOS app. On the web every one does nothing.
-- Closing a lesson goes home. If a question was answered, home's button says Resume and picks the same sitting back up at the question it reached, on that day or a later one. A reload does too.
+- A lesson is done in one sitting. One that is left starts over, with a new set of questions, and so do a checkpoint, the review, and a practice lesson. Its answers stay saved, so a miss in it still comes back in review. A reload of the lesson's own address picks the same sitting back up, because a reload isn't a choice to leave. Settled 2026-12-29. Until then home's button said Resume.
+- The X asks first, once a question is answered: a sheet comes up from the foot, with a note that hops and then leans over. It says Leave this lesson? and If you leave, you'll start over. With three questions or fewer left, a line over that says how many. Keep going is the filled button and Leave the outlined one. Escape and a tap above the sheet keep going, and a double tap on the X presses nothing. What was playing stops. With nothing answered yet the X leaves at once, and with every question right it goes on as Continue does. Picked 2026-12-29.
+- A mastery test's sheet says You can come back to it until midnight, and its note stays upright, because nothing is lost.
 - A sitting saves its questions when the first one shows, so a reload asks the same ones.
 - The report flag on the sheet sends a few lines about a question to Netlify Forms. It is on since release, when the site's form detection was turned on. `REPORTS_ON` in `src/report.ts` is the one switch.
 - The words on the sheets are written from the question, and each says a thing once. A wrong answer's line doesn't lead with the answer, because its key or tile is already marked. A note heard is named as heard, not counted. A chord built in a key with a black key names that key's scale, since every other white key no longer gives the chord.
@@ -163,7 +165,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## The checkpoint
 
 - It opens on question 1. The bar has a flag at its end, on the eighth right answer, and fills on right answers alone. It says nothing about misses. The third miss's sheet says Not quite, third miss, and has nothing to fix first. A try that ends on its second miss by ear says Not quite, second miss by ear.
-- The result is saved as the answer that decides it is checked. A tab closed on that answer, or anywhere after it, loses nothing. A try closed sooner resumes as a lesson does.
+- The result is saved as the answer that decides it is checked. A tab closed on that answer, or anywhere after it, loses nothing. A try left sooner starts over, as a lesson does.
 - The page after it plays only when the last question sent the learner there. Reloaded, it stands as it ended, silent.
 
 ### Not passed: the climb
@@ -235,7 +237,6 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 | Where the learner is | The button |
 |---|---|
-| The lesson, the checkpoint, or the review was left partway | Resume |
 | No lesson is left | Start, or Keep going once today has its lesson. No button on the course |
 | The checkpoint is next, before any try or after one that failed | Take the checkpoint |
 | The course's first lesson is next, with the streak's head start lit | Complete your streak |

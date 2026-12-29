@@ -757,7 +757,7 @@ window.proveMastery = async () => {
     return [is(card.join() === 'Lesson 5 of 8, review,Practice by ear', 'the card', card), is(list.join() === [0, 0, 0, 1, 0, 0, 0, 0, 1, 0].map(Boolean).join(), 'its questions', list)];
   });
 
-  await check("with no lesson left, home starts a review: ten questions that end on the tune, picked back up where it was left, and the day's lesson", async () => {
+  await check("with no lesson left, home starts a review: ten questions that end on the tune, one that was left starting over from home and going on at its own address, and the day's lesson", async () => {
     const it = await open('review-due', { hash: '#/' });
     it.clock.advance(600);
     const home = () => [find('.card small')?.textContent, find('.card h2')?.textContent, find('#start')?.textContent, find('#start')?.classList.contains('ghost')].join();
@@ -771,7 +771,9 @@ window.proveMastery = async () => {
     answer(it, true);
     press('#close');
     it.clock.advance(600);
-    wrong.push(is(home() === 'Until section 2 is ready,Review,Resume,false' && find<HTMLAnchorElement>('#start')?.hash === `#/review?run=${encodeURIComponent(run)}`, 'home, left partway', [home(), find<HTMLAnchorElement>('#start')?.hash]));
+    press('#leave');
+    it.clock.advance(600);
+    wrong.push(is(home() === 'Until section 2 is ready,Review,Start,false' && find<HTMLAnchorElement>('#start')?.hash === '#/review', 'home, after leaving it', [home(), find<HTMLAnchorElement>('#start')?.hash]));
     it.go({ name: 'review', params: { run } });
     it.clock.advance(900);
     for (let place = 1; place < 10; place += 1) {
@@ -851,6 +853,141 @@ window.proveMastery = async () => {
       }
       wrong.push(is(got.every((has) => has === starred), `${state}: the star`, got));
     }
+    return wrong;
+  });
+
+  // ---- the X. After the rest for the same reason: it opens many addresses. ----
+  await check('the X asks before a lesson is left, and a lesson left starts over', async () => {
+    const wrong: (string | false)[] = [];
+    const lesson = async (state: string) => {
+      const it = await open(state);
+      const left = it.events().filter((event) => event.type === 'start').at(-1)?.run;
+      if (left?.kind !== 'lesson' && left?.kind !== 'checkpoint') throw new Error(`${state} has no lesson open`);
+      it.go({ name: 'lesson', params: { section: left.section, lesson: left.lesson, run: left.id } });
+      return { it, left };
+    };
+    const sheet = () => [find('.leaving h2')?.textContent, find('#leave-line')?.innerHTML].join(' ');
+    const over = "If you leave, you'll start over.";
+    /** The page's name alone: Chrome drops an address change when a page has made many, as this one has by now. `checkpoint.mjs` reads the address in the app. */
+    const home = () => screen().dataset['screen'] === 'home';
+
+    // Four of ten answered.
+    const { it, left } = await lesson('lesson-3-open');
+    it.clock.advance(900);
+    press('#close');
+    const covered = [...screen().children].every((child) => child.matches('.leaving') || (child instanceof HTMLElement && child.inert));
+    wrong.push(is(sheet() === `Leave this lesson? ${over}` && covered && document.activeElement?.id === 'stay' && find('#leave-far')?.textContent === '4 of 10 answered.', 'the sheet', [sheet(), covered, document.activeElement?.id]));
+    // The rest of a double tap lands on the sheet, and presses nothing.
+    for (const part of ['.shade100', '#leave', '#stay']) press(part);
+    it.clock.advance(300);
+    wrong.push(is(find('.leaving') !== null && at().startsWith('lesson '), 'a double tap', at()));
+    it.clock.advance(300);
+    const here = location.hash;
+    key('Escape');
+    it.clock.advance(300);
+    wrong.push(is(find('.leaving') === null && location.hash === here && document.activeElement?.id === 'close' && ![...screen().children].some((child) => (child as HTMLElement).inert), 'Escape', [location.hash, document.activeElement?.id]));
+    for (const part of ['.shade100', '#stay']) {
+      press('#close');
+      it.clock.advance(600);
+      press(part);
+      it.clock.advance(300);
+      wrong.push(is(find('.leaving') === null && location.hash === here, part, location.hash));
+    }
+    press('#close');
+    it.clock.advance(600);
+    press('#leave');
+    it.clock.advance(600);
+    wrong.push(is(home() && find('#start')?.textContent === 'Continue' && find<HTMLAnchorElement>('#start')?.hash === '#/lesson', 'left', [at(), find('#start')?.textContent]));
+    it.go({ name: 'lesson' });
+    it.clock.advance(900);
+    if (find('.newidea')) press('#go');
+    it.clock.advance(900);
+    wrong.push(is(it.run() !== '' && it.run() !== left.id && find('.foil60')?.style.width === '10%', 'opened again', [it.run(), find('.foil60')?.style.width]));
+    // With nothing answered there is nothing to lose.
+    press('#close');
+    it.clock.advance(100);
+    wrong.push(is(home(), 'nothing answered', at()));
+    it.shell.stop();
+
+    // To the end: the count, and the X on the last sheet of a finished lesson.
+    const { it: end, left: whole } = await lesson('lesson-3-open');
+    end.clock.advance(900);
+    const said: string[] = [];
+    for (let place = 4; place < 10; place += 1) {
+      press('#close');
+      said.push(find('#leave-line')?.innerHTML ?? 'no sheet');
+      end.clock.advance(600);
+      press('#stay');
+      end.clock.advance(300);
+      answer(end, true);
+      if (place < 9) goOn(end);
+    }
+    wrong.push(is(said.join('|') === [over, over, over, `Only 3 questions to go.<br>${over}`, `Only 2 questions to go.<br>${over}`, `Only 1 question to go.<br>${over}`].join('|'), 'what it says', said));
+    press('#close');
+    end.clock.advance(100);
+    wrong.push(is(at().startsWith('lesson-end ') && end.events().some((event) => event.type === 'end' && event.run.id === whole.id), 'every question right', at()));
+    end.shell.stop();
+
+    // A checkpoint counts what is not answered yet.
+    const { it: exam } = await lesson('checkpoint-last');
+    exam.clock.advance(900);
+    press('#close');
+    wrong.push(is(sheet() === `Leave this checkpoint? Only 1 question to go.<br>${over}` && find('.sad100') !== null, 'a checkpoint', sheet()));
+    exam.shell.stop();
+    return wrong;
+  });
+
+  await check('the leave sheet stops what plays, a question closed before it was heard is heard after it, and a change that moves on does so behind the sheet', async () => {
+    const wrong: (string | false)[] = [];
+    const it = await open('miss-comes-first');
+    const left = it.events().filter((event) => event.type === 'start').at(-1)?.run;
+    if (left?.kind !== 'lesson') return ['no lesson open'];
+    it.go({ name: 'lesson', params: { section: left.section, lesson: left.lesson, run: left.id } });
+    // Closed at once, before its key plays.
+    it.clock.advance(100);
+    press('#close');
+    it.clock.advance(5000);
+    const under = it.notes.length;
+    press('#stay');
+    it.clock.advance(1500);
+    const after = it.notes.length;
+    wrong.push(is(under === 0 && after > 0 && find('#again.playing') !== null, 'closed before it was heard', [under, after]));
+    // Closed while it plays.
+    press('#close');
+    const cut = it.notes.length;
+    it.clock.advance(5000);
+    wrong.push(is(it.notes.length === cut && find('.leaving') !== null && find('#again.playing') === null, 'closed while it plays', [cut, it.notes.length]));
+    press('#stay');
+    it.clock.advance(3000);
+    wrong.push(is(it.notes.length === cut, 'it does not start again by itself', it.notes.length - cut));
+    it.shell.stop();
+
+    const two = await open('two-keys', { course: WHOLE });
+    const run = two.events().filter((event) => event.type === 'start').at(-1)?.run;
+    if (run?.kind !== 'lesson') return [...wrong, 'no lesson in two keys open'];
+    two.go({ name: 'lesson', params: { section: run.section, lesson: run.lesson, run: run.id } });
+    two.clock.advance(900);
+    // The first question has a change in it. It is answered, and the next one like it is closed in the middle.
+    let question = asked(two);
+    for (let n = 0; n < 9 && (n === 0 || (question?.kind !== 'transposeChord' && question?.kind !== 'followChange')); n += 1) {
+      answer(two, true);
+      goOn(two);
+      question = asked(two);
+    }
+    const chord = question?.kind === 'transposeChord' ? question.sourceNotes : question?.kind === 'followChange' ? question.answer[0] : undefined;
+    if (!chord) return [...wrong, 'no second change in the lesson'];
+    const wanted = new Set(chord.map((pitch) => pitch % 12));
+    for (const pitch of wanted) press(`#kb .hz[data-m="${all('#kb .hz[data-m]').map((one) => Number(one.dataset['m'])).find((midi) => midi % 12 === pitch) ?? 0}"]`);
+    press('.go12 #go');
+    press('#close');
+    const first = find('.leaving') !== null;
+    two.clock.advance(1500);
+    const stage = find('#stage');
+    wrong.push(is(first && find('.leaving') !== null && stage?.inert === true && document.activeElement?.id === 'stay', 'a change that moves on', [first, find('.leaving') !== null, stage?.inert, document.activeElement?.id]));
+    press('#stay');
+    two.clock.advance(300);
+    wrong.push(is(find('.leaving') === null && find('#stage')?.inert === false && find('.go12 #go') !== null, 'and back', find('#stage')?.inert));
+    two.shell.stop();
     return wrong;
   });
 

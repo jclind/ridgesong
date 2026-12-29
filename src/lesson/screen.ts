@@ -25,6 +25,8 @@ import { cardRidge } from '../cards/ridge';
 import { playTune } from '../cards/tune';
 import type { Ask, ChangeAsk, ChartAsk, HomeAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
 import { lessonBar } from './bar';
+import { leaveSheet } from './leave';
+import type { LeaveSheet } from './leave';
 import { keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
 import { openSitting } from './sitting';
@@ -215,6 +217,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let gave: number[][] = [];
   let focusPrompt = false;
   let started = options.started === true;
+  /** The sheet that asks before the lesson is left, while it is up. */
+  let leaving: LeaveSheet | null = null;
   /** Right answers since the last miss, and whether five in a row has had its moment. */
   let inRow = 0;
   let fived = false;
@@ -263,7 +267,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   el.addEventListener('keydown', (event) => onKeydown(event), { signal: ctx.signal });
   let handlers: { click: (event: MouseEvent, target: Element) => void } = { click: () => {} };
   function onClick(event: MouseEvent) {
-    if (event.target instanceof Element) handlers.click(event, event.target);
+    if (event.target instanceof Element && !event.target.closest('.leaving')) handlers.click(event, event.target);
   }
   function onKeydown(event: KeyboardEvent) {
     const target = event.target;
@@ -281,9 +285,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // the close button keeps its focus.
   const paint = (html: string) => {
     endSlide(el);
-    for (const child of [...el.children]) if (child !== bar.el) child.remove();
+    for (const child of [...el.children]) if (child !== bar.el && child !== leaving?.box) child.remove();
     if (bar.el.parentNode !== el) el.replaceChildren(bar.el);
     bar.el.insertAdjacentHTML('afterend', html);
+    // A chord of a change that moves on by itself does so behind the sheet too.
+    leaving?.cover();
     if (checkpoint) return bar.label(`${Math.min(checkpoint.goal, sitting.rights())} of ${checkpoint.goal} to the flag`);
     if (test) return bar.label(`${sitting.results().length} of ${sitting.total} answered`);
     const owed = sitting.owed();
@@ -1150,13 +1156,43 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     else playChange(Q, key);
   }
 
+  /** The X. Once a question is answered there is something to lose, so a sheet asks first. */
+  function close(onQuestion: boolean) {
+    const answered = sitting.results().length;
+    if (leaving || !options.onClose) return;
+    if (answered === 0 || exam?.over()) return options.onClose();
+    const left = sitting.total - (exam ? answered : sitting.rights());
+    // Every question is right, so the lesson is done, and the X goes on as Continue does.
+    if (left === 0) return next();
+    endSlide(el);
+    // The sheet stops what plays. A question closed before it was heard is heard after it.
+    const asking = onQuestion && !st.checked;
+    const unheard = asking && clock.elapsed() - askedAt < HEARD * 1000;
+    if (playing) {
+      quiet();
+      question();
+    } else if (asking) quiet();
+    else sound.hush();
+    leaving = leaveSheet(el, clock, {
+      what: test ? 'test' : checkpoint ? 'checkpoint' : 'lesson',
+      left,
+      far: `${answered} of ${sitting.total} answered.`,
+      stay: () => {
+        leaving = null;
+        find('#close')?.focus({ preventScroll: true });
+        if (unheard) arrive(entry().ask);
+      },
+      leave: options.onClose,
+    });
+  }
+
   function wire(Q: Ask, midStep: boolean) {
     const keysOpen = Q.form === 'keys' && !st.checked;
     const fixing = Q.form === 'keys' && st.fixing === true && !st.fixed;
     handlers = {
       click: (event, target) => {
         if (target.closest('.report20')) return;
-        if (target.closest('#close')) return options.onClose?.();
+        if (target.closest('#close')) return close(true);
         if (target.closest('#again')) return replay(Q);
         if (Q.form === 'change' && pickChange(Q, target)) return;
         if (Q.form === 'chart' && pickChart(Q, target)) return;
@@ -1398,6 +1434,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         h.focus({ preventScroll: true });
       }
     }
+    arrive(Q);
+  }
+
+  /** What a question plays by itself, a moment after it shows. */
+  function arrive(Q: Ask) {
     if (Q.form === 'tune') later(() => replay(Q), HEARD);
     if (Q.form === 'listen') later(() => listen(Q, 'first'), HEARD);
     if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
@@ -1425,7 +1466,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     shownAt = clock.elapsed();
     handlers = {
       click: (event, target) => {
-        if (target.closest('#close')) return options.onClose?.();
+        if (target.closest('#close')) return close(false);
         // Pressed during the count, Continue stops it: `render` drops every timer.
         if (!target.closest('#go') || (arriving && clock.elapsed() - shownAt < DOUBLE_TAP)) return;
         focusPrompt = event.detail === 0;
