@@ -24,7 +24,7 @@ import type { Finished, NextUp } from '../lesson/next';
 import { lessonsDone } from '../progress/path';
 import { DROP } from '../shell/carry';
 import { pressInto } from '../shell/move';
-import { esc, pill, pillLink, stillness } from '../shell/parts';
+import { MARK, esc, pill, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import type { Streak } from '../tabs';
@@ -81,7 +81,7 @@ const LAST = 350;
 const GUARD = 450;
 
 /** The app icon's line, through the notes D, G, E and G. */
-const CURVE = '<svg class="curve" width="22" height="14" viewBox="-62 66 650 414" aria-hidden="true"><path d="M-40 394C-4 394 24 386 56 368C132 326 142 150 210 150C270 150 270 280.8 336 280.8C400 280.8 402 190 454 150C486 126 524 108 566 92" fill="none" stroke="currentColor" stroke-width="47" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const CURVE = `<svg class="curve" width="22" height="14" viewBox="-62 66 650 414" aria-hidden="true"><path d="${MARK}" fill="none" stroke="currentColor" stroke-width="47" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 interface View {
   readonly today: LocalDate;

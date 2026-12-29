@@ -54,6 +54,10 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 
 A new state is a few lines in `SEED_STATES` and a test in `tests/dev/seed.test.ts` that says what the progress rules make of it. The test that lists the names fails until both are there.
 
+## The startup screen
+
+The app shows it each time it is opened, and the site never does. `?startup` in the address shows it in a dev build, a check build, or a deploy preview. It goes with a seed or a try link, as in `?seed=lesson-3-next&startup`.
+
 ## The dev hook
 
 `hook.ts` puts `ridgesongDev` on the page.

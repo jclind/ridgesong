@@ -4,7 +4,7 @@
  * take a second to do it. So this tap starts the sound, and the keyboard on the next page
  * never looks ready before it is.
  */
-import { pill } from '../shell/parts';
+import { MARK, pill } from '../shell/parts';
 import type { FirstCtx } from './keys';
 
 /** The next page waits this long for sound, in ms, and then goes on without it. */
@@ -16,8 +16,7 @@ export const UNSEEN = 150;
 const SPEAKER = '<svg class="speaker" width="22" height="18" viewBox="0 0 22 18" aria-hidden="true"><path d="M1.5 6.6h3L9 2.5v13l-4.5-4.1h-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path class="wave" d="M12.4 6.2a4 4 0 0 1 0 5.6"/><path class="wave" d="M15.2 3.8a7.4 7.4 0 0 1 0 10.4"/><path class="wave" d="M18 1.4a10.8 10.8 0 0 1 0 15.2"/></g></svg>';
 
 /** The app icon's ridge, D, G, E, G, standing on the ground. It stretches to the space it has, so its heights keep their proportion. */
-const LINE = 'M-40 394C-4 394 24 386 56 368C132 326 142 150 210 150C270 150 270 280.8 336 280.8C400 280.8 402 190 454 150C486 126 524 108 566 92';
-const RIDGE = `<svg viewBox="0 96 512 344" preserveAspectRatio="none" aria-hidden="true"><g class="rise"><path d="${LINE}V460H-40Z" fill="var(--butter)"/><path d="${LINE}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g></svg>`;
+const RIDGE = `<svg viewBox="0 96 512 344" preserveAspectRatio="none" aria-hidden="true"><g class="rise"><path d="${MARK}V460H-40Z" fill="var(--butter)"/><path d="${MARK}" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></g></svg>`;
 
 export function openingPage(el: HTMLElement, ctx: FirstCtx, next: () => void): void {
   const { sound, clock, signal } = ctx;

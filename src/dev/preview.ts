@@ -19,7 +19,9 @@ import { createDevTools } from './hook';
  * for the section the saved progress last finished, or the streak after its last lesson. A
  * link goes by its state's name, or by `word` where two share one.
  */
-const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined; /** A name the learner has given. */ readonly named?: string; /** The link for the real server's side, listed only in a preview that has one. */ readonly real?: true }[] = [
+const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined; /** A name the learner has given. */ readonly named?: string; /** Shows the startup screen, as the app does each time it is opened. */ readonly startup?: true; /** The link for the real server's side, listed only in a preview that has one. */ readonly real?: true }[] = [
+  { label: 'Opening the app', state: 'lesson-3-next', word: 'startup', startup: true },
+  { label: 'Opening the app, first visit', state: 'fresh', word: 'startup-first', startup: true },
   { label: 'First visit', state: 'fresh' },
   { label: 'First visit, three keys', state: 'first-tune' },
   { label: 'First visit, the card', state: 'first-card' },
@@ -212,7 +214,7 @@ export function previewServer(win: Window, real?: () => Promise<Server>): () => 
 const WORD = 'try';
 
 /** The links, for the row at the end of the course. Each is an address that loads the app again. `real` is true in a preview that has the real server's side, and only it lists that link. */
-export const tryLinks = (real = false): readonly { label: string; href: string }[] => TRIES.filter((link) => real || !link.real).map(({ label, state, word = state }) => ({ label, href: `./?${WORD}=${word}` }));
+export const tryLinks = (real = false): readonly { label: string; href: string }[] => TRIES.filter((link) => real || !link.real).map(({ label, state, word = state, startup }) => ({ label, href: `./?${WORD}=${word}${startup ? '&startup' : ''}` }));
 
 /**
  * Sets up what the address asks for, if it asks, and points the address at it. Await it

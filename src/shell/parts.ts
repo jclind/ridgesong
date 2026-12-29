@@ -16,6 +16,9 @@ export function stillness(doc: Document): () => boolean {
 /** Text made safe to put in markup. */
 export const esc = (text: string): string => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
 
+/** The app icon's line, through the notes D, G, E and G. */
+export const MARK = 'M-40 394C-4 394 24 386 56 368C132 326 142 150 210 150C270 150 270 280.8 336 280.8C400 280.8 402 190 454 150C486 126 524 108 566 92';
+
 /** Drawings, as markup. Each is hidden from a screen reader; its control carries the name. */
 export const ICONS = {
   close: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1l12 12M13 1L1 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
