@@ -82,16 +82,24 @@ export function startIntro({ doc, clock, sound }: IntroOptions): Intro {
   sound?.wake();
 
   let skipped = false;
+  /** True once the ground is on its way to the page's. What is left is shorter than a fade would be, so nothing ends it. */
+  let going = false;
   let skip = () => {};
   const tapped = new Promise<void>((done) => (skip = done));
   const end = () => {
-    if (skipped) return;
+    if (skipped || going) return;
     skipped = true;
     sound?.hush();
     skip();
   };
+  /** A key, heard before the page hears it. It never reaches a page that can't be seen. */
+  const key = (event: KeyboardEvent) => {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    end();
+  };
   frame.addEventListener('click', end);
-  doc.addEventListener('keydown', end);
+  doc.addEventListener('keydown', key, true);
 
   let shown = () => {};
   const page = new Promise<void>((done) => (shown = done));
@@ -205,9 +213,7 @@ export function startIntro({ doc, clock, sound }: IntroOptions): Intro {
     const to = pageGround();
     if (skipped || to === null) return fade(skipped ? SKIPS : FADES);
 
-    // From here a tap ends nothing: what is left is shorter than a fade would be.
-    frame.removeEventListener('click', end);
-    doc.removeEventListener('keydown', end);
+    going = true;
     const wide = frame.clientWidth;
     await run(GOES, (t) => {
       const p = inOut(t / GOES);
@@ -224,7 +230,7 @@ export function startIntro({ doc, clock, sound }: IntroOptions): Intro {
     .catch((error: unknown) => console.error('ridgesong: the startup screen threw', error))
     .finally(() => {
       frame.remove();
-      doc.removeEventListener('keydown', end);
+      doc.removeEventListener('keydown', key, true);
     });
 
   return { ready: () => shown() };

@@ -60,6 +60,15 @@ export async function proveIntro({ chrome, check, production, note }) {
     const tapped = await tab.evaluate(PAGE);
     note(tapped.gone - from < 500 && !tapped.rising && (await tab.evaluate('return location.hash')) === hash, 'a tap ends the startup screen, and presses nothing on the page behind it', JSON.stringify({ took: Math.round(tapped.gone - from), hash }));
 
+    // The page behind it has a text box with the keyboard in it.
+    await open(`${check}?seed=fresh&startup#/settings?page=backup`);
+    await begun();
+    await tab.evaluate('window.heard = 0; document.querySelector("#code").addEventListener("keydown", () => (window.heard += 1)); document.querySelector("#code").focus()');
+    for (const type of ['keyDown', 'keyUp']) await tab.send('Input.dispatchKeyEvent', { type, key: 'a', code: 'KeyA', ...(type === 'keyDown' ? { text: 'a' } : {}) });
+    await gone();
+    const typed = await tab.evaluate('return { heard: window.heard, text: document.querySelector("#code").value }');
+    note(typed.heard === 0 && typed.text === '', 'a key ends the startup screen, and never reaches the page behind it', JSON.stringify(typed));
+
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await open(`${check}?seed=lesson-3-next&startup`);
     await gone();
