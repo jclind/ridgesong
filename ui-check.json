@@ -35,6 +35,7 @@
     {"name": "startover", "path": "/?seed=section-2-partway&account=out#/settings?page=startover", "wait": "!!document.querySelector('#startover')", "states": [{"name": "erased", "steps": [{"click": "#startover"}, {"wait": "!!document.querySelector('#have-code')"}]}]},
     {"name": "privacy", "path": "/?seed=section-2-partway&account=out#/privacy", "wait": "!!document.querySelector('.policy h1')"},
     {"name": "privacy-page", "path": "/privacy.html", "wait": "!!document.querySelector('h1')"},
+    {"name": "support-page", "path": "/support.html", "wait": "!!document.querySelector('h1')"},
     {"name": "signout", "path": "/?seed=section-2-partway&account=in#/settings?page=signout", "wait": "!!document.querySelector('#signout')", "states": [{"name": "signed-out", "steps": [{"click": "#signout"}, {"wait": "!!document.querySelector('#have-code')"}]}]},
     {"name": "delete", "path": "/?seed=section-2-partway&account=in#/settings?page=delete", "wait": "!!document.querySelector('#delete')", "states": [{"name": "deleted", "steps": [{"click": "#delete"}, {"wait": "!!document.querySelector('#arrived') && !document.querySelector('#apple')"}]}]},
     {"name": "you-after-delete", "path": "/?seed=section-2-partway&account=in#/settings?page=delete", "wait": "!!document.querySelector('#delete')", "states": [{"name": "arrived", "steps": [{"click": "#delete"}, {"wait": "!!document.querySelector('#arrived') && !document.querySelector('.push99')"}]}]},

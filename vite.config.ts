@@ -30,8 +30,8 @@ export default defineConfig(({ mode }) => {
   return {
     // Relative asset paths, so the build also runs from an address that is not a domain root.
     base: './',
-    // Two pages: the app, and the privacy policy on its own for a link from outside the app.
-    build: { target: 'es2022', rolldownOptions: { input: { index: path.resolve(import.meta.dirname, 'index.html'), privacy: path.resolve(import.meta.dirname, 'privacy.html') } } },
+    // Three pages: the app, and the privacy policy and the help page on their own, for links from outside the app.
+    build: { target: 'es2022', rolldownOptions: { input: { index: path.resolve(import.meta.dirname, 'index.html'), privacy: path.resolve(import.meta.dirname, 'privacy.html'), support: path.resolve(import.meta.dirname, 'support.html') } } },
     // The commit a deploy was built from, so a tester can tell which build is on the screen.
     define: { __BUILD__: JSON.stringify((process.env.COMMIT_REF ?? '').slice(0, 7) || 'local') },
     plugins: [policyPage(config), siteHeaders(config)],

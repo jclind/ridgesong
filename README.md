@@ -32,6 +32,7 @@ npm run check:browser   # the checks that need a Chrome on the machine
 - `DESIGN.md` records what has been decided. `IDEAS.md` holds what hasn't.
 - `NOTICE` lists third-party work that ships with the app. The app's Credits page says the same.
 - `privacy.html` is the privacy policy as a page of its own. Its words are in `src/privacy.ts`.
+- `support.html` is the help page the App Store's support link opens.
 
 ## Contact
 
