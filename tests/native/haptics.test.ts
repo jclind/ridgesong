@@ -4,6 +4,7 @@ import { PATTERNS, partsFor } from '../../src/native/haptics';
 /** Every name a screen asks for, with the timing it passes. */
 const ASKED = {
   key: {},
+  opening: { at: 0.32 },
   tap: {},
   select: {},
   checkRight: {},

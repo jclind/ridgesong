@@ -74,6 +74,8 @@ const list = (timing: HapticTiming, key: string): readonly number[] => {
 export const PATTERNS: Readonly<Record<string, Pattern>> = {
   // A piano key going down. Light and crisp, like a key's edge.
   key: one(0.5, 0.7),
+  // The startup screen's ground line landing on the page's own: one soft nudge, dull like something set down.
+  opening: (timing) => [{ events: [tap(num(timing, 'at'), 0.7, 0.2), hold(num(timing, 'at'), 0.06, 0.4, 0.1)] }],
   // Any plain button: Continue, Got it, Start, close.
   tap: one(0.4, 0.4),
   // Choosing one of several: an answer tile, a chord to hear.
