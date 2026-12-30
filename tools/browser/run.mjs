@@ -789,6 +789,19 @@ try {
       "check build: You's gear opens Settings and moves focus to the new screen, its Back button returns to You, and the browser's Forward button shows Settings again",
       [JSON.stringify(onSettings), JSON.stringify(backOnYou)],
     );
+    // On a window wider than the column, what slides out stays inside it. The tab bar is fixed to the page, so the screen's `overflow` alone doesn't cut it off.
+    await a.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    await a.evaluate('document.querySelector("#back").click()');
+    await until(() => a.evaluate('return Boolean(document.querySelector("#gear")) && !document.querySelector(".left62")'), 'the You page on a wide window');
+    const left = await a.evaluate('return document.querySelector("#app").getBoundingClientRect().left');
+    const beside = async () => (await a.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: left, height: 900, scale: 1 } })).data;
+    const empty = await beside();
+    // The motions are held in the same breath as the tap, so the slide is caught partway however slow the machine is.
+    const caught = await a.evaluate('document.querySelector("#gear").click(); for (const motion of document.getAnimations()) { motion.pause(); motion.currentTime = 150; } return document.querySelectorAll(".left62 > .tabs57").length');
+    const partway = await beside();
+    note(caught === 1 && left > 400 && partway === empty, "check build: on a wide window You's tab bar slides out inside the column, and nothing shows beside it", `${caught} bar in the picture, ${left} px beside the column, ${partway === empty ? 'nothing drawn there' : 'something drawn there'}`);
+    await until(() => a.evaluate('return !document.querySelector(".left62")'), 'the slide on a wide window to end');
+    await a.send('Emulation.clearDeviceMetricsOverride');
     // Every tab reloaded comes back to itself, in the build that ships.
     const reloads = [];
     for (const address of ['#/', '#/course', '#/songbook', '#/you']) {
