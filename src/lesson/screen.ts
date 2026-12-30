@@ -1172,7 +1172,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       quiet();
       question();
     } else if (asking) quiet();
-    else sound.hush();
+    else {
+      // The chord a finished repair is about to play stays silent too.
+      stopStrum();
+      sound.hush();
+    }
     leaving = leaveSheet(el, clock, {
       what: test ? 'test' : checkpoint ? 'checkpoint' : 'lesson',
       left,

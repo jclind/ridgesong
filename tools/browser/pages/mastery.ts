@@ -937,7 +937,7 @@ window.proveMastery = async () => {
     return wrong;
   });
 
-  await check('the leave sheet stops what plays, a question closed before it was heard is heard after it, and a change that moves on does so behind the sheet', async () => {
+  await check('the leave sheet stops what plays and what is about to, a question closed before it was heard is heard after it, and a change that moves on does so behind the sheet', async () => {
     const wrong: (string | false)[] = [];
     const it = await open('miss-comes-first');
     const left = it.events().filter((event) => event.type === 'start').at(-1)?.run;
@@ -987,6 +987,20 @@ window.proveMastery = async () => {
     press('#stay');
     two.clock.advance(300);
     wrong.push(is(find('.leaving') === null && find('#stage')?.inert === false && find('.go12 #go') !== null, 'and back', find('#stage')?.inert));
+    // The change's second chord missed and put right, and the X tapped before the whole chord sounds.
+    const second = question?.kind === 'transposeChord' ? question.answer : question?.kind === 'followChange' ? (question.answer[1] ?? []) : [];
+    const need = new Set(second.map((pitch) => pitch % 12));
+    const keyed = all('#kb .hz[data-m]').map((one) => Number(one.dataset['m'])).filter((midi, n, list) => list.findIndex((other) => other % 12 === midi % 12) === n);
+    for (const midi of keyed.filter((one) => !need.has(one % 12)).slice(0, second.length)) press(`#kb .hz[data-m="${midi}"]`);
+    press('.go12 #go');
+    two.clock.advance(1000);
+    // The keys to play are marked in one octave. A key outside it only sounds.
+    for (const midi of all('#kb .hz[data-m]').map((one) => Number(one.dataset['m'])).filter((one) => need.has(one % 12))) press(`#kb .hz[data-m="${midi}"]`);
+    const mended = find('#sheet #go')?.getAttribute('aria-disabled') === null;
+    press('#close');
+    const silent = two.notes.length;
+    two.clock.advance(1000);
+    wrong.push(is(mended && find('.leaving') !== null && two.notes.length === silent, 'a chord put right as the X is tapped', [mended, find('.leaving') !== null, two.notes.length - silent]));
     two.shell.stop();
     return wrong;
   });
