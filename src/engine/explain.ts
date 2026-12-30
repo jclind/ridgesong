@@ -112,6 +112,8 @@ export function sheetWords(question: Question): readonly SheetWords[] {
       const letters = chordLetters(question.key, chord);
       const heardIt = question.kind === 'fillChange' || (question.kind === 'nameChord' && question.presentation !== 'see');
       const pull = heardIt && !question.key.endsWith('m') ? PULL[chord] : undefined;
+      // A miss over a tune's second set says so, since the learner may have answered with the chord they know under the word.
+      if (question.kind === 'tuneChord' && question.second) return [{ right: `${letters} is the ${chord} chord.`, wrong: `${letters} is the ${chord} chord. The tune was over its other chords this time.` }];
       return [pull ? { right: `${letters} ${pull}.`, wrong: `It's ${chord}. ${letters} ${pull}.` } : same(`${letters} is the ${chord} chord.`)];
     }
     case 'pickChange':

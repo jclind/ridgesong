@@ -204,6 +204,8 @@ window.proveLesson = async () => {
       if (!entry) break;
       const shown = find('h1')?.textContent;
       if (shown !== entry.ask.text) throw new Error(`question ${at + 1} shows "${shown}", the saved list says "${entry.ask.text}"`);
+      // A chord or a note shown on the keys has number tiles with nothing under them until Check, since a name there would give the number.
+      if (entry.ask.form === 'shown' && document.querySelector('.tile small')) wrongs.push(`question ${at + 1} shows its keys, and a tile has a name under its number before Check`);
       const wrongAt = entry.back ? null : (misses.get(entry.slot) ?? null);
       if (wrongAt !== null) queue.push({ ...entry, back: true });
       else rights += 1;

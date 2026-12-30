@@ -1,5 +1,5 @@
 /**
- * Sections 4 to 12, which nobody has written yet. The course lists them and the songbook
+ * Sections 5 to 12, which nobody has written yet. The course lists them and the songbook
  * keeps a slot for each. `shape` is a line of the section's tune as a ridge of eight stops,
  * every one a public domain melody. The tune's name is a surprise the learner earns, so it
  * goes on no screen before then. No saved progress names a planned section, so any of this
@@ -8,8 +8,6 @@
 import type { PlannedSection } from '../../engine/course';
 
 export const PLANNED: readonly PlannedSection[] = [
-  // "Come, Thou Fount of Every Blessing", the tune Nettleton.
-  { id: '4', key: 'D', teaches: 'A third key, the same four chords', shape: [71, 69, 67, 67, 71, 74, 69, 69] },
   // Dvorak, Symphony No. 9, the Largo.
   { id: '5', key: 'C', teaches: 'The 2m and 3m chords', shape: [66, 69, 69, 66, 64, 62, 64, 66] },
   // "Go Down, Moses".

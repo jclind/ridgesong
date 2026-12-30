@@ -1,0 +1,27 @@
+{
+  "state": "warmed-up",
+  "course": "theory",
+  "now": 1797105600000,
+  "timeZone": "America/New_York",
+  "today": "2026-12-12",
+  "text": "rs1.vZQ9a8MwEIb_y80x2LIVx1q7pEunbiGDa1-xaSy5-nAIwf-9pzS0pKVYpsEggfRK9_HcCZ1hQG1aJUEkK6iU0wYNiDPYBpU--RUOKC1pOxJPPYIAY0ttYQXaSX_hrZU1qcdSd64nufU7g1gLL2EduV6wmK2jhNEQZBUlMK7g3aGxFPrT98VqSMQreduqDsUD3bmVn5QlWbCbA1l2eD1IKXjVqLbyCDtIaMtoejmD_R_eOIz7yZy9q7qkcsC3SFJpqWx5kScx5wWL49jHuBaplOaI-n5VevxdH98wrbGiLKx2OOmTBVCky1F8tXMuRxrAkS3D8fP1zeLIAjj44v3gszl4AMd6GY7L1_TsJIpG2ajSypjoxdEXM5dpHcCUL_fG7oGUByBtbpGQCP7No9G4AwWhdLv-gBbraeNNQK6Fz3U_juMH",
+  "earned": {
+    "lessons": [],
+    "cards": [],
+    "mastered": [],
+    "streak": {
+      "current": 0,
+      "best": 0,
+      "freezes": 2,
+      "coveredDays": []
+    },
+    "answered": [
+      "v1:findHome:C",
+      "v1:findNote:C:2",
+      "v1:findNote:C:5",
+      "v1:nameNote:C:3",
+      "v1:nameTune:hot-cross-buns",
+      "v1:startTune:hot-cross-buns"
+    ]
+  }
+}

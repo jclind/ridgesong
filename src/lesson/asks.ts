@@ -226,9 +226,9 @@ function inKey(tune: CardTune, from: Key, to: Key): CardTune {
  */
 function askedTune(question: TuneChordQuestion, section: SectionSpec | undefined, course: CourseSpec | undefined): { readonly title: string; readonly tune: CardTune } {
   const owner = [section, ...(course?.sections ?? [])].find((one) => one?.tune.id === question.tune);
-  if (owner) return { title: owner.tune.title, tune: inKey(wholeTune(owner), owner.key, question.key) };
+  if (owner) return { title: owner.tune.title, tune: inKey(wholeTune(owner, question.second), owner.key, question.key) };
   const extra = course?.tunes?.find((one) => one.id === question.tune);
-  if (extra) return { title: extra.title, tune: inKey(lessonTune(extra, TUNES[question.tune]), extra.key, question.key) };
+  if (extra) return { title: extra.title, tune: inKey(lessonTune(extra, TUNES[question.tune], question.second), extra.key, question.key) };
   const first = course?.warmup?.tune;
   if (first?.id !== question.tune || !first.chords) throw new Error(`No tune to ask ${question.id} about`);
   return { title: first.title, tune: inKey({ notes: first.notes.map(([midi, beats]) => [midi + OVER_CHORDS, beats] as const), beat: first.beat, chords: first.chords }, first.key, question.key) };

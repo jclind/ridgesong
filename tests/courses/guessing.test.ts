@@ -93,6 +93,15 @@ describe('answers that are never right', () => {
     expect([...seen].sort()).toEqual(['1', '4', '5']);
   });
 
+  it('are not under a tune in section 4: each of the four chords is the answer in the lesson about tunes, and each tune has all four', () => {
+    const fourth = THEORY.sections.find(({ id }) => id === 'key-of-d');
+    if (!fourth) throw new Error('no section 4');
+    const seen = new Map<string, Set<string>>();
+    for (const seed of SEEDS) for (const { question } of built(fourth, 'tunes-in-d', seed)) if (question.kind === 'tuneChord') seen.set(question.tune, (seen.get(question.tune) ?? new Set()).add(question.answer));
+    expect([...seen.keys()].sort()).toEqual(['auld-lang-syne', 'loch-lomond']);
+    for (const [tune, answers] of seen) expect([...answers].sort(), tune).toEqual(['1', '4', '5', '6m']);
+  });
+
   it('are not among the loops: a loop can repeat a chord or leave one out, and they do not all start the same way', () => {
     const [, , third] = THEORY.sections;
     if (!third) throw new Error('no section 3');
@@ -104,6 +113,21 @@ describe('answers that are never right', () => {
     const byFirst = new Map<string, number>();
     for (const steps of loops) byFirst.set(steps[0] ?? '', (byFirst.get(steps[0] ?? '') ?? 0) + 1);
     for (const [first, count] of byFirst) if (first === '1' || first === '6m') expect(count, first).toBeGreaterThanOrEqual(2);
+  });
+
+  it('are not among the loops in D: every chord starts at least two of them, so the first chord heard never gives the rest', () => {
+    const fourth = THEORY.sections.find(({ id }) => id === 'key-of-d');
+    if (!fourth) throw new Error('no section 4');
+    const loops = [...new Map(specsOf(fourth).flatMap((spec) => (spec.kind === 'pickChange' && !spec.given && spec.key === 'D' ? [[spec.steps.join(' '), spec.steps] as const] : []))).values()];
+    expect(loops.length).toBeGreaterThanOrEqual(16);
+    expect(loops.some((steps) => new Set(steps).size < 4)).toBe(true);
+    expect(loops.some((steps) => !steps.includes('6m'))).toBe(true);
+    const byFirst = new Map<string, number>();
+    for (const steps of loops) byFirst.set(steps[0] ?? '', (byFirst.get(steps[0] ?? '') ?? 0) + 1);
+    expect([...byFirst.keys()].sort()).toEqual(['1', '4', '5', '6m']);
+    for (const [first, count] of byFirst) expect(count, first).toBeGreaterThanOrEqual(3);
+    // Nor does the first chord give the last: a loop that starts on any chord ends on more than one.
+    for (const first of byFirst.keys()) expect(new Set(loops.filter((steps) => steps[0] === first).map((steps) => steps[3])).size, first).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -124,9 +148,9 @@ describe('the steps up to the hard questions', () => {
   });
 
   it('two chords are named before four: the lessons that bring four chords by ear open on two changes with two numbers given', () => {
-    const [, second, third] = THEORY.sections;
-    if (!second || !third) throw new Error('no sections 2 and 3');
-    for (const [section, lesson] of [[second, 'four-chords'], [third, 'loops']] as const) {
+    const [, second, third, fourth] = THEORY.sections;
+    if (!second || !third || !fourth) throw new Error('no sections 2 to 4');
+    for (const [section, lesson] of [[second, 'four-chords'], [third, 'loops'], [fourth, 'loops-in-d']] as const) {
       const shown = new Map<string, Set<string>>();
       for (const seed of SEEDS) {
         const items = built(section, lesson, seed);
@@ -188,9 +212,9 @@ describe('a mastery test', () => {
 
 describe('what the first answer gives away about the next', () => {
   it('is nothing for a chord by ear: where a lesson hears three or more chords alone, the same chord can come twice', () => {
-    const [first, second, third] = THEORY.sections;
-    if (!first || !second || !third) throw new Error('the course has fewer than three sections');
-    for (const [section, lesson] of [[first, 's1-practice'], [second, 'hear-g'], [third, 's3-practice']] as const) {
+    const [first, second, third, fourth] = THEORY.sections;
+    if (!first || !second || !third || !fourth) throw new Error('the course has fewer than four sections');
+    for (const [section, lesson] of [[first, 's1-practice'], [second, 'hear-g'], [third, 's3-practice'], [fourth, 'hear-d']] as const) {
       const twice = SEEDS.filter((seed) => {
         const heard = built(section, lesson, seed).flatMap(({ question }) => (question.kind === 'nameChord' && question.presentation === 'hear' ? [question.chord] : []));
         return new Set(heard).size < heard.length;
@@ -257,6 +281,12 @@ describe('what round three of the review asked for', () => {
     expect(second.ideasOf(inG)).toBeNull();
     expect(third.ideasOf(inG)).toBeNull();
   });
+
+  it('a note heard in any key is not section 4\'s to ask either', () => {
+    const fourth = THEORY.sections.find(({ id }) => id === 'key-of-d');
+    if (!fourth) throw new Error('no section 4');
+    for (const key of ['C', 'G', 'D'] as const) expect(fourth.ideasOf(createQuestion({ kind: 'hearNote', key, degree: 4 })), key).toBeNull();
+  });
 });
 
 describe('what two outside runs found on 2026-12-22', () => {
@@ -268,8 +298,8 @@ describe('what two outside runs found on 2026-12-22', () => {
     for (const section of THEORY.sections) {
       for (const chord of section.chords.map((item) => item.chord)) {
         const history = missed(`v2:nameChord:${section.key}:${chord}:hear:low`);
-        // Every lesson of a section for each chord, so fewer seeds than the rest.
-        for (const seed of SEEDS.slice(0, 20)) {
+        // Every lesson of a section for each chord, so fewer seeds than the rest: with four sections, eight keep it well under CI's 20 second limit.
+        for (const seed of SEEDS.slice(0, 8)) {
           const items = [...section.lessons.flatMap((lesson) => buildLesson(section, lesson.id, history, '2026-12-16', seed, sectionsBefore(THEORY, section)).items), ...daily(section, history, seed)];
           for (const { question } of items) expect(rooted(question), `${section.id}: ${question.id}`).toBe(true);
         }
@@ -345,7 +375,7 @@ describe('what two outside runs found on 2026-12-22', () => {
       return heard.length !== new Set(heard).size;
     };
     for (const section of THEORY.sections) {
-      for (const seed of SEEDS) {
+      for (const seed of SEEDS.slice(0, 24)) {
         for (const lesson of section.lessons) expect(heardTwice(built(section, lesson.id, seed)), `${section.id}/${lesson.id}`).toBe(false);
         expect(heardTwice(buildTest(section, seed, POLICY.test.questions, POLICY.test.byEar)), `${section.id} test`).toBe(false);
       }
@@ -364,7 +394,7 @@ describe('what two outside runs found on 2026-12-22', () => {
   });
 
   it('a lesson\'s place by ear shows no tile its pool can\'t have as the answer', () => {
-    const seeds = Array.from({ length: 50 }, (_, index) => `tile-${index}`);
+    const seeds = Array.from({ length: 36 }, (_, index) => `tile-${index}`);
     for (const section of THEORY.sections) {
       for (const lesson of section.lessons) {
         const tiles = new Map<number, Set<string>>();

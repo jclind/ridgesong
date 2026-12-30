@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
-import { SECTION_2, SECTION_3 } from '../../src/courses/theory';
+import { SECTION_2, SECTION_3, SECTION_4 } from '../../src/courses/theory';
 import { buildLesson, isGuided, isListening, sectionsBefore } from '../../src/engine';
 import type { LessonItem, SectionSpec } from '../../src/engine';
 import { stopBeats } from '../../src/engine/tunes';
@@ -11,7 +11,7 @@ const kinds = (items: readonly LessonItem[]) => items.map(({ question }) => ques
 
 describe('sections 2 and 3 as data', () => {
   it('are in the theory course after section 1, each with its lessons in order', () => {
-    expect(THEORY.sections.slice(1)).toEqual([SECTION_2, SECTION_3]);
+    expect(THEORY.sections.slice(1, 3)).toEqual([SECTION_2, SECTION_3]);
     expect(SECTION_2.lessons.map((lesson) => lesson.id)).toEqual(['hear-g', 'spell-g', 'move-a-chart', 'four-chords', 's2-practice', 'four-chords-in-g', 'tune-you-earned', 's2-checkpoint']);
     expect(SECTION_3.lessons.map((lesson) => lesson.id)).toEqual(['six-minor', 'six-minor-in-g', 'loops', 'which-is-home', 's3-practice', 'loops-in-g', 'under-a-tune', 's3-checkpoint']);
     for (const section of [SECTION_2, SECTION_3]) {
@@ -144,14 +144,16 @@ describe('sections 2 and 3 as data', () => {
     expect([...asked]).toEqual(['loch-lomond']);
   });
 
-  it('light the stops of each ridge on a steady beat as the tune plays, two beats apart after a pickup note', () => {
-    for (const section of [SECTION_2, SECTION_3]) {
+  it('light the stops of each ridge on a steady beat as the tune plays: two beats apart after a pickup note, and one beat apart in section 4\'s tune of three beats a bar', () => {
+    for (const [section, apart] of [[SECTION_2, 2], [SECTION_3, 2], [SECTION_4, 1]] as const) {
       const starts = stopBeats(section.tune);
       const at = (section.ridge ?? []).map((stop) => starts[stop] ?? -1);
       const gaps = at.slice(1).map((beat, index) => beat - (at[index] ?? 0));
       expect(at).toHaveLength(8);
-      expect(gaps.slice(1).every((gap) => gap === 2), `${section.id} ${gaps.join(' ')}`).toBe(true);
-      expect([1, 2]).toContain(gaps[0]);
+      expect(gaps.slice(1).every((gap) => gap === apart), `${section.id} ${gaps.join(' ')}`).toBe(true);
+      // The first stop is the tune's first note, a pickup or not, so the first gap is no longer than the rest.
+      expect(at[0]).toBe(0);
+      expect(gaps[0] === apart || gaps[0] === 1, `${section.id} ${gaps.join(' ')}`).toBe(true);
     }
   });
 });
