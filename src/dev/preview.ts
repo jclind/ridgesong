@@ -28,7 +28,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: 'Home after the first visit', state: 'warmed-up', word: 'first-home', arrives: true },
   { label: 'Home, Start', state: 'warmed-up' },
   { label: 'Home, Continue', state: 'lesson-3-next' },
-  { label: 'Home, Resume', state: 'lesson-3-open' },
+  { label: 'Lesson 3, four answered', state: 'lesson-3-open', opens: 'lesson' },
   { label: 'Home, Keep going', state: 'lesson-3-done' },
   { label: 'Streak page', state: 'lesson-3-done', word: 'streak-page', arrives: true, opens: 'streak' },
   { label: 'Stats page, then home', state: 'lesson-3-done', word: 'stats-home', opens: 'stats' },

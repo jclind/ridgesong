@@ -116,7 +116,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     const read = (): View => {
       return { today: ctx.store.today(), up: nextUp(ctx.store.events(course.id), course), streak: streakNow(ctx, course) };
     };
-    const keyOf = ({ today, up, streak }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson?.id, up.waitingFor, up.partway, streak]);
+    const keyOf = ({ today, up, streak }: View) => JSON.stringify([today, up.section.id, [...up.done].sort(), up.stop, up.lesson?.id, up.waitingFor, streak]);
     const stopOf = (view: View, lesson: string) => view.up.section.lessons.findIndex((item) => item.id === lesson);
     const litIn = (view: View) => new Set([...view.up.done].map((id) => stopOf(view, id)));
     const find = <T extends Element>(selector: string): T | null => el.querySelector<T>(selector);
@@ -266,7 +266,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     function finishedView(view: View, section: SectionSpec): View {
       const lesson = section.lessons.at(-1);
       if (!lesson) throw new Error(`section ${section.id} has no lesson`);
-      return { ...view, up: { section, done: new Set(section.lessons.map(({ id }) => id)), stop: null, lesson, number: section.lessons.length, waitingFor: null, partway: false, route: { name: 'lesson' } } };
+      return { ...view, up: { section, done: new Set(section.lessons.map(({ id }) => id)), stop: null, lesson, number: section.lessons.length, waitingFor: null, route: { name: 'lesson' } } };
     }
     /** What a card says next can't be reached until it shows. */
     function hideNext(card: HTMLElement, hidden: boolean) {

@@ -18,7 +18,7 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `warmed-up` | Warm-up finished today. Lesson 1 next, no streak. |
 | `lesson-3-next` | Two lessons, on the two days before today. Streak 2, today open. |
 | `lesson-3-done` | Three lessons, the third today. Streak 3, today kept. |
-| `lesson-3-open` | The third lesson left today after four questions. Home's button says Resume. |
+| `lesson-3-open` | The third lesson left today after four questions. Home's button says Continue, and starts it over. |
 | `lesson-2-next`, `lesson-4-next`, `lesson-6-next`, `lesson-7-next` | That lesson of section 1 is next, every lesson before it done, one a day. Today open. |
 | `checkpoint-next` | Every lesson done, the last one yesterday. |
 | `checkpoint-last` | On the checkpoint's tenth question, eight right. |

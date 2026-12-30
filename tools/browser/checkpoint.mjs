@@ -116,34 +116,32 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
     ];
   });
 
-  await check('a lesson and a try left partway: home says Resume, and it goes back to the question it was on', async () => {
+  await check('a lesson left by the X starts over from home, and a try left open in a closed tab does too', async () => {
     const found = [];
-    for (const [state, answered] of [['lesson-3-open', 4], ['checkpoint-last', 9]]) {
+    for (const [state, words] of [['lesson-3-open', 'Continue'], ['checkpoint-last', 'Take the checkpoint']]) {
       await open(state);
-      const words = await text('#start');
       const { run } = (await me.events()).filter((event) => event.type === 'start').at(-1);
+      const said = await text('#start');
       await me.press('#start');
-      await until(() => me.has('.foil60'), 'the question');
-      await sleep(400);
-      const back = (await hash()).includes(`run=${encodeURIComponent(run.id)}`);
-      const ask = await me.now();
-      const tried = (await me.events()).filter((event) => event.type === 'answer' && event.run.id === run.id);
-      found.push([words, back, tried.length === answered && !tried.some((event) => event.questionId === ask.id)].join());
-      if (state !== 'lesson-3-open') continue;
-      // One more answer, and the X: home still says Resume, and the answer counts.
-      await me.answer(true);
+      await until(() => me.has('.ltop #close'), 'the lesson');
       await sleep(700);
-      await me.goOn(ask);
-      await sleep(600);
+      if (await me.has('.newidea')) {
+        await me.press('#go');
+        await sleep(700);
+      }
+      const began = await bar();
+      const fresh = !(await hash()).includes(encodeURIComponent(run.id));
+      await me.goOn(await me.answer(true));
+      await sleep(700);
       await me.press('.ltop .round');
+      await until(() => me.has('.leaving #leave'), 'the sheet');
+      await sleep(700);
+      await me.press('#leave');
       await until(() => me.has('#start'), 'home');
       await sleep(600);
-      const again = await text('#start');
-      await me.press('#start');
-      await until(() => me.has('.foil60'), 'the question again');
-      found.push([again, (await hash()).includes(`run=${encodeURIComponent(run.id)}`), (await me.events()).filter((event) => event.type === 'answer' && event.run.id === run.id).length].join());
+      found.push([said === words, fresh, began, (await text('#start')) === words, await hash()].join());
     }
-    return [[same(found, ['Resume,true,true', 'Resume,true,5', 'Resume,true,true']), 'resumed', found]];
+    return [[same(found, ['true,true,10,true,#/', 'true,true,10,true,#/']), 'started over', found]];
   });
 
   await check('a chord that is right for the key just played in gets no second try in a checkpoint', async () => {

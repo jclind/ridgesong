@@ -82,12 +82,12 @@ describe('the seeded states', () => {
     expect(seeded.events[seeded.events.length - 1]?.day).toBe(TODAY);
   });
 
-  it('lesson-3-open: the third lesson is four questions in, and picks up at the fifth', async () => {
+  it('lesson-3-open: the third lesson is four questions in, and its own address picks up at the fifth', async () => {
     const seeded = await make('lesson-3-open');
     expect(streak(seeded)).toMatchObject({ current: 2, todayDone: false });
     const up = nextUp(seeded.events, THEORY);
-    expect(up).toMatchObject({ partway: true, lesson: { id: lessons[2]?.id } });
-    const opened = openRun(seeded.events, SECTION_1, lessons[2]?.id ?? '', up.route.params?.run ?? '', seeded.today);
+    expect(up).toMatchObject({ lesson: { id: lessons[2]?.id } });
+    const opened = openRun(seeded.events, SECTION_1, lessons[2]?.id ?? '', seeded.events.at(-1)?.run.id ?? '', seeded.today);
     expect(opened).toMatchObject({ toSave: null, started: true, ended: false });
     expect([opened.items.length, opened.answers.size]).toEqual([10, 4]);
   });

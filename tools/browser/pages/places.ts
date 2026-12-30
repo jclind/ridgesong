@@ -288,21 +288,20 @@ window.provePlaces = async () => {
     const cases = [
       ['warmed-up', 'Complete your streak'],
       ['lesson-3-next', 'Continue'],
-      ['lesson-3-open', 'Resume'],
+      ['lesson-3-open', 'Continue'],
       ['lesson-3-done', 'Keep going'],
       ['checkpoint-next', 'Take the checkpoint'],
-      ['checkpoint-last', 'Resume'],
+      ['checkpoint-last', 'Take the checkpoint'],
       ['checkpoint-failed', 'Take the checkpoint'],
     ] as const;
     for (const [state, words] of cases) {
-      const { shell, store } = await open(state);
+      const { shell } = await open(state);
       const button = () => [find('#start')?.textContent, find('#start')?.getAttribute('href')].join(' ');
       const home = button();
       shell.nav.go({ name: 'course' });
       const course = button();
-      const run = store.events(THEORY.id).filter((event) => event.type === 'start').at(-1)?.run.id ?? '';
-      const lands = words === 'Resume' ? `run=${encodeURIComponent(run)}` : '#/lesson';
-      wrong.push(is(home === course && home.startsWith(`${words} `) && home.includes(lands), state, [home, course]));
+      // The address names no run, so one that was left is not gone back to.
+      wrong.push(is(home === course && home === `${words} #/lesson`, state, [home, course]));
       shell.stop();
     }
     const { shell } = await open('section-done');
@@ -313,7 +312,7 @@ window.provePlaces = async () => {
     return wrong;
   });
 
-  await check('a lesson left in another tab turns the button to Resume on home and the course, and a finished one turns it on', async () => {
+  await check('a lesson left in another tab changes nothing on home or the course, and a finished one turns the button on', async () => {
     const wrong: (string | false)[] = [];
     for (const hash of ['#/', '#/course']) {
       const { shell, store } = await open('lesson-3-next', { hash });
@@ -323,7 +322,7 @@ window.provePlaces = async () => {
       says.push(find('#start')?.textContent);
       store.record(THEORY.id, { type: 'end', run, result: 'completed' });
       says.push(find('#start')?.textContent);
-      wrong.push(is(says.join() === 'Continue,Resume,Keep going', hash, says));
+      wrong.push(is(says.join() === 'Continue,Continue,Keep going', hash, says));
       shell.stop();
     }
     return wrong;
@@ -404,7 +403,7 @@ window.provePlaces = async () => {
     return wrong;
   });
 
-  await check("a face-down card's button goes to the next lesson, or back to the one left partway, also one begun in another tab", async () => {
+  await check("a face-down card's button goes to the next lesson, and starts it over when one was begun in another tab", async () => {
     const wrong: (string | false)[] = [];
     const { shell, store } = await open('lesson-3-next', { hash: '#/songbook' });
     tap('#slot-1');
@@ -413,10 +412,10 @@ window.provePlaces = async () => {
     const run = { kind: 'lesson', id: 'begun elsewhere', section: 'three-chords', lesson: 'four-chord' } as const;
     void store.record(THEORY.id, { type: 'start', run, questions: [{ id: 'v1:x' }] });
     void store.record(THEORY.id, { type: 'answer', run, questionId: 'v1:x', correct: true });
-    const after = find('#way')?.getAttribute('href') ?? '';
-    wrong.push(is(before === '#/lesson' && /run=begun/.test(after) && document.activeElement?.id === 'way', 'the link', [before, after, document.activeElement?.id]));
+    const after = find('#way')?.getAttribute('href');
+    wrong.push(is(before === '#/lesson' && after === '#/lesson' && document.activeElement?.id === 'way', 'the link', [before, after, document.activeElement?.id]));
     await follow('#way');
-    wrong.push(is(at().startsWith('lesson #/lesson?'), 'it went to', at()));
+    wrong.push(is(at() === 'lesson #/lesson', 'it went to', at()));
     shell.stop();
     return wrong;
   });

@@ -10,7 +10,7 @@ const at = (i: number): NextUp => {
   const section = course.sections[i];
   const lesson = section?.lessons[0];
   if (!section || !lesson) throw new Error(`no section ${i}`);
-  return { section, done: new Set(), stop: 0, lesson, number: 1, waitingFor: null, partway: false, route: { name: 'lesson' } };
+  return { section, done: new Set(), stop: 0, lesson, number: 1, waitingFor: null, route: { name: 'lesson' } };
 };
 const peaks = peaksOf(course, at(1));
 const pieces = piecesOf(peaks.map(({ notes }) => notes));
