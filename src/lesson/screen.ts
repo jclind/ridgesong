@@ -134,8 +134,6 @@ const TEACH_BEAT = 0.6;
 /** Seconds from the tap that starts a line in time to its first click, and from the last note played to its answer. */
 const COUNT_AFTER = 0.35;
 const TAKE_AFTER = 0.6;
-/** A key this many ms before the first beat is the first note, come early. One before that was only being tried. */
-const EARLY = 300;
 /** How the tune of a tune question is played, in seconds. */
 const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
@@ -974,8 +972,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     clock.after(KEY_LIT, () => key?.classList.remove('on'));
     if (st.from === undefined) return;
     const at = clock.elapsed() - st.from;
-    // A key tried while the clicks count in only sounds.
-    if (at < -EARLY) return;
+    // A key up to half a beat before the first note is that note come early. One before that was tried while the clicks count in, and only sounds.
+    if (at < -Q.beat * 500) return;
     const taps = (st.taps ??= []);
     taps.push({ midi: m, at });
     if (!atEnd(Q)) return;
