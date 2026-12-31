@@ -617,7 +617,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
       [turned.join() === 'Ode to Joy,3', 'turned', turned],
       [then === THIRD, 'home', then],
       [course.join() === '2,The 6m chordLesson 1 of 8,true', 'the course', course],
-      [songbook.join() === '3 of 4 tunes,Ode to Joy', 'the songbook after', songbook],
+      [songbook.join() === '3 of 5 tunes,Ode to Joy', 'the songbook after', songbook],
     ];
   });
 
