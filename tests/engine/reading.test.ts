@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkReading, isReadingKind, lineMiss, READING_KINDS, readingById, readingFamily, readingMembers, readingQuestion, readingWords } from '../../src/engine/reading';
+import { landmarkLines, checkReading, isReadingKind, lineMiss, READING_KINDS, readingById, readingFamily, readingMembers, readingQuestion, readingWords } from '../../src/engine/reading';
 import { scoreFrom } from '../../src/engine/score';
 import type { Score } from '../../src/engine/score';
 
@@ -82,6 +82,13 @@ describe('review', () => {
     for (const family of ['line:step', 'time:skip:even:more', 'line:run:mixed', 'which:beats', 'rhythm:step', 'hear:1']) expect(readingMembers(family)).toBeNull();
     expect(readingFamily(readingQuestion({ kind: 'whichLine', scores: [a, b, c], plays: 1 }))).toBe('which:line');
     expect(readingFamily(readingQuestion({ kind: 'playInTime', score, bpm: 72 }))).toBe('time:step:mixed');
+  });
+
+  it('keeps lines of middle C and G alone in a family of their own, which comes back as another of them', () => {
+    const hop = landmarkLines().map((score) => readingQuestion({ kind: 'playLine', score }));
+    expect(hop).toHaveLength(6);
+    for (const question of hop) expect(readingFamily(question)).toBe('line:landmarks');
+    expect(readingMembers('line:landmarks')?.map(({ id }) => id)).toEqual(hop.map(({ id }) => id));
   });
 
   it('builds each family once, in range, with different questions that belong to it, and one bar where the notes are all alike', () => {

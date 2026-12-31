@@ -18,7 +18,7 @@ export interface SectionCardOptions {
   readonly section: SectionSpec;
   /** The section's place in the course, from 1. */
   readonly number: number;
-  /** Tunes in the songbook before this one. */
+  /** How many tunes were in the songbook before this one. */
   readonly before: number;
   /** True when the learner came straight from the last question. */
   readonly plays: boolean;

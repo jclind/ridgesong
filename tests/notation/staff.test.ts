@@ -49,6 +49,17 @@ describe('a note\'s shape', () => {
     expect(stems(drawn(line('G4w', '4-4')).svg)).toEqual([]);
   });
 
+  it('has a dot after it when it lasts half as long again, in a space even when the note is on a line', () => {
+    const dots = (score: Score) => [...drawn(score).svg.matchAll(/class="dotted" cx="([\d.]+)" cy="([\d.]+)"/g)].map(([, x, y]) => [Number(x), Number(y)] as const);
+    const { spots } = drawn(line('G4hd.A4q', '4-4'));
+    const [dot] = dots(line('G4hd.A4q', '4-4'));
+    expect(dot?.[0]).toBeGreaterThan(spots[0]?.x ?? Infinity);
+    expect(dot?.[0]).toBeLessThan(spots[1]?.left ?? 0);
+    expect((spots[0]?.y ?? 0) - (dot?.[1] ?? 0)).toBe(SPACE / 2);
+    expect(dots(line('G4h.A4h', '4-4'))).toEqual([]);
+    expect(dots(line('F4qd.E4e.rh', '4-4'))[0]?.[1]).toBe(drawn(line('F4qd.E4e.rh', '4-4')).spots[0]?.y);
+  });
+
   it('joins two eighths of one beat with a beam, and leaves one alone its flag', () => {
     const pair = drawn(line('A4e.G4e.F4q.E4h', '4-4')).svg;
     expect(pair.match(/class="stem"/g)).toHaveLength(3);

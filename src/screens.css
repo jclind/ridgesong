@@ -2143,7 +2143,7 @@ html[data-apple-logo] .logo99 { display: inline; }
 @media (max-width: 406px) { .range69:has(.courses101) { --lines69: 71px; } }
 /* On the course page they stand on a sheet that holds the list. */
 :where([data-screen="course"]) .courses101 { margin: 16px -8px 0; }
-:where([data-screen="course"]) .courses101 + .list { margin: 0 -8px; padding: 10px 20px 14px; border-radius: 0 0 24px 24px; background: var(--card); }
+:where([data-screen="course"]) .courses101 + .list { margin: 0 -8px; padding: 10px 20px 14px; border-radius: 0 0 24px 24px; background: var(--card); --muted: #5E5D56; }
 .courses101:has(button:first-child[aria-pressed="true"]) + .list { border-top-right-radius: 24px; }
 .courses101:has(button:last-child[aria-pressed="true"]) + .list { border-top-left-radius: 24px; }
 
@@ -2168,7 +2168,7 @@ html[data-apple-logo] .logo99 { display: inline; }
 .written101 + .stage, .rhythm101 + .stage { margin-top: 0; padding-top: 12px; }
 .slines path { stroke: var(--ink); stroke-width: 1; stroke-opacity: .62; fill: none; }
 .slines .endbar { stroke-width: calc(var(--sp) * .42); stroke-opacity: 1; }
-.sink path { fill: var(--ink); }
+.sink :is(path, circle) { fill: var(--ink); }
 .sink .ledger { stroke: var(--ink); stroke-width: 1.3; fill: none; }
 .sink .stem { stroke: var(--ink); stroke-width: calc(var(--sp) * .12); fill: none; }
 .chordname { font: 600 17px/1 Onest, sans-serif; fill: var(--ink); }
@@ -2214,7 +2214,7 @@ html[data-apple-logo] .logo99 { display: inline; }
 .lines101 .tile.fix .sink :is(.stem, .ledger) { fill: none; stroke: var(--paper); }
 /* A teaching screen whose parts go by words, which need the room. */
 .seg.words101 b { font-size: 17px; }
-.seg.words101 button > span { gap: 5px; margin-left: -8px; }
+.seg.words101 button > span { gap: 5px; margin-left: 0; }
 /* A teaching screen's staff stands over its keys. */
 #tstaff { margin-top: auto; }
 .teachkb.under101 { margin-top: 0; padding-top: 10px; }

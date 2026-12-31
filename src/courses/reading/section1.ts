@@ -14,7 +14,7 @@ import { isEven, widest, writeLines } from '../../engine/lines';
 import type { LineRules } from '../../engine/lines';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { seededRandom } from '../../engine/random';
-import { WALK, whichOf } from '../../engine/reading';
+import { WALK, landmarkLines, whichOf } from '../../engine/reading';
 import { scoreFrom, writtenNotes } from '../../engine/score';
 import type { Score } from '../../engine/score';
 import type { SectionTune } from '../../engine/course';
@@ -85,15 +85,18 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
 // ---- Pools. Each is a list of question specs a slot can draw from.
 
 const POOL = 60;
+/** The fewest notes in two bars to play. Three or four can be guessed too often. */
+const TWO_BARS = 5;
 const RANGE = { key: 'C', low: 'C4', high: 'G4' } as const;
 type Rules = Omit<LineRules, 'key' | 'low' | 'high'>;
 const write = (name: string, rules: Rules, count: number): readonly Score[] => writeLines({ ...RANGE, ...rules }, count, `reading:1:${name}`, [TUNE]);
 /** Lines to play, no two with the same notes: the keys are what is checked, so the same notes with other lengths would be one question asked twice. */
 function lines(name: string, rules: Rules): readonly Score[] {
   const seen = new Set<string>();
-  return write(name, rules, POOL * 4).filter((score) => {
-    const key = writtenNotes(score).map(({ midi }) => midi).join();
-    return !seen.has(key) && Boolean(seen.add(key));
+  return write(name, rules, POOL * 6).filter((score) => {
+    const notes = writtenNotes(score);
+    const key = notes.map(({ midi }) => midi).join();
+    return (rules.bars === 1 || notes.length >= TWO_BARS) && !seen.has(key) && Boolean(seen.add(key));
   }).slice(0, POOL);
 }
 /** Two lines of each rhythm, where there are two. One bar has six rhythms and two have thirty-six, and in a plain pool the ones with the most notes come most, since they can be drawn the most ways. */
@@ -119,7 +122,7 @@ function written(notes: string, meter: '4-4' | 'free' = 'free'): Score {
 }
 
 /** Lines of the two landmarks and nothing else, so the first lesson has lines too. */
-const HOPS = play(['C4q.G4q.C4q', 'G4q.C4q.G4q', 'C4q.C4q.G4q', 'G4q.G4q.C4q', 'C4q.G4q.G4q', 'G4q.C4q.C4q'].map((notes) => written(notes)));
+const HOPS = play(landmarkLines());
 /** Three notes, from one the learner knows by sight or from the F beside it. */
 const STEP_3 = play(lines('step-3', { meter: 'free', bars: 1, count: 3, lengths: ['q'], moves: [0, 1], needs: [1], starts: ['C4', 'F4', 'G4'] }));
 const STEP_4 = play(lines('step-4', { meter: 'free', bars: 1, count: 4, lengths: ['q'], moves: [0, 1] }));

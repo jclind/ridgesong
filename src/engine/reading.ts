@@ -143,13 +143,23 @@ export function checkReading(question: ReadingQuestion, given: unknown): boolean
   return answer.every((note, i) => given[i] === note);
 }
 
+/** The two notes a learner knows by sight before any other, which stand a leap apart. */
+const LANDMARKS = [60, 67];
+const HOPS = ['C4q.G4q.C4q', 'G4q.C4q.G4q', 'C4q.C4q.G4q', 'G4q.G4q.C4q', 'C4q.G4q.G4q', 'G4q.C4q.C4q'];
+/** Lines of the two landmarks and nothing else. Neither is read from the other, so they are a family of their own and no leap. */
+export const landmarkLines = (): readonly Score[] => HOPS.flatMap((notes) => scoreFrom(['treble', 'C', 'free', notes]) ?? []);
+const ofLandmarks = (score: Score) => score.bars.flat().every(({ midi }) => midi === null || LANDMARKS.includes(midi));
+
+const readAs = (score: Score) => `${widest(score)}:${isEven(score) ? 'even' : 'mixed'}`;
+
 export function readingFamily(question: ReadingQuestion): string | null {
   switch (question.kind) {
     case 'readNote':
     case 'playNote': return null;
     case 'whichLine': return 'which:line';
     case 'markRhythm': return 'rhythm:beats';
-    default: return `${question.kind === 'playLine' ? 'line' : 'time'}:${widest(question.score)}:${isEven(question.score) ? 'even' : 'mixed'}`;
+    case 'playLine': return ofLandmarks(question.score) ? 'line:landmarks' : `line:${readAs(question.score)}`;
+    case 'playInTime': return `time:${readAs(question.score)}`;
   }
 }
 
@@ -179,6 +189,11 @@ const MEMBERS = new Map<string, readonly ReadingQuestion[] | null>();
 export function readingMembers(family: string): readonly ReadingQuestion[] | null {
   const known = MEMBERS.get(family);
   if (known !== undefined) return known;
+  if (family === 'line:landmarks') {
+    const hops = landmarkLines().map((score) => readingQuestion({ kind: 'playLine', score }));
+    MEMBERS.set(family, hops);
+    return hops;
+  }
   if (!/^(?:(?:line|time):(step|skip|leap):(even|mixed)|which:line|rhythm:beats)$/.test(family)) return null;
   const [what, move, length] = family.split(':');
   const size = move === 'step' ? 1 : move === 'leap' ? 3 : 2;

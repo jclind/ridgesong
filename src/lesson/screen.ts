@@ -22,7 +22,7 @@ import { tryProgress } from '../core/storage';
 import { esc, round, stillness } from '../shell/parts';
 import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
-import { playTune } from '../cards/tune';
+import { onceHeard, playTune } from '../cards/tune';
 import { lineMiss } from '../engine/reading';
 import type { Score } from '../engine/score';
 import { markTake, timingWords } from '../engine/timing';
@@ -289,6 +289,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const key = event.target.closest('#kb [data-m]');
     const { ask } = entry();
     if (key && ask.form === 'staff') tapTake(ask, Number(key.getAttribute('data-m')));
+  }, { signal: ctx.signal });
+  // A call, or another app, stops the clicks and the page's timers with them. The line starts over and nothing is marked.
+  doc.addEventListener('visibilitychange', () => {
+    if (doc.hidden) dropTake();
   }, { signal: ctx.signal });
 
   // The screen is drawn again on every pick, so one listener on `el` routes each tap by what is under it.
@@ -849,19 +853,24 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // ---- A line played with the beat. A bar of clicks counts in, and the clicks go on under the line. The column moves with the beat, whatever is played.
   function startTake(Q: StaffAsk) {
     quiet();
+    st.line = Q.want.map(() => null);
+    st.taps = [];
+    st.at = 0;
+    delete st.from;
+    st.going = true;
+    question();
+    live.say(`${COUNTS[metered(Q) - 1] ?? metered(Q)} clicks, then play.`);
+    // Counted in only once the clicks can be heard. On a page that was just loaded, this tap is what starts the sound.
+    onceHeard({ sound, clock, later: (seconds, run) => later(run, seconds) }, () => countIn(Q));
+  }
+  function countIn(Q: StaffAsk) {
     const meter = metered(Q);
     const notes = played(Q.score);
     const beats = Q.score.bars.length * meter;
     const late = sound.latency();
     // The first beat of the line, in seconds from now, as it is asked for. It is heard `late` after that.
     const first = COUNT_AFTER + meter * Q.beat;
-    st.line = Q.want.map(() => null);
-    st.taps = [];
-    st.at = 0;
     st.from = clock.elapsed() + (first + late) * 1000;
-    st.going = true;
-    question();
-    live.say(`${COUNTS[meter - 1] ?? meter} clicks, then play.`);
     for (let k = 0; k < meter + beats; k++) {
       sound.cues.beat(k % meter === 0, COUNT_AFTER + k * Q.beat);
       later(() => el.querySelectorAll('.count101 b').forEach((one, i) => one.classList.toggle('on', i === k % meter)), COUNT_AFTER + late + k * Q.beat);
@@ -876,7 +885,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** A key went down while the line was under way. It counts from the moment it went down and not from when it came up, which a tap elsewhere waits for. */
   function tapTake(Q: StaffAsk, m: number) {
     note(m);
-    const at = clock.elapsed() - (st.from ?? 0);
+    if (st.from === undefined) return;
+    const at = clock.elapsed() - st.from;
     // A key tried while the clicks count in only sounds.
     if (at < -Q.beat * 500) return;
     const taps = (st.taps ??= []);
@@ -885,6 +895,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (place !== undefined) find(`.nt[data-at="${place}"]`)?.classList.add('done');
     const last = played(Q.score).at(-1)?.start ?? 0;
     if (taps.length >= Q.want.length && at >= last * Q.beat * 1000) later(() => endTake(Q, false), TAKE_AFTER);
+  }
+  /** Puts a line that is under way back to its start, with nothing counted: the learner went to leave, or the app went to the back. */
+  function dropTake() {
+    if (!st.going) return;
+    quiet();
+    st.going = false;
+    st.taps = [];
+    delete st.from;
+    question();
   }
   function endTake(Q: StaffAsk, whole: boolean) {
     if (!st.going || (!whole && (st.taps?.length ?? 0) < Q.want.length)) return;
@@ -942,6 +961,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       if (st.ok) return (st.take && timingWords(st.take)) || Q.right;
       return lineMiss(Q.score, st.line ?? []) || 'Every note was there, with one more.';
     }
+    // The right letter in another octave. Its name alone would say the learner had been right.
+    if (Q.form === 'staff' && !st.ok && letter(st.line?.[0] ?? -1) === letters(Q.want)) return `That's the other ${letters(Q.want)}. ${Q.right}`;
     if (Q.form !== 'keys') return st.ok ? Q.right : Q.wrong;
     const step = stepOf(Q);
     if (Q.steps.length === 1) return st.ok ? step.right : step.wrong;
@@ -1366,7 +1387,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The sheet stops what plays. A question closed before it was heard is heard after it.
     const asking = onQuestion && !st.checked;
     const unheard = asking && clock.elapsed() - askedAt < HEARD * 1000;
-    if (playing) {
+    if (st.going) dropTake();
+    else if (playing) {
       quiet();
       question();
     } else if (asking) quiet();

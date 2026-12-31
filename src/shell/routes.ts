@@ -32,11 +32,11 @@ export type EdgeRoute = { readonly name: 'edge'; readonly params?: { readonly to
 
 /**
  * A lesson. With no params it is the learner's next lesson. `run` names the sitting, so a
- * reload picks the same one back up. `streak` is a run that gave today its lesson and whose
+ * reload picks the same one back up. `course` is the course whose next lesson it is, in an app with more than one. `streak` is a run that gave today its lesson and whose
  * streak page has not been shown, carried along while a checkpoint is tried again. `sample` asks for a fixed sample lesson, which only a
  * build that is not production has.
  */
-export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly section?: string; readonly lesson?: string; readonly run?: string; readonly streak?: string; readonly sample?: string } };
+export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly course?: string; readonly section?: string; readonly lesson?: string; readonly run?: string; readonly streak?: string; readonly sample?: string } };
 /**
  * What a checkpoint ends in: the hill it climbed, or the mountain lighting up and the
  * section's card. `run` is the try. `streak` is a run whose streak page is still to come.
@@ -58,8 +58,8 @@ export type TestRoute = { readonly name: 'test'; readonly params?: { readonly se
 export type TestEndRoute = { readonly name: 'test-end'; readonly params?: { readonly run?: string; readonly streak?: string } };
 /** The practice lesson of a section's card. `run` names the sitting. */
 export type PracticeRoute = { readonly name: 'practice'; readonly params?: { readonly section?: string; readonly run?: string; readonly streak?: string } };
-/** The review, which home offers once the course has no lesson left. `run` names the sitting. */
-export type ReviewRoute = { readonly name: 'review'; readonly params?: { readonly run?: string } };
+/** The review, which home offers once the course has no lesson left. `run` names the sitting, and `course` is as a lesson's. */
+export type ReviewRoute = { readonly name: 'review'; readonly params?: { readonly run?: string; readonly course?: string } };
 /** The streak page, behind home's streak chip. */
 export type StreakRoute = { readonly name: 'streak' };
 /**

@@ -4,7 +4,7 @@
  */
 import type { TimeOfDay } from '../core/controller';
 import type { LessonId, ProgressEvent, RunId } from '../core/events';
-import { lessonNumber } from '../engine/course';
+import { coursesOf, lessonNumber } from '../engine/course';
 import type { CourseSpec, LessonSpec, SectionSpec } from '../engine/course';
 import { lessonsDone, nextLesson } from '../progress/path';
 import type { ReminderDay } from '../progress/reminder';
@@ -80,10 +80,12 @@ export function nextUp(events: readonly ProgressEvent[], course: CourseSpec): Ne
   const done = lessonsDone(events, section);
   const next = section.lessons.find((lesson) => !done.has(lesson.id)) ?? null;
   const stop = next ? section.lessons.indexOf(next) : null;
+  // With more than one course the way in names its own, so it leads there from a tab of its own too, where nothing else says which was open.
+  const own = coursesOf(course).length > 1 ? { params: { course: course.id } } : {};
   if (next) {
-    return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, route: { name: 'lesson' } };
+    return { section, done, stop, lesson: next, number: lessonNumber(section, next.id), waitingFor: null, route: { name: 'lesson', ...own } };
   }
-  return { section, done, stop, lesson: null, number: section.lessons.length, waitingFor: 'section', route: { name: 'review' } };
+  return { section, done, stop, lesson: null, number: section.lessons.length, waitingFor: 'section', route: { name: 'review', ...own } };
 }
 
 /**

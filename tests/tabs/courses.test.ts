@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent } from '../../src/core/events';
 import { COURSES, READING, SHELF, THEORY } from '../../src/courses';
-import { coursesOf, everyEvent, lastPlayed, slotOf } from '../../src/engine';
+import { coursesOf, everyEvent, lastPlayed } from '../../src/engine';
 import type { CourseSpec } from '../../src/engine';
 import { savedOf } from '../../src/offer/saved';
 import { lessonDays, streakOn, totalXp } from '../../src/progress';
@@ -101,13 +101,6 @@ describe('what the two courses share', () => {
       expect(slots.map(({ where }) => where)).toEqual(['', 'Theory section 1', 'Theory section 2', 'Theory section 3', '']);
       expect(earnedSlots(store, course, day(1)).map(({ title }) => title)).toEqual(['Hot Cross Buns', 'Mary Had a Little Lamb']);
     }
-  });
-
-  it('puts a section\'s card in the slot the songbook has for it', () => {
-    const store = logs([done.warmup(day(0)), ...all(chords, 0)], all(five, 1));
-    const titles = allSlots(store, THEORY, day(1)).map((slot) => (slot.kind === 'earned' ? slot.title : ''));
-    expect(titles[slotOf(THEORY, chords)]).toBe('Amazing Grace');
-    expect(titles[slotOf(READING, five)]).toBe('Mary Had a Little Lamb');
   });
 
   it('has no mastery test for a section that says it has none', () => {

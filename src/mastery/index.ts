@@ -72,10 +72,10 @@ function keptTheDay(events: readonly ProgressEvent[], run: RunId): boolean {
   return ended !== undefined && keepsTheDay(events.filter((event) => event.id !== ended.id), ended);
 }
 
-/** A section of the course with every lesson done, which is when its card can be mastered. */
+/** A section of the course with every lesson done, which is when its card can be mastered. A section with no test has nothing to take or to practice for. */
 function finishedSection(events: readonly ProgressEvent[], course: CourseSpec, id: string | undefined): SectionSpec | null {
   const section = course.sections.find((item) => item.id === id);
-  return section && lessonsDone(events, section).size === section.lessons.length ? section : null;
+  return section && section.test !== false && lessonsDone(events, section).size === section.lessons.length ? section : null;
 }
 
 /** Saves the result of a try today that its answers decided and that was closed before that was saved. */

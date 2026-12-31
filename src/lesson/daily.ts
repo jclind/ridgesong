@@ -35,14 +35,14 @@ export function reviewMount({ course, finished, report }: ReviewOptions): Mount<
   return (el, ctx) => {
     const log = () => ctx.store.events(course.id);
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
-    const { run: runId } = ctx.route.params ?? {};
+    const { run: runId, course: named } = ctx.route.params ?? {};
     if (!reviewOffered(log(), course.sections) || log().some((event) => event.type === 'end' && event.run.id === runId)) {
       go(HOME);
       return () => {};
     }
     // The run's ID goes in the address, so a reload picks this sitting back up.
     if (runId === undefined) {
-      go({ name: 'review', params: { run: newId() } });
+      go({ name: 'review', params: { run: newId(), ...(named === undefined ? {} : { course: named }) } });
       return () => {};
     }
     const run: Run = { kind: 'review', id: runId };

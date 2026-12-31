@@ -50,6 +50,9 @@ export interface StaffOptions {
 const r = (n: number) => Math.round(n * 10) / 10;
 const glyph = (name: GlyphName, x: number, y: number, space: number) => `<path transform="translate(${r(x)} ${r(y)}) scale(${space / 250})" d="${GLYPHS[name].d}"/>`;
 const wide = (name: GlyphName, space: number) => (GLYPHS[name].width / 250) * space;
+/** The dot that makes a note half as long again: three beats for a half, one and a half for a quarter. */
+const dotted = (beats: number) => beats === 3 || beats === 1.5;
+const dot = (x: number, y: number, space: number) => `<circle class="dotted" cx="${r(x)}" cy="${r(y)}" r="${r(space * 0.2)}"/>`;
 const headOf = (beats: number): GlyphName => (beats >= 4 ? 'whole' : beats >= 2 ? 'half' : 'black');
 /** Each rest, and the staff line it hangs on, counted down from the top one. */
 const restOf = (beats: number): readonly [GlyphName, number] => (beats >= 4 ? ['restWhole', 1] : beats >= 2 ? ['restHalf', 2] : beats >= 1 ? ['restQuarter', 2] : ['restEighth', 2]);
@@ -151,9 +154,12 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
         if (!note.pitch) {
           const [name, line] = restOf(beats);
           out += glyph(name, middle - wide(name, space) / 2, staffTop + line * space, space);
+          if (dotted(beats)) out += dot(middle + wide(name, space) / 2 + space * 0.45, staffTop + space * 1.5, space);
         } else {
           for (let s = 0; s >= step; s -= 2) out += `<path class="ledger" d="M${r(middle - headWide / 2 - space * 0.45)} ${r(staffBottom - ((s - 2) * space) / 2)}H${r(middle + headWide / 2 + space * 0.45)}"/>`;
           out += glyph(headOf(beats), middle - headWide / 2, y, space);
+          // A dot sits in a space, so a note on a line has its dot in the space over it.
+          if (dotted(beats)) out += dot(middle + headWide / 2 + space * 0.55, step % 2 === 0 ? y - space / 2 : y, space);
           const next = drawn[i + 1];
           const pair = beats === 0.5 && Number.isInteger(note.beat) && next?.note.beats === 0.5 && next.note.pitch ? next : undefined;
           const thin = space * 0.12;

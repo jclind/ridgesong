@@ -238,12 +238,6 @@ export function everyEvent(store: { events(course: string): readonly ProgressEve
   return courses.length === 1 ? store.events(course.id) : courses.flatMap(({ id }) => store.events(id));
 }
 
-/** A section's place in the songbook, counting from 0: a slot for the first visit's tune and one for every section, a course after another. */
-export function slotOf(course: CourseSpec, section: SectionSpec): number {
-  const held = ({ warmup, sections, planned }: CourseSpec) => (warmup ? 1 : 0) + sections.length + planned.length;
-  return (course.before ?? []).reduce((sum, one) => sum + held(one), course.warmup ? 1 : 0) + course.sections.indexOf(section);
-}
-
 /** Whether the app has a first visit, which one of its courses holds. */
 export const hasFirstVisit = (course: CourseSpec): boolean => coursesOf(course).some(({ warmup }) => warmup !== undefined);
 

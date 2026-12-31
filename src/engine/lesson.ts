@@ -366,9 +366,13 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
   const stands = (question: Question) => standing.get(reviewKey(question.id));
   const family = seededRandom(`${seed}:${section.id}:review:family`);
   /** Due first, then never met, then answered longest ago. Ties go to the one missed on more days. */
+  const played = new Map<string, LocalDate>();
+  for (const { questionId, day } of answers) if (day > (played.get(questionId) ?? '')) played.set(questionId, day);
   const bySeen = (a: Question, b: Question) => {
     const [x, y] = [stands(a), stands(b)];
-    const [seenX, seenY] = [x?.lastDay ?? '', y?.lastDay ?? ''];
+    // A written line goes by itself: one never played is new, however often its kind has come up.
+    const last = (question: Question, item: ReviewItem | undefined) => (isLine(question) ? played.get(question.id) : item?.lastDay) ?? '';
+    const [seenX, seenY] = [last(a, x), last(b, y)];
     return seenX < seenY ? -1 : seenX > seenY ? 1 : (y?.missDays ?? 0) - (x?.missDays ?? 0);
   };
   const isDue = (question: Question) => (stands(question)?.dueDay ?? '9') <= today;

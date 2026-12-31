@@ -91,6 +91,22 @@ describe('the first five notes', () => {
     expect(back[0]?.question.id).not.toBe(missed.id);
   });
 
+  it('brings back every kind of question it asks, the first lesson\'s lines among them', () => {
+    for (const [index, lesson] of section.lessons.slice(0, -2).entries()) for (const question of lessonPool(lesson)) {
+      if (question.kind === 'playInTime') continue;
+      const next = section.lessons.slice(index + 1).find((later) => later.slots.some((slot) => slot.yields) && later.reviews.some((idea) => section.ideasOf(question)?.includes(idea)));
+      // Telling lines apart is practiced in lessons of its own, and no place for a review holds it.
+      if (!next || question.kind === 'whichLine') continue;
+      const back = built(next.id, 'run', [{ questionId: question.id, correct: false, day: addDays(DAY, -1) }]).filter(({ review }) => review);
+      expect(back.length, `${question.id} in ${next.id}`).toBe(1);
+    }
+  });
+
+  it('fills a review of the day with lines never played', () => {
+    const lines = pool.filter(({ kind }) => kind === 'playLine').slice(0, 200).map(({ id }): ReviewAnswer => ({ questionId: id, correct: true, day: DAY }));
+    for (const seed of SEEDS.slice(0, 10)) for (const { question, review } of buildDailyReview(section, lines, DAY, seed).items) if (!review && question.kind === 'playLine') expect(lines.some(({ questionId }) => questionId === question.id), question.id).toBe(false);
+  });
+
   it('never reviews a line the learner has not been taught to read', () => {
     const everything = pool.map((question): ReviewAnswer => ({ questionId: question.id, correct: false, day: addDays(DAY, -1) }));
     for (const [index, lesson] of section.lessons.entries()) for (const seed of SEEDS.slice(0, 10)) for (const { question } of built(lesson.id, seed, everything)) expect(mayAsk(section, index + 1, question), `${lesson.id}: ${question.id}`).toBe(true);
@@ -145,7 +161,10 @@ describe('what a learner cannot do without reading', () => {
     const score = (questions: readonly Question[]) => Math.max(...Object.entries(BLIND).map(([name, answer]) => {
       const random = seededRandom(name);
       let right = 0;
-      for (let i = 0; i < 4000; i++) if (checkAnswer(oneOf(questions, random), answer(oneOf(questions, random), random))) right += 1;
+      for (let i = 0; i < 4000; i++) {
+        const question = oneOf(questions, random);
+        if (checkAnswer(question, answer(question, random))) right += 1;
+      }
       return right / 4000;
     }));
     const four = ofKind('playLine').filter((question) => question.answer.length === 4);

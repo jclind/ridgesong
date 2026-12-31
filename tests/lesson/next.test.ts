@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProgressEvent } from '../../src/core/events';
-import { THEORY } from '../../src/courses';
+import { READING, THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
 import { STAND_IN, withStandIn } from '../support/sample-section';
 import { movedOnFrom, nextUp, playLabel, reminderSays, startWords, timeOf, timeSaid } from '../../src/lesson/next';
@@ -76,19 +76,24 @@ describe("a lesson left partway, and what home's and the course's button says", 
     expect(says(log, ONE)).toEqual(['Start', 'Keep going']);
     const open = [...log, answer(left, day(11))];
     expect(says(open, ONE)).toEqual(['Start', 'Keep going']);
-    expect(nextUp(open, ONE).route).toEqual({ name: 'review' });
+    expect(nextUp(open, ONE).route).toEqual({ name: 'review', params: { course: 'theory' } });
     expect(playLabel(nextUp(open, ONE))).toBe('Start the review');
     // With another section to play, a lesson is next.
-    expect(nextUp(open, two).route).toEqual({ name: 'lesson' });
+    expect(nextUp(open, two).route).toEqual({ name: 'lesson', params: { course: 'theory' } });
   });
 
   it('a lesson or a checkpoint that was left starts over: the same words and place as before it was opened', () => {
     for (const [log, run] of [[first(2), runs.lesson(lessons[2], SECTION_1.id)], [[], runs.lesson(lessons[0], SECTION_1.id)], [first(7), runs.checkpoint(checkpoint, SECTION_1.id)]] as const) {
       const left = [...log, answer(run, day(1), false)];
       expect(says(left)).toEqual(says(log));
-      expect(nextUp(left, two).route).toEqual({ name: 'lesson' });
+      expect(nextUp(left, two).route).toEqual({ name: 'lesson', params: { course: 'theory' } });
       expect(playLabel(nextUp(left, two))).toBe(`Start lesson ${log.length + 1}`);
     }
+  });
+
+  it('names its course only in an app with more than one, so a link opened in a tab of its own leads to the same lesson', () => {
+    expect(nextUp([], READING).route).toEqual({ name: 'lesson', params: { course: 'reading' } });
+    expect(nextUp([], { id: 'alone', title: 'Alone', sections: THEORY.sections, planned: [] }).route).toEqual({ name: 'lesson' });
   });
 
   it('one that was finished or failed moves on, or is offered again', () => {
