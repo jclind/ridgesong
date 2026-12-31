@@ -9,7 +9,7 @@ import { chordByNumber } from './chords';
 import type { ChordNumber } from './chords';
 import { LESSON_LENGTH, LESSON_REVIEWS, delayOf, lessonNumber, lessonPool, mayAsk, sectionPool, taughtIn } from './course';
 import type { LessonSpec, SectionSpec } from './course';
-import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOnce, isGuided, isListening, isTested, questionById, reviewKey } from './questions';
+import { answerMode, createQuestion, familyMembers, heardAs, heardNotes, heardOnce, isGuided, isLine, isListening, isTested, questionById, reviewKey } from './questions';
 import type { Question } from './questions';
 import { pick, seededRandom, shuffled } from './random';
 import type { Random } from './random';
@@ -57,6 +57,9 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
     // A moved chart's tiles are the same chords by name, in the key it is moved to, in the order of their names: in the order of their numbers, the place of a tile would say its number.
     return question.kind === 'moveChart' ? numbers.map((chord) => chordByNumber(question.targetKey, chord as ChordNumber).name).sort() : numbers;
   }
+  // The three lines to hear are named in the order they are drawn, and a written note's tiles are the letters the section has taught.
+  if (question.kind === 'whichLine') return ['A', 'B', 'C'];
+  if (question.kind === 'readNote') return [...(section.noteTiles ?? [])];
   // A phrase has its two endings and no others.
   if (question.kind === 'findHomeChord') return [...question.endings];
   // A question the section names tiles for keeps them wherever it is asked.
@@ -140,8 +143,8 @@ function onceEach<Item extends { readonly question: Question }>(list: readonly I
 /** Whether a question may come back as a review. One that lets each answer be played first, or has no wrong answer, teaches and is done. */
 const asksAgain = (question: Question) => isTested(question) && !isGuided(question);
 
-/** A question about a note's number by sight: home, a note to tap, or a note to name. */
-const isNoteNumber = (question: Question) => question.kind === 'findHome' || question.kind === 'findNote' || question.kind === 'nameNote';
+/** A question about one note by sight: home, a note to tap, a note to name, or one written on a staff. */
+const isNoteNumber = (question: Question) => question.kind === 'readNote' || question.kind === 'playNote' || question.kind === 'findHome' || question.kind === 'findNote' || question.kind === 'nameNote';
 /** What a review is one of, where a lesson should take one of them before a second: a note's number, or a word of one tune. `null` for anything else. */
 const bunch = (question: Question) => (isNoteNumber(question) ? 'note' : question.kind === 'tuneChord' ? `tune:${question.tune}` : null);
 
@@ -270,7 +273,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const whole = lessonPool(lesson);
   // Due, met, and used all go by family, so a chord heard in one key or spacing counts as the same chord heard in another.
   const dueNow = new Map<string, ReviewItem>(reviewSchedule(answers, today).flatMap((entry) => (entry.dueDay <= today ? [[entry.family, entry] as const] : [])));
-  const met = new Set<string>(answers.map(({ questionId }) => reviewKey(questionId)));
+  const met = new Set<string>(answers.flatMap(({ questionId }) => [questionId, reviewKey(questionId)]));
   const familyOf = (question: Question) => reviewKey(question.id);
   /** The questions of a pool to draw from first. */
   const first = (pool: readonly Question[]) => {
@@ -278,7 +281,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
     if (pool.every(isListening)) return pool;
     // By sight, what is due comes first in a review lesson, once, and then a question never had.
     const ahead = lesson.review ? pool.filter((question) => dueNow.has(familyOf(question)) && !asked.has(familyOf(question))) : [];
-    const unmet = pool.filter((question) => !met.has(familyOf(question)));
+    const unmet = pool.filter((question) => !met.has(isLine(question) ? question.id : familyOf(question)));
     return ahead.length ? ahead : unmet.length ? unmet : pool;
   };
   /**
@@ -286,9 +289,9 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
    * and a note heard, so each can come again in another key, spacing, or octave, and the last
    * of three isn't known before it sounds. A change is heard once, whole or with places given,
    * and a change with a chord left out shows its screen once, so the answer to one isn't the
-   * answer to another. Everything else goes by family.
+   * answer to another. A written line is itself. Everything else goes by family.
    */
-  const useKey = (question: Question) => heardOnce(question) ?? (heardAs(question) ? question.id : familyOf(question));
+  const useKey = (question: Question) => heardOnce(question) ?? (heardAs(question) || isLine(question) ? question.id : familyOf(question));
   const uses = new Map<string, number>(reviews.map(({ question }) => [useKey(question), 1]));
   /** The families the lesson has asked from. */
   const asked = new Set<string>(reviews.map(({ question }) => familyOf(question)));
@@ -394,8 +397,8 @@ export function buildDailyReview(section: SectionSpec, answers: readonly ReviewA
 
   // A review asks again, so nothing that only teaches and nothing guided fills it.
   const pool = sectionPool(section).filter(asksAgain);
-  const back = new Set<string>([...chosen.keys()].map(reviewKey));
-  for (const question of shuffled(pool.filter(({ id }) => !back.has(reviewKey(id))), random).sort(bySeen)) {
+  const back = new Set<string>([...chosen.keys()].flatMap((id) => [id, reviewKey(id)]));
+  for (const question of shuffled(pool.filter((one) => !back.has(isLine(one) ? one.id : reviewKey(one.id))), random).sort(bySeen)) {
     if (chosen.size >= length) break;
     const once = heardOnce(question);
     if (once !== null && [...chosen.values()].some((entry) => heardOnce(entry.question) === once)) continue;

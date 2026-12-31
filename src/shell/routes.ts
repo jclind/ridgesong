@@ -5,9 +5,10 @@
 import { isNewId } from '../core/events';
 import type { Route } from '../core/controller';
 
-export type HomeRoute = { readonly name: 'home' };
-/** The course: every section, on one page. */
-export type CourseRoute = { readonly name: 'course' };
+/** Home, for the course that is open. `course` opens that one first. */
+export type HomeRoute = { readonly name: 'home'; readonly params?: { readonly course?: string } };
+/** The course: every section, on one page. `course` is as home's. */
+export type CourseRoute = { readonly name: 'course'; readonly params?: { readonly course?: string } };
 /** The songbook: a card for every tune. It opens on a section's card when `section` names one, and on the newest otherwise. */
 export type SongbookRoute = { readonly name: 'songbook'; readonly params?: { readonly section?: string } };
 export type CreditsRoute = { readonly name: 'credits' };
@@ -111,6 +112,7 @@ export function appRoute(route: Route, savedRunIds: readonly string[] = [], hasP
     return page ? { name: 'settings', params: { page } } : { name: 'settings' };
   }
   if (!isRouteName(route.name)) return HOME;
+  if (route.name === 'home' || route.name === 'course') return route.params?.['course'] === undefined ? { name: route.name } : { name: route.name, params: { course: route.params['course'] } };
   if (route.name === 'parts') return route.params ? { name: 'parts', params: route.params } : { name: 'parts' };
   if (route.name === 'edge') return route.params ? { name: 'edge', params: route.params } : { name: 'edge' };
   if (route.name === 'lesson') return route.params ? { name: 'lesson', params: route.params } : { name: 'lesson' };

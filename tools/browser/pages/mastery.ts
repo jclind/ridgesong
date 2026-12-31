@@ -13,7 +13,7 @@ import { STAND_IN, oneSection, withStandIn } from '../../../tests/support/sample
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { seed } from '../../../src/dev/seed';
-import { buildTest, questionById, skillOfQuestion } from '../../../src/engine';
+import { buildTest, isReading, questionById, skillOfQuestion } from '../../../src/engine';
 import type { CourseSpec, Skill } from '../../../src/engine';
 import { homeMount } from '../../../src/home';
 import type { Finished } from '../../../src/lesson/next';
@@ -74,7 +74,7 @@ window.proveMastery = async () => {
     const sound = (): Sound => ({
       wake: () => {}, awake: true, now: () => 1, hush: () => void (hushes += 1), latency: () => latency,
       note: (midi, options) => void notes.push({ midi, at: Math.round(clock.elapsed() + (options?.when ?? 0) * 1000), level: options?.level ?? 0 }),
-      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), beat: cue('beat'), question: cue('question'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name, timing) => void heard.push(`felt ${name} ${JSON.stringify(timing ?? null)}`), stop: () => {} };
     const [finished, tested] = [createHandoff<Finished>(), createHandoff<TestEnded>()];
@@ -131,6 +131,8 @@ window.proveMastery = async () => {
       const tile = all('.tile').find((one) => (one.dataset['a'] === question.answer) === right);
       tile?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
       press('.go12 #go');
+    } else if (isReading(question)) {
+      throw new Error('A mastery test has no written music');
     } else {
       const chords = question.kind === 'followChange' ? question.answer : question.kind === 'transposeChord' ? [question.sourceNotes, question.answer] : [question.answer];
       for (const [i, pitches] of chords.entries()) {

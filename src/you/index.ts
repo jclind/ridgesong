@@ -9,6 +9,7 @@ import type { Ctx, Mount } from '../core/controller';
 import type { Handoff } from '../core/handoff';
 import { typedName } from '../core/name';
 import { tryProgress } from '../core/storage';
+import { everyEvent } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf } from '../offer/saved';
@@ -16,6 +17,7 @@ import { ASK_NO, ASK_YES, LEAVING, LEAVING_FINISH, UNDELETED, askLine, askTitle,
 import type { Place } from '../offer/words';
 import { esc, pill, round } from '../shell/parts';
 import type { AppRoute, YouRoute } from '../shell/routes';
+import { earnedSlots } from '../songbook/slots';
 import { addTabs, keepFocus, streakNow, testWaiting, toFirstVisit, watchTab, youSays } from '../tabs';
 import { earnedCards, fitName, nameRow, progressBand } from './blocks';
 
@@ -114,8 +116,8 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       // The question answered, a learner who came here from the first visit goes back to it.
       if (asking && toFirstVisit(ctx, course)) return;
       asking = false;
-      const events = ctx.store.events(course.id);
-      const today = ctx.store.today();
+      const events = everyEvent(ctx.store, course);
+      const earned = earnedSlots(ctx.store, course, ctx.store.today());
       // What a sign-in said went wrong, or with nothing from one, that a delete didn't finish and left nobody signed in.
       const beside = failed ?? (state.status === 'signed-out' && state.undeleted ? UNDELETED : null);
       // The words a delete arrived with. The push already says a delete that didn't finish, so those are not said twice.
@@ -124,7 +126,7 @@ export function youMount({ course, build, contact, place = 'browser', said }: Yo
       // An account that is marked as being deleted, whose delete didn't finish. It can only be finished, and the box is the way to.
       const leaving = unfinished(state) ? `<div class="warn99" role="status"><p>${esc(LEAVING)}</p><div class="acts99"><button type="button" id="finish"${finishing ? ' disabled' : ''}>${esc(LEAVING_FINISH)}</button></div>${unfinishedSaid ? `<p class="said99" id="finish-said">${esc(unfinishedSaid)}</p>` : ''}</div>` : '';
       const problem = state.status === 'signed-in' && state.lasting ? `<div class="warn99" role="status"><p>${esc(problemLine(place))}</p><a id="report" href="${esc(reportHref(contact, state.lasting, build))}">Report it</a></div>` : '';
-      const under = `${note}${leaving}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ events, today, course, href: ctx.nav.href({ name: 'songbook' }) })}`;
+      const under = `${note}${leaving}${problem}${progressBand({ events, streak: streakNow(ctx, course), lessons: saved.lessons, streakHref: ctx.nav.href({ name: 'streak' }), courseHref: ctx.nav.href({ name: 'course' }) })}${push}${earnedCards({ earned, href: ctx.nav.href({ name: 'songbook' }) })}`;
       const page = `<header class="hdr60"><div class="bar60"><h1 class="title60">You</h1><div class="right60"></div></div></header><div class="you98">${nameRow(ctx.store.name(), editing)}<div class="under98">${under}</div></div>`;
       // While the name's field is open it is left as it is, with what is typed, the keyboard, and a letter half composed. What is under it is
       // still drawn, so a sign-in tapped meanwhile shows how it went. The row itself, the top row, and the tab bar wait for the field to close.

@@ -1,9 +1,10 @@
 /** What a learner has saved, in the three numbers they know it by. You, Settings, and the offer of an account all count it the same way. */
 import type { Ctx } from '../core/controller';
+import { coursesOf, everyEvent } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
-import { firstVisitOver, lessonsDone } from '../progress/path';
+import { lessonsDone } from '../progress/path';
 import { streakOn } from '../progress/streak';
-import { slotsOf } from '../songbook/slots';
+import { earnedSlots } from '../songbook/slots';
 
 export interface Saved {
   readonly lessons: number;
@@ -12,12 +13,9 @@ export interface Saved {
 }
 
 export function savedOf(ctx: Pick<Ctx, 'store'>, course: CourseSpec): Saved {
-  const events = ctx.store.events(course.id);
   const today = ctx.store.today();
-  const lessons = course.sections.reduce((sum, section) => sum + lessonsDone(events, section).size, 0);
-  // Before the first visit ends there is no card, though the songbook's list starts with its tune.
-  const cards = course.warmup && !firstVisitOver(events) ? 0 : slotsOf(events, course, today).filter((slot) => slot.kind === 'earned').length;
-  return { lessons, cards, streak: streakOn(events, today).current };
+  const lessons = coursesOf(course).reduce((all, { id, sections }) => sections.reduce((sum, section) => sum + lessonsDone(ctx.store.events(id), section).size, all), 0);
+  return { lessons, cards: earnedSlots(ctx.store, course, today).length, streak: streakOn(everyEvent(ctx.store, course), today).current };
 }
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;

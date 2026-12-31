@@ -13,7 +13,7 @@ import type { ChordNumber, Degree } from '../../engine/chords';
 import { DEGREES } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import { VOICINGS } from '../../engine/progressions';
-import { BASS_VOICINGS, NOTE_OCTAVES } from '../../engine/questions';
+import { BASS_VOICINGS, NOTE_OCTAVES, isReading } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 import { AMAZING_GRACE } from './amazing-grace';
@@ -48,6 +48,8 @@ const IDEAS: readonly IdeaSpec[] = [
 
 /** The ideas a question is about. A question outside section 1 gets `null`. */
 function ideasOf(question: Question): readonly IdeaId[] | null {
+  // Written music is the reading course's.
+  if (isReading(question)) return null;
   const known = (chord: string) => (THREE as readonly string[]).includes(chord);
   const chords = (steps: readonly string[]) => [...new Set(steps.map(chordIdea))];
   switch (question.kind) {

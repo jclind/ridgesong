@@ -11,7 +11,7 @@ import { WARMUP } from './warmup';
  */
 export const THEORY: CourseSpec = {
   id: 'theory',
-  title: 'Music theory',
+  title: 'Theory',
   warmup: WARMUP,
   sections: [SECTION_1, SECTION_2, SECTION_3],
   tunes: [SECTION_3_TUNE],

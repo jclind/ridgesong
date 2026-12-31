@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isQuestionId } from '../../src/core/question-id';
 import {
+  READING_KINDS, isReadingKind,
   ALL_KEYS, DEGREES, QUESTION_KINDS, TUNES, VOICINGS, answerMode, askableStops, cadence, checkAnswer, checkStep, chordUnder, createQuestion,
   diatonicChord, diatonicChords, identifyChord, isGuided, isListening, noteName, pitchClass, questionById, scale, skillOf, skillOfQuestion,
   spoken, stopBeats,
@@ -51,15 +52,16 @@ function rightAnswer(question: Question): string | string[] | number[] | number[
     case 'labels': return [...(question.answer as readonly string[])];
     case 'steps': return (question.answer as readonly (readonly number[])[]).map((chord) => chord.map((pc) => pc + 60).reverse());
     case 'tap': return (question.answer as readonly number[]).map((pc) => pc + 48).reverse();
+    case 'beats': return [...(question.answer as readonly string[])];
   }
 }
 
 describe('every question', () => {
   const pool = questions();
 
-  it('covers all fifteen kinds', () => {
-    expect(new Set(pool.map((question) => question.kind))).toEqual(new Set(QUESTION_KINDS));
-    expect(QUESTION_KINDS).toHaveLength(15);
+  it('covers all fifteen kinds of the theory course, and the reading course has the rest', () => {
+    expect(new Set(pool.map((question) => question.kind))).toEqual(new Set(QUESTION_KINDS.filter((kind) => !isReadingKind(kind))));
+    expect(QUESTION_KINDS).toHaveLength(15 + READING_KINDS.length);
   });
 
   it('has an ID of its own that the core layout accepts and that builds the same question again', () => {

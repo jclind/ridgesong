@@ -78,7 +78,7 @@ window.proveCheckpoint = async () => {
       cues: {
         right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'),
         climb: (steps, sign) => void heard.push(`climb ${steps.map((step) => step.toFixed(2)).join(' ')} sign ${sign.toFixed(2)}`),
-        lanterns: (_, still) => void heard.push(still ? 'lanterns, still' : 'lanterns'), question: cue('question'), times: CUE_TIMES,
+        lanterns: (_, still) => void heard.push(still ? 'lanterns, still' : 'lanterns'), beat: cue('beat'), question: cue('question'), times: CUE_TIMES,
       },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name, timing) => void heard.push(`felt ${name} ${JSON.stringify(timing ?? null)}`), stop: () => {} };

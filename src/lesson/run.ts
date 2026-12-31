@@ -9,6 +9,7 @@ import type { SectionSpec } from '../engine/course';
 import { buildLesson, FEWEST_CHOICES } from '../engine/lesson';
 import type { LessonItem } from '../engine/lesson';
 import { DEGREES, diatonicChords } from '../engine/chords';
+import { LETTERS } from '../engine/pitch';
 import { answerMode, questionById } from '../engine/questions';
 import { inputsForRun } from '../engine/review';
 import { eventsForReview } from '../progress/checkpoint';
@@ -47,6 +48,7 @@ function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
         : question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass'
           ? DEGREES.map(String)
           : question.kind === 'findHomeChord' ? question.endings
+            : question.kind === 'whichLine' ? ['A', 'B', 'C'] : question.kind === 'readNote' ? LETTERS
             : 'key' in question ? [...diatonicChords(question.key), ...(question.kind === 'nameChord' && question.presentation === 'compare' ? [] : diatonicChords(question.key, 4))].map((chord) => chord.number) : [];
       if (question.kind === 'findHomeChord' && !question.endings.every((ending) => choices.includes(ending))) return null;
       const answers = typeof question.answer === 'string' ? [question.answer] : question.answer;

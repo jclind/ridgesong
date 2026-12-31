@@ -8,6 +8,7 @@ import { scale } from './keys';
 import type { Key } from './keys';
 import { noteName, pitchClass } from './pitch';
 import type { FollowChangeQuestion, Question } from './questions';
+import { readingWords } from './reading';
 import { nth } from './nth';
 
 /** One line for a right answer and one for a wrong one. Both name the answer, and they are often the same line. */
@@ -62,6 +63,12 @@ export function keySlips(question: Question, others: readonly Key[]): readonly (
     case 'readChart':
     case 'moveChart':
     case 'findHomeChord':
+    case 'readNote':
+    case 'playNote':
+    case 'playLine':
+    case 'playInTime':
+    case 'markRhythm':
+    case 'whichLine':
       return [];
   }
 }
@@ -98,6 +105,13 @@ function everyOther(key: Key): string {
  */
 export function sheetWords(question: Question): readonly SheetWords[] {
   switch (question.kind) {
+    case 'readNote':
+    case 'playNote':
+    case 'playLine':
+    case 'playInTime':
+    case 'markRhythm':
+    case 'whichLine':
+      return [readingWords(question)];
     case 'findHome':
       return [same(counted(question.key, 1))];
     case 'findNote':

@@ -3,7 +3,8 @@
  * its ridge and the button that plays its next lesson. A section that's finished is one
  * row, which unfolds to its ridge, its tune, and its lessons to play again. A section not
  * reached yet is a quiet row. The sections nobody has written yet are quiet rows at the end, and the first of them is the open card once everything before it
- * is finished. A deploy preview puts small links to its check pages under the list.
+ * is finished. A deploy preview puts small links to its check pages under the list. With more
+ * than one course, a tab for each stands over the list.
  */
 import { cardRidge } from '../cards/ridge';
 import { sectionTune } from '../cards/section';
@@ -18,6 +19,7 @@ import { pressInto } from '../shell/move';
 import { esc, pillLink } from '../shell/parts';
 import type { AppRoute, CourseRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
+import { arriveBy, courseTabs, watchCourses } from '../tabs/courses';
 
 /** A small link at the end of the page. */
 export type PageLink = { readonly label: string } & ({ readonly to: AppRoute } | { /** An address, for a link that loads the app again. */ readonly href: string });
@@ -159,7 +161,7 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
         const planned = course.planned.map(({ key: name, teaches, shape }, i) => (waiting && i === 0 ? waitingRow(course.sections.length + 1, name, teaches, shape) : plannedRow(course.sections.length + i + 1, name, teaches)));
         // Only a deploy preview has any. With none there is no row.
         el.innerHTML = `${topRow('<h1 class="title60">The course</h1>')}
-          <ol class="list list16 list29 list36">${rows.join('')}${planned.length ? `<li class="label57">Being written</li>${planned.join('')}` : ''}</ol>
+          ${courseTabs(course)}<ol class="list list16 list29 list36">${rows.join('')}${planned.length ? `<li class="label57">Being written</li>${planned.join('')}` : ''}</ol>
           ${links.length === 0 ? '' : `<nav class="foot60" aria-label="More">${links.map((link) => `<a class="footlink" ${'to' in link ? `id="to-${link.to.name}" href="${esc(ctx.nav.href(link.to))}"` : `href="${esc(link.href)}"`}>${esc(link.label)}</a>`).join('')}</nav>`}`;
         if (!waiting) el.querySelector('.row16.open')?.append(pillLink(doc, { label: startWords(up, streak), wide: true, id: 'start', href: ctx.nav.href(up.route) }));
         drawStreak(el, streak);
@@ -168,6 +170,8 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
     }
 
     refresh();
+    watchCourses(el, ctx, course, 'course');
+    arriveBy(el, ctx, course);
     return watchTab(el, ctx, refresh);
   };
 }

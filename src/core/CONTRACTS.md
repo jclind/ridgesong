@@ -542,7 +542,7 @@ A screen asks for a sound by what it means and never builds one. It gets:
 | `latency()` | Seconds between scheduling a sound and hearing it, 0.3 at most. A picture that must land with a sound waits this long. |
 | `ahead` | Seconds ahead of now a run of sounds is asked for, so its first starts on its moment like the rest. The app's player says 0.1. The site's sound leaves it out, and a sound asked for now starts now. |
 | `note(midi, options)` | One piano note. `when`, `length`, `level`, `shape`, and `from`, an audio clock time to count from. |
-| `cues` | `right`, `wrong`, `fill(note, at, flag, inks)`, `card(at, leap)`, `slot`, `chip`, `headStart`, `five`, `stats(at)`, `streak`, `week(days)`, `barFull`, `reveal`, `climb(steps, sign)`, `lanterns(at, still, count)`, `question`. Each takes `at`, seconds from now. |
+| `cues` | `right`, `wrong`, `fill(note, at, flag, inks)`, `card(at, leap)`, `slot`, `chip`, `headStart`, `five`, `stats(at)`, `streak`, `week(days)`, `barFull`, `reveal`, `climb(steps, sign)`, `lanterns(at, still, count)`, `beat(strong)`, `question`. Each takes `at`, seconds from now. |
 | `cues.times` | When the parts of the longer cues fall, so motion is timed to the sound from one set of numbers. |
 
 Picking an answer makes no sound, on purpose. There is no cue for it.

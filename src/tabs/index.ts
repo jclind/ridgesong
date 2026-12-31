@@ -5,6 +5,7 @@
  */
 import type { AccountState } from '../core/account';
 import type { Ctx, Dispose, Route } from '../core/controller';
+import { coursesOf, everyEvent, hasFirstVisit } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { testFree } from '../progress/mastery';
 import { firstVisitOver, lessonsDone } from '../progress/path';
@@ -25,17 +26,18 @@ export interface Streak {
   readonly headStart: boolean;
 }
 
-/** Sends a learner who has finished nothing to the first visit, and says whether it did. */
+/** Sends a learner who has finished nothing, in any course, to the first visit, and says whether it did. */
 export function toFirstVisit(ctx: TabCtx, course: CourseSpec): boolean {
-  if (!course.warmup || firstVisitOver(ctx.store.events(course.id))) return false;
+  if (!course.warmup || firstVisitOver(everyEvent(ctx.store, course))) return false;
   ctx.nav.go({ name: 'first' }, { replace: true });
   return true;
 }
 
+/** The learner's one streak, which a lesson in any course keeps. */
 export function streakNow(ctx: TabCtx, course: CourseSpec): Streak {
-  const [events, today] = [ctx.store.events(course.id), ctx.store.today()];
+  const [events, today] = [everyEvent(ctx.store, course), ctx.store.today()];
   const { current, todayDone } = streakOn(events, today);
-  return { count: current, todayDone, headStart: course.warmup !== undefined && firstDay(events, today) };
+  return { count: current, todayDone, headStart: hasFirstVisit(course) && firstDay(events, today) };
 }
 
 /** The row across the top: the screen's name at the left, in markup, and the streak at the right. */
@@ -56,8 +58,11 @@ const STAR = '<svg class="star92" width="14" height="14" viewBox="0 0 22 22" ari
 
 /** True while a card in the songbook has a try at its mastery test to take today. */
 export function testWaiting(ctx: TabCtx, course: CourseSpec): boolean {
-  const [events, today] = [ctx.store.events(course.id), ctx.store.today()];
-  return course.sections.some((section) => lessonsDone(events, section).size === section.lessons.length && testFree(events, section, today));
+  const today = ctx.store.today();
+  return coursesOf(course).some(({ id, sections }) => {
+    const events = ctx.store.events(id);
+    return sections.some((section) => lessonsDone(events, section).size === section.lessons.length && testFree(events, section, today));
+  });
 }
 
 /**

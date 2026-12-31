@@ -15,7 +15,7 @@ import type { Haptics, Reminders } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { webCopy } from './core/web';
-import { THEORY } from './courses';
+import { FIRST_COURSE } from './courses';
 import { checkpointEndMount } from './checkpoint';
 import { courseMount } from './course-page';
 import type { PageLink } from './course-page';
@@ -42,6 +42,7 @@ import { songbookMount } from './songbook';
 import { inShell, loadPiano, startAppSound, startSound } from './sound/web';
 import { openNativeStore, openWebStore } from './store';
 import { streakMount } from './streak';
+import { createShelf, onShelf } from './tabs/courses';
 
 // Inside the iOS app the page also has the app's files, its haptics, and its sound player. The site never loads that code.
 const inApp = inShell(window);
@@ -82,7 +83,9 @@ const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
 // Apple's logo on the button is a character of the system's font, which only an Apple device draws.
 document.documentElement.toggleAttribute(APPLE_LOGO_MARK, showsAppleLogo({ inApp, userAgent: window.navigator.userAgent }));
-const course = THEORY;
+const course = FIRST_COURSE;
+// Which course is open. A page about a lesson or a card gets the course that has it.
+const shelf = createShelf(course);
 /** The site's one address. */
 const SITE = 'https://ridgesong.jesselind.com/';
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
@@ -116,16 +119,16 @@ if (import.meta.env.MODE === 'preview' && !onPreview) server = undefined;
 // The app's pages come from the app itself, so it posts to the site, and needs no answer back.
 const sendReport = inApp ? netlifyReports((url, init) => fetch(url, { ...init, mode: 'no-cors' }), BUILD, SITE) : netlifyReports((url, init) => fetch(url, init), BUILD);
 const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, text);
-const mastery = { course, tested, finished, ...(REPORTS_ON ? { report } : {}) };
+const mastery = { tested, finished, ...(REPORTS_ON ? { report } : {}) };
 let screens: Screens = {
-  home: homeMount({ course, finished }),
-  course: courseMount({ course, links: checks }),
-  songbook: songbookMount({ course }),
+  home: onShelf(shelf, (open) => homeMount({ course: open, finished, turned: shelf.turned })),
+  course: onShelf(shelf, (open) => courseMount({ course: open, links: checks })),
+  songbook: onShelf(shelf, (open) => songbookMount({ course: open })),
   first: firstMount({ course, over: finished, said, ...(REPORTS_ON ? { report } : {}) }),
   credits,
   // The policy's words follow the build: one with a Firebase config says what signing in sends.
   privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),
-  you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said }),
+  you: onShelf(shelf, (open) => youMount({ course: open, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said })),
   settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', privacy: addressOf({ name: 'privacy' }), said }),
   // The two check pages are the site's, for a phone to open by address. The app has no address bar, so the build made for it leaves them out.
   ...(import.meta.env.VITE_FOR_APP
@@ -134,14 +137,14 @@ let screens: Screens = {
         sound: plainPage(() => soundPage(engine, BUILD)),
         edge: ((el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx)) satisfies Screens['edge'],
       }),
-  lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
-  'checkpoint-end': checkpointEndMount({ course, tried, finished }),
-  'lesson-end': lessonEndMount({ course, finished, place: inApp ? 'phone' : 'browser' }),
-  test: testMount(mastery),
-  'test-end': testEndMount(mastery),
-  practice: practiceMount(mastery),
-  review: reviewMount({ course, finished, ...(REPORTS_ON ? { report } : {}) }),
-  streak: streakMount({ course }),
+  lesson: onShelf(shelf, (open) => lessonMount({ course: open, finished, tried, ...(REPORTS_ON ? { report } : {}) })),
+  'checkpoint-end': onShelf(shelf, (open) => checkpointEndMount({ course: open, tried, finished })),
+  'lesson-end': onShelf(shelf, (open) => lessonEndMount({ course: open, finished, place: inApp ? 'phone' : 'browser' })),
+  test: onShelf(shelf, (open) => testMount({ ...mastery, course: open })),
+  'test-end': onShelf(shelf, (open) => testEndMount({ ...mastery, course: open })),
+  practice: onShelf(shelf, (open) => practiceMount({ ...mastery, course: open })),
+  review: onShelf(shelf, (open) => reviewMount({ course: open, finished, ...(REPORTS_ON ? { report } : {}) })),
+  streak: onShelf(shelf, (open) => streakMount({ course: open })),
 };
 
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
@@ -158,7 +161,7 @@ if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview')
   // The moved date reaches both the store's days and every screen's clock.
   clock = dev.clock(clock);
   now = dev.now;
-  screens = { ...screens, parts: parts.mount, lesson: lessonMount({ course, samples, report, finished, tried }) };
+  screens = { ...screens, parts: parts.mount, lesson: onShelf(shelf, (open) => lessonMount({ course: open, samples, report, finished, tried })) };
 }
 
 const app = document.querySelector<HTMLElement>('#app');

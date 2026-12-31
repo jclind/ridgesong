@@ -204,6 +204,11 @@ function sparkle(rig: Rig, T: Clock, at: number, dur = 1.5, v = 1): void {
   [96, 91, 100, 93, 88, 98, 91, 96, 103, 100].forEach((m, k) => glass(rig, m, T(at + (dur * k) / 10 + (k % 3) * 0.02), (0.3 - k * 0.018) * v, 0.6));
 }
 
+/** One beat of a metronome: the wood tap that plants a flag, quieter, and lower off the first beat of a bar. */
+export function beat(rig: Rig, now: number, strong: boolean, at = 0): void {
+  block(rig, now + at, strong ? 0.75 : 0.45, strong ? 950 : 700);
+}
+
 /** The climb: a plain C scale, one note a step and a little louder each, that only a pass would finish. Then the sign goes in with a low wood tap. */
 export function climb(rig: Rig, now: number, steps: readonly number[], sign: number, at = 0): void {
   steps.forEach((t, k) => marimba(rig, DAYS[k] ?? 84, now + at + t, 0.5 + 0.03 * k, 1));

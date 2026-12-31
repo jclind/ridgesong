@@ -14,11 +14,11 @@ const code = (name: string) =>
 
 describe('the lesson folder', () => {
   it('holds the files this test knows', () => {
-    expect(files.sort()).toEqual(['asks.ts', 'bar.ts', 'daily.ts', 'index.ts', 'keys.ts', 'leave.ts', 'next.ts', 'review.ts', 'run.ts', 'screen.ts', 'sitting.ts']);
+    expect(files.sort()).toEqual(['asks.ts', 'bar.ts', 'daily.ts', 'index.ts', 'keys.ts', 'leave.ts', 'next.ts', 'review.ts', 'run.ts', 'screen.ts', 'sitting.ts', 'written.ts']);
   });
 
-  it('imports core, the engine, the progress rules, the parts, routes, and slide of the shell, and the ridge and tune of a card: no store, no sound engine, no dev tool', () => {
-    const allowed = (from: string) => from.startsWith('./') || from.startsWith('../core/') || from.startsWith('../engine/') || from.startsWith('../progress/') || from === '../shell/parts' || from === '../shell/routes' || from === '../shell/slide' || ['../cards/ridge', '../cards/section', '../cards/tune'].includes(from);
+  it('imports core, the engine, the progress rules, the parts, routes, and slide of the shell, the ridge and tune of a card, and the staff: no store, no sound engine, no dev tool', () => {
+    const allowed = (from: string) => from.startsWith('./') || from.startsWith('../core/') || from.startsWith('../engine/') || from.startsWith('../progress/') || from === '../shell/parts' || from === '../shell/routes' || from === '../shell/slide' || ['../cards/ridge', '../cards/section', '../cards/tune', '../notation/staff'].includes(from);
     for (const name of files) for (const from of importsIn(readFileSync(join(folder, name), 'utf8'))) expect(allowed(from), `${name} imports ${from}`).toBe(true);
   });
 

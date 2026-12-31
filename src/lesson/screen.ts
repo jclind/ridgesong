@@ -23,7 +23,11 @@ import { esc, round, stillness } from '../shell/parts';
 import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
 import { playTune } from '../cards/tune';
-import type { Ask, ChangeAsk, ChartAsk, HomeAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
+import { lineMiss } from '../engine/reading';
+import type { Score } from '../engine/score';
+import { markTake, timingWords } from '../engine/timing';
+import type { Take, Tap } from '../engine/timing';
+import type { Ask, ChangeAsk, ChartAsk, HomeAsk, KeysAsk, LessonLook, LinesAsk, ListenAsk, ShownAsk, StaffAsk, TeachSpec, TuneAsk, WrittenAsk } from './asks';
 import { lessonBar } from './bar';
 import { leaveSheet } from './leave';
 import type { LeaveSheet } from './leave';
@@ -31,6 +35,7 @@ import { keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
 import { openSitting } from './sitting';
 import type { Place } from './sitting';
+import { beatsHTML, chordsOf, countHTML, lineHTML, linesHTML, played } from './written';
 
 export interface LessonSummary {
   /** First tries that were right. */
@@ -116,6 +121,14 @@ const FIVE = 5;
 const FIVE_AT = 0.03;
 const COUNTS = ['one', 'two', 'three', 'four'] as const;
 const ORDINALS = ['first', 'second', 'third', 'fourth'] as const;
+/** The widest a written line is drawn, and what the page's two sides take from it, in px. */
+const PAGE = 440;
+const SIDES = 40;
+/** Seconds a beat lasts as a teaching screen plays a line. */
+const TEACH_BEAT = 0.6;
+/** Seconds from the tap that starts a line in time to its first click, and from the last note played to its answer. */
+const COUNT_AFTER = 0.35;
+const TAKE_AFTER = 0.6;
 /** How the tune of a tune question is played, in seconds. */
 const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
@@ -179,6 +192,15 @@ interface State {
   at?: number;
   /** The chords that set its key have played before it once. */
   keyed?: boolean;
+  /** A written line: the key played for each note, in order. The next key goes to the note at `at`. */
+  line?: (number | null)[];
+  /** A line played with the beat: it is under way, the moment its first beat is heard, in ms, the keys tapped, and how it went. */
+  going?: boolean;
+  from?: number;
+  taps?: Tap[];
+  take?: Take;
+  /** A rhythm: the beats marked. */
+  marked?: string[];
 }
 
 /**
@@ -261,6 +283,13 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // Safari starts sound only inside a tap, so every tap and key press on the screen wakes it.
   for (const type of ['pointerdown', 'click', 'keydown'] as const) el.addEventListener(type, () => sound.wake(), { capture: true, signal: ctx.signal });
   mountKeyFeel(el, clock, haptics, ctx.signal);
+  // With the beat, a key sounds and counts as the finger lands. Everywhere else it waits for the tap to be over, so a drag that began on a key plays nothing.
+  el.addEventListener('pointerdown', (event) => {
+    if (!st.going || leaving || !(event.target instanceof Element)) return;
+    const key = event.target.closest('#kb [data-m]');
+    const { ask } = entry();
+    if (key && ask.form === 'staff') tapTake(ask, Number(key.getAttribute('data-m')));
+  }, { signal: ctx.signal });
 
   // The screen is drawn again on every pick, so one listener on `el` routes each tap by what is under it.
   el.addEventListener('click', (event) => onClick(event), { signal: ctx.signal });
@@ -300,7 +329,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // lights and sounds in turn, then a chord rings whole. That is the screen's one motion.
   function teach(spec: TeachSpec) {
     const draw = (on: readonly number[]) => {
-      must('#tkb').innerHTML = keyboard({ w: 348, h: 180, on, gap: 3, r: 7, focus: true, label: on.length ? `Keyboard showing ${letters(on, ' ')}` : 'Keyboard' });
+      must('#tkb').innerHTML = keyboard({ w: 348, h: written ? keysHigh() : 180, on, gap: 3, r: 7, focus: true, label: on.length ? `Keyboard showing ${letters(on, ' ')}` : 'Keyboard' });
     };
     const stack = (midis: readonly number[], together: boolean) => {
       draw([]);
@@ -310,16 +339,32 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       }, k * 0.34));
       if (together) later(() => chord(midis, 0, 1.8, 0.15), 1.15);
     };
+    /** A part that is written music: its staff stands over the keys, and each note lights on both as it sounds. */
+    const show = (line: Score, plays: boolean) => {
+      must('#tstaff').innerHTML = lineHTML(line, { ...page(), given: [], checked: false, named: true });
+      draw([]);
+      if (!plays) return;
+      for (const { midi, beats, start } of played(line)) {
+        const from = start * TEACH_BEAT;
+        later(() => {
+          draw([midi]);
+          sound.note(midi, { length: beats * TEACH_BEAT, level: 0.2 });
+        }, from);
+        later(() => draw([]), from + beats * TEACH_BEAT * 0.94);
+      }
+    };
+    const written = spec.parts.some((part) => part.line);
     const last = spec.parts[spec.parts.length - 1];
     const small = (notes: readonly number[], together: boolean) => (together || notes.length < 4 ? letters(notes) : `${letter(notes[0] ?? 60)} to ${letter(notes[notes.length - 1] ?? 60)}`);
     const seg = spec.parts.map((part) => `<button data-c="${esc(part.label)}" aria-label="Hear ${esc(part.label)}, ${letters(part.notes, ' ')}"><span>${playIcon(11)}<b>${esc(part.label)}</b></span><small>${small(part.notes, part.together === true)}</small></button>`).join('');
     el.innerHTML = `<div class="ltop">${closeBtn}</div><p class="newidea">New idea</p><h1 class="prompt first">${esc(spec.title)}</h1><p class="sub">${esc(spec.text)}</p>`
-      + `${spec.parts.length ? `<div class="seg" role="group" aria-label="${spec.parts.every((part) => part.together) ? 'Hear each chord' : 'Hear each one'}">${seg}</div>` : ''}<div class="kbwrap teachkb" id="tkb"></div>`
+      + `${spec.parts.length ? `<div class="seg" role="group" aria-label="${spec.parts.every((part) => part.together) ? 'Hear each chord' : 'Hear each one'}">${seg}</div>` : ''}${written ? '<div id="tstaff"></div>' : ''}<div class="kbwrap teachkb${written ? ' under101' : ''}" id="tkb"></div>`
       + `<div class="go tail"><button class="pill wide${last ? ' ghost' : ''}" id="go">Got it</button></div>`;
     // The part the keys show is the ink one. Tapping another moves the ink to it.
     const mark = (label: string) => el.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('sel', b.getAttribute('data-c') === label));
     if (last) mark(last.label);
-    draw(last?.notes ?? []);
+    if (last?.line) show(last.line, false);
+    else draw(last?.notes ?? []);
     handlers = {
       click: (_event, target) => {
         if (target.closest('#close')) return options.onClose?.();
@@ -330,9 +375,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
           if (!part) return;
           quiet();
           mark(part.label);
-          stack(part.notes, part.together === true);
+          if (part.line) show(part.line, true);
+          else stack(part.notes, part.together === true);
           // Got it turns solid once the new idea has been heard.
-          if (part === last) later(() => find('#go')?.classList.remove('ghost'), part.together === true ? 1.4 : part.notes.length * 0.34 + 0.2);
+          const beats = part.line ? played(part.line).reduce((sum, note) => sum + note.beats, 0) : 0;
+          if (part === last) later(() => find('#go')?.classList.remove('ghost'), part.line ? beats * TEACH_BEAT : part.together === true ? 1.4 : part.notes.length * 0.34 + 0.2);
           return;
         }
         const key = target.closest('#tkb [data-m]');
@@ -525,8 +572,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   /** The button under the places. It turns into a stop while it plays. After Check the sheet's button is the one that plays. A sheet with no line has no button, so this one stays. */
-  function playAgain(Q: ChangeAsk | ListenAsk): string {
-    const gone = st.checked === true && why(Q) !== '';
+  const playAgain = (Q: ChangeAsk | ListenAsk): string => playButton(st.checked === true && why(Q) !== '');
+  function playButton(gone: boolean): string {
     return `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
   }
 
@@ -742,18 +789,139 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     return true;
   }
 
-  function tiles(Q: ShownAsk | ListenAsk | TuneAsk): string {
+  // ---- Written music. A line is played a key at a time, each key going to the note with the column behind it. A tap on a note takes the column back to it.
+  const page = () => ({ width: Math.min(PAGE, el.clientWidth - SIDES), tall: doc.defaultView?.innerHeight ?? 800 });
+  /** The piano under a staff is shorter on a short screen, which has both to hold. */
+  const keysHigh = () => (page().tall < 600 ? 116 : page().tall < 700 ? 138 : 180);
+  const isLine = (Q: StaffAsk) => Q.want.length > 1;
+  const metered = (Q: StaffAsk) => (Q.score.meter === '3-4' ? 3 : 4);
+  /** Plays a line as it is written, over its chords. `mark` puts a dot over each note as it sounds, which would give a line away before it is answered. */
+  function playScore(score: Score, beat: number, mark: boolean) {
+    quiet();
+    playing = true;
+    const busy = (on: boolean) => {
+      playing = on;
+      find('#again')?.classList.toggle('playing', on);
+      find('#again')?.setAttribute('aria-label', on ? 'Stop' : 'Play again');
+    };
+    busy(true);
+    const dot = (i: number) => {
+      el.querySelectorAll('.playdot101').forEach((one) => one.classList.toggle('on', one.getAttribute('data-dot') === String(i)));
+    };
+    const notes = played(score);
+    notes.forEach(({ midi, start, beats }, i) => later(() => {
+      if (mark) dot(i);
+      sound.note(midi, { length: Math.max(beats * beat * 0.92, 0.3), level: 0.24 });
+    }, start * beat));
+    for (const { start, beats, notes: chordNotes } of chordsOf(score)) later(() => chordNotes.forEach((midi) => sound.note(midi, { length: beats * beat * 0.92, level: 0.08 })), start * beat);
+    const last = notes[notes.length - 1];
+    later(() => {
+      dot(-1);
+      busy(false);
+    }, last ? (last.start + last.beats) * beat + 0.2 : 0);
+  }
+  /** A key or a note of a line was tapped. */
+  function pickLine(Q: StaffAsk, target: Element): boolean {
+    if (st.checked) return false;
+    const line = (st.line ??= Q.want.map(() => null));
+    const spot = target.closest('.nhit');
+    const key = target.closest('#kb [data-m]');
+    if (spot) {
+      // A note's place in the line counts the rests too.
+      const i = played(Q.score).findIndex(({ place }) => String(place) === spot.getAttribute('data-n'));
+      if (i >= 0) st.at = i;
+    } else if (key) {
+      const m = Number(key.getAttribute('data-m'));
+      note(m);
+      if (st.at === undefined) return true;
+      line[st.at] = m;
+      const after = [...line.keys()].filter((k) => k > (st.at ?? 0)).concat([...line.keys()]).find((k) => line[k] === null);
+      // With every note played, the last one stays open, so another key changes it.
+      if (after !== undefined) st.at = after;
+    } else return false;
+    question();
+    return true;
+  }
+
+  // ---- A line played with the beat. A bar of clicks counts in, and the clicks go on under the line. The column moves with the beat, whatever is played.
+  function startTake(Q: StaffAsk) {
+    quiet();
+    const meter = metered(Q);
+    const notes = played(Q.score);
+    const beats = Q.score.bars.length * meter;
+    const late = sound.latency();
+    // The first beat of the line, in seconds from now, as it is asked for. It is heard `late` after that.
+    const first = COUNT_AFTER + meter * Q.beat;
+    st.line = Q.want.map(() => null);
+    st.taps = [];
+    st.at = 0;
+    st.from = clock.elapsed() + (first + late) * 1000;
+    st.going = true;
+    question();
+    live.say(`${COUNTS[meter - 1] ?? meter} clicks, then play.`);
+    for (let k = 0; k < meter + beats; k++) {
+      sound.cues.beat(k % meter === 0, COUNT_AFTER + k * Q.beat);
+      later(() => el.querySelectorAll('.count101 b').forEach((one, i) => one.classList.toggle('on', i === k % meter)), COUNT_AFTER + late + k * Q.beat);
+    }
+    for (const { start, beats: lasts, notes: chordNotes } of chordsOf(Q.score)) for (const midi of chordNotes) sound.note(midi, { when: first + start * Q.beat, length: lasts * Q.beat * 0.92, level: 0.07 });
+    notes.forEach(({ start }, i) => later(() => el.querySelectorAll('.column101').forEach((one) => one.classList.toggle('on', one.getAttribute('data-col') === String(i))), first + late + start * Q.beat));
+    // It is over a beat after the last note was due, once every note has a key. A learner behind the beat has a bar more.
+    const last = notes[notes.length - 1]?.start ?? 0;
+    later(() => endTake(Q, false), first + late + (last + 1) * Q.beat);
+    later(() => endTake(Q, true), first + late + (beats + meter) * Q.beat);
+  }
+  /** A key went down while the line was under way. It counts from the moment it went down and not from when it came up, which a tap elsewhere waits for. */
+  function tapTake(Q: StaffAsk, m: number) {
+    note(m);
+    const at = clock.elapsed() - (st.from ?? 0);
+    // A key tried while the clicks count in only sounds.
+    if (at < -Q.beat * 500) return;
+    const taps = (st.taps ??= []);
+    taps.push({ midi: m, at });
+    const place = played(Q.score)[taps.length - 1]?.place;
+    if (place !== undefined) find(`.nt[data-at="${place}"]`)?.classList.add('done');
+    const last = played(Q.score).at(-1)?.start ?? 0;
+    if (taps.length >= Q.want.length && at >= last * Q.beat * 1000) later(() => endTake(Q, false), TAKE_AFTER);
+  }
+  function endTake(Q: StaffAsk, whole: boolean) {
+    if (!st.going || (!whole && (st.taps?.length ?? 0) < Q.want.length)) return;
+    st.going = false;
+    const due = played(Q.score).map(({ midi, start }) => ({ midi, at: start * Q.beat * 1000 }));
+    st.take = markTake(due, st.taps ?? []);
+    st.line = st.take.notes.map(({ tap }) => tap?.midi ?? null);
+    grade(Q);
+  }
+
+  /** A beat of a rhythm was tapped: marked, or taken back. */
+  function pickBeat(target: Element): boolean {
+    const beat = target.closest('.cell101')?.getAttribute('data-b');
+    if (!beat) return false;
+    if (st.checked) return true;
+    const marked = st.marked ?? [];
+    st.marked = marked.includes(beat) ? marked.filter((one) => one !== beat) : [...marked, beat];
+    question();
+    return true;
+  }
+
+  /** What was played or marked for a written question, as it is saved. */
+  const gaveWritten = (Q: Ask): Given | undefined =>
+    Q.form === 'staff' ? { keys: [Q.time ? (st.taps ?? []).map(({ midi }) => midi) : (st.line ?? []).filter((midi) => midi !== null)] }
+      : Q.form === 'beats' ? { labels: [...(st.marked ?? [])].sort((a, b) => Number(a) - Number(b)) } : undefined;
+  const sameLine = (got: readonly (number | null)[], want: readonly number[]) => got.length === want.length && want.every((midi, i) => got[i] === midi);
+  const sameMarks = (got: readonly string[], want: readonly string[]) => got.length === want.length && want.every((beat) => got.includes(beat));
+
+  function tiles(Q: ShownAsk | ListenAsk | TuneAsk | WrittenAsk): string {
     // On a question that shows its keys, the letter would give the answer away, so the tiles show numbers only until Check.
     const names = Q.form !== 'shown' || st.checked;
     // A chord compared with its answers: each tile plays its chord when tapped, until the answer is checked.
     const plays = Q.form === 'listen' && Q.compare !== undefined && !st.checked;
     // Three tiles sit in one row, so none is left alone on a second. Under a place in the middle of the page, four do too on a short screen.
-    return `<div class="tiles${Q.form === 'listen' ? ' tiles82' : ''}${Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="${plays ? 'Answers. Each plays its chord.' : 'Answers'}">${Q.choices.map((choice) => {
+    return `<div class="tiles${Q.form === 'listen' ? ' tiles82' : ''}${Q.form === 'written' ? ' letters101' : Q.choices.length === 3 ? ' three' : ''}" role="group" aria-label="${plays ? 'Answers. Each plays its chord.' : 'Answers'}">${Q.choices.map((choice) => {
       const a = choice.value;
       let cls = '';
       if (st.checked) cls = a === Q.answer ? (st.ok ? ' right' : ' fix') : a === st.a ? ' wrong' : ' dim';
       else if (a === st.a) cls = ' on';
-      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === st.a}"${st.checked ? ' tabindex="-1"' : ''}>${plays ? SOUNDS : ''}<b>${esc(a)}</b>${names ? `<small>${esc(choice.name)}</small>` : ''}</button>`;
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === st.a}"${st.checked ? ' tabindex="-1"' : ''}>${plays ? SOUNDS : ''}<b>${esc(a)}</b>${names && choice.name ? `<small>${esc(choice.name)}</small>` : ''}</button>`;
     }).join('')}</div>`;
   }
 
@@ -766,7 +934,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   // What the sheet says: one line. A wrong answer starts it with the answer. In a test that is all it says, and a right one says nothing.
   function why(Q: Ask): string {
-    if (test) return st.ok ? '' : `It's ${Q.form === 'keys' ? letters(stepOf(Q).want) : Q.form === 'change' ? openPlaces(Q).map((place) => Q.answer[place]).join(', ') : Q.form === 'chart' ? Q.answer.join(', ') : Q.answer}.`;
+    if (test) return st.ok ? '' : `It's ${Q.form === 'keys' ? letters(stepOf(Q).want) : Q.form === 'change' ? openPlaces(Q).map((place) => Q.answer[place]).join(', ') : Q.form === 'chart' ? Q.answer.join(', ') : Q.form === 'staff' ? letters(Q.want) : Q.form === 'beats' ? Q.answer.join(', ') : Q.answer}.`;
+    if (Q.form === 'staff' && isLine(Q)) {
+      if (st.ok) return (st.take && timingWords(st.take)) || Q.right;
+      return lineMiss(Q.score, st.line ?? []) || 'Every note was there, with one more.';
+    }
     if (Q.form !== 'keys') return st.ok ? Q.right : Q.wrong;
     const step = stepOf(Q);
     if (Q.steps.length === 1) return st.ok ? step.right : step.wrong;
@@ -852,6 +1024,20 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const chips = !many || twoKeys ? '' : `<div class="steps" role="img" aria-label="Chord ${st.step + 1} of ${Q.steps.length}">${Q.steps.map((step, k) => `<span class="${k < st.step ? 'done' : k === st.step ? 'now' : ''}${st.missed.includes(k) ? (look.fix === 'none' ? ' missed' : ' fixed') : ''}${k === st.step && st.checked && st.ok ? (midStep ? ' done pop' : ' done') : ''}">${esc(step.label)}</span>`).join('')}</div>`;
       stage = `${twoKeys ? tabs(Q, st.checked === true && st.ok === true) : chips}
         <div class="kbwrap${midStep ? ' popkeys' : ''}" id="kb">${keyboard({ w: 348, h: 180, on, miss, gap: 3, r: 7, labels: st.checked === true, dots, focus: !st.checked || st.fixing === true, label: 'Keyboard' })}</div>`;
+    } else if (Q.form === 'staff') {
+      const time = Q.time === true;
+      const drawn = lineHTML(Q.score, { ...page(), given: st.line ?? [], at: st.at, checked: st.checked === true, take: st.take, time });
+      material = `<div class="written101">${time ? countHTML(metered(Q)) : ''}${drawn}</div>`;
+      // A key that was wrong is marked under its note, and the keys show nothing: a line can use one key twice.
+      stage = `<div class="kbwrap" id="kb">${keyboard({ w: 348, h: keysHigh(), gap: 3, r: 7, labels: false, focus: !st.checked, label: 'Keyboard' })}</div>`;
+    } else if (Q.form === 'written') {
+      material = `<div class="written101">${lineHTML(Q.score, { ...page(), given: [], checked: st.checked === true, named: true })}</div>`;
+      stage = tiles(Q);
+    } else if (Q.form === 'beats') {
+      ({ material, stage } = beatsHTML(Q, { ...page(), marked: st.marked ?? [], checked: st.checked === true }));
+    } else if (Q.form === 'lines') {
+      material = `<div class="again101">${playButton(st.checked === true)}</div>`;
+      stage = linesHTML(Q, { ...page(), picked: st.a, checked: st.checked === true });
     } else if (Q.form === 'shown') {
       material = `<div class="kbwrap shown" id="kb">${keyboard({ w: 348, h: 150, gap: 3, r: 7, on: st.checked ? Q.shown : [], dots: st.checked ? [] : Q.shown, labels: st.checked === true, label: `Keyboard with ${letters(Q.shown)} marked` })}</div>`;
       stage = tiles(Q);
@@ -872,7 +1058,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The hint goes with Check, and leaves its room behind so the keys stay where they are.
     if (Q.hint !== undefined) stage = `<p class="sub hint12">${st.checked ? '' : esc(Q.hint)}</p>${stage}`;
 
-    const ready = keys ? st.picked.length === stepOf(Q).want.length : Q.form === 'change' ? slotsOf(Q).every((value) => value !== null) : Q.form === 'chart' ? chartOpen(Q).every((bar) => (st.slots?.[bar] ?? null) !== null) : st.a !== undefined;
+    const ready = keys ? st.picked.length === stepOf(Q).want.length : Q.form === 'staff' ? Q.time === true || (st.line ?? []).every((midi) => midi !== null) : Q.form === 'beats' ? (st.marked ?? []).length > 0 : Q.form === 'change' ? slotsOf(Q).every((value) => value !== null) : Q.form === 'chart' ? chartOpen(Q).every((bar) => (st.slots?.[bar] ?? null) !== null) : st.a !== undefined;
     // The Check button answers a right chord of a change itself, and the next chord's button starts as the last one ended.
     const won = look.win !== 'none' && st.checked === true && st.ok === true && midStep;
     const from = look.win !== 'none' && st.grow === true;
@@ -882,9 +1068,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const bounces = fresh && sheetUp && !still();
     st.bounce = false;
     const dress = won ? ` won56 w-${look.win}` : from ? ` from56 f-${look.win}` : '';
-    const inner = won || from ? `<span class="lbl56">Check</span><span class="wash56"></span>${WIN_TICK}` : 'Check';
+    // A line played with the beat has nothing to check until it's over, and then it checks itself. Its button starts it, and starts it over.
+    const label56 = Q.form === 'staff' && Q.time && !st.checked ? (st.going ? 'Start over' : 'Start') : 'Check';
+    const inner = won || from ? `<span class="lbl56">Check</span><span class="wash56"></span>${WIN_TICK}` : label56;
     // Check is always there. It's grey until there's something to check.
-    const go = `<div class="go12"><button class="pill wide${sheetUp ? ' under' : ''}${bounces ? ' stays63' : ''}${dress}" id="${sheetUp ? 'check' : 'go'}" data-h="own" ${ready && !st.checked ? '' : 'disabled'}>${inner}</button></div>`;
+    const go = `<div class="go12"><button class="pill wide${sheetUp ? ' under' : ''}${st.going ? ' ghost' : ''}${bounces ? ' stays63' : ''}${dress}" id="${sheetUp ? 'check' : 'go'}" data-h="own" ${ready && !st.checked ? '' : 'disabled'}>${inner}</button></div>`;
     // A change with a missed chord ends grey, even when its last chord is right.
     const good = st.ok === true && !(many && st.missed.length) && !st.slipped;
     const spare = test ? test.misses - 1 - misses() : 0;
@@ -988,7 +1176,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function answer(Q: Ask): readonly number[] {
     if (Q.form === 'shown') return Q.shown;
     // A heard change plays whole, from its own button.
-    if (Q.form === 'change' || Q.form === 'chart' || Q.form === 'home') return [];
+    if (Q.form === 'change' || Q.form === 'chart' || Q.form === 'home' || Q.form === 'staff' || Q.form === 'written' || Q.form === 'beats' || Q.form === 'lines') return [];
     // A chord heard in a spacing of its own plays again as it was heard.
     if (Q.form === 'listen') return Q.voiced ?? Q.target;
     if (Q.form === 'tune') return Q.target;
@@ -1001,7 +1189,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const { ask } = entry();
     const named = ask.form === 'change' ? openPlaces(ask).map((place) => st.slots?.[place] ?? '') : ask.form === 'chart' ? chartOpen(ask).map((bar) => st.slots?.[bar] ?? '') : [];
     const [label = st.a] = named;
-    const given: Given | undefined = ask.form === 'keys' ? { keys: gave } : named.length > 1 ? { labels: named } : label === undefined ? undefined : { label };
+    const given: Given | undefined = gaveWritten(ask) ?? (ask.form === 'keys' ? { keys: gave } : named.length > 1 ? { labels: named } : label === undefined ? undefined : { label });
     if (!tryProgress(() => options.onAnswer?.(ask, ok, { ...(given ? { given } : {}), ms: Math.round(clock.elapsed() - askedAt) }))) return;
     sitting.answer(ok);
     inRow = ok ? inRow + 1 : 0;
@@ -1046,7 +1234,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'keys') lastKey = stepOf(Q).key ?? Q.key ?? lastKey;
     else lastKey = Q.key ?? lastKey;
     st.checked = true;
-    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : Q.form === 'chart' ? chartOpen(Q).every((bar) => st.slots?.[bar] === chartWant(Q, bar)) : Q.form === 'home' ? st.a !== undefined : st.a === Q.answer;
+    st.ok = Q.form === 'staff' ? sameLine(Q.time ? (st.taps ?? []).map(({ midi }) => midi) : st.line ?? [], Q.want) : Q.form === 'beats' ? sameMarks(st.marked ?? [], Q.answer) : Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : Q.form === 'chart' ? chartOpen(Q).every((bar) => st.slots?.[bar] === chartWant(Q, bar)) : Q.form === 'home' ? st.a !== undefined : st.a === Q.answer;
     st.bounce = st.ok;
     stopTimers();
     cueAt = -1;
@@ -1131,6 +1319,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     idle();
   }
 
+  /** The one of three lines that is asked about. The dot goes along it once the answer is out. */
+  const playPicked = (Q: LinesAsk) => {
+    const score = Q.scores[Q.plays];
+    if (score) playScore(score, Q.beat, false);
+  };
+
   /** Plays what a question is heard by. */
   function replay(Q: Ask) {
     // A tune's button is a stop while it plays.
@@ -1144,12 +1338,13 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       quiet();
       return question();
     }
-    if (Q.form !== 'listen' && Q.form !== 'change') return;
+    if (Q.form !== 'listen' && Q.form !== 'change' && Q.form !== 'lines') return;
     // The button is a stop while it plays.
     if (playing) {
       quiet();
       return question();
     }
+    if (Q.form === 'lines') return playPicked(Q);
     // A tap before the first hearing still sets the key first. So does every tap where the key has no label to play it from.
     const key = st.keyed && keyPlays(Q) ? undefined : 'first';
     if (Q.form === 'listen') listen(Q, key);
@@ -1202,6 +1397,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (Q.form === 'change' && pickChange(Q, target)) return;
         if (Q.form === 'chart' && pickChart(Q, target)) return;
         if (Q.form === 'home' && pickHome(Q, target)) return;
+        if (Q.form === 'beats' && pickBeat(target)) return;
+        if (Q.form === 'staff' && target.closest('#kb [data-m], .nhit')) {
+          const m = Number(target.closest('#kb [data-m]')?.getAttribute('data-m'));
+          // While a line is under way its keys answer as they go down. A click with no finger behind it is a keyboard's.
+          if (st.going) return event.detail === 0 && target.closest('#kb') ? tapTake(Q, m) : undefined;
+          if (Q.time || st.checked) return target.closest('#kb') ? note(m) : undefined;
+          return void pickLine(Q, target);
+        }
         if (Q.form === 'listen' && target.closest('#key')) return listen(Q, 'alone');
         const key = target.closest('#kb [data-m]');
         if (key && Q.form === 'keys') {
@@ -1232,6 +1435,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (target.closest('#hear')) {
           if (Q.form === 'change') return playChange(Q);
           if (Q.form === 'home') return playHome(Q, st.a ?? Q.answer);
+          if (Q.form === 'staff' || Q.form === 'written' || Q.form === 'beats') return playScore(Q.score, Q.form === 'written' ? 1 : Q.beat, true);
+          if (Q.form === 'lines') return playPicked(Q);
           // A chart that was read gives the chord asked about. One that was moved plays in its new key.
           if (Q.form === 'chart') return Q.asked === undefined ? playChart(Q, Q.moved ?? Q.chords) : playChart(Q, [Q.chords[Q.asked] ?? []], Q.asked);
           // What a play button or the key's label started stops whole, so the rest of it can't sound over the answer.
@@ -1337,7 +1542,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // From the keyboard, focus goes to the next question's prompt instead of the page.
     if (st.checked && event.detail === 0) focusPrompt = true;
     stopStrum();
-    if (!st.checked) return grade(Q);
+    if (!st.checked) return Q.form === 'staff' && Q.time ? startTake(Q) : grade(Q);
     stopTimers();
     // Moving on inside the change stops the last chord's answer, which would ring over the next. In a test the first chord missed ends the change.
     if (Q.form === 'keys' && !lastStep(Q) && !st.out && !(test && !st.ok)) {
@@ -1451,6 +1656,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const [first] = chartOpen(Q);
       if (first !== undefined) st.at = first;
     }
+    if (Q.form === 'staff') {
+      st.line = Q.want.map(() => null);
+      st.at = 0;
+    }
     askedAt = clock.elapsed();
     gave = [];
     if (!started) {
@@ -1471,7 +1680,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   /** What a question plays by itself, a moment after it shows. */
   function arrive(Q: Ask) {
-    if (Q.form === 'tune') later(() => replay(Q), HEARD);
+    if (Q.form === 'tune' || Q.form === 'lines') later(() => replay(Q), HEARD);
     if (Q.form === 'listen') later(() => listen(Q, 'first'), HEARD);
     if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
     if (Q.form === 'chart') later(() => playChart(Q), HEARD);

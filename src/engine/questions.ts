@@ -1,6 +1,9 @@
 /**
  * Questions. A question is plain data built from a short spec, and its ID is enough to
  * build it again. The prompts are the words a learner reads, so one changes only with the course's copy.
+ *
+ * The kinds about written music are in `reading.ts`. Everything here takes them too, so a
+ * lesson, a review, and a saved answer never ask which course a question is from.
  */
 import { questionId, questionIdAt, parseQuestionId } from '../core/question-id';
 import type { QuestionId } from '../core/question-id';
@@ -13,9 +16,12 @@ import { VOICINGS, cadence, isVoicing, voiceChord, voiceRooted } from './progres
 import type { VoicedChord, Voicing } from './progressions';
 import { TUNES, askableStops, chordUnder, isTuneId, spoken } from './tunes';
 import type { TuneId } from './tunes';
+import { READING_KINDS, checkReading, isReadingKind, readingById, readingFamily, readingMembers, readingQuestion } from './reading';
+import type { ReadingQuestion, ReadingSpec } from './reading';
 import { nth } from './nth';
 
 export type QuestionSpec =
+  | ReadingSpec
   | { readonly kind: 'spellChord'; readonly key: Key; readonly chord: ChordNumber }
   | { readonly kind: 'nameChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation: Presentation; readonly voicing?: Voicing }
   | { readonly kind: 'hearBass'; readonly key: Key; readonly chord: ChordNumber; readonly voicing?: BassVoicing }
@@ -207,11 +213,13 @@ export interface FindHomeChordQuestion extends QuestionBase {
 export type Question =
   | SpellChordQuestion | NameChordQuestion | FindHomeQuestion | TransposeChordQuestion
   | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion | HearBassQuestion
-  | FillChangeQuestion | PickChangeQuestion | ReadChartQuestion | MoveChartQuestion | FindHomeChordQuestion;
+  | FillChangeQuestion | PickChangeQuestion | ReadChartQuestion | MoveChartQuestion | FindHomeChordQuestion | ReadingQuestion;
+/** Whether a question is about written music. */
+export const isReading = (question: Question): question is ReadingQuestion => isReadingKind(question.kind);
 export type QuestionKind = Question['kind'];
 export const QUESTION_KINDS = [
   'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord', 'hearBass',
-  'fillChange', 'pickChange', 'readChart', 'moveChart', 'findHomeChord',
+  'fillChange', 'pickChange', 'readChart', 'moveChart', 'findHomeChord', ...READING_KINDS,
 ] as const satisfies readonly QuestionKind[];
 
 /** The ID version of a heard chord in a named spacing, a low note in another spacing, and a note in another octave. */
@@ -296,8 +304,11 @@ function listed(numbers: readonly string[]): string {
   return numbers.join(', then ');
 }
 
+const isReadingSpec = (spec: QuestionSpec): spec is ReadingSpec => isReadingKind(spec.kind);
+
 export function createQuestion<Spec extends QuestionSpec>(spec: Spec): Extract<Question, { kind: Spec['kind'] }>;
 export function createQuestion(spec: QuestionSpec): Question {
+  if (isReadingSpec(spec)) return readingQuestion(spec);
   if (!isKey('key' in spec ? spec.key : spec.sourceKey)) throw new Error('Unknown key');
   switch (spec.kind) {
     case 'spellChord': {
@@ -490,6 +501,7 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
 export function questionById(id: string): Question | null {
   const parsed = parseQuestionId(id);
   if (!parsed) return null;
+  if (isReadingKind(parsed.kind)) return readingById(id);
   const spec = specFromParts(parsed.version, parsed.kind, parsed.parts);
   if (!spec) return null;
   try {
@@ -508,7 +520,7 @@ export const HEARD_BASS = 'hearBass';
 /**
  * The family a question is reviewed in. A chord heard is `hear:4`, in any key and any
  * spacing. A note heard is `hearNote:5`, in any key and either octave, and a chord's low note
- * is `hearBass:4`, in any key and any spacing. A chord compared with its answers is not in `hear:4`. Every other question is a family of
+ * is `hearBass:4`, in any key and any spacing. A written line is in the family of what it takes to read, such as `line:skip:even`. A chord compared with its answers is not in `hear:4`. Every other question is a family of
  * its own, named by its ID. So is an ID this build can't rebuild into a question: text that
  * isn't laid out as an ID, a version or a shape this build doesn't write, or a key, a chord,
  * or a spacing it doesn't have. Such an ID may not mean what it looks like.
@@ -519,7 +531,7 @@ export function reviewKey(id: string): string {
   const question = questionById(id);
   // A restored backup can hold any text, so only an ID that rebuilds is kept.
   if (!question) return id;
-  const family = question.kind === 'nameChord' && question.presentation === 'hear'
+  const family = isReading(question) ? readingFamily(question) ?? id : question.kind === 'nameChord' && question.presentation === 'hear'
     ? `${HEARD_CHORD}:${question.chord}`
     : question.kind === 'hearNote' && question.presentation !== 'compare' ? `${HEARD_NOTE}:${question.degree}`
       : question.kind === 'hearBass' ? `${HEARD_BASS}:${question.chord}` : id;
@@ -538,6 +550,8 @@ const FAMILY_OF = new Map<string, string>();
  * only where it has none. A version 1 ID in a saved log still names the family.
  */
 export function familyMembers(family: string): readonly Question[] | null {
+  const written = readingMembers(family);
+  if (written) return written;
   const [what, which, ...more] = family.split(':');
   if (more.length || !which || (what !== HEARD_CHORD && what !== HEARD_NOTE && what !== HEARD_BASS)) return null;
   const known = FAMILIES.get(family);
@@ -594,6 +608,13 @@ export function heardOnce(question: Question): string | null {
 }
 
 /**
+ * Whether a question is a line of written music, which a learner should never see twice. A
+ * lesson draws one by its ID, and one not played before is new, whatever its family has been
+ * asked: reading a line again is remembering it.
+ */
+export const isLine = (question: Question): boolean => isReading(question) && question.kind !== 'readNote' && question.kind !== 'playNote';
+
+/**
  * What a question asks the ear in one key, whatever its spacing or octave: `asks` is the kind
  * and the key, and `answer` the chord or the note. `null` for any other question. A sitting
  * picks among these by answer first and spacing second, so a chord asked once is as likely as
@@ -632,6 +653,7 @@ export function checkStep(question: FollowChangeQuestion, step: number, given: T
  * order, and is right only when every one is. So does a chart that is moved, a name for each bar.
  */
 export function checkAnswer(question: Question, given: GivenAnswer): boolean {
+  if (isReading(question)) return checkReading(question, given);
   switch (question.kind) {
     case 'nameChord':
     case 'nameNote':
@@ -652,8 +674,9 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
   }
 }
 
-/** How the learner answers: taps on the keyboard, one label, a chord per step, or a label per chord heard or per bar of a chart. */
-export function answerMode(question: Question): 'tap' | 'label' | 'steps' | 'labels' {
+/** How the learner answers: taps on the keyboard, one label, a chord per step, a label per chord heard or per bar of a chart, or the beats marked in a row of them. */
+export function answerMode(question: Question): 'tap' | 'label' | 'steps' | 'labels' | 'beats' {
+  if (question.kind === 'markRhythm') return 'beats';
   if (question.kind === 'followChange') return 'steps';
   if (question.kind === 'pickChange' || question.kind === 'moveChart') return 'labels';
   return typeof question.answer === 'string' ? 'label' : 'tap';
@@ -661,7 +684,7 @@ export function answerMode(question: Question): 'tap' | 'label' | 'steps' | 'lab
 
 /** True when the answer has to come from the ear alone. The cadence, or the tune, is all there is to go on. */
 export function isListening(question: Question): boolean {
-  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'findHomeChord'
+  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'findHomeChord' || question.kind === 'whichLine'
     || (question.kind === 'nameChord' && question.presentation !== 'see');
 }
 

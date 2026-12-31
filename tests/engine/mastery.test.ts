@@ -6,7 +6,7 @@ import { answerMode, buildPractice, buildTest, cardPool, isListening, sectionPoo
 import type { ArrangedNote, LessonItem, Question, SectionSpec, Skill } from '../../src/engine';
 import { POLICY } from '../../src/progress';
 
-const SECTIONS: readonly SectionSpec[] = [...Object.values(COURSES).flatMap((course) => course.sections), STAND_IN];
+const SECTIONS: readonly SectionSpec[] = [...Object.values(COURSES).flatMap((course) => course.sections).filter((section) => section.test !== false), STAND_IN];
 const COUNT = POLICY.test.questions;
 const BY_EAR = POLICY.test.byEar;
 const seeds = Array.from({ length: 60 }, (_, index) => `run-${index}`);

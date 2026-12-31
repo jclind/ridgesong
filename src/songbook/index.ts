@@ -1,5 +1,5 @@
 /**
- * The songbook: one big card, and under it a strip with a slot for every tune in the
+ * The songbook: one big card, and under it a strip with a slot for every tune in every
  * course. A tap on a slot brings its card up out of the strip as the old card goes back
  * into its own. A tune the learner has can be played, from the button on its card, and the
  * ring around that button fills as it plays. One being earned is face down, with its ridge
@@ -14,13 +14,12 @@ import { onceHeard, playTune, ridgeNotes } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
 import type { LocalDate } from '../core/day';
 import type { CourseSpec } from '../engine/course';
-import { nextUp } from '../lesson/next';
 import { TOMORROW } from '../mastery/miss';
 import { esc, stillness } from '../shell/parts';
 import type { AppRoute, SongbookRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
-import { slotsOf } from './slots';
-import type { EarnedSlot, Mastery, Slot, TurningSlot } from './slots';
+import { allSlots } from './slots';
+import type { EarnedSlot, Mastery, ShelfSlot as Slot, TurningSlot } from './slots';
 
 // How a tune plays, in seconds. Each note rings a little past its length, and the button
 // says Stop a little past the last beat.
@@ -40,6 +39,8 @@ const STAR = '<svg class="star67" width="22" height="22" viewBox="0 0 22 22" ari
 /** A turned-up corner with gold under it, on a card that can be mastered and isn't yet. */
 const FOLD = '<svg class="fold65" viewBox="0 0 24 24" aria-hidden="true"><path class="gold" d="M0 0H12A12 12 0 0 1 24 12V24Z"/><path class="flap" d="M0 0L24 24H6A6 6 0 0 1 0 18Z"/></svg>';
 
+/** A slot's section at the start of a line, such as `Section 2`. */
+const place = ({ where }: Pick<Slot, 'where'>) => `${where.slice(0, 1).toUpperCase()}${where.slice(1)}`;
 const done = ({ done: count, total }: TurningSlot) => `${count} of ${total} lessons done`;
 
 /** When the next try is, for a card with none to take today: the day the test opens, or tomorrow once today's is used. Empty for any other card. */
@@ -60,8 +61,8 @@ function face(slot: Slot): string {
   if (slot.kind === 'earned') return cardFace(slot, corner(slot.test?.mastery));
   const top = `<div class="facetop"><span>Key of ${esc(slot.key)}</span></div>`;
   const inside = (markup: string) => `<div class="face">${markup}</div>`;
-  if (slot.kind === 'turning') return inside(`${SHEEN}${top}<div class="qmark" aria-hidden="true">?</div>${cardRidge(slot.shape, { state: slot.done, label: `Section ${slot.section}: ${done(slot)}` })}`);
-  return inside(`${top}<h2>Section ${slot.section}</h2><p>${esc(slot.teaches)}</p>${cardRidge(slot.shape, { radius: 3, state: 'locked', label: `Section ${slot.section}'s tune, not earned` })}`);
+  if (slot.kind === 'turning') return inside(`${SHEEN}${top}<div class="qmark" aria-hidden="true">?</div>${cardRidge(slot.shape, { state: slot.done, label: `${place(slot)}: ${done(slot)}` })}`);
+  return inside(`${top}<h2>${esc(place(slot))}</h2><p>${esc(slot.teaches)}</p>${cardRidge(slot.shape, { radius: 3, state: 'locked', label: `${place(slot)}'s tune, not earned` })}`);
 }
 
 /** A slot's place in the strip. */
@@ -69,8 +70,8 @@ function thumb(slot: Slot, at: number): string {
   const button = (looks: string, label: string, inside: string, style = '') => `<button type="button" class="thumb57c${looks}" id="slot-${at}" data-k="${at}" aria-pressed="false" aria-label="${esc(label)}"${style}>${inside}</button>`;
   const foil = slot.kind === 'earned' && slot.test?.mastery.state === 'mastered';
   if (slot.kind === 'earned') return button(foil ? ' foil62' : '', foil ? `${slot.title}, mastered` : slot.title, cardRidge(ridgeNotes(slot), { width: 60, height: 36, radius: 0, pad: 4 }) + (foil ? '<i class="gleam65"></i>' : slot.test && slot.test.mastery.state !== 'waiting' ? FOLD : ''), ` style="--at:${at}"`);
-  if (slot.kind === 'turning') return button(' down57c fill57c', `Section ${slot.section}, face down, ${done(slot)}`, '<b aria-hidden="true">?</b>', ` style="--p:${(slot.done / slot.total).toFixed(3)}"`);
-  return button(' empty57c', `Section ${slot.section}, key of ${slot.key}, not earned`, '');
+  if (slot.kind === 'turning') return button(' down57c fill57c', `${place(slot)}, face down, ${done(slot)}`, '<b aria-hidden="true">?</b>', ` style="--p:${(slot.done / slot.total).toFixed(3)}"`);
+  return button(' empty57c', `${place(slot)}, key of ${slot.key}, not earned`, '');
 }
 
 /** What the live region says when a slot opens. */
@@ -80,7 +81,7 @@ function said(slot: Slot, today: LocalDate): string {
     const how = mastery?.state === 'mastered' ? ', mastered' : mastery?.state === 'missed' ? `. ${TOMORROW}` : mastery?.state === 'open' ? `. Question ${mastery.answered + 1} of ${mastery.questions}` : mastery?.state === 'waiting' ? `. Mastery test opens ${opensOn(today, mastery.days)}` : '';
     return `${slot.title}, key of ${slot.key}${how}`;
   }
-  return slot.kind === 'turning' ? `Section ${slot.section}, face down` : `Section ${slot.section}, key of ${slot.key}, not earned`;
+  return slot.kind === 'turning' ? `${place(slot)}, face down` : `${place(slot)}, key of ${slot.key}, not earned`;
 }
 
 export function songbookMount({ course }: { readonly course: CourseSpec }): Mount<SongbookRoute, AppRoute> {
@@ -89,15 +90,17 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
     const doc = el.ownerDocument;
     const { clock, sound, live } = ctx;
     const still = stillness(doc);
-    const read = () => slotsOf(ctx.store.events(course.id), course, ctx.store.today());
+    const read = () => allSlots(ctx.store, course, ctx.store.today());
     const earned = () => slots.filter((slot) => slot.kind === 'earned').length;
 
     let slots = read();
     let streak = streakNow(ctx, course);
-    // The newest tune opens first, unless the address asks for a section's.
+    // The open course's newest tune opens first, unless the address asks for a section's.
     const asked = ctx.route.params?.section;
     const at = asked === undefined ? -1 : slots.findIndex((slot) => slot.kind === 'earned' && slot.test?.section === asked);
-    let open = at >= 0 ? at : Math.max(0, earned() - 1);
+    const has = slots.filter((slot) => slot.kind === 'earned');
+    const newest = has.filter((slot) => slot.course === course.id).at(-1) ?? has.at(-1);
+    let open = at >= 0 ? at : newest ? slots.indexOf(newest) : 0;
 
     el.innerHTML = `${topRow('<h1 class="title60">Songbook</h1>')}
       <p class="prompt first count57c"></p>
@@ -221,15 +224,15 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
     }
     function underneath(slot: Slot | undefined): string {
       if (slot?.kind === 'earned') {
-        if (!slot.test) return '<p class="got57c">Your first tune</p>';
+        if (!slot.test) return `<p class="got57c">${esc(slot.won ?? '')}</p>`;
         const { section, mastery } = slot.test;
         const next = nextTry(mastery, ctx.store.today());
         // The words go first in the row, and the button keeps to its end.
         return wayOn(section, mastery) + (next ? `<p class="when88">${HOLLOW}<span>Mastery test <span>${next}</span></span></p>` : '');
       }
       // A card face down goes to the lesson that gets it nearer to turning over.
-      if (slot?.kind === 'turning') return `<a class="pill wide" id="way" href="${esc(ctx.nav.href(nextUp(ctx.store.events(course.id), course).route))}">Finish section ${slot.section} to turn it over</a>`;
-      return `<p class="got57c">You earn this one in section ${slot?.section ?? ''}</p>`;
+      if (slot?.kind === 'turning') return `<a class="pill wide" id="way" href="${esc(ctx.nav.href({ name: 'lesson', params: { section: slot.id } }))}">Finish ${esc(slot.where)} to turn it over</a>`;
+      return `<p class="got57c">You earn this one in ${esc(slot?.where ?? '')}</p>`;
     }
     function drawRing() {
       strip.querySelectorAll('[data-k]').forEach((slot, at) => {

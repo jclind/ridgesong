@@ -12,6 +12,7 @@ import { daysBetween } from '../core/day';
 import type { RunEndEvent } from '../core/events';
 import type { Handoff } from '../core/handoff';
 import { questionId } from '../core/question-id';
+import { slotOf } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import type { Finished, TryEnded } from '../lesson/next';
 import { isHeardId } from '../engine/questions';
@@ -96,7 +97,7 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
     const guessed = (right: boolean) => log().some((event) => event.type === 'answer' && event.run.id === run && event.questionId === nameIt && event.correct === right);
     sectionCard(el, ctx, {
       section, number: course.sections.indexOf(section) + 1,
-      before: (course.warmup ? 1 : 0) + course.sections.indexOf(section),
+      before: slotOf(course, section),
       plays: note !== null, named: guessed(true), missed: guessed(false), ...(waits > 0 && !told ? { opens: opensOn(ctx.store.today(), waits) } : {}),
       onGuess: (right, name) => ctx.store.record(course.id, { type: 'answer', run: spot, questionId: nameIt, correct: right, given: { label: name } }),
       onNext: () => stats(told),

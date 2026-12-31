@@ -7,7 +7,7 @@ import type { Mount } from '../core/controller';
 import { newId } from '../core/events';
 import type { Run } from '../core/events';
 import type { Handoff } from '../core/handoff';
-import { sectionsBefore } from '../engine/course';
+import { everyEvent, sectionsBefore } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { buildDailyReview } from '../engine/lesson';
 import type { LessonItem } from '../engine/lesson';
@@ -69,7 +69,7 @@ export function reviewMount({ course, finished, report }: ReviewOptions): Mount<
         if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct, ...detail });
       },
       onDone: () => {
-        const before = log();
+        const before = everyEvent(ctx.store, course);
         const ended = ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
         const firstToday = keepsTheDay(before, ended);
         finished.leave({ run: run.id, firstToday });

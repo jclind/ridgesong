@@ -97,7 +97,10 @@ export function sectionProblems(section: SectionSpec): string[] {
     });
     if (!sound) return;
     // A checkpoint can't be passed by building alone: half its places are answered by ear, whatever each draws.
-    if (lesson.kind === 'checkpoint') {
+    if (lesson.kind === 'checkpoint' && section.onPage) {
+      const played = lesson.slots.filter((slot) => slot.pool.every((spec) => spec.kind === 'playLine' || spec.kind === 'playInTime')).length;
+      if (played * 2 < lesson.slots.length) problems.push(`${here} is a checkpoint with ${played} of its ${lesson.slots.length} places a line to play, and half have to be.`);
+    } else if (lesson.kind === 'checkpoint') {
       const byEar = lesson.slots.filter((slot) => slot.pool.every((spec) => isListening(createQuestion(spec)))).length;
       if (byEar * 2 < lesson.slots.length) problems.push(`${here} is a checkpoint with ${byEar} of its ${lesson.slots.length} places by ear, and half have to be.`);
     }
