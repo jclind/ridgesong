@@ -1,5 +1,5 @@
 /**
- * Sections 4 to 12, which nobody has written yet. The course lists them and the songbook
+ * Sections 4 to 12, which nobody has written yet, kept for when they are. No screen shows them. While a course lists some in `planned`, its page names them and the songbook
  * keeps a slot for each. `shape` is a line of the section's tune as a ridge of eight stops,
  * every one a public domain melody. The tune's name is a surprise the learner earns, so it
  * goes on no screen before then. No saved progress names a planned section, so any of this

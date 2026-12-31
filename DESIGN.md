@@ -231,7 +231,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## Home
 
-- The header is one row that stays at the top as the page scrolls: the section's name at the left beside the app icon's line, the streak at the right, and a thin line under them. It says the name, such as The 6m chord, and not the key, because sections 2 and 3 are both in G. A section not written yet shows its key while the range is dragged past it. The name opens the course. Home, the course, and the songbook have the same row: 12 px over its chips, counted from the bottom of the phone's status bar, and 12 px under them, to the line. It is the same in a browser tab and from the Home Screen.
+- The header is one row that stays at the top as the page scrolls: the section's name at the left beside the app icon's line, the streak at the right, and a thin line under them. It says the name, such as The 6m chord, and not the key, because sections 2 and 3 are both in G. A course that lists a section not written yet shows its key while the range is dragged past it. The name opens the course. Home, the course, and the songbook have the same row: 12 px over its chips, counted from the bottom of the phone's status bar, and 12 px under them, to the line. It is the same in a browser tab and from the Home Screen.
 - The ridge has a stop for each lesson, with the flag on the next one. Butter fills it from the left edge to the flag, before a section's first lesson too. A lit stop takes a tap 18 px from its middle, and sounds its note.
 - The card has the next lesson and its button. The words are in `startWords` in `src/lesson/next.ts`, and the course's button says the same ones. The first that fits is used:
 
@@ -271,14 +271,14 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 ## The course
 
 - One page, with a top row like home's that says The course. The learner's section is an open card: its number, its name, which lesson is next, its ridge small, and the button home has, in the same words.
-- The sections nobody has written yet are quiet rows under Being written, with each one's key and what it will teach. They take no tap, and they don't name their tunes.
-- A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag and, until it's written, no button.
-- A section that's written and not reached yet is a quiet row above Being written.
+- The course shows only the sections that are written. The ones still to come are in `planned.ts` and on no screen, because App Review turns away an app that shows unfinished parts of itself. Settled 2026-12-31 for the first version on the App Store. With every section done, home's card says so, over the daily review.
+- A finished section folds to one row with its tune's name. A tap opens it on the ridge, Play the tune, and its lessons, each of which can be played again. A tap on the row again folds it. The next section becomes the open card, with a Next tag. After the last, there is none.
+- A section that's written and not reached yet is a quiet row under the learner's own, with its key.
 - On a deploy preview the page ends with one quiet row of small links: the two check pages, and more ways in, to home's button, the streak page, review, the checkpoint, section 2, and the mastery test.
 
 ## The songbook
 
-- One big card, and under it a strip with a slot for each of the thirteen tunes: the first visit's, then one a section. Four to a row. A slot with a butter ridge is a tune the learner has, one that can still be mastered has its corner turned up, and a mastered one is striped foil that a shine crosses every eight seconds. The line over the card counts them. The newest one opens first.
+- One big card, and under it a strip with a slot for each tune: the first visit's, then one a section. Four to a row. A slot with a butter ridge is a tune the learner has, one that can still be mastered has its corner turned up, and a mastered one is striped foil that a shine crosses every eight seconds. The line over the card counts them. The newest one opens first.
 - Everyone past the first visit has Hot Cross Buns, including a learner from before there was a first visit.
 - A section's card has the mastery test under it, and turns foil once it's passed. That is under The mastery test.
 - A tune that's earned has its name, its words, its ridge, and a round Play button at its right. The card keeps still while the tune plays. A ring inside the button fills over the tune's length, butter on a plain card and paper on foil. With reduced motion there is no ring. The first visit's plays at 0.42 seconds a beat and section 1's at 0.6 with its chords under it, both with the long ring, and each stop lights with its note. The button is a stop square until it ends. The tune stops when another card opens, when the learner leaves the screen, and when the app goes to the back.

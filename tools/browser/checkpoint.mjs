@@ -262,7 +262,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
       [/^Mastery test opens \w+day,Pass the test and this card turns gold\.,true$/.test(told.join()), 'the page about the mastery test', told],
       [stats.includes('8 of 10 right first try'), 'the stats', stats],
       [home.join() === '#/,0,Lesson 1 of 8', 'home', home],
-      [course.join() === 'Amazing Grace,true' && songbook.join() === '2 of 13 tunes,Amazing Grace', 'the course and the songbook', [course, songbook]],
+      [course.join() === 'Amazing Grace,true' && songbook.join() === '2 of 4 tunes,Amazing Grace', 'the course and the songbook', [course, songbook]],
     ];
   });
 
@@ -296,7 +296,7 @@ export async function proveCheckpoint({ chrome, tab, base, note }) {
       [onCard.join() === 'What tune did you climb?,false,true', 'closed on the answer', onCard],
       [midway.join() === 'What tune did you climb?,false,true', 'closed in the lanterns', midway],
       [named.join() === 'You knew it,true,false,Keep your streak going', 'closed after the name', named],
-      [songbook === '2 of 13 tunes', 'the songbook', songbook],
+      [songbook === '2 of 4 tunes', 'the songbook', songbook],
     ];
   });
 

@@ -3,6 +3,10 @@ import { THEORY } from '../../src/courses';
 import { PLANNED } from '../../src/courses/theory/planned';
 
 describe('the sections still to come', () => {
+  it('are on no screen until they are written', () => {
+    expect(THEORY.planned).toEqual([]);
+  });
+
   it('run from the one after the last that is written to the twelfth', () => {
     expect(PLANNED.map(({ id }) => Number(id))).toEqual(PLANNED.map((_, i) => THEORY.sections.length + i + 1));
     expect(THEORY.sections.length + PLANNED.length).toBe(12);

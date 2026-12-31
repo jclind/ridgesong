@@ -14,10 +14,10 @@ const slotsOf = (events: readonly ProgressEvent[], course: CourseSpec, today = d
 const turning = (slots: ReturnType<typeof slotsOf>) => slots.find((slot) => slot.kind === 'turning');
 
 describe("the songbook's slots", () => {
-  it("are thirteen: the first visit's tune, then one a section", () => {
+  it("are the first visit's tune, then one a section, and none for a section nobody has written", () => {
     const slots = slotsOf([done.warmup(day(0))], THEORY);
-    expect(slots.map((slot) => slot.kind)).toEqual(['earned', 'turning', ...Array.from({ length: 11 }, () => 'empty')]);
-    expect(slots.slice(1).map((slot) => (slot.kind === 'earned' ? 0 : slot.section))).toEqual(range(1, 12));
+    expect(slots.map((slot) => slot.kind)).toEqual(['earned', 'turning', 'empty', 'empty']);
+    expect(slots.slice(1).map((slot) => (slot.kind === 'earned' ? 0 : slot.section))).toEqual(range(1, 3));
   });
 
   it("hold the first visit's tune for everyone, the same for a learner from before there was a first visit", () => {
