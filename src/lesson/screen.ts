@@ -1367,18 +1367,23 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     rest.forEach((child) => (child.inert = true));
     const text = must<HTMLTextAreaElement>('#rtext');
     const send = must<HTMLButtonElement>('#rsend');
+    const cancel = must<HTMLButtonElement>('#rcancel');
     text.value = st.draft ?? '';
     let sending = false;
     // The box grows with what's written, up to six lines, so no line shows cut in half.
     const sync = () => {
       st.draft = text.value.trim() ? text.value : '';
       send.disabled = !st.draft || sending;
+      // While it is on its way what was written can't change, and the box waits to hear, so no report goes twice.
+      text.readOnly = sending;
+      cancel.disabled = sending;
       text.style.height = 'auto';
       text.style.height = `${Math.min(text.scrollHeight, 6 * 22 + 24)}px`;
     };
     sync();
     text.addEventListener('input', sync);
     const close = (sent: boolean) => {
+      if (sending) return;
       box.remove();
       rest.forEach((child) => (child.inert = false));
       const flag = find('#flag');
@@ -1403,10 +1408,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       send.textContent = 'Sending';
       sync();
       const went = await going;
-      // Closed while it was on its way, or the lesson was left.
-      if (!box.isConnected || ctx.signal.aborted) return;
-      if (went) return close(true);
+      if (ctx.signal.aborted) return;
       sending = false;
+      if (went) return close(true);
       send.textContent = 'Send';
       sync();
       said.textContent = "Couldn't send it. Check your connection, then try again.";

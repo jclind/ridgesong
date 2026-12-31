@@ -96,7 +96,9 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
   const [first, kept] = await Promise.all([Promise.race([reading, new Promise<'late'>((done) => void setTimeout(() => done('late'), WAITS))]), plugin.load().catch(() => ({ text: null }))]);
   /** False until the system has answered once. Until then nothing is set, since setting none would clear the week iOS already holds. */
   let known = first !== 'late';
-  let state: ReminderState = { permission: first === 'late' ? 'not-asked' : (first ?? 'not-asked'), choice: readChoice(kept.text) };
+  const choice = readChoice(kept.text);
+  // A reminder that is on was allowed when it was turned on, so until the system says otherwise it shows as on.
+  let state: ReminderState = { permission: first === 'late' ? (choice.on ? 'granted' : 'not-asked') : (first ?? 'not-asked'), choice };
   const listeners = new Set<() => void>();
   const change = (next: ReminderState) => {
     const moved = JSON.stringify(next) !== JSON.stringify(state);
@@ -108,7 +110,8 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
   let sent = '';
   let queue = Promise.resolve();
   const sync = () => {
-    if (!known) return;
+    // An empty log clears the week whatever the system says: progress that was erased reminds nobody.
+    if (!known && store.events(course.id).length > 0) return;
     queue = queue.then(async () => {
       const items = reminderItems(store, course, state, now());
       const text = JSON.stringify(items);

@@ -28,7 +28,7 @@ export function reportBody(fields: ReportFields): string {
 }
 
 /** How long a report may take to go, in ms, before the learner is told it didn't. */
-const TAKES = 15_000;
+const TAKES = 10_000;
 
 /**
  * A sender that posts each report to the page's own folder, or to `to`, and says whether it went.
