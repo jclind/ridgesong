@@ -1181,6 +1181,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       what: test ? 'test' : checkpoint ? 'checkpoint' : 'lesson',
       left,
       far: `${answered} of ${sitting.total} answered.`,
+      lands: () => haptics.play('noteLands'),
       stay: () => {
         leaving = null;
         find('#close')?.focus({ preventScroll: true });

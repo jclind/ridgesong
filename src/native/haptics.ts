@@ -92,6 +92,8 @@ export const PATTERNS: Readonly<Record<string, Pattern>> = {
   chord: one(0.45, 0.3),
   // The last marked key of a fix: the chord plays back and Continue wakes.
   fixed: one(0.65, 0.5),
+  // The note on the leave sheet coming down from its hop: one soft, dull nudge.
+  noteLands: [{ events: [tap(0, 0.55, 0.15), hold(0, 0.05, 0.35, 0.05)] }],
   // The stats page's notes, each a little firmer.
   statCards: (timing) => [{ events: list(timing, 'at').map((t, k) => tap(t, 0.4 + 0.15 * k, 0.55)) }],
   // Home after a lesson: the stop inks, the butter runs from `from` to `to`, and the flag lands at `to`.

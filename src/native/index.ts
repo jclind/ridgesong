@@ -103,8 +103,8 @@ function playParts(parts: readonly HapticPart[], late = 0): void {
   for (const part of parts) void RidgeHaptics.play({ events: part.events, curve: part.curve ?? [], sharp: part.sharp ?? [], delay: (part.delay ?? 0) + late }).catch(() => {});
 }
 
-/** The ticks a finger feels as it goes down, which answer the finger, and the startup screen's nudge, which is silent. None of them waits for a sound. */
-const AT_ONCE = new Set(['tap', 'select', 'key', 'opening']);
+/** The ticks a finger feels as it goes down, which answer the finger, and the startup screen's nudge and the leave sheet's, which are silent. None of them waits for a sound. */
+const AT_ONCE = new Set(['tap', 'select', 'key', 'opening', 'noteLands']);
 
 /**
  * Haptics on Core Haptics. `latency` is how long sound takes to reach the ear: every pattern

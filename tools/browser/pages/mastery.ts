@@ -909,6 +909,31 @@ window.proveMastery = async () => {
     wrong.push(is(home(), 'nothing answered', at()));
     it.shell.stop();
 
+    // The phone nudges once, as the note comes down, and not at all when the sheet has gone by then or nothing moves.
+    const nudges = async () => {
+      const { it: felt } = await lesson('lesson-3-open');
+      const count = () => felt.heard.filter((line) => line.startsWith('felt noteLands')).length;
+      const counts: number[] = [];
+      felt.clock.advance(900);
+      press('#close');
+      for (const ms of [900, 100, 3000]) counts.push((felt.clock.advance(ms), count()));
+      press('#stay');
+      felt.clock.advance(300);
+      press('#close');
+      felt.clock.advance(600);
+      press('#stay');
+      felt.clock.advance(3000);
+      felt.shell.stop();
+      return [...counts, count()].join();
+    };
+    const moves = await nudges();
+    let rests = '';
+    await still(async () => {
+      rests = await nudges();
+      return [];
+    });
+    wrong.push(is(moves === '0,1,1,1' && rests === '0,0,0,0', 'the nudge', [moves, rests]));
+
     // To the end: the count, and the X on the last sheet of a finished lesson.
     const { it: end, left: whole } = await lesson('lesson-3-open');
     end.clock.advance(900);

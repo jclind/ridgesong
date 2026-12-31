@@ -13,6 +13,7 @@ const ASKED = {
   nudge: {},
   chord: {},
   fixed: {},
+  noteLands: {},
   statCards: { at: [0.5, 0.9, 1.3] },
   homeRun: { from: 0.4, to: 1.1 },
   chipLit: { at: 0.48 },

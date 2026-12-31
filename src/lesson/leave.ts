@@ -4,6 +4,7 @@
  * day ends. The note hops, lands, and leans over, unless nothing is lost.
  */
 import type { Clock } from '../core/controller';
+import { stillness } from '../shell/parts';
 
 export interface Leaving {
   readonly what: 'lesson' | 'checkpoint' | 'test';
@@ -11,6 +12,8 @@ export interface Leaving {
   readonly left: number;
   /** How far along the lesson is, for a screen reader, which can't see the bar behind the sheet. */
   readonly far: string;
+  /** The note has come down from its hop. Not called when the sheet has gone by then, or where the device asks for less motion, since nothing hops. */
+  lands(): void;
   stay(): void;
   leave(): void;
 }
@@ -27,6 +30,8 @@ const NEAR = 3;
 const SETTLES = 450;
 /** How long the sheet takes to go, in ms. The stylesheet's `.leaving` takes as long. */
 const GOES = 200;
+/** When the note comes down from its hop, in ms from the sheet's start: `lean100` is 32% through its 1.7 s, and `hop100` at the end of its 0.8 s, each after 0.4 s. */
+const LANDS = { leans: 944, hops: 1200 };
 
 /** What leaving costs. */
 export function leaveSays({ what, left }: Pick<Leaving, 'what' | 'left'>): readonly string[] {
@@ -47,6 +52,10 @@ export function leaveSheet(el: HTMLElement, clock: Pick<Clock, 'after' | 'elapse
     <button type="button" class="pill wide" id="stay">Keep going</button><button type="button" class="pill wide ghost" id="leave">Leave</button></div>`;
   const opened = clock.elapsed();
   let over = false;
+  if (!stillness(el.ownerDocument)())
+    clock.after(asked.what === 'test' ? LANDS.hops : LANDS.leans, () => {
+      if (!over) asked.lands();
+    });
   const rest = () => [...el.children].filter((child): child is HTMLElement => child instanceof HTMLElement && child !== box);
   const cover = () => {
     if (!over) for (const child of rest()) child.inert = true;
