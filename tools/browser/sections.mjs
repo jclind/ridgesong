@@ -207,7 +207,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     return [[rate >= 30 && gaps.at(-1) < 150, 'frames a second, and the longest gap in ms', [rate, gaps.at(-1)]], [took < 9500, 'in all, in ms', took]];
   });
 
-  await check("the course has section 1 folded and done, section 2 open, and the rest being written; a lesson of section 1 can be played again and moves nothing", async () => {
+  await check("the course has section 1 folded and done, section 2 open, section 3 to come, and nothing that isn't written; a lesson of section 1 can be played again and moves nothing", async () => {
     await open('section-done', '#/course');
     const rows = await tab.evaluate('return [...document.querySelectorAll(".list36 > li")].map((row) => row.className.split(" ").filter((name) => /done|open$|soon|label/.test(name)).join("+"))');
     const now = [await text('.row16.open .rowtext'), await text('#start')];
@@ -230,8 +230,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await sleep(1200);
     const after = [await home(), await me.has('.card.closing')];
     return [
-      // Section 3 is written and not reached, so it waits above the line that says the rest is being written.
-      [rows.join() === `done,open,soon57,label57,${Array(9).fill('soon57').join()}`, 'the rows', rows],
+      [rows.join() === 'done,open,soon57', 'the rows', rows],
       [now.join() === 'The key of GLesson 1 of 8,Start', 'the open row', now],
       [list.length === 7 && list[0] === '1The 1 chord', 'its lessons', list],
       [/lesson=one-chord/.test(at) && /section=three-chords/.test(at), 'the lesson', at],
@@ -622,6 +621,15 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     ];
   });
 
+  await check('with every section done, home says so over the review, and the course ends at the last of them', async () => {
+    await open('section-3-done');
+    const at = [await text('.card small'), await text('.card h2'), await tab.evaluate('return document.querySelectorAll(".dots69 i").length')];
+    await tab.evaluate('location.hash = "#/course"');
+    await sleep(500);
+    const rows = await tab.evaluate('return document.querySelectorAll(".list16 > li").length');
+    return [[at.join() === 'All 3 sections done,Review,3' && rows === 3, 'the end', [at, rows]]];
+  });
+
   await check('a production build has the same sections, and opens the same saved progress on section 2', async () => {
     await open('section-done');
     await load(`${production}#/`);
@@ -630,7 +638,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await tab.evaluate('location.hash = "#/course"');
     await sleep(500);
     const course = [await tab.evaluate('return document.querySelectorAll(".soon57").length'), await me.has('#start')];
-    return [[at.join() === 'The key of G,Lesson 1 of 8,G by ear' && course.join() === '10,true', 'it says', [at, course]]];
+    return [[at.join() === 'The key of G,Lesson 1 of 8,G by ear' && course.join() === '1,true', 'it says', [at, course]]];
   });
 
   note(tab.errors.length === 0, 'two sections: no page error', tab.errors.join('\n'));
