@@ -39,6 +39,15 @@ export const CREDITS: readonly Credit[] = [
     licenseUrl: 'https://ridgesong.jesselind.com/licenses/Onest-OFL.txt',
     changes: 'Unchanged, from the @fontsource/onest package.',
   },
+  {
+    part: 'Music symbols',
+    title: 'Bravura',
+    author: 'Steinberg Media Technologies GmbH',
+    source: 'https://github.com/steinbergmedia/bravura',
+    license: 'SIL Open Font License 1.1',
+    licenseUrl: 'https://ridgesong.jesselind.com/licenses/Bravura-OFL.txt',
+    changes: 'The app uses the outlines of 12 symbols, turned into drawings.',
+  },
 ];
 
 const link = (href: string, text: string): HTMLAnchorElement => {

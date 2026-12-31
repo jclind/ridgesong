@@ -4,7 +4,7 @@ A music theory course in short lessons. You answer on an on-screen piano keyboar
 
 Play it at https://ridgesong.jesselind.com. Progress is saved in your browser. An account is optional, and keeps your devices in step.
 
-It is for people who already play by ear or from chord charts and never learned the names. The first three sections teach four common chords, 1, 4, 5, and 6m, in C and G, by sight and by ear.
+It is for people who already play by ear or from chord charts and never learned the names. The first three sections teach four common chords, 1, 4, 5, and 6m, in C and G, by sight and by ear. A second course teaches reading written music, and has its first section.
 
 ## Status
 

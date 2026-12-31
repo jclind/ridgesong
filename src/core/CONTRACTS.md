@@ -63,6 +63,7 @@ Rules:
 - An `answer` is recorded the moment the answer is given, not when the run ends. That is what lets a closed test go on, and what lets review read the misses of a lesson that was left.
 - `correct` is `false` for a miss, whatever the screen then lets the learner do to put it right.
 - An `answer` says what was given when the screen knows, in `given`: the tile or name picked as `{ label }`, the tiles picked for a change named by ear or a chart that is moved as `{ labels }`, one for each chord or bar in order, or the keys pressed as `{ keys }`, MIDI numbers in the order picked, one list for each chord of a change as first checked, up to the chord that settled the question. A fix played after a miss is not in it. `ms` is the time from the question showing to its answer. Both are optional: answers saved before them have neither, and the first visit's "play the first three notes" has neither. A rule that reads `given` goes through `givenOf`, which returns `null` for a shape this build can't read. Nothing reads either yet. They are kept because history can't be filled in later: what a learner confuses, in which key, and how long they hesitate.
+- An answer to written music uses the same shapes. A note or a line is `{ keys }` with one list, the keys in the order played, and the octave of each counts. The beats marked for a rhythm are `{ labels }`, counted from 1 through every bar. A line played in time saves its keys and not when they came, since timing is never marked.
 - A run's ID comes from `newId()` when the run starts.
 - A run saves its question list in one `start` event when its first question shows: each question's ID, and for a question answered on tiles, the tiles in the order shown. A run picked back up after a reload asks that list, whatever the day, the clock, the log, or the build has done since. The lesson and the first visit write one so far. Each later run kind writes one from the step that builds its screen.
 - The first visit is the exception. Its questions and their words are fixed course data, so a visit picked back up in a newer build asks that build's questions, and an answer already saved for one of them still counts.
@@ -597,6 +598,14 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
   return () => {};
 };
 ```
+
+## More than one course
+
+- `src/courses/index.ts` holds the app's courses in order, and each knows the ones beside it, in `before` and `after`. `coursesOf` lists them all from any one. What a course has beside it is that course on its own, so no course holds itself and course data stays plain JSON.
+- Each course has a log of its own. What a learner has one of, the streak, the XP, the first visit, the day's lesson, and the reminder, is read from `everyEvent`, which is every course's log together. What is a course's own, its lessons done and what review is due, is read from its own log. A rule that reads one log where it means every one plays the streak page twice in a day.
+- A section's ID and a lesson's are in one course only, so an address that names one names its course. `tests/tabs/courses.test.ts` holds that.
+- The course that is open is not saved. `createShelf` in `src/tabs/courses.ts` works it out for each page: the one the address names, or names a section or a sitting of, then the one the learner went to last, then the one with the newest event. Until the first visit is over it is the first course, which has it.
+- Going to the other course replaces the page, so the host tears one course's screen down before the other's is made.
 
 ## Course changes
 

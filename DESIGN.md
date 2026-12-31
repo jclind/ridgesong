@@ -23,7 +23,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - A tune's name goes on no screen before its checkpoint is passed, so no card and no first visit offers another section's tune as a wrong guess. The first visit's third name changed from "Ode to Joy" to "London Bridge" on 2026-12-16 for that.
 - Section 1 was the key of C in nine lessons, with six chords and a lesson in G, until 2026-12-15. A lesson finished there counts as the lesson here that teaches the same chord, its passed checkpoint finishes this section, and its passed mastery test keeps the card mastered. `replaces` in the section's data holds the map.
 - What a finished section taught keeps coming back in the next one's lessons when it's due. Every question names its key, since two keys can come up in one lesson.
-- The app holds several courses from the start, so a second one can be added without reshaping saved progress.
+- The app holds several courses from the start, so a second one can be added without reshaping saved progress. The second is reading, below. This section and the ones up to the mastery test are the theory course's.
 - Flats and sharps are written Bb and F#, because the music symbols fall back to another font.
 
 ## The ridge
@@ -228,6 +228,29 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - Eight questions in the lesson's own screen, six about the skills missed and two about others. The questions missed come back second and fourth, and a third one seventh. With no miss to work from, it is a spread over the whole section.
 - It has no miss limit, and a missed question comes back at the end as in any lesson. It can be played at any time once the section is finished, as often as the learner likes, and it counts as the day's lesson. The stats say Practice done.
+
+## The reading course
+
+- A second course, for reading written music. It is for the same people: they play by ear or from chord names, and they can't read the line over the chords. It ends at a lead sheet they have never seen, played through without stopping. The grand staff comes after that, in the same course. Decided 2026-12-31.
+- It has one section so far, the first five notes: middle C to G on the treble staff, in C. The lessons are two landmarks, steps and repeats, long and short, skips, practice, both at once, in time, and a checkpoint.
+- Two notes are known by sight, C and G, and the rest are read by how far they are from the note before. So lines start in the first lesson, and no lesson drills one note after another.
+- The octave counts. In theory any C is C. On a staff a note is one key.
+- Every line is written by the app from rules and a seed, so there is always one the learner hasn't seen. Its whole content is in its ID, so a saved lesson shows the same line again. A missed line comes back as another line of the same kind.
+- These learners will play what sounds likely, so the rules keep a line from being likely: about half end away from home, no note ends too many, and none starts as a known tune does.
+- The staff lies bare on the page. A played note fades, and a soft column stands behind the next one. Nothing is drawn over or under a note before Check, where a dot or a short bar would be music. Picked from three on 2026-12-31. The other two were a sheet standing on the piano and the ridge drawn through the notes.
+- The rhythm questions ask which beats a note starts on. No other question can tell whether a learner reads lengths, since a line's lengths aren't checked.
+- One question is by ear: three written lines, one of which plays. The three go up and down in the same places, and any of them can be the one, so the page alone never says which. It is not in the checkpoint.
+- In time, a bar of clicks counts in and goes on under the line, and the column moves with the beat whatever is played. After it, a dot under each note says how early or late it was, with the learner's own steady offset taken out. Timing is shown and never marked. No published figure says how well a tap on a phone's page can be timed.
+- A key answers as the finger lands while a line is in time, and as the tap ends everywhere else.
+- The checkpoint is eight lines to play and two rhythms. The last two lines are the section's tune, half at a time. The learner has read and played it before the card asks what it was.
+- A reading section has no mastery test yet. Its card is won for good.
+
+### Two courses in one app
+
+- The streak, the XP, the first visit, the songbook, and the reminder are one each, whichever course a lesson is in. A lesson in either keeps the day.
+- A tab for each course stands on home's card and over the course page's list. Going from one to the other turns home's range over: one ridge sinks as the other rises, under a sky of its own. Picked from three on 2026-12-31. The other two were a far range to walk to and two cards on the course page.
+- The course that is open is the one the learner went to last. After a reload it is the one they last played, which the log says, so nothing about it is saved. A page about a lesson or a card opens in the course that has it.
+- The songbook has every course's slots, theory's first. With two courses a slot says which one its section is in.
 
 ## Home
 
