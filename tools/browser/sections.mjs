@@ -64,7 +64,7 @@ export async function proveSections({ chrome, tab, base, production, note }) {
         beat('slide', now);
         const svg = pan.firstElementChild.getBoundingClientRect();
         const butter = svg.left + pan.querySelector('.sweep').width.baseVal.value * (svg.width / pan.firstElementChild.viewBox.baseVal.width);
-        window.__move.push({ now, from: boxes(pan.querySelector('.from-ridge')), next: boxes(pan.querySelector('.next-ridge')), butter, land: svg.left, across: pan.getBoundingClientRect().width, streak: document.querySelector('#streak').textContent.trim() + (document.querySelector('#streak').classList.contains('on') ? ' on' : '') });
+        window.__move.push({ now, from: boxes(pan.querySelector('.from-ridge')), next: boxes(pan.querySelector('.next-ridge')), butter, land: svg.left, across: document.documentElement.clientWidth, streak: document.querySelector('#streak').textContent.trim() + (document.querySelector('#streak').classList.contains('on') ? ' on' : '') });
       } else if (window.__beats.slide && document.querySelector('.ridge .here')) beat('flag', now);
       const start = document.querySelector('#start');
       if (start && !start.closest('[inert]')) beat('start', now);

@@ -114,7 +114,7 @@ export async function proveReading({ chrome, app, note }) {
     const run = (await events('reading')).filter((event) => event.type === 'start').at(-1);
     return run.questions.map(({ id }) => id);
   };
-  for (const [seed, lesson, count] of [['reading-lesson-1', 'two-landmarks', 4], ['reading-lesson-4', 'skips', 6], ['reading-lesson-7', 'in-time', 3]]) {
+  for (const [seed, lesson, count] of [['reading-lesson-1', 'two-landmarks', 4], ['reading-lesson-3', 'long-and-short', 2], ['reading-lesson-4', 'skips', 6], ['reading-lesson-7', 'in-time', 3]]) {
     for (const id of (await start(seed, lesson)).slice(0, count)) {
       await play(id);
       asked.set(id.split(':')[1], [...(asked.get(id.split(':')[1]) ?? []), await tab.evaluate('return document.querySelector("#sheet").classList.contains("right")')]);
