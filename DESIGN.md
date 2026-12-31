@@ -242,6 +242,8 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - One question is by ear: three written lines, one of which plays. The three go up and down in the same places, none moves further than a skip, and any of them can be the one, so the page alone never says which. It is not in the checkpoint.
 - The practice lesson has what is due, one single note at most, and otherwise lines nobody has seen. Theory's brings back what was met before. Here that would be remembering and not reading.
 - In time, a bar of clicks counts in and goes on under the line. The column moves with the beat and the notes behind it fade, whatever is played. Leaving halfway, or another app coming up, puts the line back to its start with nothing marked. After it, a dot under each note says how early or late it was, with the learner's own steady offset taken out. Timing is shown and never marked. No published figure says how well a tap on a phone's page can be timed.
+- The key played last stays lit. Once a single note is checked its key is lit, with the one played by mistake beside it.
+- A question with a staff fits the screen a phone's browser leaves, whatever its height. It is drawn and measured, and the piano gives up its height first, down to 88 px, and then the staff.
 - A key answers as the finger lands while a line is in time, and as the tap ends everywhere else.
 - The checkpoint is eight lines to play and two rhythms. The last two lines are the section's tune, half at a time. The learner has read and played it before the card asks what it was.
 - A reading section has no mastery test yet. Its card is won for good.

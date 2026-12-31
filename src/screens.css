@@ -2169,6 +2169,8 @@ html[data-apple-logo] .logo99 { display: inline; }
 @media (prefers-reduced-motion: reduce) { .turning101, .turning101 * { animation: none !important; } }
 
 /* ---- Written music. */
+/* What a lesson measures its room with, for a moment. */
+.room101 { position: absolute; visibility: hidden; pointer-events: none; height: var(--screen-room); }
 .staff { display: block; max-width: 100%; overflow: visible; }
 .written101 { margin: auto 0; padding-top: 12px; }
 .written101 + .stage, .rhythm101 + .stage { margin-top: 0; padding-top: 12px; }

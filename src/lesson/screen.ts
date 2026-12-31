@@ -124,6 +124,11 @@ const ORDINALS = ['first', 'second', 'third', 'fourth'] as const;
 /** The widest a written line is drawn, and what the page's two sides take from it, in px. */
 const PAGE = 440;
 const SIDES = 40;
+/** The least of a piano a finger can play, in px, and the least of its usual size a staff can be read at. */
+const KEYS_LEAST = 88;
+const STAFF_LEAST = 0.7;
+/** How long a key stays lit after it is played with the beat, in ms. */
+const KEY_LIT = 240;
 /** Seconds a beat lasts as a teaching screen plays a line. */
 const TEACH_BEAT = 0.6;
 /** Seconds from the tap that starts a line in time to its first click, and from the last note played to its answer. */
@@ -196,6 +201,8 @@ interface State {
   keyed?: boolean;
   /** A written line: the key played for each note, in order. The next key goes to the note at `at`. */
   line?: (number | null)[];
+  /** The key played last, which stays lit. */
+  lit?: number;
   /** A line played with the beat: it is under way, the moment its first beat is heard, in ms, the keys tapped, and how it went. */
   going?: boolean;
   from?: number;
@@ -334,9 +341,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // ---- The teaching screen. The keys stack each part the way the words say: each note
   // lights and sounds in turn, then a chord rings whole. That is the screen's one motion.
   function teach(spec: TeachSpec) {
-    // With a staff over them as well as the words, the keys give up some of their height on a short screen.
     const draw = (on: readonly number[]) => {
-      must('#tkb').innerHTML = keyboard({ w: 348, h: written ? Math.round(keysHigh() * (page().tall < 600 ? 0.65 : page().tall < 700 ? 0.8 : 1)) : 180, on, gap: 3, r: 7, focus: true, label: on.length ? `Keyboard showing ${letters(on, ' ')}` : 'Keyboard' });
+      must('#tkb').innerHTML = keyboard({ w: 348, h: written ? keysHigh() : 180, on, gap: 3, r: 7, focus: true, label: on.length ? `Keyboard showing ${letters(on, ' ')}` : 'Keyboard' });
     };
     const stack = (midis: readonly number[], together: boolean) => {
       draw([]);
@@ -375,7 +381,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The part the keys show is the ink one. Tapping another moves the ink to it.
     const mark = (label: string) => el.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('sel', b.getAttribute('data-c') === label));
     if (opens) mark(opens.label);
-    if (opens?.line) show(opens.line, false);
+    const line = opens?.line;
+    if (line) fitted('teach', () => show(line, false));
     else draw(opens?.notes ?? []);
     handlers = {
       click: (_event, target) => {
@@ -802,9 +809,63 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   // ---- Written music. A line is played a key at a time, each key going to the note with the column behind it. A tap on a note takes the column back to it.
-  const page = () => ({ width: Math.min(PAGE, el.clientWidth - SIDES), tall: doc.defaultView?.innerHeight ?? 800 });
-  /** The piano under a staff is shorter on a short screen, which has both to hold. */
-  const keysHigh = (rows = 1) => Math.round((page().tall < 600 ? 116 : page().tall < 700 ? 138 : 180) * (rows > 1 && page().tall < 700 ? 0.68 : 1));
+  /** How tall the screen is before it has to scroll, for the window as it is. A phone's browser covers some of the window with its bars, so the window's own height is too much. */
+  let measured = { size: '', room: 800 };
+  const room = () => {
+    const view = doc.defaultView;
+    const size = `${view?.innerWidth} by ${view?.innerHeight}`;
+    if (measured.size !== size) {
+      const probe = doc.createElement('i');
+      probe.className = 'room101';
+      el.append(probe);
+      measured = { size, room: probe.offsetHeight || 800 };
+      probe.remove();
+    }
+    return measured.room;
+  };
+  /** How much of their usual height the piano and the staff have on the screen that is up, which `fitted` finds. */
+  let fit = { screen: '', keys: 1, staff: 1 };
+  const page = () => ({ width: Math.min(PAGE, el.clientWidth - SIDES), tall: room(), scale: fit.staff });
+  const keysHigh = () => Math.round((room() < 600 ? 116 : room() < 700 ? 138 : 180) * fit.keys);
+  /**
+   * Draws a screen with a staff so that nothing on it is past the bottom, where a phone's
+   * browser has its own bar. It is drawn, measured, and drawn again with less: the piano gives
+   * up its height first, down to what a finger needs, and then the staff. What was found
+   * stands until the next question, or another window.
+   */
+  function fitted(screen: string, draw: () => void) {
+    const name = `${screen}, ${room()}`;
+    if (fit.screen === name) return draw();
+    fit = { screen: name, keys: 1, staff: 1 };
+    draw();
+    // On a page that was just loaded the words may still be in another font, and take other room. They are measured again in their own.
+    if (doc.fonts.status !== 'loaded') void doc.fonts.ready.then(() => {
+      if (ctx.signal.aborted || fit.screen !== name || st.checked || st.going) return;
+      fit = { ...fit, screen: '' };
+      fitted(screen, draw);
+    });
+    for (let pass = 0; pass < 8; pass++) {
+      const was = el.offsetHeight;
+      if (was <= room()) return;
+      // A little more than is over, since each drawing rounds.
+      const over = was - room() + 1;
+      const before = fit;
+      const keys = find('.kbwrap')?.offsetHeight ?? 0;
+      const staffs = [...el.querySelectorAll<SVGElement>('.staff')].reduce((sum, one) => sum + one.getBoundingClientRect().height, 0);
+      const gives = Math.min(over, Math.max(0, keys - KEYS_LEAST));
+      fit = {
+        screen: name,
+        keys: keys ? (fit.keys * (keys - gives)) / keys : fit.keys,
+        staff: staffs ? Math.max(STAFF_LEAST, fit.staff * (1 - (over - gives) / staffs)) : fit.staff,
+      };
+      draw();
+      // A window with a screen that is taller than it on purpose, as on a computer: less of a piano wouldn't help.
+      if (el.offsetHeight >= was) {
+        fit = before;
+        return draw();
+      }
+    }
+  }
   const isLine = (Q: StaffAsk) => Q.want.length > 1;
   const metered = (Q: StaffAsk) => (Q.score.meter === '3-4' ? 3 : 4);
   /** Plays a line as it is written, over its chords. `mark` puts a dot over each note as it sounds, which would give a line away before it is answered. */
@@ -832,6 +893,18 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       busy(false);
     }, last ? (last.start + last.beats) * beat + 0.2 : 0);
   }
+  /**
+   * What the keys show. The key played last stays lit, so a learner sees what they pressed. Once
+   * a single note is checked, its key is lit whole, and the one played by mistake beside it: the
+   * answer sheet covers the foot of the keys, where a dot would be. A checked line shows nothing on them: it can use one key twice, and what
+   * was wrong is marked under its note.
+   */
+  function keysShown(Q: StaffAsk): { readonly on?: readonly number[]; readonly miss?: readonly number[]; readonly labels: boolean } {
+    const lit = st.lit === undefined ? [] : [st.lit];
+    if (!st.checked) return { on: Q.time ? [] : lit, labels: false };
+    if (isLine(Q)) return { labels: false };
+    return { on: Q.want, ...(st.ok ? {} : { miss: lit }), labels: true };
+  }
   /** A key or a note of a line was tapped. */
   function pickLine(Q: StaffAsk, target: Element): boolean {
     if (st.checked) return false;
@@ -842,9 +915,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       // A note's place in the line counts the rests too.
       const i = played(Q.score).findIndex(({ place }) => String(place) === spot.getAttribute('data-n'));
       if (i >= 0) st.at = i;
+      delete st.lit;
     } else if (key) {
       const m = Number(key.getAttribute('data-m'));
       note(m);
+      st.lit = m;
       if (st.at === undefined) return true;
       line[st.at] = m;
       const after = [...line.keys()].filter((k) => k > (st.at ?? 0)).concat([...line.keys()]).find((k) => line[k] === null);
@@ -894,6 +969,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** A key went down while the line was under way. It counts from the moment it went down and not from when it came up, which a tap elsewhere waits for. */
   function tapTake(Q: StaffAsk, m: number) {
     note(m);
+    // The screen isn't drawn again while a line is under way, so the key is lit where it stands, for a moment.
+    const key = find(`#kb g[data-m="${m}"]`);
+    key?.classList.add('on');
+    clock.after(KEY_LIT, () => key?.classList.remove('on'));
     if (st.from === undefined) return;
     const at = clock.elapsed() - st.from;
     // A key tried while the clicks count in only sounds.
@@ -1027,6 +1106,13 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   function question() {
     const { ask: Q } = entry();
+    // Found on the question as it first shows. The answer sheet lies over it, and changes nothing about its size.
+    const written = Q.form === 'staff' || Q.form === 'written' || Q.form === 'beats' || Q.form === 'lines';
+    if (written && !st.checked) return fitted(`question ${sitting.asked()}`, drawQuestion);
+    drawQuestion();
+  }
+  function drawQuestion() {
+    const { ask: Q } = entry();
     // material: what the question shows, under the prompt. stage: what you answer with, low.
     let material = '';
     let stage: string;
@@ -1065,8 +1151,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const time = Q.time === true;
       const drawn = lineHTML(Q.score, { ...page(), given: st.line ?? [], at: st.at, checked: st.checked === true, take: st.take, time });
       material = `<div class="written101">${time ? countHTML(metered(Q)) : ''}${drawn}</div>`;
-      // A key that was wrong is marked under its note, and the keys show nothing: a line can use one key twice.
-      stage = `<div class="kbwrap" id="kb">${keyboard({ w: 348, h: keysHigh(Q.score.bars.length > 2 ? 2 : 1), gap: 3, r: 7, labels: false, focus: !st.checked, label: 'Keyboard' })}</div>`;
+      stage = `<div class="kbwrap" id="kb">${keyboard({ w: 348, h: keysHigh(), gap: 3, r: 7, ...keysShown(Q), focus: !st.checked, label: 'Keyboard' })}</div>`;
     } else if (Q.form === 'written') {
       material = `<div class="written101">${lineHTML(Q.score, { ...page(), given: [], checked: st.checked === true, named: true })}</div>`;
       stage = tiles(Q);

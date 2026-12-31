@@ -35,6 +35,8 @@ export interface StaffOptions {
   /** The drawing's width, and the gap between two staff lines, in px. */
   readonly width: number;
   readonly space: number;
+  /** The gap its rows are broken for, when it is drawn smaller than it would be with room to spare. Smaller notes would otherwise crowd onto fewer rows. */
+  readonly breakAt?: number;
   /** Room under each staff, in staff spaces, for whatever the question puts there. */
   readonly under?: number;
   /** Markup drawn behind the notes, and in front of them, once their places are known. */
@@ -96,14 +98,14 @@ function inRows(score: Score, bars: readonly Bar[], width: number, space: number
 /** How many rows a line takes at a width and a size. */
 export const rowsOf = (score: Score, width: number, space: number): number => inRows(score, barsOf(score, writtenNotes(score)), width, space).length;
 
-export function staff(score: Score, { width, space, under = 2.6, behind, front, classOf, taps = false, label }: StaffOptions): string {
+export function staff(score: Score, { width, space, breakAt = space, under = 2.6, behind, front, classOf, taps = false, label }: StaffOptions): string {
   const all = writtenNotes(score);
   if (score.key !== 'C' || all.some(({ pitch }) => pitch && pitch.accidental !== 0)) throw new Error('The staff draws natural notes in C');
   const free = score.meter === 'free';
   const bars = barsOf(score, all);
   /** The chords that start while a note sounds, and how far into it each does, as a share of its length. */
   const chordsIn = (note: WrittenNote) => (score.chords?.[note.bar] ?? []).filter(({ beat }) => beat >= note.beat && beat < note.beat + note.beats).map(({ beat, name }) => ({ name, along: (beat - note.beat) / note.beats }));
-  const rows = inRows(score, bars, width, space);
+  const rows = inRows(score, bars, width, breakAt);
 
   const above = score.chords ? 3.4 : 1.6;
   const tall = (above + 4 + under) * space;

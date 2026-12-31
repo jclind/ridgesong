@@ -82,6 +82,52 @@ export async function proveReading({ chrome, app, note }) {
   await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   note(tall.length === 0, 'home with a tab for each course fits six phone sizes with nothing to scroll', tall);
 
+  // ---- A question of every kind on every phone, at the heights a phone's browser leaves: nothing past the bottom, where its own bar is, before the answer or after it.
+  const past = [];
+  for (const [width, height] of [[320, 553], [375, 553], [390, 640], [375, 667], [402, 690], [402, 714], [402, 740], [390, 764], [430, 790], [402, 812], [430, 932]]) {
+    await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+    for (const kind of ['read-note', 'play-note', 'play-line', 'mark-rhythm', 'which-line', 'play-in-time', 'in-time']) {
+      await open('reading-lesson-3', `#/lesson?sample=${kind}`);
+      const low = () => tab.evaluate('return Math.round(Math.max(document.documentElement.scrollHeight - innerHeight, document.querySelector("#sheet #go, .go12 #go").getBoundingClientRect().bottom - innerHeight))');
+      const keys = await tab.evaluate('return document.querySelector("#kb")?.offsetHeight ?? null');
+      const over = await low();
+      if (over > 0 || (keys !== null && keys < 86)) past.push(`${width} by ${height}, ${kind}: ${over} px past the bottom, keys ${keys} px`);
+    }
+  }
+  await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  note(past.length === 0, 'a question of every kind fits eleven phone sizes, its button in reach and its piano tall enough to play', past);
+
+  // ---- The teaching screens, which have words as well as a staff and the keys.
+  const words = [];
+  for (const [width, height] of [[320, 553], [375, 553], [375, 667], [390, 664], [402, 714], [390, 844]]) {
+    await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+    for (const lesson of ['two-landmarks', 'steps', 'long-and-short', 'skips', 'both', 'in-time']) {
+      await open('reading-lesson-1', `#/lesson?section=first-five-notes&lesson=${lesson}`);
+      const over = await tab.evaluate('return document.documentElement.scrollHeight - innerHeight');
+      if (over > 0) words.push(`${width} by ${height}, ${lesson}: ${over} px too tall`);
+    }
+  }
+  await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  note(words.length === 0, 'every teaching screen fits six phone sizes', words);
+
+  // ---- A key stays lit once it is played.
+  const lit = () => tab.evaluate('return [...document.querySelectorAll("#kb g.on")].map((key) => key.dataset.m).join()');
+  await open('reading-lesson-1', '#/lesson?sample=play-note');
+  await key(65);
+  await sleep(500);
+  const shown = [await lit()];
+  await key(64);
+  await sleep(500);
+  shown.push(await lit());
+  await touch('#go');
+  await until(() => has('#sheet'), 'the answer sheet');
+  shown.push(await tab.evaluate('return [document.querySelector("#kb g.miss")?.dataset.m, document.querySelector("#kb g.on")?.dataset.m].join()'));
+  await open('reading-lesson-1', '#/lesson?sample=play-line');
+  for (const midi of [64, 62]) await key(midi);
+  await sleep(500);
+  shown.push(await lit());
+  note(shown.join(' ') === '65 64 64,60 62', 'the key played last stays lit, and a wrong note shows on the keys beside the right one', shown.join(' '));
+
   // ---- A question of every kind, answered as it is written.
   const asked = new Map();
   /** Plays the question on the screen. `off` plays it an octave up, which is a wrong key. */

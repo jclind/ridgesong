@@ -21,14 +21,16 @@ const r = (n: number) => Math.round(n * 10) / 10;
 export const played = (score: Score): readonly (WrittenNote & { readonly midi: number })[] =>
   writtenNotes(score).flatMap((note) => (note.midi === null ? [] : [{ ...note, midi: note.midi }]));
 
-/** The page a line is drawn on: how wide the line may be, and how tall the window is, which a short phone has little of. */
+/** The page a line is drawn on: how wide the line may be, and how tall the screen is before it has to scroll. `scale` is how much of its usual size the staff has, on a screen that is short of room. */
 export interface Page {
   readonly width: number;
   readonly tall: number;
+  readonly scale?: number;
 }
 
 /** The gap between two staff lines, in px: as big as the page has room for, and small enough that two bars share a row where they can. */
-function spaceFor(score: Score, { width, tall }: Page): number {
+const spaceFor = (score: Score, page: Page): number => usual(score, page) * (page.scale ?? 1);
+function usual(score: Score, { width, tall }: Page): number {
   const count = writtenNotes(score).length;
   if (count === 1) return tall < 620 ? 12 : tall >= 740 ? 19 : 15;
   const long = score.bars.length > 2;
@@ -63,7 +65,7 @@ const ON = 45;
 export function lineHTML(score: Score, state: LineState): string {
   const { given, at, checked, take, time = false, named = false, shown = false, width } = state;
   const notes = played(score);
-  const space = shown ? Math.min(state.tall < 600 ? 10 : 12, spaceFor(score, state)) : spaceFor(score, state);
+  const space = shown ? Math.min(12, usual(score, state)) * (state.scale ?? 1) : spaceFor(score, state);
   const one = notes.length === 1;
   // Room for what comes with Check: the right letter, then what was played, and under those the timing.
   const under = shown ? 1.8 : one ? 4.2 : (2.1 * space + 38 + (time ? 16 : 0)) / space;
@@ -103,7 +105,7 @@ export function lineHTML(score: Score, state: LineState): string {
   };
   const said = `${one ? 'One note' : `${notes.length} notes`} on a treble staff${checked ? `: ${notes.map(({ pitch }) => (pitch ? noteText(pitch) : '')).join(', ')}` : ''}`;
   const drawn = staff(score, {
-    width, space, under, label: said, behind, front, taps: !checked && !time && !named && !one,
+    width, space, breakAt: usual(score, state), under, label: said, behind, front, taps: !checked && !time && !named && !one,
     classOf: (place) => {
       const i = indexOf.get(place);
       return i === undefined || checked || time || (given[i] ?? null) === null || i === at ? '' : 'done';
@@ -118,7 +120,7 @@ export const countHTML = (meter: number): string => `<div class="count101" aria-
 
 /** The line over a row of its beats. */
 export function beatsHTML({ score, meter, bars, answer }: BeatsAsk, { marked, checked, ...page }: Page & { readonly marked: readonly string[]; readonly checked: boolean }): { material: string; stage: string } {
-  const drawn = staff(score, { width: page.width, space: spaceFor(score, page), under: 1.6, label: `${played(score).length} notes in ${bars === 1 ? 'one bar' : `${bars} bars`}` });
+  const drawn = staff(score, { width: page.width, space: spaceFor(score, page), breakAt: usual(score, page), under: 1.6, label: `${played(score).length} notes in ${bars === 1 ? 'one bar' : `${bars} bars`}` });
   const cell = (bar: number, k: number) => {
     const beat = `${bar * meter + k + 1}`;
     const [on, want] = [marked.includes(beat), answer.includes(beat)];
@@ -132,7 +134,7 @@ export function beatsHTML({ score, meter, bars, answer }: BeatsAsk, { marked, ch
 
 /** The three lines, each a tile. */
 export function linesHTML({ scores, choices, answer }: LinesAsk, { picked, checked, ...page }: Page & { readonly picked?: string | undefined; readonly checked: boolean }): string {
-  const space = page.tall < 620 ? 7.5 : page.tall < 720 ? 8.5 : 10;
+  const space = (page.tall < 620 ? 7.5 : page.tall < 720 ? 8.5 : 10) * (page.scale ?? 1);
   return `<div class="lines101" role="group" aria-label="Answers">${scores.map((score, i) => {
     const value = choices[i]?.value ?? '';
     const looks = checked ? (value === answer ? (picked === answer ? ' right' : ' fix') : value === picked ? ' wrong' : ' dim') : value === picked ? ' on' : '';

@@ -4,7 +4,7 @@
  * them yet, so these are a sample to try and nothing about them is saved. The lines were
  * written for this.
  */
-import { createQuestion } from '../engine';
+import { createQuestion, questionById } from '../engine';
 import { askFor } from '../lesson/asks';
 import type { Ask } from '../lesson/asks';
 import { PICKED_LOOK } from '../lesson/asks';
@@ -25,4 +25,22 @@ export const IN_TIME: SampleLesson = {
   ],
   look: PICKED_LOOK, again: true, report: false,
 };
-export const readingSamples = (name: string): SampleLesson | null => (name === 'in-time' ? IN_TIME : null);
+
+/** One question of each kind section 1 asks, the longest of its kind, each a sample of its own, for the check that every one of them fits every phone. */
+const KINDS: Readonly<Record<string, string>> = {
+  'read-note': 'v1:readNote:treble:C4',
+  'play-note': 'v1:playNote:treble:C4',
+  'play-line': 'v1:playLine:treble:C:4-4:E4q.D4q.C4q.D4q_E4q.E4q.E4q.E4q',
+  'mark-rhythm': 'v1:markRhythm:treble:C:4-4:E4q.D4q.C4q.D4q_E4q.D4q.C4h',
+  'which-line': 'v1:whichLine:treble:C:4-4:C4q.D4q.F4q.D4q:C4q.D4q.F4q.E4q:C4q.E4q.F4q.D4q:1',
+  'play-in-time': 'v1:playInTime:66:treble:C:4-4:E4q.D4q.C4q.D4q_E4q.E4q.E4q.E4q',
+};
+export const SAMPLE_KINDS: readonly string[] = Object.keys(KINDS);
+export function readingSamples(name: string): SampleLesson | null {
+  if (name === 'in-time') return IN_TIME;
+  const id = Object.hasOwn(KINDS, name) ? KINDS[name] : undefined;
+  const question = id === undefined ? null : questionById(id);
+  if (!question) return null;
+  const choices = question.kind === 'readNote' ? ['C', 'D', 'E', 'F', 'G'] : question.kind === 'whichLine' ? ['A', 'B', 'C'] : undefined;
+  return { asks: [{ ...askFor({ question, review: false, ...(choices ? { choices } : {}) }), id: null }], look: PICKED_LOOK, again: false, report: true };
+}
