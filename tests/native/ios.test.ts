@@ -76,6 +76,10 @@ describe('the iOS app, for Sign in with Apple', () => {
     expect(project).toContain('SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";');
   });
 
+  it("starts its pages below the dots iPadOS draws over a window's top left corner, on an iPad alone", () => {
+    expect(read(APP, 'CapacitorView.swift')).toMatch(/if #available\(iOS 26\.0, \*\), UIDevice\.current\.model\.hasPrefix\("iPad"\) \{\s*additionalSafeAreaInsets\.top = 28\s*\}/);
+  });
+
   it('ships a privacy manifest that names what the app collects and tracks nobody', () => {
     expect(project).toContain('PrivacyInfo.xcprivacy in Resources */,');
     const manifest = read(APP, 'PrivacyInfo.xcprivacy');
