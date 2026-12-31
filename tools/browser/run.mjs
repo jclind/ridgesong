@@ -796,8 +796,8 @@ try {
     const left = await a.evaluate('return document.querySelector("#app").getBoundingClientRect().left');
     const beside = async () => (await a.send('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: left, height: 900, scale: 1 } })).data;
     const empty = await beside();
-    // The motions are held in the same breath as the tap, so the slide is caught partway however slow the machine is.
-    const caught = await a.evaluate('document.querySelector("#gear").click(); for (const motion of document.getAnimations()) { motion.pause(); motion.currentTime = 150; } return document.querySelectorAll(".left62 > .tabs57").length');
+    // The motions are held in the frame the picture first shows in, so the slide is caught partway however slow the machine is.
+    const caught = await a.evaluate('document.querySelector("#gear").click(); for (let i = 0; i < 120 && !document.querySelector(".left62"); i++) await new Promise(requestAnimationFrame); for (const motion of document.getAnimations()) { motion.pause(); motion.currentTime = 150; } return document.querySelectorAll(".left62 > .tabs57").length');
     const partway = await beside();
     note(caught === 1 && left > 400 && partway === empty, "check build: on a wide window You's tab bar slides out inside the column, and nothing shows beside it", `${caught} bar in the picture, ${left} px beside the column, ${partway === empty ? 'nothing drawn there' : 'something drawn there'}`);
     await until(() => a.evaluate('return !document.querySelector(".left62")'), 'the slide on a wide window to end');
