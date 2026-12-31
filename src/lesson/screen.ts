@@ -961,10 +961,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       el.querySelectorAll('.column101').forEach((one) => one.classList.toggle('on', one.getAttribute('data-col') === String(i)));
       notes.slice(0, i).forEach(({ place }) => find(`.nt[data-at="${place}"]`)?.classList.add('done'));
     }, first + late + start * Q.beat));
-    // It is over a beat after the last note was due, once every note has a key. A learner behind the beat has a bar more.
-    const last = notes[notes.length - 1]?.start ?? 0;
-    later(() => endTake(Q, false), first + late + (last + 1) * Q.beat);
-    later(() => endTake(Q, true), first + late + (beats + meter) * Q.beat);
+    // With nothing played near the end, it is over a beat after the line is, and a bar after it whatever is still being played.
+    later(() => !atEnd(Q) && endTake(Q), first + late + (beats + 1) * Q.beat);
+    later(() => endTake(Q), first + late + (beats + meter) * Q.beat);
   }
   /** A key went down while the line was under way. It counts from the moment it went down and not from when it came up, which a tap elsewhere waits for. */
   function tapTake(Q: StaffAsk, m: number) {
@@ -979,13 +978,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (at < -EARLY) return;
     const taps = (st.taps ??= []);
     taps.push({ midi: m, at });
-    if (atEnd(Q)) later(() => endTake(Q, false), TAKE_AFTER);
+    if (!atEnd(Q)) return;
+    // With every note given a key it is over. With some left out the learner may be behind and still playing, so another key is waited for.
+    const count = taps.length;
+    later(() => st.taps?.length === count && endTake(Q), count >= Q.want.length ? TAKE_AFTER : 2 * Q.beat);
   }
-  /** Whether the line has been played to its end: enough keys, the last of them about when the last note is due. A stray key before that doesn't end it early. */
+  /** Whether the line has been played to its end: a key about when the last note is due, or after. A stray key before that doesn't end it early. */
   function atEnd(Q: StaffAsk): boolean {
     const last = (played(Q.score).at(-1)?.start ?? 0) * Q.beat * 1000;
-    const taps = st.taps ?? [];
-    return taps.length >= Q.want.length && (taps.at(-1)?.at ?? 0) >= last - Q.beat * 500;
+    return (st.taps?.at(-1)?.at ?? -Infinity) >= last - Q.beat * 500;
   }
   /** Puts a line that is under way back to its start, with nothing counted: the learner went to leave, or the app went to the back. */
   function dropTake() {
@@ -996,11 +997,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     delete st.from;
     question();
   }
-  function endTake(Q: StaffAsk, whole: boolean) {
-    if (!st.going || (!whole && !atEnd(Q))) return;
+  function endTake(Q: StaffAsk) {
+    if (!st.going) return;
     st.going = false;
     const due = played(Q.score).map(({ midi, start }) => ({ midi, at: start * Q.beat * 1000 }));
-    st.take = markTake(due, st.taps ?? []);
+    st.take = markTake(due, st.taps ?? [], Q.beat * 1000);
     st.line = st.take.notes.map(({ tap }) => tap?.midi ?? null);
     grade(Q);
   }

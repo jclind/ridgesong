@@ -130,8 +130,8 @@ export async function proveReading({ chrome, app, note }) {
 
   // ---- A question of every kind, answered as it is written.
   const asked = new Map();
-  /** Plays the question on the screen. `off` plays it an octave up, which is a wrong key. */
-  const play = async (id, off = 0) => {
+  /** Plays the question on the screen. `off` plays it an octave up, which is a wrong key. `skip` is a note of a line in time that is left out. */
+  const play = async (id, off = 0, skip = -1) => {
     const [, kind, ...parts] = id.split(':');
     if (kind === 'readNote') await touch(`.tile[data-a="${parts[1][0]}"]`);
     else if (kind === 'whichLine') await touch(`.lines101 .tile[data-a="${'ABC'[Number(parts[6])]}"]`);
@@ -143,11 +143,13 @@ export async function proveReading({ chrome, app, note }) {
       await touch('#go');
       await until(() => tab.evaluate('return document.querySelector(".count101 b")?.classList.contains("on")'), 'the first click');
       const first = Date.now() + 4 * beat;
-      for (const { midi, start } of read(parts[4])) {
+      for (const [i, { midi, start }] of read(parts[4]).entries()) {
         await sleep(Math.max(0, first + start * beat - Date.now()));
-        await key(midi);
+        if (i !== skip) await key(midi);
       }
-      return until(() => has('#sheet'), 'the line to be over', 10_000);
+      const last = Date.now();
+      await until(() => has('#sheet'), 'the line to be over', 10_000);
+      return (Date.now() - last) / beat;
     }
     await touch('#go');
     await until(() => has('#sheet'), 'the answer sheet');
@@ -218,6 +220,11 @@ export async function proveReading({ chrome, app, note }) {
   await sleep(500);
   facts.leaving = await label();
   note(facts.going === 'Start over' && facts.hidden === 'Start' && !facts.marked && facts.right && facts.leaving === 'Start', 'a line in time left halfway, for another app or to leave the lesson, goes back to its start with nothing marked, and can be played again', JSON.stringify(facts));
+  // ---- A line in time with a note left out.
+  const [gap] = await start('reading-lesson-7', 'in-time');
+  const waited = await play(gap, 0, 2);
+  const marks = await tab.evaluate('return document.querySelector("#sheet").classList.contains("right")');
+  note(!marks && waited < 3, 'a line in time with a note left out is over two beats after its last key', `${waited.toFixed(1)} beats`);
   note(tab.errors.length === 0, 'the reading course throws nothing', tab.errors.slice(0, 3));
   await tab.close();
 }

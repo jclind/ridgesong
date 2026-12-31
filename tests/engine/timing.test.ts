@@ -39,6 +39,32 @@ describe('a take played with a beat', () => {
     expect(timingWords(markTake(notes(60, 62), []))).toBe('');
   });
 
+  it('gives a note no key that came nowhere near it', () => {
+    // The first line of the lesson, a beat to 500 ms: a key on the first beat is the sixth beat's F by order alone.
+    const want = [[64, 0], [67, 1], [72, 2], [69, 4], [69, 5], [67, 5.5], [65, 6], [67, 8], [65, 9], [62, 10], [60, 12]].map(([midi = 0, beat = 0]) => ({ midi, at: beat * 500 }));
+    const taps = [{ midi: 65, at: 66 }, { midi: 74, at: 890 }, { midi: 67, at: 2533 }, { midi: 65, at: 2879 }, { midi: 69, at: 4050 }, { midi: 64, at: 4500 }];
+    expect(markTake(want, taps).notes.map(({ right }) => right).lastIndexOf(true)).toBe(8);
+    const take = markTake(want, taps, 500);
+    expect(take.notes.flatMap(({ right }, i) => (right ? [i] : []))).toEqual([5, 6]);
+    expect(take.notes.map(({ tap }) => tap?.midi ?? null)).toEqual([65, null, 74, null, null, 67, 65, 69, 64, null, null]);
+    expect(take.extras).toEqual([]);
+  });
+
+  it('still counts a line played right a bar late, and a key in a longer gap only at a note\'s own moment', () => {
+    const want = notes(60, 62, 64, 65);
+    const late = want.map(({ midi, at }) => ({ midi, at: at + 2000 }));
+    expect(markTake(want, late, 500).notes.every(({ right }) => right)).toBe(true);
+    // Every key in order is right however late it was, and with one missing a key two bars late is not that note's.
+    const slow = want.map(({ midi, at }) => ({ midi, at: at + 5000 }));
+    expect(markTake(want, slow, 500).notes.every(({ right }) => right)).toBe(true);
+    expect(markTake(want, slow.slice(1), 500).notes.some(({ right }) => right)).toBe(false);
+    const take = markTake(want, [{ midi: 60, at: 0 }, { midi: 67, at: 1050 }, { midi: 65, at: 1500 }], 500);
+    expect(take.notes.map(({ tap }) => tap?.midi ?? null)).toEqual([60, null, 67, 65]);
+    const between = markTake(want, [{ midi: 60, at: 0 }, { midi: 67, at: 750 + 1 }, { midi: 65, at: 1500 }], 500);
+    expect(between.notes.map(({ tap }) => tap?.midi ?? null)).toEqual([60, null, 67, 65]);
+    expect(markTake(want, [{ midi: 60, at: 0 }, { midi: 67, at: 200 }, { midi: 65, at: 1500 }], 500).extras).toEqual([{ midi: 67, at: 200 }]);
+  });
+
   it('takes out a steady delay, and only comments after three taps', () => {
     expect(timingWords(delayed(-240, 300))).toBe('');
     expect(timingWords(delayed(210, 300, 390))).toBe('Steady all the way.');
