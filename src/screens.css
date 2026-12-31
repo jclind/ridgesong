@@ -1433,7 +1433,8 @@ a.sec60 { text-decoration: none; }
 /* ---- round 64 ---- */
 /* One page sliding on to the next. `left62` is a picture of the old one. What stays on the
    screen from page to page, the lesson's bar and the button at the foot, stays still. */
-#app .left62.screen { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: none; pointer-events: none; }
+/* `overflow` doesn't cut off the tab bar, which is fixed to the page, so on a wide window it slid out past the column. `clip-path` does. It cuts the sides only: the bar reaches below the screen, over the home indicator. */
+#app .left62.screen { position: absolute; inset: 0; z-index: 1; overflow: hidden; clip-path: inset(-100vh 0); background: none; pointer-events: none; }
 .left62, .left62 * { animation: none !important; transition: none !important; }
 .left62 > .ltop { visibility: hidden; }
 #app .left62 > :not(.ltop, .go12, .sheet12) { animation: left62 .46s cubic-bezier(.4, .1, .15, 1) both !important; }
