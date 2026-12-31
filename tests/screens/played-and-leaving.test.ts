@@ -197,7 +197,7 @@ function fakeSound(): Sound {
     hush: noop,
     latency: () => 0,
     note: noop,
-    cues: { right: noop, wrong: noop, fill: noop, card: noop, slot: noop, chip: noop, headStart: noop, five: noop, stats: noop, streak: noop, week: noop, barFull: noop, reveal: noop, climb: noop, lanterns: noop, question: noop, times: CUE_TIMES },
+    cues: { right: noop, wrong: noop, fill: noop, card: noop, slot: noop, chip: noop, headStart: noop, five: noop, stats: noop, streak: noop, week: noop, barFull: noop, reveal: noop, climb: noop, lanterns: noop, beat: noop, question: noop, times: CUE_TIMES },
   };
 }
 

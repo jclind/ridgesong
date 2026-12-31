@@ -122,6 +122,8 @@ export interface Cues {
   climb(steps: readonly number[], sign: number, at?: number): void;
   /** A passed checkpoint: its ridge's stops lighting, nine of them unless `count` says, the fireworks, and the page closing in on the card. `still` is for a learner who asked for less motion: only the big fireworks, soon. */
   lanterns(at?: number, still?: boolean, count?: number): void;
+  /** One beat of a metronome, a dry wood tap. `strong` is the first of a bar. */
+  beat(strong: boolean, at?: number): void;
   /** A card asking its question: two soft notes that don't settle. */
   question(at?: number): void;
   readonly times: CueTimes;

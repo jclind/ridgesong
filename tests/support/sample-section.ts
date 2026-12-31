@@ -7,6 +7,7 @@
  */
 import type { ChordNumber, Degree } from '../../src/engine/chords';
 import type { CourseSpec, IdeaId, IdeaSpec, LessonSpec, PlannedSection, SectionSpec, SlotSpec, TeachPart } from '../../src/engine/course';
+import { isReading } from '../../src/engine/questions';
 import type { Question, QuestionSpec } from '../../src/engine/questions';
 import type { TuneStop } from '../../src/engine/tunes';
 
@@ -37,6 +38,8 @@ const IDEAS: readonly IdeaSpec[] = [
 ];
 
 function ideasOf(question: Question): readonly IdeaId[] | null {
+  // Written music is the reading course's.
+  if (isReading(question)) return null;
   const known = (chord: string) => (FIVE as readonly string[]).includes(chord);
   switch (question.kind) {
     case 'findHome':

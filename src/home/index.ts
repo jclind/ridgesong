@@ -13,6 +13,9 @@
  *
  * At rest, home can be dragged sideways along the range, a section at a time, each with its
  * own ridge, card, and color of sky. It opens on the learner's own.
+ *
+ * With more than one course, the card has a tab for each. The other one's range comes up as
+ * this one goes down, under a sky of its own.
  */
 import type { Cancel, Dispose, Mount } from '../core/controller';
 import type { LocalDate } from '../core/day';
@@ -28,6 +31,8 @@ import { MARK, esc, pill, pillLink, stillness } from '../shell/parts';
 import type { AppRoute, HomeRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import type { Streak } from '../tabs';
+import { arriveBy, courseTabs, turnRange, watchCourses } from '../tabs/courses';
+import type { Turn } from '../tabs/courses';
 import { MOVE, MOVE_WIDTH, moveAt, moveDrawing } from './move';
 import { STRIDE, peaksOf, rangeDrawing, skyAt } from './range';
 import type { Peak } from './range';
@@ -38,6 +43,8 @@ import { slide } from './slide';
 export interface HomeOptions {
   readonly course: CourseSpec;
   readonly finished?: Handoff<Finished>;
+  /** Says the learner just came from the other course's home, and what its range looked like. */
+  readonly turned?: Handoff<Turn>;
 }
 
 /** A second tap right after the button that led home lands on Start in the same spot. It is ignored for this long, in ms. */
@@ -93,10 +100,13 @@ interface View {
 function cardSays(up: NextUp, course: CourseSpec): string {
   if (up.waitingFor === null) return `Lesson ${up.number} of ${up.section.lessons.length}${up.lesson?.review ? ', review' : ''}`;
   // With no section on the way, the last one is where the course ends, and there is review each day.
-  return course.planned.length === 0 ? `All ${course.sections.length} sections done` : `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
+  return course.planned.length === 0 ? (course.sections.length === 1 ? 'Section 1 done' : `All ${course.sections.length} sections done`) : `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
 }
 
-export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, AppRoute> {
+/** How many colors of sky along each course's range starts from the one before it, so two courses open at once don't look alike. */
+const SKY_APART = 5;
+
+export function homeMount({ course, finished, turned }: HomeOptions): Mount<HomeRoute, AppRoute> {
   return (el, ctx): Dispose => {
     // Someone who has finished nothing has a first visit to play, or to pick back up.
     if (toFirstVisit(ctx, course)) return () => {};
@@ -105,6 +115,8 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     const still = stillness(doc);
     let shownAt = clock.elapsed();
     const note = finished?.take() ?? null;
+    const left = turned?.take() ?? null;
+    const sky = SKY_APART * (course.before?.length ?? 0);
     let drawn = '';
     let playing = false;
     /** True once Start is on its way into the lesson. A second tap does nothing. */
@@ -146,7 +158,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         <div class="range69">
           <div class="sky69"><div class="land69"></div></div>
           <div class="dots69" role="group" aria-label="Sections"></div>
-          <div class="cards"><div class="track69"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson?.title ?? 'Review')}</h2></div></div></div>
+          <div class="cards">${courseTabs(course)}<div class="track69"><div class="card"><small>${esc(cardSays(up, course))}</small><h2>${esc(up.lesson?.title ?? 'Review')}</h2></div></div></div>
         </div>`;
       const card = find<HTMLElement>('.card');
       card?.append(start);
@@ -207,7 +219,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
     function showRange(place: number) {
       const [range, land, track] = [find<HTMLElement>('.range69'), find<HTMLElement>('.land69'), find<HTMLElement>('.track69')];
       if (!range || !land || !track) return;
-      range.style.setProperty('--sky', skyAt(place));
+      range.style.setProperty('--sky', skyAt(sky + place));
       land.style.transform = track.style.transform = place === 0 ? '' : `translateX(${-100 * STRIDE * place}%)`;
       // What can't be seen isn't there, for a screen reader or the Tab key either.
       [...land.querySelectorAll<SVGElement>('.peak69')].forEach((peak, i) => (peak.style.display = Math.abs(i - place) < 1.5 ? '' : 'none'));
@@ -440,7 +452,7 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
         const now = moveAt(ms, was, next);
         drawing.style.transform = now.transform;
         butter?.setAttribute('width', String(now.butter));
-        range?.style.setProperty('--sky', skyAt(first + now.slid));
+        range?.style.setProperty('--sky', skyAt(sky + first + now.slid));
       };
       drawing.style.width = `${MOVE_WIDTH}%`;
       show(0);
@@ -529,6 +541,11 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       if (event.key === 'Enter') pressed(event);
     }, { signal: ctx.signal });
 
+    watchCourses(el, ctx, course, 'home', () => {
+      const range = find<HTMLElement>('.sky69');
+      turned?.leave(range ? { range: { html: range.innerHTML, sky: doc.defaultView?.getComputedStyle(range).backgroundColor ?? '' } } : {});
+    });
+
     const next = read();
 
     // What the lesson just finished did to home, if home was reached from one.
@@ -562,6 +579,8 @@ export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, A
       playing = true;
       playFirst(view);
     } else ring();
+    if (left) arriveBy(el, ctx, course);
+    if (left?.range) turnRange(el, ctx, left.range);
 
     /** A tap, Enter, or Space goes straight to the next section, and presses nothing else. A button or a link still does what it says. */
     function skips() {

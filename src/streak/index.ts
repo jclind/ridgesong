@@ -5,6 +5,7 @@
  */
 import type { Cancel, Mount, WeekDay } from '../core/controller';
 import type { LocalDate } from '../core/day';
+import { everyEvent, hasFirstVisit } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { nextUp, playLabel } from '../lesson/next';
 import type { NextUp } from '../lesson/next';
@@ -56,10 +57,10 @@ export function streakMount({ course }: { readonly course: CourseSpec }): Mount<
     let weeks: readonly Week[] = [];
 
     const read = (): View => {
-      const events = ctx.store.events(course.id);
+      const events = everyEvent(ctx.store, course);
       const today = ctx.store.today();
       const streak = streakOn(events, today);
-      return { today, count: streak.current, todayDone: streak.todayDone, headStart: course.warmup !== undefined && !streak.todayDone && firstDay(events, today), weeks: weeksTo(events, today, WEEKS), up: nextUp(events, course), freezes: streak.freezes, nextIn: streak.nextFreezeIn };
+      return { today, count: streak.current, todayDone: streak.todayDone, headStart: hasFirstVisit(course) && !streak.todayDone && firstDay(events, today), weeks: weeksTo(events, today, WEEKS), up: nextUp(ctx.store.events(course.id), course), freezes: streak.freezes, nextIn: streak.nextFreezeIn };
     };
     const quiet = () => {
       timers.forEach((cancel) => cancel());

@@ -13,7 +13,7 @@ const notice = readFileSync(path.join(root, 'NOTICE'), 'utf8').replace(/\s+/g, '
 
 describe('the credits', () => {
   it('name the author, the title, the source, the license with its link, and the changes of each work', () => {
-    expect(CREDITS.map((credit) => credit.part)).toEqual(['Piano', 'Typeface']);
+    expect(CREDITS.map((credit) => credit.part)).toEqual(['Piano', 'Typeface', 'Music symbols']);
     for (const credit of CREDITS) {
       for (const field of [credit.title, credit.author, credit.source, credit.license, credit.licenseUrl, credit.changes]) expect(field.length, credit.part).toBeGreaterThan(4);
       expect(credit.source).toMatch(/^https:\/\//);

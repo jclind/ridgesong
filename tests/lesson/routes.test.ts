@@ -60,6 +60,16 @@ describe('address params before a screen writes', () => {
     });
   }
 
+  it('opens no test and no practice for a section that has no mastery test, however finished it is', () => {
+    const plain = { ...section, test: false as const };
+    const alone = { ...course, sections: [plain] };
+    for (const [mount, name] of [[testMount({ ...mastery, course: alone }), 'test'], [practiceMount({ ...mastery, course: alone }), 'practice']] as const) {
+      const { record, go } = mountAt(mount, { name, params: { section: section.id } });
+      expect(record).not.toHaveBeenCalled();
+      expect(go).toHaveBeenCalledWith({ name: 'home' }, { replace: true });
+    }
+  });
+
   it('drops unknown sections and lessons before recording', () => {
     for (const params of [{ section: 'unknown', lesson: 'unknown' }, { section: section.id, lesson: 'unknown' }]) {
       const { record, go } = mountAt(lessonMount({ course }), { name: 'lesson', params: { ...params, run: newId() } });

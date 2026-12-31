@@ -25,6 +25,7 @@
  *    out and pasted into a browser with nothing saved, a rest for each freeze, a wrong
  *    chord's sheet clear of the keys it marks, and a heard question's sheet clear of its answers.
  * 10. The startup screen on the built app: it lands on the page's own ground, a tap ends it, and the site has none.
+ * 11. The reading course on the built app: the tabs between the two courses, a question of every kind, and a line played with the beat.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -35,6 +36,7 @@ import { proveIntro } from './intro.mjs';
 import { proveJourney } from './journey.mjs';
 import { launchChrome, serve, sleep, until } from './lib.mjs';
 import { proveMastery } from './mastery.mjs';
+import { proveReading } from './reading.mjs';
 import { proveSections } from './sections.mjs';
 
 const here = import.meta.dirname;
@@ -1377,7 +1379,7 @@ try {
 
   const pianoIn = await openSound();
   const first = await sound();
-  const SOUNDS = ['piano', 'piano-ring', 'right', 'five', 'wrong', 'fill', 'head-start', 'chip', 'stats', 'streak', 'week', 'card', 'slot', 'bar-full', 'reveal', 'climb', 'lanterns', 'question'];
+  const SOUNDS = ['piano', 'piano-ring', 'right', 'five', 'wrong', 'fill', 'head-start', 'chip', 'stats', 'streak', 'week', 'card', 'slot', 'bar-full', 'reveal', 'climb', 'lanterns', 'question', 'beat'];
   note(pianoIn === true && first.facts.piano && first.facts.context === 'none' && same(first.buttons, [...SOUNDS, 'synth', 'stop', 'rebuild']), 'sound check page: the piano loads without a tap, no audio context exists before one, and there is a button for every picked sound', `buttons: ${first.buttons.join(', ')}`);
   for (const name of [...SOUNDS, 'synth']) {
     await tap(`[data-sound="${name}"]`);
@@ -1622,6 +1624,7 @@ try {
     `${samples} samples fetched. Links: ${credits.links.join(', ')}`,
   );
   // Last, the whole of section 1 played through once, from a browser with nothing saved.
+  await proveReading({ chrome, app: `${site.url}/check/index.html`, note });
   await proveIntro({ check: `${site.url}/check/index.html`, production: `${site.url}/production/index.html`, note });
   await proveJourney({ tab: a, production: `${site.url}/production/index.html`, note });
   note(a.errors.length === 0, 'no page threw an error', a.errors);

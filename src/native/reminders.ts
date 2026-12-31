@@ -9,6 +9,7 @@ import type { ReminderChoice, ReminderPermission, ReminderState, Reminders, Time
 import { calendarDay, isLocalDate, minuteOfDay } from '../core/day';
 import type { Store } from '../core/storage';
 import { NO_REMINDER } from '../core/web';
+import { coursesOf, everyEvent, lastPlayed } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { reminderSays } from '../lesson/next';
 import { automaticMinute, reminderDays } from '../progress/reminder';
@@ -63,16 +64,20 @@ export function readChoice(text: string | null): ReminderChoice {
 export function reminderItems(store: Store, course: CourseSpec, state: ReminderState, at: number): readonly ReminderItem[] {
   const { choice, permission } = state;
   if (!choice.on || permission !== 'granted') return [];
-  const events = store.events(course.id);
+  const events = everyEvent(store, course);
+  // The lesson it names is the next one of the course they played last, and a test's section is in whichever course has it.
+  const open = lastPlayed(store, course);
+  const courses = coursesOf(course);
+  const about = (section: string | null) => courses.find((one) => one.sections.some(({ id }) => id === section)) ?? open;
   const minute = choice.time ? choice.time.hour * 60 + choice.time.minute : automaticMinute(events);
   const wall = calendarDay(at);
   const today = store.today() > wall ? store.today() : wall;
   // On a day the wall hasn't reached yet, no time of it has gone.
-  return reminderDays(events, today, today === wall ? minuteOfDay(at) : -1, minute, course.sections).map((day) => ({
+  return reminderDays(events, today, today === wall ? minuteOfDay(at) : -1, minute, courses.flatMap((one) => one.sections)).map((day) => ({
     day: day.day,
     hour: Math.floor(day.minute / 60),
     minute: day.minute % 60,
-    body: reminderSays(day, events, course),
+    body: reminderSays(day, store.events(about(day.section).id), about(day.section)),
   }));
 }
 
@@ -111,7 +116,7 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
   let queue = Promise.resolve();
   const sync = () => {
     // An empty log clears the week whatever the system says: progress that was erased reminds nobody.
-    if (!known && store.events(course.id).length > 0) return;
+    if (!known && everyEvent(store, course).length > 0) return;
     queue = queue.then(async () => {
       const items = reminderItems(store, course, state, now());
       const text = JSON.stringify(items);

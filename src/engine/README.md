@@ -16,7 +16,11 @@ The engine is pure. It reads no clock, no storage, and no page, and it never cal
 | `progressions.ts` | Voicing a chord or a change in a playable range, and the cadence that sets the key |
 | `tunes.ts` | What a tune is, one melody line and the plain chords under it, and the tunes a question can ask about |
 | `questions.ts` | The question kinds, checking an answer, and building a question again from its ID |
-| `skills.ts` | The six skills the learner sees |
+| `score.ts` | A line of written music, and its text in a question's ID |
+| `lines.ts` | Writes new lines from rules and a seed |
+| `reading.ts` | The question kinds about written music, their review families, and their words |
+| `timing.ts` | How a line played with the beat went, note by note |
+| `skills.ts` | The skills the learner sees |
 | `review.ts` | The review boxes, replayed from the answer log |
 | `course.ts` | The shape of course data, and when a lesson may ask a question |
 | `lesson.ts` | The lesson builder and the daily review builder |
@@ -53,6 +57,17 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
 | `findHomeChord` | `v1:findHomeChord:C:6m-4-5:1` | hears three chords stop short, tries the phrase ending on the 1 and on the 6m, and picks the ending that sounds like home | a label |
 
+Written music has six kinds of its own, in `reading.ts`. A line is four parts of an ID, its clef, key, meter, and notes, and a fifth for its chords when it has any: `treble:C:4-4:E4q.D4q.C4h_G4w`. A note is a letter, an accidental if it has one, an octave, and a length, `.` joins the notes of a bar, and `_` joins the bars. `w`, `h`, `q`, and `e` are the whole, half, quarter, and eighth, with `d` after one that is dotted. A rest is `r` and a length. The pitch is always spelled in full, whatever the key signature. `t` after a length is kept for a tie, which nothing writes yet.
+
+| Kind | ID | The learner | Answer |
+|---|---|---|---|
+| `readNote` | `v1:readNote:treble:G4` | sees a written note and picks its letter | a label |
+| `playNote` | `v1:playNote:treble:G4` | sees a written note and plays it | that key, in that octave |
+| `playLine` | `v1:playLine:treble:C:4-4:E4q.D4q.C4h` | plays a written line | each key in order, in its octave |
+| `playInTime` | `v1:playInTime:66:treble:C:4-4:E4q.D4q.C4h` | plays a written line with the beat, 66 to the minute | the same. When each came is shown and never marked |
+| `markRhythm` | `v1:markRhythm:treble:C:4-4:E4q.D4q.C4h` | marks the beats a note starts on | the beats, counted from 1 through every bar |
+| `whichLine` | `v1:whichLine:treble:C:4-4:C4q.D4q.E4q.D4q:C4q.E4q.F4q.D4q:C4q.D4q.F4q.E4q:1` | sees three lines and picks the one that plays, here the second | `A`, `B`, or `C` |
+
 - A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.
 - `questionById` returns `null` for an ID it can't rebuild. It never throws.
 - Hearing a chord and seeing it are separate IDs, so review tracks them apart.
@@ -63,6 +78,8 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 ## Review
 
 - What sits in a box is a family of questions, which `reviewKey` names from an ID. A chord heard is one family in any key and any spacing, `hear:4`. A note heard is one family in any key and either octave, `hearNote:5`. Every other question is a family of its own, so a chord built in G and the same chord built in C are reviewed apart. An ID this build can't rebuild into a question is a family of its own too, so one from a newer build's backup moves no family here.
+- A written line is in the family of what it takes to read: `line:skip:even` for one whose widest move is a skip and whose notes are all one length, `line:step:mixed`, and the same under `time` for a line in time. A rhythm is `rhythm:beats`, and three lines to tell apart `which:line`. A family that is due comes back as another line of the family, from `readingMembers`. A line of notes all alike comes back as one bar, so a review is never longer than what taught it.
+- A lesson draws a written line by its ID and not by its family, so one lesson can ask several of a kind, and it takes a line never played before while there is one.
 - An answer to any question of a family moves the family. A family that is due comes back as one question, and where the lesson may ask more than one of its questions, not the one asked last, nor one that sounds the same notes under another ID. A review lesson's own by-ear places do the same for a chord that is due. `familyMembers` lists what a due family can come back as, and a lesson counts what it has asked by family. A chord heard comes back in its named spacings, and as version 1 only where that spacing has its own number as its low note: version 1 played the 1 in C, and the 4, the 5, and the 6m in G, with another note at the bottom. An old ID in a saved log still names its family. A daily review, like a review place in a lesson, never asks a question that is guided or only teaches, whether it is due or fills a place.
 - Only an ID in a shape this build writes joins a family. Any other is a family of its own, so an answer from a newer build can't move a family here.
 - Boxes are 1, 2, 4, 8, 16, 32, and 64 days. A first right day puts a family in the 2-day box.
@@ -92,9 +109,11 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - A chord, a low note, or a note by ear is drawn by its answer first, among those its pool has left in that kind and key, and by spacing or octave second. `evenAnswer` does it for a lesson, a checkpoint, a mastery test, and a practice lesson. Drawn the plain way, a chord asked once in one spacing would have fewer left than the others and come again less often than chance. A mastery test and a practice lesson draw a word of a tune the same way, its chord first and a word over it second, and its tiles are the chords under the tune's words that the card can ask, by `placeTiles`.
 - A place by ear draws any question of its pool, in a review lesson too. A place by sight draws what is due first in a review lesson, and then one the learner has never had, if its pool has one. By ear either rule would make the answer the thing just missed or the new chord.
 - A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions. A sitting's saved answers, its stats, and picking it back up all go by question, so a section's lessons each need ten different ones.
-- A checkpoint's mix is fixed and it takes no reviews. At least half its places are answered by ear, whatever each draws, and `check.ts` holds every checkpoint to that.
+- A checkpoint's mix is fixed and it takes no reviews. At least half its places are answered by ear, whatever each draws, and `check.ts` holds every checkpoint to that. A section marked `onPage` is about reading, and half its checkpoint is lines to play instead.
+- A section with `test: false` has no mastery test, so its card is won for good and nothing offers one.
 - Every other place draws a question the learner has never had, if its pool has one.
 - A section's review lesson, marked `review`, gives every yielding place to questions seen rather than heard, since its other places are by ear: what is due, then what was missed on the most days, then what was seen longest ago.
+- The review lesson of a section marked `onPage` takes what is due, with one single note at most, and fills the rest from its own pools with lines never played.
 - The daily review takes every due review, in the same order, then fills from the section's pools with what was seen longest ago. Its last question is about a finished section's tune. It always has ten questions.
 - Both builders take a seed, the run's ID. The same seed, answers, and day give the same questions.
 - A run's own answers change what is due. So a run takes its answers and its day from `inputsForRun`: the whole log and today until its first answer, and after that the log as it stood at that first answer, on that answer's day. That is how a run reloaded at question six gets the same question six, even past midnight.

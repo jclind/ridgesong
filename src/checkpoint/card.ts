@@ -18,7 +18,7 @@ export interface SectionCardOptions {
   readonly section: SectionSpec;
   /** The section's place in the course, from 1. */
   readonly number: number;
-  /** Tunes in the songbook before this one. */
+  /** How many tunes were in the songbook before this one. */
   readonly before: number;
   /** True when the learner came straight from the last question. */
   readonly plays: boolean;
@@ -52,7 +52,7 @@ export function sectionCard(el: HTMLElement, ctx: Ctx, options: SectionCardOptio
   const page = guessCard(el, ctx, {
     tune: sectionTune(section), top: `Key of ${section.key}`,
     above: `<div class="ltop"><button type="button" class="round" id="close" aria-label="Close">${ICONS.close}</button></div><p class="newidea">Section ${number}</p>`,
-    heading: 'What tune did you climb?', ridge: RIDGE, names: section.card.names, missed: options.missed, before: options.before,
+    heading: section.card.asks ?? 'What tune did you climb?', ridge: RIDGE, names: section.card.names, missed: options.missed, before: options.before,
     next: 'Keep your streak going', encore: true, ...(options.opens === undefined ? {} : { opens: options.opens }), style: { over: 0.35, least: 0.9, tail: 0.4 },
     onGuess: options.onGuess, onNext: options.onNext,
   });

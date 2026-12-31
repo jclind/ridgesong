@@ -10,7 +10,8 @@ import { climbTimes } from '../../../src/checkpoint/climb';
 import type { Haptics, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { STORAGE_KEY } from '../../../src/core/storage';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
 import { seed } from '../../../src/dev/seed';
@@ -78,7 +79,7 @@ window.proveCheckpoint = async () => {
       cues: {
         right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'),
         climb: (steps, sign) => void heard.push(`climb ${steps.map((step) => step.toFixed(2)).join(' ')} sign ${sign.toFixed(2)}`),
-        lanterns: (_, still) => void heard.push(still ? 'lanterns, still' : 'lanterns'), question: cue('question'), times: CUE_TIMES,
+        lanterns: (_, still) => void heard.push(still ? 'lanterns, still' : 'lanterns'), beat: cue('beat'), question: cue('question'), times: CUE_TIMES,
       },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name, timing) => void heard.push(`felt ${name} ${JSON.stringify(timing ?? null)}`), stop: () => {} };

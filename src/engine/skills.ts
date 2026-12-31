@@ -1,12 +1,12 @@
 /**
  * Skills. A skill groups question kinds the way the learner sees them: the mastery test's
- * miss screen and the practice lesson speak in these six.
+ * miss screen and the practice lesson speak in these. `read` is written music.
  */
 import type { QuestionId, SkillOf } from '../core/question-id';
 import { questionById } from './questions';
 import type { Question } from './questions';
 
-export const SKILLS = ['find', 'hearNote', 'name', 'build', 'hearChord', 'tune'] as const;
+export const SKILLS = ['find', 'hearNote', 'name', 'build', 'hearChord', 'tune', 'read'] as const;
 export type Skill = (typeof SKILLS)[number];
 
 export function skillOfQuestion(question: Question): Skill {
@@ -34,6 +34,13 @@ export function skillOfQuestion(question: Question): Skill {
       return 'build';
     case 'tuneChord':
       return 'tune';
+    case 'readNote':
+    case 'playNote':
+    case 'playLine':
+    case 'playInTime':
+    case 'markRhythm':
+    case 'whichLine':
+      return 'read';
   }
 }
 

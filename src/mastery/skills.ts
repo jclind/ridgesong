@@ -12,6 +12,7 @@ const WORDS: Readonly<Record<Skill, { readonly name: string; readonly one: strin
   name: { name: 'Naming chords', one: 'naming a chord', both: 'naming chords' },
   build: { name: 'Building chords', one: 'building a chord', both: 'building chords' },
   hearChord: { name: 'Hearing chords', one: 'hearing a chord', both: 'hearing chords' },
+  read: { name: 'Reading', one: 'reading a line', both: 'reading' },
   tune: { name: 'The tune', one: 'on the tune', both: 'on the tune' },
 };
 

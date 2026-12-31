@@ -375,6 +375,7 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
       reveal: (at) => named('reveal', [], (rig, t) => cue.reveal(rig, t), at),
       climb: (steps, sign, at) => named('climb', [steps, sign], (rig, t) => cue.climb(rig, t, steps, sign), at, [steps, sign]),
       lanterns: (at, still, count) => named('lanterns', [still, count], (rig, t) => cue.lanterns(rig, t, 0, still, count), at),
+      beat: (strong, at) => named('beat', [strong], (rig, t) => cue.beat(rig, t, strong), at),
       question: (at) => named('question', [], (rig, t) => cue.question(rig, t), at),
       times: cue.CUE_TIMES,
     };
@@ -471,6 +472,8 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
       warm(keyOf('five', []), (rig, t) => cue.five(rig, t));
       warm(keyOf('barFull', []), (rig, t) => cue.barFull(rig, t));
       warm(keyOf('card', [undefined]), (rig, t) => cue.card(rig, t));
+      // A bar of beats is asked for all at once, and each would render its own.
+      for (const strong of [true, false]) warm(keyOf('beat', [strong]), (rig, t) => cue.beat(rig, t, strong));
       return there || here;
     },
     status,

@@ -20,6 +20,7 @@ import { testWaits } from '../progress/mastery';
 import { POLICY } from '../progress/policy';
 import { HOME } from '../shell/routes';
 import type { AppRoute, CheckpointEndRoute } from '../shell/routes';
+import { earnedSlots } from '../songbook/slots';
 import { sectionCard } from './card';
 import { climbPage } from './climb';
 import { topicOf } from './topic';
@@ -96,7 +97,7 @@ export function checkpointEndMount({ course, tried, finished }: CheckpointEndOpt
     const guessed = (right: boolean) => log().some((event) => event.type === 'answer' && event.run.id === run && event.questionId === nameIt && event.correct === right);
     sectionCard(el, ctx, {
       section, number: course.sections.indexOf(section) + 1,
-      before: (course.warmup ? 1 : 0) + course.sections.indexOf(section),
+      before: earnedSlots(ctx.store, course, ctx.store.today()).length - 1,
       plays: note !== null, named: guessed(true), missed: guessed(false), ...(waits > 0 && !told ? { opens: opensOn(ctx.store.today(), waits) } : {}),
       onGuess: (right, name) => ctx.store.record(course.id, { type: 'answer', run: spot, questionId: nameIt, correct: right, given: { label: name } }),
       onNext: () => stats(told),

@@ -12,6 +12,7 @@ import type { LocalDate } from '../core/day';
 import { newId } from '../core/events';
 import type { ProgressEvent, Run, RunId } from '../core/events';
 import type { Handoff } from '../core/handoff';
+import { everyEvent } from '../engine/course';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import { buildPractice, buildTest } from '../engine/mastery';
 import { isHeardId, questionById } from '../engine/questions';
@@ -71,10 +72,10 @@ function keptTheDay(events: readonly ProgressEvent[], run: RunId): boolean {
   return ended !== undefined && keepsTheDay(events.filter((event) => event.id !== ended.id), ended);
 }
 
-/** A section of the course with every lesson done, which is when its card can be mastered. */
+/** A section of the course with every lesson done, which is when its card can be mastered. A section with no test has nothing to take or to practice for. */
 function finishedSection(events: readonly ProgressEvent[], course: CourseSpec, id: string | undefined): SectionSpec | null {
   const section = course.sections.find((item) => item.id === id);
-  return section && lessonsDone(events, section).size === section.lessons.length ? section : null;
+  return section && section.test !== false && lessonsDone(events, section).size === section.lessons.length ? section : null;
 }
 
 /** Saves the result of a try today that its answers decided and that was closed before that was saved. */
@@ -109,7 +110,7 @@ export function testMount({ course, tested, report }: MasteryOptions): Mount<Tes
     const today = () => ctx.store.today();
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
     /** The run itself, when its end gave the day a lesson, so the end page still leads to the streak page. */
-    const owes = (id: RunId) => (keptTheDay(log(), id) ? id : undefined);
+    const owes = (id: RunId) => (keptTheDay(everyEvent(ctx.store, course), id) ? id : undefined);
     const { section: id, run: runId } = ctx.route.params ?? {};
     const section = finishedSection(log(), course, id);
     if (section) settle(ctx, course, section);
@@ -200,7 +201,7 @@ export function testEndMount({ course, tested, finished }: MasteryOptions): Moun
     const go = (to: AppRoute) => ctx.nav.go(to, { replace: true });
     const { run = '', streak: owing } = ctx.route.params ?? {};
     // Owed only while the test's end is still the day's one lesson. Once a practice lesson has ended that day, it was paid.
-    const streak = owing !== undefined && keptTheDay(log(), owing) ? owing : undefined;
+    const streak = owing !== undefined && keptTheDay(everyEvent(ctx.store, course), owing) ? owing : undefined;
     const plays = tested.take()?.run === run;
     /** On to the streak page this test owes, which plays once it is reached from here. */
     const toStreak = (owed: RunId) => {
@@ -287,7 +288,7 @@ export function practiceMount({ course, finished, report }: MasteryOptions): Mou
         if (ask.id !== null) ctx.store.record(course.id, { type: 'answer', run, questionId: ask.id, correct, ...detail });
       },
       onDone: () => {
-        const before = log();
+        const before = everyEvent(ctx.store, course);
         const ended = ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
         // A test that failed earlier today and gave the day its lesson still owes the streak page, and it comes here, after the stats.
         const firstToday = keepsTheDay(before, ended) || owedBy(before, streak, ended.day);

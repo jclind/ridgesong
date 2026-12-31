@@ -7,7 +7,7 @@ import type { Dispose, Mount } from '../core/controller';
 import { newId } from '../core/events';
 import type { Handoff } from '../core/handoff';
 import type { ProgressEvent, Run, RunEndEvent, RunId } from '../core/events';
-import { sectionsBefore } from '../engine/course';
+import { everyEvent, sectionsBefore } from '../engine/course';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import { isHeardId } from '../engine/questions';
 import { checkpointScore, checkpointVerdict } from '../progress/checkpoint';
@@ -124,7 +124,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
       const pages = (): AppRoute => {
         const ended = log().find(isEnd);
         // Still this run's day if no other run gave the day a lesson.
-        const first = ended !== undefined && keepsTheDay(log().filter((event) => event.id !== ended.id), ended);
+        const first = ended !== undefined && keepsTheDay(everyEvent(ctx.store, course).filter((event) => event.id !== ended.id), ended);
         const streak = first ? run.id : params.streak;
         return { name: 'checkpoint-end', params: { run: run.id, ...(streak === undefined ? {} : { streak }) } };
       };
@@ -175,7 +175,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
       again: true,
       onAnswer: answered,
       onDone: () => {
-        const before = log();
+        const before = everyEvent(ctx.store, course);
         const ended = ctx.store.record(course.id, { type: 'end', run, result: 'completed' });
         const firstToday = keepsTheDay(before, ended);
         finished?.leave({ run: run.id, firstToday });

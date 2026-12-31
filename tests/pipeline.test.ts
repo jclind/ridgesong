@@ -42,6 +42,8 @@ describe('the built site', () => {
 
   it('ships the font license beside the font', () => {
     expect(readFileSync(path.join(out, 'licenses', 'Onest-OFL.txt'), 'utf8')).toContain('SIL Open Font License');
+    // The music symbols are outlines in the script, under the same license.
+    expect(readFileSync(path.join(out, 'licenses', 'Bravura-OFL.txt'), 'utf8')).toContain('SIL OPEN FONT LICENSE');
   });
 
   it('ships the licenses of the code a signed-in learner is sent, and NOTICE names each', () => {

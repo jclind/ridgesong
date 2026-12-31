@@ -9,7 +9,7 @@ import type { EventDraft, EventId, ProgressEvent } from './events';
 export type CourseId = string;
 
 /** Course IDs this build can read. The course registry must match these. */
-export const COURSE_IDS: readonly CourseId[] = ['theory'];
+export const COURSE_IDS: readonly CourseId[] = ['theory', 'reading'];
 
 export const STORAGE_VERSION = 1;
 

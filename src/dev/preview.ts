@@ -11,6 +11,7 @@ import type { Finished } from '../lesson/next';
 import type { Server } from '../account/server';
 import { STAND_IN_STATES, resetStandIn, standInServer } from './account';
 import type { StandInSetup } from './account';
+export { readingSamples } from './reading-sample';
 import { createDevTools } from './hook';
 
 /**
@@ -20,6 +21,12 @@ import { createDevTools } from './hook';
  * link goes by its state's name, or by `word` where two share one.
  */
 const TRIES: readonly { readonly label: string; readonly state: string; readonly word?: string; readonly arrives?: boolean; readonly opens?: 'songbook' | 'practice' | 'streak' | 'lesson' | 'streak-page' | 'stats' | 'stats-first' | 'offer'; /** An address inside the app to open. */ readonly at?: string; readonly reminder?: 'granted' | 'denied'; readonly account?: StandInSetup | undefined; /** A name the learner has given. */ readonly named?: string; /** Shows the startup screen, as the app does each time it is opened. */ readonly startup?: true; /** The link for the real server's side, listed only in a preview that has one. */ readonly real?: true }[] = [
+  ...[1, 2, 3, 4, 5, 6, 7].map((number) => ({ label: `Reading, lesson ${number}`, state: `reading-lesson-${number}`, at: '#/home?course=reading' })),
+  { label: 'Reading, before the checkpoint', state: 'reading-checkpoint-next' },
+  { label: 'Reading, the last two lines', state: 'reading-last' },
+  { label: 'Reading, the section done', state: 'reading-done', arrives: true },
+  { label: 'Reading, its review', state: 'reading-review-due' },
+  { label: 'Reading, four bars in time', state: 'reading-lesson-1', word: 'in-time', at: '#/lesson?sample=in-time' },
   { label: 'Opening the app', state: 'lesson-3-next', word: 'startup', startup: true },
   { label: 'Opening the app, first visit', state: 'fresh', word: 'startup-first', startup: true },
   { label: 'First visit', state: 'fresh' },

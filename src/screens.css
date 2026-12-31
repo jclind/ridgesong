@@ -2126,3 +2126,105 @@ html[data-apple-logo] .logo99 { display: inline; }
   .shade100, .ask100, .note100 svg { animation: none; transition: none; }
 }
 /* -- end of leaving a lesson -- */
+
+/* ---- Two courses. A tab for each stands on home's card and over the course page's list, joined to it. */
+.courses101 { display: flex; }
+.courses101 button { position: relative; flex: 1; height: 44px; padding: 0; border-radius: 20px 20px 0 0; background: none; font-size: 16px; color: var(--muted); }
+.courses101 button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 500; }
+/* The open tab's foot curves out into what it stands on, on the side the other tab is. */
+.courses101 button[aria-pressed="true"]::after { content: ''; position: absolute; bottom: 0; width: 14px; height: 14px; background: var(--card); }
+.courses101 button:first-child[aria-pressed="true"]::after { left: 100%; -webkit-mask: radial-gradient(circle at 100% 0, #0000 13.5px, #000 14px); mask: radial-gradient(circle at 100% 0, #0000 13.5px, #000 14px); }
+.courses101 button:last-child[aria-pressed="true"]::after { right: 100%; -webkit-mask: radial-gradient(circle at 0 0, #0000 13.5px, #000 14px); mask: radial-gradient(circle at 0 0, #0000 13.5px, #000 14px); }
+.cards > .courses101 { position: relative; z-index: 1; margin: 0 20px; }
+.courses101:has(button:first-child[aria-pressed="true"]) + .track69 .card { border-top-left-radius: 0; }
+.courses101:has(button:last-child[aria-pressed="true"]) + .track69 .card { border-top-right-radius: 0; }
+/* The tabs take their height from the ridge, so home still fits a short phone. */
+.range69:has(.courses101) { --lines69: 44px; }
+@media (max-width: 406px) { .range69:has(.courses101) { --lines69: 71px; } }
+/* The shortest phones have no ridge left to give, so the tabs and the card give up a little too. */
+@media (max-height: 600px) {
+  .range69:has(.courses101) { --lines69: 57px; --wide: min(100%, max(46%, (var(--screen-room) - 326px - var(--lines69)) * 390 / 356)); }
+  .cards > .courses101 button { height: 38px; }
+  .courses101 + .track69 > .card { padding: 16px 20px; }
+}
+/* On the course page they stand on a sheet that holds the list. */
+:where([data-screen="course"]) .courses101 { margin: 16px -8px 0; }
+:where([data-screen="course"]) .courses101 + .list { margin: 0 -8px; padding: 10px 20px 14px; border-radius: 0 0 24px 24px; background: var(--card); --muted: #5E5D56; }
+.courses101:has(button:first-child[aria-pressed="true"]) + .list { border-top-right-radius: 24px; }
+.courses101:has(button:last-child[aria-pressed="true"]) + .list { border-top-left-radius: 24px; }
+
+/* One range gives way to the other: it sinks as the other rises, under a sky that changes. */
+.was101 { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; pointer-events: none; z-index: 2; }
+.turning101 { overflow: clip; animation: sky101 .6s ease-in-out both; }
+.turning101 > .land69 { transform-origin: 50% 97.8%; animation: rise101 .42s .26s cubic-bezier(.2, .9, .3, 1) both; }
+.was101 > .land69 { transform-origin: 50% 97.8%; animation: sink101 .28s cubic-bezier(.5, 0, .8, .6) both; }
+@keyframes sky101 { from { background-color: var(--was-sky); } }
+/* Moved with `scale`, since `transform` already holds the place along the range. */
+@keyframes rise101 { from { scale: 1 0; } }
+@keyframes sink101 { to { scale: 1 0; } }
+/* The stops sit a move out, so none is squashed on the way. */
+.was101 :is(.stop, .here, .strand) { opacity: 0; }
+.turning101 > .land69 :is(.stop, .here, .strand) { animation: come101 .25s .5s ease-out both; }
+@keyframes come101 { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .turning101, .turning101 * { animation: none !important; } }
+
+/* ---- Written music. */
+/* What a lesson measures its room with, for a moment. */
+.room101 { position: absolute; visibility: hidden; pointer-events: none; height: var(--screen-room); }
+.staff { display: block; max-width: 100%; overflow: visible; }
+.written101 { margin: auto 0; padding-top: 12px; }
+.written101 + .stage, .rhythm101 + .stage { margin-top: 0; padding-top: 12px; }
+.slines path { stroke: var(--ink); stroke-width: 1; stroke-opacity: .62; fill: none; }
+.slines .endbar { stroke-width: calc(var(--sp) * .42); stroke-opacity: 1; }
+.sink :is(path, circle) { fill: var(--ink); }
+.sink .ledger { stroke: var(--ink); stroke-width: 1.3; fill: none; }
+.sink .stem { stroke: var(--ink); stroke-width: calc(var(--sp) * .12); fill: none; }
+.chordname { font: 600 17px/1 Onest, sans-serif; fill: var(--ink); }
+.nhit { fill: transparent; cursor: pointer; }
+/* A played note fades, so the eye goes to what comes next. */
+.line101 .nt.done { opacity: .34; }
+.column101 { fill: #DEDCD1; opacity: 0; }
+.column101.on { opacity: 1; }
+.goodnote { fill: var(--butter); }
+.badnote { fill: var(--blush); }
+.lname101 { font: 500 15px/1 Onest, sans-serif; text-anchor: middle; fill: var(--ink); }
+.you101 rect { fill: var(--blush); }
+.you101 text { font: 500 13px/1 Onest, sans-serif; text-anchor: middle; fill: var(--ink); }
+.playdot101 { fill: var(--ink); opacity: 0; }
+.playdot101.on { opacity: 1; }
+/* How early or late a note came: a dot to the left or the right of its beat. */
+.beat101 { stroke: #B9B8AF; stroke-width: 1.5; fill: none; }
+.tap101 { fill: var(--ink); }
+.count101 { display: flex; justify-content: center; gap: 22px; margin-bottom: 10px; font-size: 20px; line-height: 28px; color: var(--muted); }
+.count101 b { width: 28px; border-radius: 14px; font-weight: 500; text-align: center; }
+.count101 b.on { background: var(--ink); color: var(--paper); }
+/* The piano is not drawn again while a line is played with the beat, so the browser's own flash would stay on it. */
+.kbwrap { -webkit-tap-highlight-color: transparent; }
+/* A written note's letters are one row, however many there are. */
+.tiles.letters101 { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; gap: 8px; }
+/* The beats of a line, a bar a group. */
+.rhythm101 { margin: auto 0; padding-top: 12px; }
+.beats101 { display: flex; gap: 18px; }
+.bar101 { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; max-width: 220px; margin: 0 auto; }
+.cell101 { height: 64px; padding: 0; border-radius: 14px; background: #FCFCF9; box-shadow: inset 0 0 0 1.5px var(--ink); font-size: 20px; font-weight: 500; color: var(--muted); }
+.cell101.on { background: #ECEADF; box-shadow: inset 0 0 0 3px var(--ink); color: var(--ink); }
+.cell101.right { background: var(--butter); color: var(--ink); }
+.cell101.fix { background: var(--ink); color: var(--paper); box-shadow: none; }
+.cell101.wrong { background: var(--blush); color: var(--ink); }
+.cell101.dim { box-shadow: inset 0 0 0 1.5px #C9C8BF; }
+/* Three lines to pick from. */
+.again101 { display: flex; justify-content: center; margin: auto 0; }
+.lines101 { display: grid; gap: 10px; }
+.lines101 .tile { flex-direction: row; justify-content: flex-start; gap: 6px; width: 100%; height: auto; padding: 0 12px 0 14px; }
+.lines101 .tile > b { flex: none; width: 24px; text-align: center; }
+.lines101 .tile.fix :is(.sink path, .slines path) { stroke: var(--paper); }
+.lines101 .tile.fix .sink path { fill: var(--paper); stroke: none; }
+.lines101 .tile.fix .sink :is(.stem, .ledger) { fill: none; stroke: var(--paper); }
+/* A teaching screen whose parts go by words, which need the room. */
+.seg.words101 b { font-size: 17px; }
+.seg.words101 button > span { gap: 5px; margin-left: 0; }
+/* A teaching screen's staff stands over its keys. */
+#tstaff { margin-top: auto; }
+.teachkb.under101 { margin-top: 0; padding-top: 10px; }
+@media (max-height: 720px) { .written101, .rhythm101 { padding-top: 4px; } :is(.written101, .rhythm101) + .stage { padding-top: 6px; } .count101 { margin-bottom: 2px; } }
+@media (max-height: 600px) { .written101 { padding-top: 0; } .count101 { margin-bottom: 0; font-size: 16px; line-height: 20px; } .count101 b { width: 20px; } }

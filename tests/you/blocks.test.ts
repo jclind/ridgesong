@@ -3,7 +3,7 @@ import type { ProgressEvent } from '../../src/core/events';
 import { THEORY } from '../../src/courses';
 import { cardRidge } from '../../src/cards/ridge';
 import { ridgeNotes } from '../../src/cards/tune';
-import { slotsOf } from '../../src/songbook/slots';
+import { earnedSlots, slotsOf } from '../../src/songbook/slots';
 import { earnedCards, fitName, nameRow, progressBand } from '../../src/you/blocks';
 import { answer, day, done, end, range, runs } from '../support/log';
 
@@ -11,7 +11,7 @@ const first = THEORY.sections[0];
 if (!first) throw new Error('The course needs a section');
 const today = day(14);
 const won = first.lessons.map((lesson) => end(lesson.kind === 'checkpoint' ? runs.checkpoint(lesson.id, first.id) : runs.lesson(lesson.id, first.id), day(0), lesson.kind === 'checkpoint' ? 'passed' : 'completed'));
-const cards = (events: readonly ProgressEvent[]) => earnedCards({ events, course: THEORY, today, href: '#/songbook' });
+const cards = (events: readonly ProgressEvent[]) => earnedCards({ earned: earnedSlots({ events: (id) => (id === THEORY.id ? events : []) }, THEORY, today), href: '#/songbook' });
 const band = (count = 12, lessons = 11, todayDone = true, headStart = false, events: readonly ProgressEvent[] = []) => progressBand({ events, streak: { count, todayDone, headStart }, lessons, streakHref: '#/streak', courseHref: '#/course' });
 
 describe('the name row', () => {

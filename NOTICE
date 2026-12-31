@@ -7,6 +7,16 @@ Onest (typeface)
   licenses/Onest-OFL.txt.
   Font files come from the @fontsource/onest package, unchanged.
 
+Bravura (music font)
+  Copyright (c) Steinberg Media Technologies GmbH (http://www.steinberg.net/), with Reserved
+  Font Name "Bravura".
+  Source: https://github.com/steinbergmedia/bravura
+  Licensed under the SIL Open Font License, Version 1.1.
+  The license text is in public/licenses/Bravura-OFL.txt and is served with the site at
+  licenses/Bravura-OFL.txt.
+  Changes: the app uses the outlines of 12 of its symbols, turned into drawings and rounded to
+  whole units. They are in src/notation/glyphs.ts, under no font name.
+
 Salamander Grand Piano V3 (piano samples)
   By Alexander Holm.
   Source: https://archive.org/details/SalamanderGrandPianoV3

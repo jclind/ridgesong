@@ -10,7 +10,8 @@ import type { Haptics, NoteOptions, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { questionId } from '../../../src/core/question-id';
 import { STORAGE_KEY } from '../../../src/core/storage';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { courseMount } from '../../../src/course-page';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';
@@ -88,7 +89,7 @@ window.provePlaces = async () => {
       get awake() { return awake(); },
       now: () => (awake() ? 1 : 0), hush: () => void (hushes += 1), latency: () => 0,
       note: (midi, options) => void heard.push({ midi, at: clock.elapsed(), options }),
-      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+      cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), beat: cue('beat'), question: cue('question'), times: CUE_TIMES },
     });
     const haptics: Haptics = { tap: () => {}, notify: () => {}, play: (name) => void felt.push(name), stop: () => {} };
     history.replaceState(null, '', hash);

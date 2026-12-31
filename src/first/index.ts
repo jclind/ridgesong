@@ -12,6 +12,7 @@ import { createHandoff } from '../core/handoff';
 import type { Handoff } from '../core/handoff';
 import type { QuestionId } from '../core/question-id';
 import { tryProgress } from '../core/storage';
+import { everyEvent } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { PICKED_LOOK } from '../lesson/asks';
 import type { Ask } from '../lesson/asks';
@@ -83,7 +84,7 @@ export function firstMount({ course, report, finished = createHandoff<true>(), b
     // A visit finished in another tab is over in this one too.
     let claimed = false;
     const unsubscribe = store.subscribe(() => {
-      if (!claimed && firstVisitOver(store.events(course.id))) home();
+      if (!claimed && firstVisitOver(everyEvent(store, course))) home();
     });
     const dispose: Dispose = () => {
       unsubscribe();

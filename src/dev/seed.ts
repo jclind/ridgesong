@@ -15,6 +15,7 @@ import type { QuestionId } from '../core/question-id';
 import { STORAGE_KEY } from '../core/storage';
 import type { Store } from '../core/storage';
 import { buildDailyReview, buildLesson, buildPractice, buildTest, inputsForRun, isListening, questionById, sectionsBefore } from '../engine';
+import { coursesOf } from '../engine';
 import type { BuiltLesson, CourseSpec, LessonItem, SectionSpec } from '../engine';
 import { nameTuneId, startTuneId, warmupList } from '../first/place';
 import { sectionNow } from '../lesson/next';
@@ -36,6 +37,8 @@ export interface Learner {
   readonly section: SectionSpec;
   today(): LocalDate;
   events(): readonly ProgressEvent[];
+  /** Goes over to another of the app's courses, which everything after is about. */
+  open(course: string): void;
   /** Moves to the next day, or `days` days on. The script's days are calendar days in the store's zone. */
   sleep(days?: number): void;
   /** Plays the first visit, every answer right. `upTo` stops short: with one question answered, with the questions done, or with the tune's card still to name. */
@@ -94,7 +97,8 @@ interface Played {
 }
 
 async function createLearner(options: LearnerOptions): Promise<Played> {
-  const { course, gap, tag } = options;
+  const { gap, tag } = options;
+  let { course } = options;
   let dayIndex = 0;
   let inDay = 0;
   const counts: number[] = [];
@@ -158,7 +162,14 @@ async function createLearner(options: LearnerOptions): Promise<Played> {
 
   const learner: Learner = {
     store,
-    course,
+    get course() {
+      return course;
+    },
+    open(id) {
+      const other = coursesOf(options.course).find((one) => one.id === id);
+      if (!other) throw new Error(`the app has no course ${id}`);
+      course = other;
+    },
     get section() {
       return current();
     },
@@ -290,6 +301,13 @@ const testOpenToday = (learner: Learner) => {
     else learner.review();
     learner.sleep();
   }
+};
+
+/** Through the first visit and two lessons of the theory course, a day each, and then over to the reading course. */
+const toReading = (learner: Learner) => {
+  learner.warmup();
+  learner.lessonADay(2, 1);
+  learner.open('reading');
 };
 
 export const SEED_STATES: readonly SeedState[] = [
@@ -585,6 +603,51 @@ export const SEED_STATES: readonly SeedState[] = [
       learner.lessonADay(5, []);
       learner.lessonADay(1, [5]);
       learner.lessonOpen(5);
+    },
+  },
+  // The reading course, begun two days into the theory course, which had the first visit and the first two lessons.
+  ...[1, 2, 3, 4, 5, 6, 7].map((number): SeedState => ({
+    name: `reading-lesson-${number}`,
+    about: `Two lessons of the theory course, and then ${number - 1} of the reading course's, one a day. Reading lesson ${number} is next, with today's lesson still to play.`,
+    play: (learner) => {
+      toReading(learner);
+      learner.lessonADay(number - 1, 1);
+    },
+  })),
+  {
+    name: 'reading-checkpoint-next',
+    about: "Every lesson of the reading course's first section done, the last one yesterday. Its checkpoint is next.",
+    play: (learner) => {
+      toReading(learner);
+      throughLessons(learner);
+    },
+  },
+  {
+    name: 'reading-last',
+    about: "The reading checkpoint is on its ninth question, the first half of the section's tune, with one missed.",
+    play: (learner) => {
+      toReading(learner);
+      throughLessons(learner);
+      learner.checkpointOpen(1, 7);
+    },
+  },
+  {
+    name: 'reading-done',
+    about: "The reading course's first section finished today, which is all there is of it. Two lessons of the theory course are done.",
+    play: (learner) => {
+      toReading(learner);
+      throughLessons(learner);
+      learner.checkpoint(true);
+    },
+  },
+  {
+    name: 'reading-review-due',
+    about: "The reading course's first section finished yesterday. Today open, and its review is what there is to play.",
+    play: (learner) => {
+      toReading(learner);
+      throughLessons(learner);
+      learner.checkpoint(true);
+      learner.sleep();
     },
   },
   {

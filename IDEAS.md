@@ -13,7 +13,8 @@ Things that are not decided. A line here is a maybe. When one is decided it move
 
 ## The course
 
-- A second course, "Read it", for sheet music and rhythm.
+- The rest of the reading course after its first section, up to a lead sheet, and then the grand staff.
+- Marking a learner on time in a line played with the beat. One run on a phone with wireless headphones put 23 of 24 taps within 100 ms once a steady offset was taken out, so it may be fair with a window that wide. More phones first.
 - A recap screen at the end of a section.
 - An XP number for moving along the path.
 - Paths above courses, for a wider audience that starts from nothing: one to learn the number system, one to learn to hear chords, and more beside the main course.

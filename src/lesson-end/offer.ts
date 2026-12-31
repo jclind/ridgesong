@@ -18,7 +18,7 @@ import { countedLine, offerWords, offersAccount, pushHead } from '../offer/words
 import type { Place } from '../offer/words';
 import { lessonsDone } from '../progress/path';
 import { esc } from '../shell/parts';
-import { slotsOf } from '../songbook/slots';
+import { earnedSlots } from '../songbook/slots';
 
 const CHEVRON = '<svg class="go79" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SIZE = { width: 310, height: 96 } as const;
@@ -26,7 +26,8 @@ const SIZE = { width: 310, height: 96 } as const;
 /** What the page shows of what there is to lose: the newest card the learner has, or with none, the section they are in as far as they have come. */
 export function keptCard(ctx: Pick<Ctx, 'store'>, course: CourseSpec): string {
   const events = ctx.store.events(course.id);
-  const card = slotsOf(events, course, ctx.store.today()).filter((slot) => slot.kind === 'earned').at(-1);
+  const earned = earnedSlots(ctx.store, course, ctx.store.today());
+  const card = earned.filter((slot) => slot.course === course.id).at(-1) ?? earned.at(-1);
   // A card is named only once it is earned, and this one is.
   if (card) return `<div class="card99" role="img" aria-label="Your card: ${esc(card.title)}"><small>Key of ${esc(card.key)}</small><h2>${esc(card.title)}</h2>${cardRidge(ridgeNotes(card), SIZE)}</div>`;
   const section = sectionNow(events, course);

@@ -10,6 +10,7 @@
 import type { Cancel, Mount } from '../core/controller';
 import type { Handoff } from '../core/handoff';
 import type { RestoreResult, StoreProblem } from '../core/storage';
+import { everyEvent } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { appleButton, watchApple } from '../offer/apple';
 import { savedOf, savedSaid } from '../offer/saved';
@@ -110,7 +111,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     /** True on the page a code is pasted into, so a change to what is saved doesn't redraw the box being typed in. */
     const pasting = page === 'backup';
     /** True when the page opened with nothing saved. It keeps that layout after a restore, so nothing moves under the learner. */
-    const startedEmpty = ctx.store.events(course.id).length === 0 && ctx.store.name() === '';
+    const startedEmpty = everyEvent(ctx.store, course).length === 0 && ctx.store.name() === '';
     let said: { readonly text: string; readonly good: boolean } | null = null;
     let restored = false;
     let restoring = false;
@@ -214,7 +215,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
       if (page === 'reminder' && ctx.reminders.state().permission !== 'unavailable') {
         body.classList.add('rem96');
         stopReminder?.();
-        stopReminder = reminderPage(body, ctx, () => ctx.store.events(course.id));
+        stopReminder = reminderPage(body, ctx, () => everyEvent(ctx.store, course));
         return [top(), body];
       }
       if (page === 'signout') {
@@ -345,7 +346,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
     const arrived = (): boolean => {
       const now = ctx.account.state();
       if (page !== 'played' || leaving || now.status !== 'signed-in' || now.sync === 'starting') return false;
-      const to: AppRoute | null = now.sync === 'asking' || now.sync === 'leaving' ? { name: 'you' } : now.sync === 'ok' && ctx.store.events(course.id).length > 0 ? HOME : null;
+      const to: AppRoute | null = now.sync === 'asking' || now.sync === 'leaving' ? { name: 'you' } : now.sync === 'ok' && everyEvent(ctx.store, course).length > 0 ? HOME : null;
       if (!to) return false;
       leaving = true;
       ctx.nav.go(to, { replace: true });

@@ -1,14 +1,11 @@
 /** The name, progress band, and earned cards on You. Nothing here draws an unearned tune. */
 import { cardRidge } from '../cards/ridge';
 import { ridgeNotes } from '../cards/tune';
-import type { LocalDate } from '../core/day';
 import type { ProgressEvent } from '../core/events';
 import { initialOf } from '../core/name';
-import type { CourseSpec } from '../engine/course';
-import { firstVisitOver } from '../progress/path';
 import { totalXp } from '../progress/xp';
 import { ICONS, esc } from '../shell/parts';
-import { slotsOf } from '../songbook/slots';
+import type { EarnedSlot } from '../songbook/slots';
 import type { Streak } from '../tabs';
 
 const CHEVRON = '<svg width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -65,13 +62,7 @@ export function progressBand({ events, streak, lessons, streakHref, courseHref }
   return `<nav class="band98" aria-label="Your progress">${tile('streak', streak.count, 'day streak', ICONS.streak, streakHref, streak.todayDone ? ' on' : streak.headStart ? ' begun63' : '')}${tile('xp', totalXp(events), 'XP', NOTE)}${tile('lessons', lessons, lessons === 1 ? 'lesson' : 'lessons', ICONS.course, courseHref)}</nav>`;
 }
 
-export function earnedCards({ events, course, today, href }: {
-  readonly events: readonly ProgressEvent[];
-  readonly course: CourseSpec;
-  readonly today: LocalDate;
-  readonly href: string;
-}): string {
-  const earned = course.warmup && !firstVisitOver(events) ? [] : slotsOf(events, course, today).filter((slot) => slot.kind === 'earned');
+export function earnedCards({ earned, href }: { readonly earned: readonly EarnedSlot[]; readonly href: string }): string {
   const cards = earned.map((slot, at) => {
     const foil = slot.test?.mastery.state === 'mastered';
     return `<a class="thumb57c card98${foil ? ' foil62' : ''}" id="you-card-${at}" href="${esc(href)}" aria-label="${esc(foil ? `${slot.title}, mastered` : slot.title)}" style="--at:${at}">${cardRidge(ridgeNotes(slot), { width: 148, height: 90, radius: 0, pad: 6 })}${foil ? '<i class="gleam65"></i>' : ''}</a>`;

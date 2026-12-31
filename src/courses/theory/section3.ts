@@ -10,7 +10,7 @@ import type { ChordNumber } from '../../engine/chords';
 import type { IdeaId, IdeaSpec, LessonSpec, LessonTune, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
 import type { Key } from '../../engine/keys';
 import { VOICINGS } from '../../engine/progressions';
-import { BASS_VOICINGS, createQuestion } from '../../engine/questions';
+import { BASS_VOICINGS, createQuestion, isReading } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 
@@ -41,6 +41,8 @@ const IDEAS: readonly IdeaSpec[] = [
 
 /** The ideas a question is about. A question outside section 3 gets `null`. */
 function ideasOf(question: Question): readonly IdeaId[] | null {
+  // Written music is the reading course's.
+  if (isReading(question)) return null;
   const known = (chord: string) => (FOUR as readonly string[]).includes(chord);
   const both = (key: Key) => key === KEY || key === FIRST;
   /** A chord's ideas in a key: the 6m in G waits for the lesson that spells it there. */

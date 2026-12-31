@@ -22,6 +22,7 @@ import { sectionFace } from '../cards/section';
 import type { Ctx, Dispose, Mount } from '../core/controller';
 import { daysBetween } from '../core/day';
 import type { Handoff } from '../core/handoff';
+import { everyEvent, hasFirstVisit } from '../engine/course';
 import type { CourseSpec, SectionSpec } from '../engine/course';
 import type { Finished } from '../lesson/next';
 import { offersAccount } from '../offer/words';
@@ -227,14 +228,14 @@ function statsPage(el: HTMLElement, page: Page, ctx: Context, course: CourseSpec
 }
 
 function streakPage(page: Page, ctx: Context, course: CourseSpec, stats: LessonStats, next: () => void, fly: (keys: Element, notes: readonly HTMLElement[]) => boolean): void {
-  const events = ctx.store.events(course.id);
+  const events = everyEvent(ctx.store, course);
   // The day the lesson was finished on, which may be yesterday by now.
   const { day } = stats;
   const { current: count } = streakOn(events, day);
   const week = weeksTo(events, day, 1)[0] ?? [];
   const dot = weekday(day);
   // The first visit lit two of the three keys, and this is the lesson that lights the last.
-  const begun = course.warmup !== undefined && firstDay(events, day);
+  const begun = hasFirstVisit(course) && firstDay(events, day);
   // The week arrives with today still to fill.
   const arrives = week.map((mark, i) => (i === dot && page.plays ? 'today' : mark));
   const el = page.show(

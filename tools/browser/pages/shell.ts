@@ -14,7 +14,8 @@ import { youMount } from '../../../src/you';
 import type { Ctx, Mount, Route, Sound } from '../../../src/core/controller';
 import { STORAGE_KEY } from '../../../src/core/storage';
 import type { Store } from '../../../src/core/storage';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { creditsPage } from '../../../src/credits';
 import { PART_NAMES, mount as partsMount } from '../../../src/dev/parts';
 import { memoryBackend } from '../../../src/dev/memory-backend';
@@ -114,7 +115,7 @@ window.proveShell = async () => {
     }) as Mount<AppRoute, AppRoute>,
   };
   const cue = () => {};
-  const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, headStart: cue, five: cue, stats: cue, streak: cue, week: cue, barFull: cue, reveal: cue, climb: cue, lanterns: cue, question: cue, times: CUE_TIMES } });
+  const sound = (): Sound => ({ wake: () => {}, awake: true, now: () => 0, hush: () => void (hushed += 1), latency: () => 0, note: () => {}, cues: { right: cue, wrong: cue, fill: cue, card: cue, slot: cue, chip: cue, headStart: cue, five: cue, stats: cue, streak: cue, week: cue, barFull: cue, reveal: cue, climb: cue, lanterns: cue, beat: cue, question: cue, times: CUE_TIMES } });
   const app = document.querySelector<HTMLElement>('#app') as HTMLElement;
   history.replaceState(null, '', '#/');
   const shell = startShell({ win: window, app, sound, store: { writable: () => true, subscribe: () => () => {}, carried: () => [], record: () => ({}) } as unknown as Store, clock: pageClock(webClockPage(window)), screens });

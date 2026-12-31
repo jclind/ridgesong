@@ -5,9 +5,10 @@
 import { isNewId } from '../core/events';
 import type { Route } from '../core/controller';
 
-export type HomeRoute = { readonly name: 'home' };
-/** The course: every section, on one page. */
-export type CourseRoute = { readonly name: 'course' };
+/** Home, for the course that is open. `course` opens that one first. */
+export type HomeRoute = { readonly name: 'home'; readonly params?: { readonly course?: string } };
+/** The course: every section, on one page. `course` is as home's. */
+export type CourseRoute = { readonly name: 'course'; readonly params?: { readonly course?: string } };
 /** The songbook: a card for every tune. It opens on a section's card when `section` names one, and on the newest otherwise. */
 export type SongbookRoute = { readonly name: 'songbook'; readonly params?: { readonly section?: string } };
 export type CreditsRoute = { readonly name: 'credits' };
@@ -31,11 +32,11 @@ export type EdgeRoute = { readonly name: 'edge'; readonly params?: { readonly to
 
 /**
  * A lesson. With no params it is the learner's next lesson. `run` names the sitting, so a
- * reload picks the same one back up. `streak` is a run that gave today its lesson and whose
+ * reload picks the same one back up. `course` is the course whose next lesson it is, in an app with more than one. `streak` is a run that gave today its lesson and whose
  * streak page has not been shown, carried along while a checkpoint is tried again. `sample` asks for a fixed sample lesson, which only a
  * build that is not production has.
  */
-export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly section?: string; readonly lesson?: string; readonly run?: string; readonly streak?: string; readonly sample?: string } };
+export type LessonRoute = { readonly name: 'lesson'; readonly params?: { readonly course?: string; readonly section?: string; readonly lesson?: string; readonly run?: string; readonly streak?: string; readonly sample?: string } };
 /**
  * What a checkpoint ends in: the hill it climbed, or the mountain lighting up and the
  * section's card. `run` is the try. `streak` is a run whose streak page is still to come.
@@ -57,8 +58,8 @@ export type TestRoute = { readonly name: 'test'; readonly params?: { readonly se
 export type TestEndRoute = { readonly name: 'test-end'; readonly params?: { readonly run?: string; readonly streak?: string } };
 /** The practice lesson of a section's card. `run` names the sitting. */
 export type PracticeRoute = { readonly name: 'practice'; readonly params?: { readonly section?: string; readonly run?: string; readonly streak?: string } };
-/** The review, which home offers once the course has no lesson left. `run` names the sitting. */
-export type ReviewRoute = { readonly name: 'review'; readonly params?: { readonly run?: string } };
+/** The review, which home offers once the course has no lesson left. `run` names the sitting, and `course` is as a lesson's. */
+export type ReviewRoute = { readonly name: 'review'; readonly params?: { readonly run?: string; readonly course?: string } };
 /** The streak page, behind home's streak chip. */
 export type StreakRoute = { readonly name: 'streak' };
 /**
@@ -111,6 +112,7 @@ export function appRoute(route: Route, savedRunIds: readonly string[] = [], hasP
     return page ? { name: 'settings', params: { page } } : { name: 'settings' };
   }
   if (!isRouteName(route.name)) return HOME;
+  if (route.name === 'home' || route.name === 'course') return route.params?.['course'] === undefined ? { name: route.name } : { name: route.name, params: { course: route.params['course'] } };
   if (route.name === 'parts') return route.params ? { name: 'parts', params: route.params } : { name: 'parts' };
   if (route.name === 'edge') return route.params ? { name: 'edge', params: route.params } : { name: 'edge' };
   if (route.name === 'lesson') return route.params ? { name: 'lesson', params: route.params } : { name: 'lesson' };

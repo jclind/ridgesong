@@ -7,11 +7,12 @@
  * or an earlier one. A listening question waits longer: each idea sets how many lessons
  * pass after it is taught before the ear is tested on it alone.
  */
-import type { LessonId, Replaced, SectionId } from '../core/events';
+import type { LessonId, ProgressEvent, Replaced, SectionId } from '../core/events';
 import type { ChordNumber } from './chords';
 import type { MajorKey } from './keys';
 import { createQuestion, isGuided, isListening } from './questions';
 import type { Question, QuestionSpec } from './questions';
+import type { Score } from './score';
 import type { Tune } from './tunes';
 
 export type IdeaId = string;
@@ -43,6 +44,8 @@ export interface TeachPart {
   readonly notes: readonly number[];
   /** True when the notes then sound together, as a chord does. A scale leaves it out. */
   readonly together?: boolean;
+  /** The part as written music, which the staff over the keys shows. Its notes are then the line's. */
+  readonly line?: Score;
 }
 /** The screen that opens a lesson: the new idea in a line or two, and what to hear. The last part is the new idea. */
 export interface TeachSpec {
@@ -93,6 +96,8 @@ export interface SectionCard {
   readonly beat: number;
   /** The chords under the tune, each from its beat, as MIDI notes low to high. */
   readonly chords: readonly { readonly beat: number; readonly notes: readonly number[] }[];
+  /** What the card asks before it turns over. Left out, what tune the learner climbed. */
+  readonly asks?: string;
   /** The names to pick from, the tune's own title among them, in the order shown. */
   readonly names: readonly string[];
   /** The tune as a mastered card plays it, in the order the notes start. Left out, it plays as the card always has. */
@@ -131,6 +136,10 @@ export interface SectionSpec {
   readonly testOnly: readonly QuestionSpec[];
   /** The ideas a question is about, or `null` when it isn't part of this section. */
   readonly ideasOf: (question: Question) => readonly IdeaId[] | null;
+  /** True for a section that asks what is on the page. Half its checkpoint is lines to play, where a section without this has half its checkpoint by ear. */
+  readonly onPage?: true;
+  /** False for a section with no mastery test: its card is won and there is nothing more to take. */
+  readonly test?: false;
   /** Sections this one was rewritten from, which the course no longer holds. Their finished lessons count here. CONTRACTS.md, "Course changes", has the rules. */
   readonly replaces?: readonly Replaced[];
 }
@@ -202,6 +211,7 @@ export interface PlannedSection {
 export interface CourseSpec {
   /** The key saved progress is filed under. */
   readonly id: string;
+  /** One word, which its tab says. */
   readonly title: string;
   /** What a learner who has played nothing meets first. A course with none opens on home. */
   readonly warmup?: WarmupSpec;
@@ -210,6 +220,40 @@ export interface CourseSpec {
   readonly tunes?: readonly LessonTune[];
   /** The sections that come after those, in order. */
   readonly planned: readonly PlannedSection[];
+  /** The app's other courses, the ones whose tab and cards come before this one's and the ones whose come after. */
+  readonly before?: readonly CourseSpec[];
+  readonly after?: readonly CourseSpec[];
+}
+
+/** Every course the app has, in the order of their tabs and their cards in the songbook. A course on its own is the only one. The others are here as they are on their own: none of them knows the ones beside it. */
+export const coursesOf = (course: CourseSpec): readonly CourseSpec[] => [...(course.before ?? []), course, ...(course.after ?? [])];
+
+/** The part of an address that names a course, for a way in that means its next lesson. An app with one course has no need of it. */
+export const naming = (course: CourseSpec, id: string = course.id): { readonly params?: { readonly course: string } } => (coursesOf(course).length > 1 ? { params: { course: id } } : {});
+
+/**
+ * Every course's events, for what a learner has one of whichever course they play: the first
+ * visit, the streak, the XP, and the day's lesson. Each course's own are in their order, and
+ * no two courses' are put in order with each other.
+ */
+export function everyEvent(store: { events(course: string): readonly ProgressEvent[] }, course: CourseSpec): readonly ProgressEvent[] {
+  const courses = coursesOf(course);
+  return courses.length === 1 ? store.events(course.id) : courses.flatMap(({ id }) => store.events(id));
+}
+
+/** Whether the app has a first visit, which one of its courses holds. */
+export const hasFirstVisit = (course: CourseSpec): boolean => coursesOf(course).some(({ warmup }) => warmup !== undefined);
+
+/** The course the learner played last: the one with the newest event, or the first when nothing has been played. */
+export function lastPlayed(store: { events(course: string): readonly ProgressEvent[] }, course: CourseSpec): CourseSpec {
+  const courses = coursesOf(course);
+  let last: { readonly course: CourseSpec; readonly event: ProgressEvent } | null = null;
+  for (const one of courses) {
+    // A log is in order, so its newest is at its end.
+    const event = store.events(one.id).at(-1);
+    if (event && (!last || event.day > last.event.day || (event.day === last.event.day && event.at > last.event.at))) last = { course: one, event };
+  }
+  return last?.course ?? courses[0] ?? course;
 }
 
 /** The notes of a section's tune that are its ridge's stops, one a lesson, as places in the tune. */

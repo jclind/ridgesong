@@ -50,6 +50,10 @@ To use it against a built copy, run `npm run build:check`. That writes `dist-che
 | `test-open` | Today's mastery test try is five questions in. |
 | `test-failed` | Today's try failed. Next try tomorrow. |
 | `mastered` | Mastery test passed today. |
+| `reading-lesson-1` to `reading-lesson-7` | That lesson of the reading course is next, two theory lessons done before it. Today open. |
+| `reading-checkpoint-next` | Every lesson of the reading course's first section done. Its checkpoint is next. |
+| `reading-last` | On the reading checkpoint's ninth question, the first half of the section's tune, one missed. |
+| `reading-done`, `reading-review-due` | The reading course's first section finished today, or yesterday with its review to play. |
 | `year` | Every section, then a review lesson a day for a year. For speed checks. |
 
 A new state is a few lines in `SEED_STATES` and a test in `tests/dev/seed.test.ts` that says what the progress rules make of it. The test that lists the names fails until both are there.

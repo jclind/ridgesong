@@ -146,17 +146,17 @@ export function testOpens(events: readonly ProgressEvent[], section: SectionOutl
  * today goes on whatever this says: it was begun when the test was open to it.
  */
 export function testWaits(events: readonly ProgressEvent[], section: SectionOutline, today: LocalDate, rule: TestRule = POLICY.test): number {
-  const opens = testOpens(events, section, rule);
+  const opens = section.test === false ? null : testOpens(events, section, rule);
   if (opens === null || opens <= today) return 0;
   return testStatus(events, section.id, today, rule).state === 'resume' ? 0 : daysBetween(today, opens);
 }
 
 /**
  * True when a try at a section's test is there to take today: the test has opened, the card
- * isn't mastered, and the day's try isn't used. The caller says the section's card is won.
+ * isn't mastered, and the day's try isn't used. A section with no test never has one. The caller says the section's card is won.
  */
 export function testFree(events: readonly ProgressEvent[], section: SectionOutline, today: LocalDate, rule: TestRule = POLICY.test): boolean {
-  if (masteredSection(events, section, today, rule) || testWaits(events, section, today, rule) > 0) return false;
+  if (section.test === false || masteredSection(events, section, today, rule) || testWaits(events, section, today, rule) > 0) return false;
   return testStatus(events, section.id, today, rule).state !== 'used';
 }
 

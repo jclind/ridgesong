@@ -21,7 +21,8 @@ import '../../../src/app.css';
 import type { Haptics, Mount, Route, Sound } from '../../../src/core/controller';
 import type { AnswerEvent, RunStartEvent } from '../../../src/core/events';
 import { createHandoff } from '../../../src/core/handoff';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { SECTION_1 } from '../../../src/courses/theory';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { samples } from '../../../src/dev/lesson-sample';
@@ -75,7 +76,7 @@ window.proveLesson = async () => {
   const cue = (name: string) => () => void heard.push(name);
   const sound = (): Sound => ({
     wake: () => {}, awake: true, now: () => clock.elapsed() / 1000, hush: () => {}, latency: () => 0, note: () => {},
-    cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), question: cue('question'), times: CUE_TIMES },
+    cues: { right: cue('right'), wrong: cue('wrong'), fill: cue('fill'), card: cue('card'), slot: cue('slot'), chip: cue('chip'), headStart: cue('headStart'), five: cue('five'), stats: cue('stats'), streak: cue('streak'), week: cue('week'), barFull: cue('barFull'), reveal: cue('reveal'), climb: cue('climb'), lanterns: cue('lanterns'), beat: cue('beat'), question: cue('question'), times: CUE_TIMES },
   });
   const reports: { id: string | null; text: string }[] = [];
   const finished = createHandoff<Finished>();
@@ -160,6 +161,7 @@ window.proveLesson = async () => {
       return;
     }
     // A change with one chord left out, and a chart with one bar asked for, each have one tile to pick, as a chord to name has.
+    if (ask.form === 'staff' || ask.form === 'beats') throw new Error('This drives the theory course, which has no written music');
     const right = ask.form === 'change' ? (ask.answer[ask.shown.indexOf(null)] ?? '') : ask.form === 'chart' ? (ask.answer[0] ?? '') : ask.answer;
     const pick = wrongAt === null ? right : (ask.choices.find((choice) => choice.value !== right)?.value ?? '');
     tap(`.tile[data-a="${pick}"]`);

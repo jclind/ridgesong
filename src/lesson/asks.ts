@@ -17,6 +17,7 @@ import { voiceRooted } from '../engine/progressions';
 import type { VoicedChord } from '../engine/progressions';
 import { COMPARED, createQuestion } from '../engine/questions';
 import type { TuneChordQuestion } from '../engine/questions';
+import type { Score, WrittenPitch } from '../engine/score';
 import { TUNES } from '../engine/tunes';
 import type { Tune } from '../engine/tunes';
 import { HIGH, LOW, inRange, onKeyboard } from './keys';
@@ -161,7 +162,55 @@ export interface HomeAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk | ChartAsk | HomeAsk;
+/**
+ * A written note or line, played on the keys in order. The octave counts, as it does on a
+ * piano. With `time`, four clicks count the learner in and the line is played with the beat.
+ */
+export interface StaffAsk extends AskBase {
+  readonly form: 'staff';
+  readonly score: Score;
+  /** The keys to play, in order. */
+  readonly want: readonly number[];
+  /** Seconds a beat lasts, when the line plays and when the learner plays with the beat. */
+  readonly beat: number;
+  readonly time?: true;
+  readonly right: string;
+  readonly wrong: string;
+}
+/** One written note, and the learner picks its letter. */
+export interface WrittenAsk extends AskBase {
+  readonly form: 'written';
+  readonly score: Score;
+  readonly choices: readonly Choice[];
+  readonly answer: string;
+  readonly right: string;
+  readonly wrong: string;
+}
+/** A written line over a row of its beats, and the learner marks each beat a note starts on. */
+export interface BeatsAsk extends AskBase {
+  readonly form: 'beats';
+  readonly score: Score;
+  readonly beat: number;
+  /** How many beats each bar has, and how many bars there are. */
+  readonly meter: number;
+  readonly bars: number;
+  /** The beats to mark, counted from 1 through every bar. */
+  readonly answer: readonly string[];
+  readonly right: string;
+  readonly wrong: string;
+}
+/** Three written lines. One plays, and the learner picks it. */
+export interface LinesAsk extends AskBase {
+  readonly form: 'lines';
+  readonly scores: readonly Score[];
+  readonly plays: number;
+  readonly beat: number;
+  readonly choices: readonly Choice[];
+  readonly answer: string;
+  readonly right: string;
+  readonly wrong: string;
+}
+export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk | ChartAsk | HomeAsk | StaffAsk | WrittenAsk | BeatsAsk | LinesAsk;
 
 /** What the Check button and a wrong chord do. The designs call these Press, Play it, and the ripple that repeats. */
 export interface LessonLook {
@@ -191,10 +240,15 @@ function keysOf(section: SectionSpec): readonly Key[] {
   const known = KEYS_OF.get(section);
   if (known) return known;
   const specs = [...section.lessons.flatMap((lesson) => lesson.slots.flatMap((slot) => slot.pool)), ...section.testOnly];
-  const keys = [...new Set<Key>([section.key, ...specs.flatMap((spec) => (spec.kind === 'transposeChord' || spec.kind === 'moveChart' ? [spec.sourceKey, spec.targetKey] : [spec.key]))])];
+  const keys = [...new Set<Key>([section.key, ...specs.flatMap((spec) => ('key' in spec ? [spec.key] : 'sourceKey' in spec ? [spec.sourceKey, spec.targetKey] : []))])];
   KEYS_OF.set(section, keys);
   return keys;
 }
+
+/** Seconds a beat lasts when a written line plays back. */
+const WRITTEN_BEAT = 0.55;
+/** A written note on its own, which has no bar to fill. */
+const oneNote = (pitch: WrittenPitch, midi: number): Score => ({ clef: 'treble', key: 'C', meter: 'free', bars: [[{ pitch, midi, beats: 1 }]] });
 
 /** How far over its chords the first visit's tune plays when a lesson asks about them. A section's tune sits an octave over its own. */
 const OVER_CHORDS = 12;
@@ -318,6 +372,18 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
         target: onKeyboard(chordByNumber(question.key, question.answer).pitchClasses), choices, answer: question.answer, ...first,
       };
     }
+    case 'readNote':
+      return { ...base, form: 'written', score: oneNote(question.pitch, question.midi), choices, answer: question.answer, ...first };
+    case 'playNote':
+      return { ...base, form: 'staff', score: oneNote(question.pitch, question.midi), want: question.answer, beat: WRITTEN_BEAT, ...first };
+    case 'playLine':
+      return { ...base, form: 'staff', score: question.score, want: question.answer, beat: WRITTEN_BEAT, ...first };
+    case 'playInTime':
+      return { ...base, form: 'staff', score: question.score, want: question.answer, beat: 60 / question.bpm, time: true, ...first };
+    case 'markRhythm':
+      return { ...base, form: 'beats', score: question.score, beat: WRITTEN_BEAT, meter: question.score.meter === '3-4' ? 3 : 4, bars: question.score.bars.length, answer: question.answer, ...first };
+    case 'whichLine':
+      return { ...base, form: 'lines', scores: question.scores, plays: question.plays, beat: WRITTEN_BEAT, choices, answer: question.answer, ...first };
     case 'findHomeChord':
       // Each ending sounds as its tile's chord, whatever order the tiles were saved in.
       return { ...base, form: 'home', chords: question.chords, numbers: question.steps, endings: choices.map(({ value }) => question.ends[question.endings.indexOf(value as ChordNumber)] ?? []), choices, answer: question.answer, ...first };

@@ -15,6 +15,8 @@ export interface SectionOutline {
   readonly lessons: readonly { readonly id: LessonId }[];
   /** The sections this one was rewritten from, whose finished lessons count here. */
   readonly replaces?: readonly Replaced[];
+  /** False for a section with no mastery test. */
+  readonly test?: false;
 }
 
 /**

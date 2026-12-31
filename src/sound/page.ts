@@ -82,6 +82,7 @@ export const SOUNDS: readonly Group[] = [
       { id: 'climb', label: 'The climb, 7 right', play: (s) => s.cues.climb([0.1, 0.31, 0.54, 0.8, 1.11, 1.48, 1.93], 2.66) },
       { id: 'lanterns', label: 'Lanterns', play: (s) => s.cues.lanterns() },
       { id: 'question', label: 'Face-down card', play: (s) => s.cues.question() },
+      { id: 'beat', label: 'A bar of beats', play: (s) => [0, 1, 2, 3].forEach((k) => s.cues.beat(k === 0, k * 0.8)) },
     ],
   },
 ];
