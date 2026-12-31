@@ -252,7 +252,9 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         // says how it came out, and never sends a learner on with no word: the first visit would look as if nothing happened.
         const waiting = state.sync === 'starting';
         const reached = state.sync === 'ok';
-        body.innerHTML = `${title}<p class="lead79" id="played-said">${waiting ? PLAYED.wait : reached ? PLAYED.none : PLAYED.away}</p><div class="two99"></div>`;
+        // Until the first visit is over there are no tabs, and so no gear. Signing out and deleting the account are in Settings, so this is the way there.
+        const foot = `<p class="foot99"><a id="foot-settings" href="${esc(ctx.nav.href({ name: 'settings' }))}">Settings</a>${privacy ? `<a id="foot-privacy" href="${esc(privacy)}">Privacy</a>` : ''}</p>`;
+        body.innerHTML = `${title}<p class="lead79" id="played-said">${waiting ? PLAYED.wait : reached ? PLAYED.none : PLAYED.away}</p><div class="two99"></div>${waiting ? '' : foot}`;
         if (!waiting) body.querySelector('.two99')?.append(onward(reached ? 'Get started' : 'Go on for now'), backup());
         return [top(), body];
       }

@@ -1001,7 +1001,7 @@ describe('the Danger zone and clearing pages', () => {
     const page = setup({ status: 'signed-out', undeleted: true }, store);
     page.host.show(page.settings, { name: 'settings', params: { page: 'startover' } });
     expect(markup(page.el)).toContain('Start over?');
-    expect(markup(page.el)).toContain('This erases everything saved in this browser: your lessons, streak, cards, and name.');
+    expect(markup(page.el)).toContain('This erases your lessons, streak, cards, and name from this browser.');
     expect(markup(page.el)).toContain('Cancel');
     expect(page.el.querySelector('#startover')?.className).toContain('del99');
     page.el.clickId('startover');

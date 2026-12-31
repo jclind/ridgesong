@@ -116,6 +116,23 @@ describe('the reminders the app sets', () => {
     expect(heard).toHaveBeenCalledTimes(1);
   });
 
+  it('never hold up the first page for a system that is slow to answer, and set the week once it has', async () => {
+    const { store, add } = storeOf(lessonsOn(0, 1, 2));
+    let answer: (value: { permission: 'granted' }) => void = () => {};
+    const { plugin, sets } = pluginOf('granted', '{"on":true,"time":{"hour":23,"minute":59},"offered":[]}');
+    plugin.permission = () => new Promise((done) => (answer = done));
+    const reminders = await appReminders({ win, plugin, store, course: THEORY });
+    expect(reminders.state()).toEqual({ permission: 'not-asked', choice: { on: true, time: { hour: 23, minute: 59 }, offered: [] } });
+    // Nothing is set until it answers, whatever is saved meanwhile: an empty week would clear the one iOS holds.
+    for (const event of lessonsOn(3)) add(event);
+    await settle();
+    expect(sets).toEqual([]);
+    answer({ permission: 'granted' });
+    await settle();
+    expect(reminders.state().permission).toBe('granted');
+    expect(sets.at(-1)).toHaveLength(7);
+  });
+
   it('drop a slow read from coming to the front once the learner has allowed since', async () => {
     const { store } = storeOf(lessonsOn(0, 1, 2));
     let answer: (value: { permission: 'not-asked' }) => void = () => {};

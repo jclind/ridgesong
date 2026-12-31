@@ -9,7 +9,7 @@
  */
 
 /** The day the words last changed. */
-export const UPDATED = 'December 29, 2026';
+export const UPDATED = 'December 31, 2026';
 
 /** Where a reader writes to. */
 export const CONTACT = 'apps@jesselind.com';
@@ -114,8 +114,8 @@ export function policy(accounts: boolean): Policy {
             ? 'The iPhone app carries its own copy of all of it. It contacts the site only to send a report, and Google only when you sign in and while you are signed in.'
             : 'The iPhone app carries its own copy of all of it. It contacts the site only to send a report.',
           accounts
-            ? ['Each company says what it does with what it sees: ', NETLIFY, ', ', AKISMET, ', and ', FIREBASE, '.']
-            : ['Each company says what it does with what it sees: ', NETLIFY, ' and ', AKISMET, '.'],
+            ? ['Each company that gets anything from Ridgesong gives it the same protection this page describes, or better. Each says what it does with what it sees: ', NETLIFY, ', ', AKISMET, ', and ', FIREBASE, '.']
+            : ['Each company that gets anything from Ridgesong gives it the same protection this page describes, or better. Each says what it does with what it sees: ', NETLIFY, ' and ', AKISMET, '.'],
         ],
       },
       {
@@ -146,10 +146,10 @@ export function policy(accounts: boolean): Policy {
         title: 'Deleting what is saved',
         paragraphs: [],
         list: [
-          'Start over, in Settings, erases everything saved on the device.',
+          "Start over, in Settings when you're signed out, erases your progress and your name from the device. In the iPhone app, your daily reminder settings stay.",
           "In a browser, close every Ridgesong tab, then clear this site's data in the browser's settings. A tab left open saves your progress again. The browser's history still lists the pages you opened, until you clear that too.",
           'For the iPhone app, delete the app. A backup of the phone made before that still holds it.',
-          ...(accounts ? ["Delete account, in Settings, removes your account and every entry stored under it, your name included, and ends Ridgesong's access to your Apple account. Ridgesong keeps a record of the deletion, with the account's ID and the time, and no name and no progress. Google clears the rest from its backups within about six months. Progress already on your devices stays until you remove it there."] : []),
+          ...(accounts ? ["Delete account, in Settings, removes your account and every entry stored under it, your name included, and ends Ridgesong's access to your Apple account. Ridgesong keeps a record of the deletion for good, so a device that was offline can't put your progress back. It holds the account's ID and the time, and no name and no progress. Google clears the rest from its backups within about six months. Progress already on your devices stays until you remove it there."] : []),
           ['For a report, write to ', mail, '.'],
         ],
       },

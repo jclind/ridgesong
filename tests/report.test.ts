@@ -20,18 +20,25 @@ describe('the report about a question', () => {
     expect(names).toEqual([...new URLSearchParams(reportBody({ question: '', text: '', build: '' })).keys()].sort());
   });
 
-  it('posts to the folder the page is in, and a failed post stops nothing', async () => {
+  it('posts to the folder the page is in, and says when the post failed', async () => {
     const posts: [string, RequestInit][] = [];
     const send = netlifyReports((url, init) => {
       posts.push([url, init]);
       return Promise.reject(new Error('offline'));
     }, 'local');
-    expect(() => send(null, 'Odd')).not.toThrow();
-    await Promise.resolve();
+    expect(await send(null, 'Odd')).toBe(false);
     expect(posts).toHaveLength(1);
     expect(posts[0]?.[0]).toBe('./');
     expect(posts[0]?.[1].method).toBe('POST');
     expect(new URLSearchParams(String(posts[0]?.[1].body)).get('question')).toBe('');
+  });
+
+  it('went when the site took it, or in the app when the site was reached, and not when the site refused it', async () => {
+    const answers = (answer: { ok: boolean; type: ResponseType }) => netlifyReports(() => Promise.resolve(answer), 'local')('v1:x', 'Odd');
+    expect(await answers({ ok: true, type: 'basic' })).toBe(true);
+    // What the app's own post gets back can't be read.
+    expect(await answers({ ok: false, type: 'opaque' })).toBe(true);
+    expect(await answers({ ok: false, type: 'basic' })).toBe(false);
   });
 
   it('is on now that the site takes the form, which DESIGN.md records, and every screen gets it through the one switch', () => {

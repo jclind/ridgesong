@@ -65,8 +65,7 @@ let reminders: Reminders | undefined;
 let started: ((shell: Shell, store: Store) => void) | undefined;
 // Accounts and sync. A build has them when it has a server's side to load, and a learner who never signs in loads none of it.
 // A build with a Firebase config in its environment has them, with Sign in with Apple as the one way in: the system's sheet in
-// the app, and Apple's window on the site. The live site is built with no config, so it has none. A preview and a dev build
-// also have a stand-in to try them with.
+// the app, and Apple's window on the site. A preview and a dev build also have a stand-in to try them with.
 let server: (() => Promise<Server>) | undefined;
 let firebase: FirebaseConfig | null = null;
 // The build writes the config's own text in here, or nothing. With nothing, it drops this block, and with it every file of Firebase.
@@ -128,8 +127,13 @@ let screens: Screens = {
   privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),
   you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said }),
   settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', privacy: addressOf({ name: 'privacy' }), said }),
-  sound: plainPage(() => soundPage(engine, BUILD)),
-  edge: (el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx),
+  // The two check pages are the site's, for a phone to open by address. The app has no address bar, so the build made for it leaves them out.
+  ...(import.meta.env.VITE_FOR_APP
+    ? {}
+    : {
+        sound: plainPage(() => soundPage(engine, BUILD)),
+        edge: ((el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx)) satisfies Screens['edge'],
+      }),
   lesson: lessonMount({ course, finished, tried, ...(REPORTS_ON ? { report } : {}) }),
   'checkpoint-end': checkpointEndMount({ course, tried, finished }),
   'lesson-end': lessonEndMount({ course, finished, place: inApp ? 'phone' : 'browser' }),

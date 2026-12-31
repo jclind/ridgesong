@@ -34,8 +34,8 @@ export interface FirstOptions {
   readonly course: CourseSpec;
   /** Words left by Settings after an erase. */
   readonly said?: Handoff<string>;
-  /** Sends a learner's report about a question. With none, the sheet has no flag. */
-  readonly report?: (ask: Ask, text: string) => void;
+  /** Sends a learner's report about a question, and says whether it went. With none, the sheet has no flag. */
+  readonly report?: (ask: Ask, text: string) => Promise<boolean> | undefined;
   /** Where Finish leaves word for the card, which plays only then. Left out, the first visit keeps its own. */
   readonly finished?: Handoff<true>;
   /** Where Get started leaves word for the keyboard, which shows only then. Left out, the first visit keeps its own. */

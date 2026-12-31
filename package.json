@@ -17,7 +17,7 @@
     "stress:sync": "node tools/sync-stress.mjs",
     "build:check": "vite build --mode check --outDir dist-check",
     "build:preview": "vite build --mode preview",
-    "ios": "vite build && cap copy ios"
+    "ios": "VITE_FOR_APP=1 COMMIT_REF=${COMMIT_REF:-$(git rev-parse HEAD)} vite build && cap copy ios"
   },
   "dependencies": {
     "@capacitor/core": "9.0.0",

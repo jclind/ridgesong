@@ -17,6 +17,8 @@ describe('the credits', () => {
     for (const credit of CREDITS) {
       for (const field of [credit.title, credit.author, credit.source, credit.license, credit.licenseUrl, credit.changes]) expect(field.length, credit.part).toBeGreaterThan(4);
       expect(credit.source).toMatch(/^https:\/\//);
+      // A link to a file of the app's own would open it in place of the app, which has no way back from it.
+      expect(credit.licenseUrl).toMatch(/^https:\/\//);
     }
   });
 

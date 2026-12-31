@@ -37,8 +37,8 @@ export interface LessonMountOptions {
   readonly course: CourseSpec;
   /** Sample lessons by name. A production build passes none. */
   readonly samples?: (name: string) => SampleLesson | null;
-  /** Sends a learner's report about a question. With none, the sheet has no flag. */
-  readonly report?: (ask: Ask, text: string) => void;
+  /** Sends a learner's report about a question, and says whether it went. With none, the sheet has no flag. */
+  readonly report?: (ask: Ask, text: string) => Promise<boolean> | undefined;
   /** Where the lesson says it was finished, for the pages after it. */
   readonly finished?: Handoff<Finished>;
   /** Where a checkpoint says it just ended, for the page after it, which plays only then. */
@@ -75,7 +75,7 @@ export function lessonMount({ course, samples, report, finished, tried }: Lesson
         ...(sample.teach ? { teach: sample.teach } : {}),
         asks: sample.asks, look: sample.look, again: sample.again,
         onDone: home, onClose: home,
-        ...(sample.report ? { report: () => {} } : {}),
+        ...(sample.report ? { report: () => undefined } : {}),
       });
       return dispose;
     }

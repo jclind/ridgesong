@@ -79,8 +79,8 @@ export interface LessonOptions {
   onDone(summary: LessonSummary): void;
   /** The learner closed the lesson. With none, there is no close button. */
   onClose?(): void;
-  /** Sends a report about a question. With none, the sheet has no flag. */
-  report?(ask: Ask, text: string): void;
+  /** Sends a report about a question, and says whether it went. With none, the sheet has no flag. */
+  report?(ask: Ask, text: string): Promise<boolean> | undefined;
 }
 
 /** What the screen takes from `ctx`. */
@@ -1348,7 +1348,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   // Report: a box over the question. Send stays grey until something is written, and
-  // Cancel, Escape or a tap outside closes it and keeps the draft for this question.
+  // Cancel, Escape or a tap outside closes it and keeps the draft for this question. So does
+  // a report that didn't go: the box stays, says so, and Send tries again.
   function report(Q: Ask) {
     const rest = [...el.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
     const box = doc.createElement('div');
@@ -1357,6 +1358,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         <h2 id="rtitle">Report this question</h2>
         <p class="rq" id="rq"></p>
         <textarea id="rtext" rows="3" maxlength="500" placeholder="What's wrong with it?" aria-label="What's wrong with it?"></textarea>
+        <p class="said79 bad" id="rsaid" hidden></p>
         <div class="rrow"><button class="pill ghost" id="rcancel">Cancel</button><button class="pill" id="rsend" disabled>Send</button></div></div>`;
     // The box covers the prompt, so it names the question itself.
     const named = box.querySelector('.rq');
@@ -1366,10 +1368,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const text = must<HTMLTextAreaElement>('#rtext');
     const send = must<HTMLButtonElement>('#rsend');
     text.value = st.draft ?? '';
+    let sending = false;
     // The box grows with what's written, up to six lines, so no line shows cut in half.
     const sync = () => {
       st.draft = text.value.trim() ? text.value : '';
-      send.disabled = !st.draft;
+      send.disabled = !st.draft || sending;
       text.style.height = 'auto';
       text.style.height = `${Math.min(text.scrollHeight, 6 * 22 + 24)}px`;
     };
@@ -1380,7 +1383,6 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       rest.forEach((child) => (child.inert = false));
       const flag = find('#flag');
       if (sent && flag) {
-        options.report?.(Q, st.draft ?? '');
         st.reported = true;
         flag.classList.add('sent');
         flag.setAttribute('aria-disabled', 'true');
@@ -1390,6 +1392,27 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       }
       // Focus goes back to the flag either way. On Continue, a held Enter would press it.
       flag?.focus({ preventScroll: true });
+    };
+    const said = must('#rsaid');
+    const post = async () => {
+      if (sending) return;
+      const going = options.report?.(Q, st.draft ?? '');
+      if (!going) return close(true);
+      sending = true;
+      said.hidden = true;
+      send.textContent = 'Sending';
+      sync();
+      const went = await going;
+      // Closed while it was on its way, or the lesson was left.
+      if (!box.isConnected || ctx.signal.aborted) return;
+      if (went) return close(true);
+      sending = false;
+      send.textContent = 'Send';
+      sync();
+      said.textContent = "Couldn't send it. Check your connection, then try again.";
+      said.hidden = false;
+      live.say(said.textContent, 'assertive');
+      send.focus({ preventScroll: true });
     };
     // Escape closes it wherever focus is in the box.
     box.addEventListener('keydown', (event) => {
@@ -1403,7 +1426,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     box.addEventListener('click', (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('#rcancel')) return close(false);
-      if (target?.closest('#rsend')) return close(true);
+      if (target?.closest('#rsend')) return void post();
       if (event.target === box && downOn === box) close(false);
     });
     text.focus({ preventScroll: true });

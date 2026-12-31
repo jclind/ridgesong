@@ -151,8 +151,8 @@ describe('what the account pages say', () => {
 
 it('says what each clearing action takes and leaves, with words for both places and both refusal reasons', () => {
   expect(signOutLine('browser')).toBe('Your progress is saved to your account. This browser goes back to the start, and signing in brings your progress back.');
-  expect(startOverLine('browser')).toBe("This erases everything saved in this browser: your lessons, streak, cards, and name. This can't be undone.");
-  expect(startOverLine('phone')).toBe("This erases everything saved on this iPhone: your lessons, streak, cards, and name. This can't be undone.");
+  expect(startOverLine('browser')).toBe("This erases your lessons, streak, cards, and name from this browser. This can't be undone.");
+  expect(startOverLine('phone')).toBe("This erases your lessons, streak, cards, and name from this iPhone. This can't be undone.");
   expect(signOutSaid('offline')).toBe("Couldn't sign out. Your latest progress isn't saved to your account yet. Try again when you're online.");
   expect(signOutSaid('failed')).toBe("Couldn't sign out. Your latest progress isn't saved to your account yet. Try again in a moment.");
   expect([DANGER_ZONE, START_OVER, START_OVER_TITLE, CANCEL, ERASED, SIGNED_OUT]).toEqual(['Danger zone', 'Start over', 'Start over?', 'Cancel', 'Progress erased.', 'Signed out. Your progress is saved to your account.']);
