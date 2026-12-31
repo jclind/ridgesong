@@ -20,6 +20,8 @@ import { esc, pillLink } from '../shell/parts';
 import type { AppRoute, CourseRoute } from '../shell/routes';
 import { addTabs, drawStreak, keepFocus, streakNow, toFirstVisit, topRow, watchTab } from '../tabs';
 import { arriveBy, courseTabs, watchCourses } from '../tabs/courses';
+import type { Turn } from '../tabs/courses';
+import type { Handoff } from '../core/handoff';
 
 /** A small link at the end of the page. */
 export type PageLink = { readonly label: string } & ({ readonly to: AppRoute } | { /** An address, for a link that loads the app again. */ readonly href: string });
@@ -28,6 +30,8 @@ export interface CourseOptions {
   readonly course: CourseSpec;
   /** Small links under the list, which is how a deploy preview reaches its check pages from the Home Screen, where no address can be typed. */
   readonly links?: readonly PageLink[];
+  /** Says the learner just came from the other course's tab. */
+  readonly turned?: Handoff<Turn>;
 }
 
 /** What a section's row holds beside its number. */
@@ -68,7 +72,7 @@ const writtenRow = (number: number, section: SectionSpec) => `<li class="row16 l
 /** A section still to come. */
 const plannedRow = (number: number, key: string, teaches: string) => `<li class="row16 locked soon57"><span class="num16">${number}</span>${rowText(`Key of ${key}`, teaches)}</li>`;
 
-export function courseMount({ course, links = [] }: CourseOptions): Mount<CourseRoute, AppRoute> {
+export function courseMount({ course, links = [], turned }: CourseOptions): Mount<CourseRoute, AppRoute> {
   return (el, ctx) => {
     if (toFirstVisit(ctx, course)) return () => {};
     const doc = el.ownerDocument;
@@ -170,8 +174,8 @@ export function courseMount({ course, links = [] }: CourseOptions): Mount<Course
     }
 
     refresh();
-    watchCourses(el, ctx, course, 'course');
-    arriveBy(el, ctx, course);
+    watchCourses(el, ctx, course, 'course', () => turned?.leave({}));
+    if (turned?.take()) arriveBy(el, ctx, course);
     return watchTab(el, ctx, refresh);
   };
 }

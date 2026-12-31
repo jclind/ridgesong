@@ -4,6 +4,7 @@ import { THEORY } from '../../src/courses';
 import { memoryBackend } from '../../src/dev/memory-backend';
 import { createStore } from '../../src/store/store';
 import { SECTION_1 } from '../../src/courses/theory';
+import { everyEvent } from '../../src/engine';
 import type { Route } from '../../src/core/controller';
 import { createRouter, routeOf } from '../../src/shell/router';
 import { appRoute, HOME } from '../../src/shell/routes';
@@ -258,7 +259,7 @@ it('keeps the sitting named by every preview link after saved progress loads', a
         back: () => {},
         listen: () => () => {},
       },
-      known: (route) => appRoute(route, store.events(THEORY.id).map((event) => event.run.id)),
+      known: (route) => appRoute(route, everyEvent(store, THEORY).map((event) => event.run.id)),
       home: HOME,
       show: () => {},
     });
@@ -267,7 +268,7 @@ it('keeps the sitting named by every preview link after saved progress loads', a
     for (const key of ['run', 'streak']) {
       const id = named.params?.[key];
       if (id !== undefined) {
-        expect(store.events(THEORY.id).some((event) => event.run.id === id), word).toBe(true);
+        expect(everyEvent(store, THEORY).some((event) => event.run.id === id), word).toBe(true);
         expect((router.current() as Route).params?.[key], word).toBe(id);
       }
     }

@@ -50,6 +50,8 @@ export interface LineState extends Page {
   readonly time?: boolean;
   /** True when the letters under the notes are the answer and nothing on the line was played. */
   readonly named?: boolean;
+  /** True on a teaching screen, where the line is a picture: it needs no room for an answer, and leaves the page to the words and the keys. */
+  readonly shown?: boolean;
 }
 
 /** How far a note's mark goes to one side for being early or late, in px, and how late that is, in ms. */
@@ -59,12 +61,12 @@ const ON = 45;
 
 /** A line to play. After Check it holds each note's letter, what was played where that was another key, and for a line in time how early or late each came. */
 export function lineHTML(score: Score, state: LineState): string {
-  const { given, at, checked, take, time = false, named = false, width } = state;
+  const { given, at, checked, take, time = false, named = false, shown = false, width } = state;
   const notes = played(score);
-  const space = spaceFor(score, state);
+  const space = shown ? Math.min(state.tall < 600 ? 10 : 12, spaceFor(score, state)) : spaceFor(score, state);
   const one = notes.length === 1;
   // Room for what comes with Check: the right letter, then what was played, and under those the timing.
-  const under = one ? 4.2 : (2.1 * space + 38 + (time ? 16 : 0)) / space;
+  const under = shown ? 1.8 : one ? 4.2 : (2.1 * space + 38 + (time ? 16 : 0)) / space;
   const indexOf = new Map(notes.map(({ place }, i) => [place, i]));
   const okAt = (i: number) => given[i] === notes[i]?.midi;
   const each = ({ spots, rows }: StaffDrawing, mark: (i: number, spot: StaffDrawing['spots'][number], row: StaffDrawing['rows'][number]) => string) =>

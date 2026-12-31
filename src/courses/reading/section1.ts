@@ -10,10 +10,11 @@
  * learner has then played from the page before anyone says what it is.
  */
 import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
-import { alike, isEven, widest, writeLines } from '../../engine/lines';
+import { isEven, widest, writeLines } from '../../engine/lines';
 import type { LineRules } from '../../engine/lines';
 import type { Question, QuestionSpec } from '../../engine/questions';
-import { pick, seededRandom } from '../../engine/random';
+import { seededRandom } from '../../engine/random';
+import { WALK, whichOf } from '../../engine/reading';
 import { scoreFrom, writtenNotes } from '../../engine/score';
 import type { Score } from '../../engine/score';
 import type { SectionTune } from '../../engine/course';
@@ -85,14 +86,21 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
 
 const POOL = 60;
 const RANGE = { key: 'C', low: 'C4', high: 'G4' } as const;
-const lines = (name: string, rules: Omit<LineRules, 'key' | 'low' | 'high'>): readonly Score[] => writeLines({ ...RANGE, ...rules }, POOL, `reading:1:${name}`, [TUNE]);
+const lines = (name: string, rules: Omit<LineRules, 'key' | 'low' | 'high'>, count = POOL): readonly Score[] => writeLines({ ...RANGE, ...rules }, count, `reading:1:${name}`, [TUNE]);
+/** Two lines of each rhythm, where there are two. One bar has six rhythms and two have thirty-six, and in a plain pool the ones with the most notes come most, since they can be drawn the most ways. */
+function evenly(scores: readonly Score[]): readonly Score[] {
+  const seen = new Map<string, number>();
+  return scores.filter((score) => {
+    const key = writtenNotes(score).map(({ beats }) => beats).join();
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+    return (seen.get(key) ?? 0) <= 2;
+  });
+}
 const play = (scores: readonly Score[]): readonly QuestionSpec[] => scores.map((score) => ({ kind: 'playLine', score }));
 const rhythm = (scores: readonly Score[]): readonly QuestionSpec[] => scores.map((score) => ({ kind: 'markRhythm', score }));
 const name = (notes: readonly string[]): readonly QuestionSpec[] => notes.map((note) => ({ kind: 'readNote', note }));
 const find = (notes: readonly string[]): readonly QuestionSpec[] => notes.map((note) => ({ kind: 'playNote', note }));
-/** A slow walk. Each beat is a little under a second, so a learner has time to look at the next note. */
-const BPM = 66;
-const inTime = (scores: readonly Score[]): readonly QuestionSpec[] => scores.map((score) => ({ kind: 'playInTime', score, bpm: BPM }));
+const inTime = (scores: readonly Score[]): readonly QuestionSpec[] => scores.map((score) => ({ kind: 'playInTime', score, bpm: WALK }));
 
 /** A line written here by hand, such as one a teaching screen shows. */
 function written(notes: string, meter: '4-4' | 'free' = 'free'): Score {
@@ -111,8 +119,9 @@ const SKIP_3 = play(lines('skip-3', { meter: 'free', bars: 1, count: 3, lengths:
 const SKIP_4 = play(lines('skip-4', { meter: 'free', bars: 1, count: 4, lengths: ['q'], moves: [0, 1, 2], needs: [2] }));
 const SKIP_BAR = play(lines('skip-bar', { meter: '4-4', bars: 1, lengths: ['q'], moves: [0, 1, 2], needs: [2] }));
 const LONG = { lengths: ['q', 'h', 'w'], needsLengths: ['q', 'h'] } as const;
-const BEATS_1 = rhythm(lines('beats-1', { meter: '4-4', bars: 1, lengths: ['q', 'h'], needsLengths: ['q', 'h'], moves: [0, 1] }));
-const BEATS_2 = rhythm(lines('beats-2', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1] }));
+const RHYTHM = { lengths: ['q', 'h', 'w'], moves: [0, 1], endsShort: true } as const;
+const BEATS_1 = rhythm(evenly(lines('beats-1', { meter: '4-4', bars: 1, ...RHYTHM }, 200)));
+const BEATS_2 = rhythm(evenly(lines('beats-2', { meter: '4-4', bars: 2, ...RHYTHM }, 400)));
 const BOTH_1 = play(lines('both-1', { meter: '4-4', bars: 1, lengths: ['q', 'h'], needsLengths: ['q', 'h'], moves: [0, 1, 2], needs: [1] }));
 const BOTH_STEP = lines('both-step', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1], needs: [1] });
 const BOTH_SKIP = lines('both-skip', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1, 2], needs: [1, 2] });
@@ -123,13 +132,7 @@ const TIME_2 = inTime([...lines('time-step', { meter: '4-4', bars: 2, ...LONG, m
 /** One line of three plays. The three go up and down in the same places, and differ in how far. */
 const HEAR = ((): readonly QuestionSpec[] => {
   const random = seededRandom('reading:1:hear');
-  return lines('hear', { meter: '4-4', bars: 1, lengths: ['q'], moves: [0, 1, 2], needs: [2] }).flatMap((score): readonly QuestionSpec[] => {
-    const others = alike(score, random, RANGE.low, RANGE.high);
-    if (!others) return [];
-    const plays = pick([0, 1, 2] as const, random);
-    const [a, b] = others;
-    return [{ kind: 'whichLine', scores: plays === 0 ? [score, a, b] : plays === 1 ? [a, score, b] : [a, b, score], plays }];
-  });
+  return lines('hear', { meter: '4-4', bars: 1, lengths: ['q'], moves: [0, 1, 2], needs: [2] }).flatMap((score) => whichOf(score, random, RANGE.low, RANGE.high) ?? []);
 })();
 
 /** The section's tune from the page, two bars at a time. */
@@ -177,14 +180,14 @@ const LESSONS: readonly LessonSpec[] = [
       title: 'Long and short', text: 'A black note lasts one beat. A hollow one with a stem lasts two, and one with no stem lasts four. Each bar here holds four beats.',
       parts: [part('1 beat', 'G4q.G4q.G4q.G4q', '4-4'), part('2 beats', 'G4h.G4h', '4-4'), part('4 beats', 'G4w', '4-4')],
     },
-    slots: [ask(BEATS_1), ask(BEATS_1), ask(STEP_BAR), ask(BEATS_1), ask(BEATS_2), orReview(STEP_4), ask(BEATS_2), ask(STEP_BAR), orReview(name(FIVE)), ask(BEATS_2)],
+    slots: [ask(BEATS_1), ask(BEATS_1), ask(STEP_BAR), ask(BEATS_1), ask(BEATS_2), orReview(STEP_BAR), ask(BEATS_2), ask(STEP_BAR), orReview(name(FIVE)), ask(BEATS_2)],
     reviews: ['steps', 'landmarks'],
   },
   {
     id: 'skips', title: 'Skips', kind: 'lesson', teaches: ['skips', 'hear-a-line'],
     teach: {
       title: 'Skips', text: 'From a line to the next line, or a space to the next space, is a skip. It jumps over one white key. Two skips up from C are the C chord.',
-      parts: [part('Step', 'C4q.D4q'), part('Skip', 'C4q.E4q'), part('C chord', 'C4q.E4q.G4q')],
+      parts: [part('Step', 'C4q.D4q'), part('Skip', 'C4q.E4q'), part('Chord', 'C4q.E4q.G4q')],
     },
     slots: [ask(SKIP_3), ask(SKIP_3), ask(SKIP_4), ask(HEAR), ask(SKIP_4), orReview(BEATS_2), ask(SKIP_BAR), ask(HEAR), orReview(STEP_BAR), ask(SKIP_BAR)],
     reviews: ['steps', 'lengths', 'landmarks'],

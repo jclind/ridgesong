@@ -6,7 +6,8 @@ import type { MajorKey } from './keys';
 import { alike, isEven, widest, writeLines } from './lines';
 import { nth } from './nth';
 import { midiToPitch, noteName, pitchClass, pitchToMidi } from './pitch';
-import { pick, seededRandom } from './random';
+import { pick, seededRandom, shuffled } from './random';
+import type { Random } from './random';
 import { parseWritten, scoreFrom, scoreParts, staffPosition, writtenNotes } from './score';
 import type { Score, WrittenPitch } from './score';
 
@@ -146,51 +147,60 @@ export function readingFamily(question: ReadingQuestion): string | null {
   switch (question.kind) {
     case 'readNote':
     case 'playNote': return null;
-    case 'whichLine': return 'which:' + widest(nth(question.scores, question.plays));
+    case 'whichLine': return 'which:line';
     case 'markRhythm': return 'rhythm:beats';
     default: return `${question.kind === 'playLine' ? 'line' : 'time'}:${widest(question.score)}:${isEven(question.score) ? 'even' : 'mixed'}`;
   }
 }
 
+/** Beats a minute for a line played in time by someone new to it: a slow walk, with time to look at the next note. */
+export const WALK = 66;
+
+/**
+ * A question about which of three lines plays, made from one line: that one and two like it,
+ * in any order, and any of the three plays. The two can move further than the first, so if
+ * the first always played, the calmest line on the page would be the answer. `null` when the
+ * range has no two like it.
+ */
+export function whichOf(score: Score, random: Random, low: string, high: string): Extract<ReadingSpec, { kind: 'whichLine' }> | null {
+  const others = alike(score, random, low, high);
+  if (!others) return null;
+  const [a, b, c] = shuffled([score, ...others], random);
+  return a && b && c ? { kind: 'whichLine', scores: [a, b, c], plays: pick([0, 1, 2], random) } : null;
+}
+
 const MEMBERS = new Map<string, readonly ReadingQuestion[] | null>();
 
+/**
+ * The questions a family that is due can come back as. A line of one length has one bar, as
+ * the lessons that teach its moves do, so a review is never longer than anything a learner
+ * has met by then.
+ */
 export function readingMembers(family: string): readonly ReadingQuestion[] | null {
   const known = MEMBERS.get(family);
   if (known !== undefined) return known;
-  if (!/^(?:(?:line|time):(step|skip|leap):(even|mixed)|which:(step|skip|leap)|rhythm:beats)$/.test(family)) return null;
+  if (!/^(?:(?:line|time):(step|skip|leap):(even|mixed)|which:line|rhythm:beats)$/.test(family)) return null;
   const [what, move, length] = family.split(':');
   const size = move === 'step' ? 1 : move === 'leap' ? 3 : 2;
   const random = seededRandom(family);
-  const members: ReadingQuestion[] = [];
+  const long = length === 'mixed' || what === 'rhythm';
+  let members: readonly ReadingQuestion[] | null = null;
   try {
-    const mixed = length === 'mixed' || what === 'rhythm';
-    const lines = writeLines({
-      key: 'C', low: 'C4', high: 'G4', meter: '4-4', bars: 2,
+    members = writeLines({
+      key: 'C', low: 'C4', high: 'G4', meter: '4-4', bars: long ? 2 : 1,
       moves: size === 3 ? [0, 1, 2, 3, 4] : size === 2 ? [0, 1, 2] : [0, 1], needs: what === 'rhythm' ? [] : [size],
-      lengths: mixed ? ['q', 'h', 'w'] : ['q'], needsLengths: mixed ? ['q'] : [],
-    }, what === 'which' ? 100 : 40, family);
-    for (const score of lines) {
-      if (what === 'which') {
-        const pair = alike(score, random, 'C4', 'G4');
-        if (!pair) continue;
-        const plays = pick([0, 1, 2], random);
-        const [a, b] = pair;
-        const scores: ThreeLines = plays === 0 ? [score, a, b] : plays === 1 ? [a, score, b] : [a, b, score];
-        members.push(readingQuestion({ kind: 'whichLine', scores, plays }));
-      } else if (what === 'time') {
-        members.push(readingQuestion({ kind: 'playInTime', score, bpm: 72 }));
-      } else {
-        members.push(readingQuestion({ kind: what === 'line' ? 'playLine' : 'markRhythm', score }));
-      }
-      if (members.length === 40) break;
-    }
+      lengths: long ? ['q', 'h', 'w'] : ['q'], needsLengths: long ? ['q'] : [], endsShort: what === 'rhythm',
+    }, 40, family).flatMap((score): readonly ReadingQuestion[] => {
+      if (what === 'time') return [readingQuestion({ kind: 'playInTime', score, bpm: WALK })];
+      if (what !== 'which') return [readingQuestion({ kind: what === 'line' ? 'playLine' : 'markRhythm', score })];
+      const spec = whichOf(score, random, 'C4', 'G4');
+      return spec ? [readingQuestion(spec)] : [];
+    });
   } catch {
-    MEMBERS.set(family, null);
-    return null;
+    // No line has what the family's name asks for, so nothing can come back as one.
   }
-  const result = members.length ? members : null;
-  MEMBERS.set(family, result);
-  return result;
+  MEMBERS.set(family, members);
+  return members;
 }
 
 const FACTS = [

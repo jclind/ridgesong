@@ -2129,7 +2129,7 @@ html[data-apple-logo] .logo99 { display: inline; }
 
 /* ---- Two courses. A tab for each stands on home's card and over the course page's list, joined to it. */
 .courses101 { display: flex; }
-.courses101 button { position: relative; flex: 1; height: 44px; padding: 0; border-radius: 20px 20px 0 0; font-size: 16px; color: var(--muted); }
+.courses101 button { position: relative; flex: 1; height: 44px; padding: 0; border-radius: 20px 20px 0 0; background: none; font-size: 16px; color: var(--muted); }
 .courses101 button[aria-pressed="true"] { background: var(--card); color: var(--ink); font-weight: 500; }
 /* The open tab's foot curves out into what it stands on, on the side the other tab is. */
 .courses101 button[aria-pressed="true"]::after { content: ''; position: absolute; bottom: 0; width: 14px; height: 14px; background: var(--card); }
@@ -2190,6 +2190,8 @@ html[data-apple-logo] .logo99 { display: inline; }
 .count101 { display: flex; justify-content: center; gap: 22px; margin-bottom: 10px; font-size: 20px; line-height: 28px; color: var(--muted); }
 .count101 b { width: 28px; border-radius: 14px; font-weight: 500; text-align: center; }
 .count101 b.on { background: var(--ink); color: var(--paper); }
+/* The piano is not drawn again while a line is played with the beat, so the browser's own flash would stay on it. */
+.kbwrap { -webkit-tap-highlight-color: transparent; }
 /* A written note's letters are one row, however many there are. */
 .tiles.letters101 { grid-auto-flow: column; grid-auto-columns: 1fr; grid-template-columns: none; gap: 8px; }
 /* The beats of a line, a bar a group. */
@@ -2210,6 +2212,9 @@ html[data-apple-logo] .logo99 { display: inline; }
 .lines101 .tile.fix :is(.sink path, .slines path) { stroke: var(--paper); }
 .lines101 .tile.fix .sink path { fill: var(--paper); stroke: none; }
 .lines101 .tile.fix .sink :is(.stem, .ledger) { fill: none; stroke: var(--paper); }
+/* A teaching screen whose parts go by words, which need the room. */
+.seg.words101 b { font-size: 17px; }
+.seg.words101 button > span { gap: 5px; margin-left: -8px; }
 /* A teaching screen's staff stands over its keys. */
 #tstaff { margin-top: auto; }
 .teachkb.under101 { margin-top: 0; padding-top: 10px; }

@@ -10,5 +10,5 @@ export const READING: CourseSpec = { ...READING_ALONE, before: [THEORY_ALONE] };
 /** Every course the app holds, by ID. Saved progress is keyed the same way. */
 export const COURSES: Readonly<Record<string, CourseSpec>> = { [THEORY.id]: THEORY, [READING.id]: READING };
 
-/** The course a learner starts in. */
-export const FIRST_COURSE = THEORY;
+/** The same, in the order of their tabs. A learner starts in the first. */
+export const SHELF = [THEORY, READING] as const;

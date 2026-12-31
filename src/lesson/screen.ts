@@ -328,8 +328,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // ---- The teaching screen. The keys stack each part the way the words say: each note
   // lights and sounds in turn, then a chord rings whole. That is the screen's one motion.
   function teach(spec: TeachSpec) {
+    // With a staff over them as well as the words, the keys give up some of their height on a short screen.
     const draw = (on: readonly number[]) => {
-      must('#tkb').innerHTML = keyboard({ w: 348, h: written ? keysHigh() : 180, on, gap: 3, r: 7, focus: true, label: on.length ? `Keyboard showing ${letters(on, ' ')}` : 'Keyboard' });
+      must('#tkb').innerHTML = keyboard({ w: 348, h: written ? Math.round(keysHigh() * (page().tall < 600 ? 0.65 : page().tall < 700 ? 0.8 : 1)) : 180, on, gap: 3, r: 7, focus: true, label: on.length ? `Keyboard showing ${letters(on, ' ')}` : 'Keyboard' });
     };
     const stack = (midis: readonly number[], together: boolean) => {
       draw([]);
@@ -341,7 +342,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     };
     /** A part that is written music: its staff stands over the keys, and each note lights on both as it sounds. */
     const show = (line: Score, plays: boolean) => {
-      must('#tstaff').innerHTML = lineHTML(line, { ...page(), given: [], checked: false, named: true });
+      must('#tstaff').innerHTML = lineHTML(line, { ...page(), given: [], checked: false, named: true, shown: true });
       draw([]);
       if (!plays) return;
       for (const { midi, beats, start } of played(line)) {
@@ -356,9 +357,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const written = spec.parts.some((part) => part.line);
     const last = spec.parts[spec.parts.length - 1];
     const small = (notes: readonly number[], together: boolean) => (together || notes.length < 4 ? letters(notes) : `${letter(notes[0] ?? 60)} to ${letter(notes[notes.length - 1] ?? 60)}`);
-    const seg = spec.parts.map((part) => `<button data-c="${esc(part.label)}" aria-label="Hear ${esc(part.label)}, ${letters(part.notes, ' ')}"><span>${playIcon(11)}<b>${esc(part.label)}</b></span><small>${small(part.notes, part.together === true)}</small></button>`).join('');
+    /** Whether a written part's letters say anything its label and its staff don't: up to three different notes. */
+    const spelled = ({ notes, label }: TeachSpec['parts'][number]) => notes.length <= 3 && new Set(notes).size > 1 && letters(notes) !== label;
+    const seg = spec.parts.map((part) => `<button data-c="${esc(part.label)}" aria-label="Hear ${esc(part.label)}, ${letters(part.notes, ' ')}"><span>${playIcon(11)}<b>${esc(part.label)}</b></span>${part.line && !spelled(part) ? '' : `<small>${small(part.notes, part.together === true)}</small>`}</button>`).join('');
     el.innerHTML = `<div class="ltop">${closeBtn}</div><p class="newidea">New idea</p><h1 class="prompt first">${esc(spec.title)}</h1><p class="sub">${esc(spec.text)}</p>`
-      + `${spec.parts.length ? `<div class="seg" role="group" aria-label="${spec.parts.every((part) => part.together) ? 'Hear each chord' : 'Hear each one'}">${seg}</div>` : ''}${written ? '<div id="tstaff"></div>' : ''}<div class="kbwrap teachkb${written ? ' under101' : ''}" id="tkb"></div>`
+      + `${spec.parts.length ? `<div class="seg${spec.parts.some(({ label }) => label.length > 3) ? ' words101' : ''}" role="group" aria-label="${spec.parts.every((part) => part.together) ? 'Hear each chord' : 'Hear each one'}">${seg}</div>` : ''}${written ? '<div id="tstaff"></div>' : ''}<div class="kbwrap teachkb${written ? ' under101' : ''}" id="tkb"></div>`
       + `<div class="go tail"><button class="pill wide${last ? ' ghost' : ''}" id="go">Got it</button></div>`;
     // The part the keys show is the ink one. Tapping another moves the ink to it.
     const mark = (label: string) => el.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('sel', b.getAttribute('data-c') === label));

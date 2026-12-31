@@ -6,6 +6,7 @@
 import { PICKED_LOOK, PLAIN_LOOK } from '../lesson/asks';
 import type { Ask, TeachSpec } from '../lesson/asks';
 import type { SampleLesson } from '../lesson';
+import { readingSamples } from './reading-sample';
 
 const TEACH: TeachSpec = {
   title: 'The 5 chord',
@@ -142,4 +143,4 @@ const SAMPLES: Readonly<Record<string, SampleLesson>> = {
   two: { asks: ASKS.slice(0, 2), look: PICKED_LOOK, again: true, report: true },
 };
 
-export const samples = (name: string): SampleLesson | null => SAMPLES[name] ?? null;
+export const samples = (name: string): SampleLesson | null => SAMPLES[name] ?? readingSamples(name);

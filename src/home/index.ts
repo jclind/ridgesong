@@ -43,7 +43,7 @@ import { slide } from './slide';
 export interface HomeOptions {
   readonly course: CourseSpec;
   readonly finished?: Handoff<Finished>;
-  /** The range of the course the learner just left for this one. */
+  /** Says the learner just came from the other course's home, and what its range looked like. */
   readonly turned?: Handoff<Turn>;
 }
 
@@ -543,7 +543,7 @@ export function homeMount({ course, finished, turned }: HomeOptions): Mount<Home
 
     watchCourses(el, ctx, course, 'home', () => {
       const range = find<HTMLElement>('.sky69');
-      if (range) turned?.leave({ html: range.innerHTML, sky: doc.defaultView?.getComputedStyle(range).backgroundColor ?? '' });
+      turned?.leave(range ? { range: { html: range.innerHTML, sky: doc.defaultView?.getComputedStyle(range).backgroundColor ?? '' } } : {});
     });
 
     const next = read();
@@ -579,8 +579,8 @@ export function homeMount({ course, finished, turned }: HomeOptions): Mount<Home
       playing = true;
       playFirst(view);
     } else ring();
-    arriveBy(el, ctx, course);
-    if (left) turnRange(el, ctx, left);
+    if (left) arriveBy(el, ctx, course);
+    if (left?.range) turnRange(el, ctx, left.range);
 
     /** A tap, Enter, or Space goes straight to the next section, and presses nothing else. A button or a link still does what it says. */
     function skips() {

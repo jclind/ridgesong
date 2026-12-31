@@ -225,7 +225,7 @@ export interface CourseSpec {
   readonly after?: readonly CourseSpec[];
 }
 
-/** Every course the app has, in the order of their tabs and their cards in the songbook. A course on its own is the only one. */
+/** Every course the app has, in the order of their tabs and their cards in the songbook. A course on its own is the only one. The others are here as they are on their own: none of them knows the ones beside it. */
 export const coursesOf = (course: CourseSpec): readonly CourseSpec[] => [...(course.before ?? []), course, ...(course.after ?? [])];
 
 /**

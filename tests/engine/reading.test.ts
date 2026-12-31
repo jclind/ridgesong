@@ -80,24 +80,26 @@ describe('review', () => {
   it('reviews a single note by itself and leaves other families alone', () => {
     for (const kind of ['readNote', 'playNote'] as const) expect(readingFamily(readingQuestion({ kind, note: 'C4' }))).toBeNull();
     for (const family of ['line:step', 'time:skip:even:more', 'line:run:mixed', 'which:beats', 'rhythm:step', 'hear:1']) expect(readingMembers(family)).toBeNull();
-    expect(readingFamily(readingQuestion({ kind: 'whichLine', scores: [a, b, c], plays: 1 }))).toBe('which:skip');
+    expect(readingFamily(readingQuestion({ kind: 'whichLine', scores: [a, b, c], plays: 1 }))).toBe('which:line');
     expect(readingFamily(readingQuestion({ kind: 'playInTime', score, bpm: 72 }))).toBe('time:step:mixed');
   });
 
-  it('builds each family once, in range, with 40 different questions that belong to it', () => {
-    const families = ['rhythm:beats'];
+  it('builds each family once, in range, with different questions that belong to it, and one bar where the notes are all alike', () => {
+    const families = ['rhythm:beats', 'which:line'];
     for (const move of ['step', 'skip', 'leap']) {
-      families.push('which:' + move);
       for (const kind of ['line', 'time']) for (const rhythm of ['even', 'mixed']) families.push([kind, move, rhythm].join(':'));
     }
     for (const family of families) {
       const members = readingMembers(family);
       if (!members) throw new Error(family);
       expect(readingMembers(family)).toBe(members);
-      expect(new Set(members.map(({ id }) => id)).size).toBe(40);
+      expect(new Set(members.map(({ id }) => id)).size).toBe(members.length);
+      // Four notes by step have only a dozen lines that turn and aren't all one note.
+      expect(members.length, family).toBeGreaterThanOrEqual(family.includes('step:even') ? 12 : 30);
       for (const question of members) {
         expect(readingFamily(question)).toBe(family);
         expect(question.key).toBe('C');
+        if (family.endsWith(':even') && 'score' in question) expect(question.score.bars).toHaveLength(1);
         const lines = 'score' in question ? [question.score] : 'scores' in question ? question.scores : [];
         expect(lines.flatMap((line) => line.bars.flat()).every(({ midi, beats }) => midi !== null && midi >= 60 && midi <= 67 && [1, 2, 4].includes(beats))).toBe(true);
       }

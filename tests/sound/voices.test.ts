@@ -329,6 +329,16 @@ describe('the cues', () => {
     expect(context.oscillators.filter((node) => node.pitch === 300).map((node) => Number(((node.started?.at ?? 0) - NOW).toFixed(6)))).toEqual([1.5]);
   });
 
+  it('a beat is one wood tap, higher and louder on the first of a bar', () => {
+    const [strong, weak] = [true, false].map((first) => {
+      const { context, rig } = bench();
+      cue.beat(rig, NOW, first, 0.5);
+      return context.oscillators.map((node) => [node.pitch, Number(((node.started?.at ?? 0) - NOW).toFixed(6))]);
+    });
+    expect(strong?.[0]).toEqual([950, 0.5]);
+    expect(weak?.[0]).toEqual([700, 0.5]);
+  });
+
   it('lanterns light up a scale, each with its firework, into the big one, and none of it is the tune', () => {
     const { context, startsAt, rig } = bench();
     cue.lanterns(rig, NOW);

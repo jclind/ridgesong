@@ -21,6 +21,8 @@ export interface LineRules {
   readonly moves: readonly number[];
   readonly needs?: readonly number[];
   readonly starts?: readonly string[];
+  /** True when a line may end on its shortest length. A question about rhythm needs that, or every last bar would be known before it's read. */
+  readonly endsShort?: boolean;
 }
 
 interface Sound {
@@ -104,7 +106,7 @@ function lines(rules: LineRules, count: number, random: Random, avoid: readonly 
   const patterns = rhythms(rules, lengths);
   // Of the lengths that can end a full bar, take the longest two, excluding the shortest allowed.
   const long: readonly number[] = lengths.filter((length, i) => (lengths.length === 1 || i < lengths.length - 1) && patterns.some((bar) => bar.at(-1) === length)).slice(0, 2);
-  const endings = meter === 'free' ? patterns : patterns.filter((bar) => long.includes(nth(bar, bar.length - 1)));
+  const endings = meter === 'free' || rules.endsShort ? patterns : patterns.filter((bar) => long.includes(nth(bar, bar.length - 1)));
   if (!endings.length || needsLengths.some((name) => !patterns.some((bar) => bar.includes(LENGTHS[name])))) impossible();
 
   const out: Score[] = [];

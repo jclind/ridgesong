@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/core/day';
 import { STORAGE_KEY } from '../../src/core/storage';
-import { THEORY } from '../../src/courses';
+import { READING, THEORY } from '../../src/courses';
 import { SECTION_1, SECTION_2, SECTION_3 } from '../../src/courses/theory';
-import { buildTest, dueQuestionIds, reviewKey } from '../../src/engine';
+import { buildTest, dueQuestionIds, everyEvent, reviewKey } from '../../src/engine';
 import { nextUp } from '../../src/lesson/next';
 import { openRun } from '../../src/lesson/run';
 import { POLICY, checkpointScore, checkpointVerdict, mastered, mayTakeCheckpoint, nextLesson, reviewOffered, streakOn, testStatus, testWaits, firstVisitOver, lessonsDone } from '../../src/progress';
@@ -320,8 +320,22 @@ describe('the seeded states', () => {
     expect((seeded.text ?? '').length).toBeLessThan(1_000_000);
   }, 60_000);
 
+  it('reading-lesson-1 to reading-review-due: the reading course as far as the name says, with the theory course left where it was', async () => {
+    const [section] = READING.sections;
+    if (!section) throw new Error('the reading course has no section');
+    const states = [...[0, 1, 2, 3, 4, 5, 6].map((done) => [`reading-lesson-${done + 1}`, done] as const), ['reading-checkpoint-next', 7] as const, ['reading-last', 7] as const, ['reading-done', 8] as const, ['reading-review-due', 8] as const];
+    for (const [name, count] of states) {
+      const seeded = await make(name);
+      const store = await createStore({ backend: memoryBackend({ [STORAGE_KEY]: seeded.text ?? '' }), now: () => NOW, timeZone: ZONE, locks: null });
+      expect(lessonsDone(store.events(READING.id), section).size, name).toBe(count);
+      expect(lessonsDone(store.events(THEORY.id), SECTION_1).size, name).toBe(2);
+      // A lesson a day in one course and then the other is one streak.
+      expect(streakOn(everyEvent(store, THEORY), TODAY).current, name).toBe(2 + (name === 'reading-review-due' ? 8 : Math.min(count, name === 'reading-done' ? 8 : 7)));
+    }
+  });
+
   it('every state has a test here', () => {
-    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'miss-comes-first', 'year']);
+    expect(seedNames()).toEqual(['fresh', 'first-question', 'first-tune', 'first-card', 'played-before', 'warmed-up', 'lesson-3-next', 'lesson-3-done', 'lesson-3-open', 'review-question', 'review-lesson-next', 'lesson-2-next', 'lesson-4-next', 'lesson-6-next', 'lesson-7-next', 'checkpoint-next', 'checkpoint-last', 'checkpoint-edge', 'checkpoint-failed', 'section-done', 'section-2-partway', ...[2, 3].flatMap((section) => [1, 2, 3, 4, 5, 6, 7].map((lesson) => `section-${section}-lesson-${lesson}`)), 'two-keys', 'read-chart', 'four-chords', 'heard-change', 'earned-tune', 'tune-and-home', 'which-is-home', ...[2, 3].flatMap((section) => ['checkpoint-next', 'last', 'done'].map((at) => `section-${section}-${at}`)), 'review-due', 'review-done', 'freeze-used', 'freezes-gone', 'streak-lost', 'test-waiting', 'test-ready', 'test-last', 'test-edge', 'test-open', 'test-failed', 'mastered', 'miss-comes-first', ...[1, 2, 3, 4, 5, 6, 7].map((lesson) => `reading-lesson-${lesson}`), 'reading-checkpoint-next', 'reading-last', 'reading-done', 'reading-review-due', 'year']);
     for (const state of SEED_STATES) expect(state.about.length, state.name).toBeGreaterThan(10);
   });
 });

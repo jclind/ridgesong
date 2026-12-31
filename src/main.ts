@@ -15,7 +15,7 @@ import type { Haptics, Reminders } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { webCopy } from './core/web';
-import { FIRST_COURSE } from './courses';
+import { SHELF, THEORY } from './courses';
 import { checkpointEndMount } from './checkpoint';
 import { courseMount } from './course-page';
 import type { PageLink } from './course-page';
@@ -83,9 +83,9 @@ const topEdge = startTopEdge(document.documentElement, webStandalone(window));
 document.documentElement.dataset['sheet'] = sheetEdgeFor(window.location.search);
 // Apple's logo on the button is a character of the system's font, which only an Apple device draws.
 document.documentElement.toggleAttribute(APPLE_LOGO_MARK, showsAppleLogo({ inApp, userAgent: window.navigator.userAgent }));
-const course = FIRST_COURSE;
+const course = THEORY;
 // Which course is open. A page about a lesson or a card gets the course that has it.
-const shelf = createShelf(course);
+const shelf = createShelf(SHELF);
 /** The site's one address. */
 const SITE = 'https://ridgesong.jesselind.com/';
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
@@ -104,8 +104,11 @@ const tested = createHandoff<TestEnded>();
 const said = createHandoff<string>();
 // It also links ways into home, the streak page, the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
+/** Lessons that are never saved, which no production build has. */
+let samples: LessonMountOptions['samples'];
 if (import.meta.env.MODE === 'preview' && onPreview) {
-  const { applyTry, previewReminders, previewServer, tryLinks } = await import('./dev/preview');
+  const { applyTry, previewReminders, previewServer, readingSamples, tryLinks } = await import('./dev/preview');
+  samples = readingSamples;
   // The stand-in, or Sign in with Apple itself once a link asks for it in a preview built with a Firebase config.
   server = previewServer(window, server);
   const ended = await applyTry(window, course);
@@ -122,7 +125,7 @@ const report: LessonMountOptions['report'] = (ask, text) => sendReport(ask.id, t
 const mastery = { tested, finished, ...(REPORTS_ON ? { report } : {}) };
 let screens: Screens = {
   home: onShelf(shelf, (open) => homeMount({ course: open, finished, turned: shelf.turned })),
-  course: onShelf(shelf, (open) => courseMount({ course: open, links: checks })),
+  course: onShelf(shelf, (open) => courseMount({ course: open, links: checks, turned: shelf.turned })),
   songbook: onShelf(shelf, (open) => songbookMount({ course: open })),
   first: firstMount({ course, over: finished, said, ...(REPORTS_ON ? { report } : {}) }),
   credits,
@@ -137,7 +140,7 @@ let screens: Screens = {
         sound: plainPage(() => soundPage(engine, BUILD)),
         edge: ((el, ctx) => plainPage(() => edgePage({ doc: document, control: topEdge, readings: webEdgeReadings(window), ask: ctx.route.params ?? {} }))(el, ctx)) satisfies Screens['edge'],
       }),
-  lesson: onShelf(shelf, (open) => lessonMount({ course: open, finished, tried, ...(REPORTS_ON ? { report } : {}) })),
+  lesson: onShelf(shelf, (open) => lessonMount({ course: open, finished, tried, ...(samples ? { samples } : {}), ...(REPORTS_ON ? { report } : {}) })),
   'checkpoint-end': onShelf(shelf, (open) => checkpointEndMount({ course: open, tried, finished })),
   'lesson-end': onShelf(shelf, (open) => lessonEndMount({ course: open, finished, place: inApp ? 'phone' : 'browser' })),
   test: onShelf(shelf, (open) => testMount({ ...mastery, course: open })),
@@ -150,7 +153,7 @@ let screens: Screens = {
 // The dev hook seeds saved progress and moves the date. It replaces saved progress, so a
 // production build must not hold it: the test in tests/pipeline.test.ts checks that.
 if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview') {
-  const [{ installDev }, { installSoundDev }, parts, { samples }, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
+  const [{ installDev }, { installSoundDev }, parts, lessons, { loggedHaptics }, { installFinish }, { devServer }] = await Promise.all([import('./dev/hook'), import('./dev/sound'), import('./dev/parts'), import('./dev/lesson-sample'), import('./dev/haptics'), import('./dev/finish'), import('./dev/account')]);
   // No accounts unless the address asks: the stand-in with `?account=`, or Firebase's emulators with `?server=emulator`.
   // A dev build never signs in for real, whatever config its environment holds: it makes up progress, and the checks run it.
   server = devServer(window, () => import('./account/emulator')) ?? undefined;
@@ -161,7 +164,7 @@ if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview')
   // The moved date reaches both the store's days and every screen's clock.
   clock = dev.clock(clock);
   now = dev.now;
-  screens = { ...screens, parts: parts.mount, lesson: onShelf(shelf, (open) => lessonMount({ course: open, samples, report, finished, tried })) };
+  screens = { ...screens, parts: parts.mount, lesson: onShelf(shelf, (open) => lessonMount({ course: open, samples: lessons.samples, report, finished, tried })) };
 }
 
 const app = document.querySelector<HTMLElement>('#app');
