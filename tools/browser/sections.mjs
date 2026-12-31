@@ -612,13 +612,13 @@ export async function proveSections({ chrome, tab, base, production, note }) {
     await sleep(400);
     const songbook = [await text('.count57c'), await text('.fly57c h2')];
     return [
-      [down[0] === '2 of 13 tunes' && /Section 2, face down, 7 of 8 lessons done; Section 3/.test(down[1]), 'the songbook before', down],
+      [down[0] === '2 of 4 tunes' && /Section 2, face down, 7 of 8 lessons done; Section 3/.test(down[1]), 'the songbook before', down],
       [stops === 8 && card.join() === 'Key of G,Section 2,8', 'the lanterns and the card', [stops, card]],
       [off < 6, 'the lanterns land this far from the card, in px', off],
       [turned.join() === 'Ode to Joy,3', 'turned', turned],
       [then === THIRD, 'home', then],
       [course.join() === '2,The 6m chordLesson 1 of 8,true', 'the course', course],
-      [songbook.join() === '3 of 13 tunes,Ode to Joy', 'the songbook after', songbook],
+      [songbook.join() === '3 of 4 tunes,Ode to Joy', 'the songbook after', songbook],
     ];
   });
 

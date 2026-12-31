@@ -92,7 +92,8 @@ interface View {
 /** What the card says over the lesson's name. */
 function cardSays(up: NextUp, course: CourseSpec): string {
   if (up.waitingFor === null) return `Lesson ${up.number} of ${up.section.lessons.length}${up.lesson?.review ? ', review' : ''}`;
-  return `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
+  // With no section on the way, the last one is where the course ends, and there is review each day.
+  return course.planned.length === 0 ? `All ${course.sections.length} sections done` : `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
 }
 
 export function homeMount({ course, finished }: HomeOptions): Mount<HomeRoute, AppRoute> {
