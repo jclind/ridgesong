@@ -14,6 +14,16 @@ final class ShellViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RidgeApplePlugin())
     }
 
+    // An iPad runs an iPhone's app in a window, and since iPadOS 26 draws the window's three dots over its
+    // top left corner, where a page has its back button and a lesson its X. The page starts below them there.
+    // The system calls the device a phone to such an app, so it is the model that says iPad.
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        if #available(iOS 26.0, *), UIDevice.current.model.hasPrefix("iPad") {
+            additionalSafeAreaInsets.top = 28
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if #available(iOS 26.0, *), let scroll = webView?.scrollView {

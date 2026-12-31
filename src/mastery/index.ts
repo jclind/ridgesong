@@ -43,8 +43,8 @@ export interface MasteryOptions {
   readonly tested: Handoff<TestEnded>;
   /** What a practice lesson leaves as it ends, as any lesson does. */
   readonly finished: Handoff<Finished>;
-  /** Sends a learner's report about a question. With none, the sheet has no flag. */
-  readonly report?: (ask: Ask, text: string) => void;
+  /** Sends a learner's report about a question, and says whether it went. With none, the sheet has no flag. */
+  readonly report?: (ask: Ask, text: string) => Promise<boolean> | undefined;
 }
 
 /** A button takes no tap this soon after its page opens, in ms. It's the second half of a double tap on the button before. */

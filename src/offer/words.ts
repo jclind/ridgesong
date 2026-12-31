@@ -73,7 +73,7 @@ export const START_OVER = 'Start over';
 export const START_OVER_TITLE = 'Start over?';
 export const CANCEL = 'Cancel';
 export const ERASED = 'Progress erased.';
-export const startOverLine = (place: Place): string => `This erases everything saved ${placeOn(place)}: your lessons, streak, cards, and name. This can't be undone.`;
+export const startOverLine = (place: Place): string => `This erases your lessons, streak, cards, and name from ${placeName(place)}. This can't be undone.`;
 export const signOutSaid = (why: AccountFailure): string => `Couldn't sign out. Your latest progress isn't saved to your account yet. Try again ${why === 'offline' ? "when you're online" : 'in a moment'}.`;
 export const ERASE_FAILED = "Couldn't erase your progress. Try again.";
 export const removeLine = (place: Place): string =>

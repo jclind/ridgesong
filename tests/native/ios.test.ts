@@ -76,6 +76,10 @@ describe('the iOS app, for Sign in with Apple', () => {
     expect(project).toContain('SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";');
   });
 
+  it("starts its pages below the dots iPadOS draws over a window's top left corner, on an iPad alone", () => {
+    expect(read(APP, 'CapacitorView.swift')).toMatch(/if #available\(iOS 26\.0, \*\), UIDevice\.current\.model\.hasPrefix\("iPad"\) \{\s*additionalSafeAreaInsets\.top = 28\s*\}/);
+  });
+
   it('ships a privacy manifest that names what the app collects and tracks nobody', () => {
     expect(project).toContain('PrivacyInfo.xcprivacy in Resources */,');
     const manifest = read(APP, 'PrivacyInfo.xcprivacy');
@@ -97,6 +101,8 @@ describe('the iOS app, for Sign in with Apple', () => {
 
   it('says it uses no encryption of its own, which stays true while its only cryptography is a SHA-256 and the system\'s HTTPS', () => {
     expect(read(APP, 'Info.plist')).toMatch(/<key>ITSAppUsesNonExemptEncryption<\/key>\s*<false\/>/);
+    // The pages are light only. Without this an older iOS in dark mode draws the clock white on paper.
+    expect(read(APP, 'Info.plist')).toMatch(/<key>UIUserInterfaceStyle<\/key>\s*<string>Light<\/string>/);
     // A hash is not encryption. A cipher, a key, or a crypto package of the app's own would make the answer a new question.
     const swift = readdirSync(APP).filter((name) => name.endsWith('.swift')).map((name) => read(APP, name)).join('\n');
     expect(swift).not.toMatch(/AES|ChaChaPoly|SecKey|CCCrypt|Curve25519|P256|SymmetricKey|HMAC/);

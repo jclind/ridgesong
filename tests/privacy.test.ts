@@ -27,7 +27,7 @@ const on = policyText(policy(true));
 
 describe('the privacy policy', () => {
   it.each([false, true])('offers Start over with accounts: %s', (accounts) => {
-    expect(policyText(policy(accounts))).toContain('Start over, in Settings, erases everything saved on the device.');
+    expect(policyText(policy(accounts))).toContain("Start over, in Settings when you're signed out, erases your progress and your name from the device. In the iPhone app, your daily reminder settings stay.");
   });
   it('has a date and one address to write to', () => {
     expect(UPDATED).toMatch(/^[A-Z][a-z]+ \d{1,2}, 20\d\d$/);
@@ -72,9 +72,13 @@ describe('the privacy policy', () => {
   });
 
   it('says only with accounts that a deletion record stays without a name or progress', () => {
-    const record = 'Ridgesong keeps a record of the deletion, with the account\'s ID and the time, and no name and no progress.';
+    const record = "Ridgesong keeps a record of the deletion for good, so a device that was offline can't put your progress back. It holds the account's ID and the time, and no name and no progress.";
     expect(on).toContain(record);
     expect(off).not.toContain(record);
+  });
+
+  it('confirms that each company it shares anything with protects it as well, which App Review asks for in those words', () => {
+    for (const text of [off, on]) expect(text).toContain('Each company that gets anything from Ridgesong gives it the same protection this page describes, or better.');
   });
 
   it('names what a report holds, field for field', () => {

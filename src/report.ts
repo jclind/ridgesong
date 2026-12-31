@@ -27,12 +27,20 @@ export function reportBody(fields: ReportFields): string {
   return new URLSearchParams({ 'form-name': REPORT_FORM, question: fields.question, text: fields.text.slice(0, 500), build: fields.build }).toString();
 }
 
+/** How long a report may take to go, in ms, before the learner is told it didn't. */
+const TAKES = 10_000;
+
 /**
- * A sender that posts each report to the page's own folder, or to `to`, and forgets it. A report that
- * fails to send is lost: the learner was thanked either way, and nothing waits on it.
+ * A sender that posts each report to the page's own folder, or to `to`, and says whether it went.
+ * From the app the site's answer can't be read, so there it says only that the site was reached.
  */
-export function netlifyReports(post: (url: string, init: RequestInit) => Promise<unknown>, build: string, to = './'): (question: string | null, text: string) => void {
-  return (question, text) => {
-    void post(to, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: reportBody({ question: question ?? '', text, build }) }).catch(() => {});
+export function netlifyReports(post: (url: string, init: RequestInit) => Promise<Pick<Response, 'ok' | 'type'>>, build: string, to = './'): (question: string | null, text: string) => Promise<boolean> {
+  return async (question, text) => {
+    try {
+      const answer = await post(to, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: reportBody({ question: question ?? '', text, build }), signal: AbortSignal.timeout(TAKES) });
+      return answer.ok || answer.type === 'opaque';
+    } catch {
+      return false;
+    }
   };
 }

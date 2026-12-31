@@ -85,12 +85,20 @@ export interface AppRemindersOptions {
   readonly now?: (() => number) | undefined;
 }
 
+/** How long the app's first page waits for the system to say whether notifications are allowed, in ms. The system can take minutes, as on a phone just started, and the page shows without it. */
+const WAITS = 300;
+
 /** Reads what the system and the device know, then keeps the reminders set for as long as the page lives. */
 export async function appReminders({ win, plugin, store, course, now = () => Date.now() }: AppRemindersOptions): Promise<Reminders> {
   /** The system's answer, or `null` when the plugin couldn't say. */
   const read = async (): Promise<Answer | null> => (await plugin.permission().catch(() => null))?.permission ?? null;
-  const [first, kept] = await Promise.all([read(), plugin.load().catch(() => ({ text: null }))]);
-  let state: ReminderState = { permission: first ?? 'not-asked', choice: readChoice(kept.text) };
+  const reading = read();
+  const [first, kept] = await Promise.all([Promise.race([reading, new Promise<'late'>((done) => void setTimeout(() => done('late'), WAITS))]), plugin.load().catch(() => ({ text: null }))]);
+  /** False until the system has answered once. Until then nothing is set, since setting none would clear the week iOS already holds. */
+  let known = first !== 'late';
+  const choice = readChoice(kept.text);
+  // A reminder that is on was allowed when it was turned on, so until the system says otherwise it shows as on.
+  let state: ReminderState = { permission: first === 'late' ? (choice.on ? 'granted' : 'not-asked') : (first ?? 'not-asked'), choice };
   const listeners = new Set<() => void>();
   const change = (next: ReminderState) => {
     const moved = JSON.stringify(next) !== JSON.stringify(state);
@@ -102,6 +110,8 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
   let sent = '';
   let queue = Promise.resolve();
   const sync = () => {
+    // An empty log clears the week whatever the system says: progress that was erased reminds nobody.
+    if (!known && store.events(course.id).length > 0) return;
     queue = queue.then(async () => {
       const items = reminderItems(store, course, state, now());
       const text = JSON.stringify(items);
@@ -117,11 +127,12 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
   // Each read and each prompt takes a number. An answer that a later one overtook is dropped,
   // so a slow read from coming to the front can't undo an Allow given since.
   let asked = 0;
-  const refresh = async () => {
+  const refresh = async (answer = read()) => {
     const mine = ++asked;
     // Read first: a choice saved while the system answers stays saved.
-    const permission = await read();
+    const permission = await answer;
     if (mine !== asked || permission === null) return;
+    known = true;
     change({ ...state, permission });
     sync();
   };
@@ -133,7 +144,8 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
   win.document.addEventListener('visibilitychange', () => {
     if (!win.document.hidden) void refresh();
   });
-  sync();
+  if (known) sync();
+  else void refresh(reading);
 
   return {
     state: () => state,
@@ -141,6 +153,7 @@ export async function appReminders({ win, plugin, store, course, now = () => Dat
       ++asked;
       const permission = (await plugin.request().catch(() => null))?.permission ?? (await read()) ?? 'denied';
       ++asked;
+      known = true;
       change({ ...state, permission });
       sync();
       return permission;

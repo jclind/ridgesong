@@ -35,7 +35,8 @@ export const CREDITS: readonly Credit[] = [
     author: 'The Onest Project Authors',
     source: 'https://github.com/simpals/onest',
     license: 'SIL Open Font License 1.1',
-    licenseUrl: './licenses/Onest-OFL.txt',
+    // The site's copy, by its full address, so it opens in the browser. In the app its own copy would open in place of the app, with no way back.
+    licenseUrl: 'https://ridgesong.jesselind.com/licenses/Onest-OFL.txt',
     changes: 'Unchanged, from the @fontsource/onest package.',
   },
 ];

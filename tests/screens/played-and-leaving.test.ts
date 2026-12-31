@@ -419,11 +419,14 @@ describe('the page for a learner who has played before, leaving an account page,
     const host = createHost<AppRoute>({ home: { name: 'home' }, el, nav: { go: (to) => void routes.push(to), back() {}, href: (to) => `#/${to.name}` }, store: fakeStore([]), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
     host.show(settingsMount({ course: THEORY, build: 'abc1234', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true) }), { name: 'settings', params: { page: 'played' } });
     expect(fullMarkup(el)).toContain(PLAYED.wait);
+    expect(fullMarkup(el)).not.toContain('id="foot-settings"');
     // The account is reached, and holds nothing.
     set({ status: 'signed-in', id: 'alice', sync: 'ok' });
     expect(routes).toEqual([]);
     expect(fullMarkup(el)).toContain(PLAYED.none);
     expect(fullMarkup(el)).not.toContain(PLAYED.wait);
+    // There are no tabs yet, so this page is the way to signing out and deleting the account.
+    expect(fullMarkup(el)).toContain('id="foot-settings" href="#/settings"');
     // It couldn't be reached: the page says that, and nothing about syncing.
     set({ status: 'signed-in', id: 'alice', sync: 'offline' });
     expect(fullMarkup(el)).toContain(PLAYED.away);
