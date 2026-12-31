@@ -238,9 +238,10 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 - Every line is written by the app from rules and a seed, so there is always one the learner hasn't seen. Its whole content is in its ID, so a saved lesson shows the same line again. A missed line comes back as another line of the same kind.
 - These learners will play what sounds likely, so the rules keep a line from being likely: about half end away from home, no note ends too many, and none starts as a known tune does.
 - The staff lies bare on the page. A played note fades, and a soft column stands behind the next one. Nothing is drawn over or under a note before Check, where a dot or a short bar would be music. Picked from three on 2026-12-31. The other two were a sheet standing on the piano and the ridge drawn through the notes.
-- The rhythm questions ask which beats a note starts on. No other question can tell whether a learner reads lengths, since a line's lengths aren't checked.
-- One question is by ear: three written lines, one of which plays. The three go up and down in the same places, and any of them can be the one, so the page alone never says which. It is not in the checkpoint.
-- In time, a bar of clicks counts in and goes on under the line, and the column moves with the beat whatever is played. After it, a dot under each note says how early or late it was, with the learner's own steady offset taken out. Timing is shown and never marked. No published figure says how well a tap on a phone's page can be timed.
+- The rhythm questions ask which beats a note starts on. No other question can tell whether a learner reads lengths, since a line's lengths aren't checked. Every one has a bar of three notes, because a bar of one, two, or four can only go one way and could be answered by counting.
+- One question is by ear: three written lines, one of which plays. The three go up and down in the same places, none moves further than a skip, and any of them can be the one, so the page alone never says which. It is not in the checkpoint.
+- The practice lesson has what is due, one single note at most, and otherwise lines nobody has seen. Theory's brings back what was met before. Here that would be remembering and not reading.
+- In time, a bar of clicks counts in and goes on under the line. The column moves with the beat and the notes behind it fade, whatever is played. Leaving halfway, or another app coming up, puts the line back to its start with nothing marked. After it, a dot under each note says how early or late it was, with the learner's own steady offset taken out. Timing is shown and never marked. No published figure says how well a tap on a phone's page can be timed.
 - A key answers as the finger lands while a line is in time, and as the tap ends everywhere else.
 - The checkpoint is eight lines to play and two rhythms. The last two lines are the section's tune, half at a time. The learner has read and played it before the card asks what it was.
 - A reading section has no mastery test yet. Its card is won for good.
@@ -249,7 +250,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 - The streak, the XP, the first visit, the songbook, and the reminder are one each, whichever course a lesson is in. A lesson in either keeps the day.
 - A tab for each course stands on home's card and over the course page's list. Going from one to the other turns home's range over: one ridge sinks as the other rises, under a sky of its own. Picked from three on 2026-12-31. The other two were a far range to walk to and two cards on the course page.
-- The course that is open is the one the learner went to last. After a reload it is the one they last played, which the log says, so nothing about it is saved. A page about a lesson or a card opens in the course that has it.
+- The course that is open is the one the learner went to last, by its tab or by playing a lesson of it. After a reload it is the one they last played, which the log says, so nothing about it is saved. A page about a lesson or a card opens in the course that has it.
 - The songbook has every course's slots, theory's first. With two courses a slot says which one its section is in.
 
 ## Home

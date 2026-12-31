@@ -269,7 +269,8 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   const family = seededRandom(`${seed}:${section.id}:${lessonId}:family`);
   const due = lesson.kind === 'checkpoint' ? [] : dueFor(section, lesson, at, answers, today, earlier, family);
   // Two due reviews can be the same change, or the same screen with a chord left out, which a sitting holds once.
-  const reviews = lesson.review ? fewNotes(onceEach([...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)))).slice(0, places) : fewNotes(onceEach(due)).slice(0, Math.min(LESSON_REVIEWS, places));
+  // A section about reading fills what is not due from its own pools, with lines nobody has seen: one met before would only be remembered. And one single note is enough, or a practice lesson would be made of them.
+  const reviews = lesson.review && section.onPage ? fewNotes(due.filter(({ question }) => !isListening(question))).filter((entry, index, all) => !isNoteNumber(entry.question) || all.findIndex(({ question }) => isNoteNumber(question)) === index).slice(0, places) : lesson.review ? fewNotes(onceEach([...due, ...metFor(section, lesson, at, answers, today, due)].filter(({ question }) => !isListening(question)))).slice(0, places) : fewNotes(onceEach(due)).slice(0, Math.min(LESSON_REVIEWS, places));
   const whole = lessonPool(lesson);
   // Due, met, and used all go by family, so a chord heard in one key or spacing counts as the same chord heard in another.
   const dueNow = new Map<string, ReviewItem>(reviewSchedule(answers, today).flatMap((entry) => (entry.dueDay <= today ? [[entry.family, entry] as const] : [])));
@@ -278,7 +279,8 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
   /** The questions of a pool to draw from first. */
   const first = (pool: readonly Question[]) => {
     // A place by ear draws any question of its pool. What is due, or never had, would make its answer the thing just missed or the new chord, and the ear would have nothing to tell apart.
-    if (pool.every(isListening)) return pool;
+    // Three lines to tell apart go by themselves, so one never seen says nothing about which of its lines plays.
+    if (pool.every(isListening) && !pool.some(isLine)) return pool;
     // By sight, what is due comes first in a review lesson, once, and then a question never had.
     const ahead = lesson.review ? pool.filter((question) => dueNow.has(familyOf(question)) && !asked.has(familyOf(question))) : [];
     const unmet = pool.filter((question) => !met.has(isLine(question) ? question.id : familyOf(question)));

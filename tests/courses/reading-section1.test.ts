@@ -31,14 +31,15 @@ describe('the first five notes', () => {
     expect(section.lessons.map(({ teaches }) => teaches)).toEqual([['landmarks'], ['steps'], ['lengths'], ['skips', 'hear-a-line'], [], ['both'], ['in-time'], []]);
   });
 
-  it('never leaves middle C to G, and never asks for a leap to be read', () => {
+  it('never leaves middle C to G, and never asks for a leap to be read or heard', () => {
     for (const question of pool) {
       for (const note of scoresOf(question).flatMap(writtenNotes)) expect(note.midi !== null && note.midi >= 60 && note.midi <= 67, question.id).toBe(true);
-      if (question.kind !== 'playLine' && question.kind !== 'playInTime' && question.kind !== 'markRhythm') continue;
-      const places = writtenNotes(question.score).flatMap(({ pitch }) => (pitch ? [staffPosition(pitch)] : []));
-      // The one leap is between the two landmarks, each of which is known by sight.
-      if (places.every((place) => place === 0 || place === 4)) continue;
-      for (const [i, place] of places.slice(1).entries()) expect(Math.abs(place - (places[i] ?? 0)), question.id).toBeLessThanOrEqual(2);
+      for (const score of scoresOf(question)) {
+        const places = writtenNotes(score).flatMap(({ pitch }) => (pitch ? [staffPosition(pitch)] : []));
+        // The one leap is between the two landmarks, each of which is known by sight.
+        if (question.kind === 'playLine' && places.every((place) => place === 0 || place === 4)) continue;
+        for (const [i, place] of places.slice(1).entries()) expect(Math.abs(place - (places[i] ?? 0)), question.id).toBeLessThanOrEqual(2);
+      }
     }
   });
 
@@ -91,6 +92,17 @@ describe('the first five notes', () => {
     expect(back[0]?.question.id).not.toBe(missed.id);
   });
 
+  it('gives its practice lesson lines nobody has seen, and one single note at most', () => {
+    // Everything the lessons before it asked, answered right the day before, a miss in each.
+    for (const seed of SEEDS.slice(0, 20)) {
+      const log: ReviewAnswer[] = [];
+      section.lessons.slice(0, 4).forEach((lesson, index) => built(lesson.id, `${seed}-${lesson.id}`, log).forEach(({ question }, place) => log.push({ questionId: question.id, correct: place !== 2, day: addDays(DAY, index - 4) })));
+      const items = built('r1-practice', seed, log);
+      for (const { question } of items) if (question.kind !== 'playNote' && question.kind !== 'readNote' && !question.id.includes(':free:')) expect(log.some(({ questionId }) => questionId === question.id), question.id).toBe(false);
+      expect(items.filter(({ question }) => question.kind === 'playNote' || question.kind === 'readNote').length).toBeLessThanOrEqual(2);
+    }
+  });
+
   it('brings back every kind of question it asks, the first lesson\'s lines among them', () => {
     for (const [index, lesson] of section.lessons.slice(0, -2).entries()) for (const question of lessonPool(lesson)) {
       if (question.kind === 'playInTime') continue;
@@ -140,7 +152,8 @@ describe('what a learner cannot do without reading', () => {
     });
   }
   function guess(question: Question, random: Random, keys: (count: number) => number[]): GivenAnswer {
-    if (question.kind === 'markRhythm') return Array.from({ length: question.score.bars.length }, (_, bar) => oneOf([[1], [1, 3], [1, 2, 3, 4], [1, 2, 3], [1, 3, 4], [1, 2, 4]], random).map((beat) => `${bar * 4 + beat}`)).flat();
+    // Someone who counts the notes of a bar and never looks at them: one, two, and four can only go one way.
+    if (question.kind === 'markRhythm') return question.score.bars.flatMap((bar, k) => oneOf([[[1]], [[1, 3]], [[1, 2, 3], [1, 3, 4], [1, 2, 4]], [[1, 2, 3, 4]]][bar.length - 1] ?? [[]], random).map((beat) => `${k * 4 + beat}`));
     if (Array.isArray(question.answer)) return keys(question.answer.length);
     return question.kind === 'readNote' ? oneOf(['C', 'D', 'E', 'F', 'G'], random) : oneOf(['A', 'B', 'C'], random);
   }
@@ -173,9 +186,24 @@ describe('what a learner cannot do without reading', () => {
     expect(score(long)).toBeLessThan(0.01);
   });
 
+  it('has a bar of three notes in every rhythm to mark, so counting the notes gets one in three at best', () => {
+    const rhythms = ofKind('markRhythm');
+    for (const { id, score } of rhythms) expect(score.bars.some((bar) => bar.length === 3), id).toBe(true);
+    const random = seededRandom('counting');
+    const right = Array.from({ length: 4000 }, () => oneOf(rhythms, random)).filter((question) => checkAnswer(question, guess(question, random, () => []))).length / 4000;
+    expect(right).toBeLessThan(0.34);
+  });
+
+  it('starts a line of one bar on more than one rhythm', () => {
+    for (const kind of ['playLine', 'playInTime'] as const) {
+      const shapes = new Set(ofKind(kind).filter(({ score }) => score.bars.length === 1 && score.meter !== 'free').map(({ score }) => writtenNotes(score).map(({ beats }) => beats).join()));
+      expect(shapes.size, kind).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('has no one answer that is right often: not a line, not a rhythm, and not a letter of the three', () => {
     expect(commonest(ofKind('playLine').filter(({ score }) => score.bars.length === 2).map(({ answer }) => answer))).toBeLessThan(0.03);
-    expect(commonest(ofKind('markRhythm').filter(({ score }) => score.bars.length === 1).map(({ answer }) => answer))).toBeLessThanOrEqual(1 / 6 + 0.001);
+    expect(commonest(ofKind('markRhythm').filter(({ score }) => score.bars.length === 1).map(({ answer }) => answer))).toBeLessThan(0.4);
     expect(commonest(ofKind('markRhythm').filter(({ score }) => score.bars.length === 2).map(({ answer }) => answer))).toBeLessThan(0.04);
     expect(commonest(ofKind('whichLine').map(({ answer }) => answer))).toBeLessThan(0.45);
   });

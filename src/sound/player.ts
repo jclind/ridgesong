@@ -472,6 +472,8 @@ export function createPlayerEngine(player: NativePlayer, env: PlayerEnv): SoundE
       warm(keyOf('five', []), (rig, t) => cue.five(rig, t));
       warm(keyOf('barFull', []), (rig, t) => cue.barFull(rig, t));
       warm(keyOf('card', [undefined]), (rig, t) => cue.card(rig, t));
+      // A bar of beats is asked for all at once, and each would render its own.
+      for (const strong of [true, false]) warm(keyOf('beat', [strong]), (rig, t) => cue.beat(rig, t, strong));
       return there || here;
     },
     status,

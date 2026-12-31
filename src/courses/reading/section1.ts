@@ -99,13 +99,18 @@ function lines(name: string, rules: Rules): readonly Score[] {
     return (rules.bars === 1 || notes.length >= TWO_BARS) && !seen.has(key) && Boolean(seen.add(key));
   }).slice(0, POOL);
 }
-/** Two lines of each rhythm, where there are two. One bar has six rhythms and two have thirty-six, and in a plain pool the ones with the most notes come most, since they can be drawn the most ways. */
+/**
+ * Lines for a question about rhythm, a few of each rhythm, since in a plain pool the ones with
+ * the most notes come most. Each has a bar of three notes. A bar of one, two, or four can only
+ * go one way in these lengths, so a learner could count its notes and never look at them.
+ */
 function evenly(scores: readonly Score[]): readonly Score[] {
   const seen = new Map<string, number>();
   return scores.filter((score) => {
+    if (!score.bars.some((bar) => bar.length === 3)) return false;
     const key = writtenNotes(score).map(({ beats }) => beats).join();
     seen.set(key, (seen.get(key) ?? 0) + 1);
-    return (seen.get(key) ?? 0) <= 2;
+    return (seen.get(key) ?? 0) <= (score.bars.length === 1 ? 6 : 2);
   });
 }
 const play = (scores: readonly Score[]): readonly QuestionSpec[] => scores.map((score) => ({ kind: 'playLine', score }));
@@ -134,17 +139,17 @@ const LONG = { lengths: ['q', 'h', 'w'], needsLengths: ['q', 'h'] } as const;
 const RHYTHM = { lengths: ['q', 'h', 'w'], moves: [0, 1], endsShort: true } as const;
 const BEATS_1 = rhythm(evenly(write('beats-1', { meter: '4-4', bars: 1, ...RHYTHM }, 200)));
 const BEATS_2 = rhythm(evenly(write('beats-2', { meter: '4-4', bars: 2, ...RHYTHM }, 400)));
-const BOTH_1 = play(lines('both-1', { meter: '4-4', bars: 1, lengths: ['q', 'h'], needsLengths: ['q', 'h'], moves: [0, 1, 2], needs: [1] }));
+const BOTH_1 = play(lines('both-1', { meter: '4-4', bars: 1, lengths: ['q', 'h'], needsLengths: ['q', 'h'], moves: [0, 1, 2], needs: [1], endsShort: true }));
 const BOTH_STEP = lines('both-step', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1], needs: [1] });
 const BOTH_SKIP = lines('both-skip', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1, 2], needs: [1, 2] });
 const BOTH = play([...BOTH_STEP, ...BOTH_SKIP]);
-const TIME_1 = inTime(lines('time-1', { meter: '4-4', bars: 1, lengths: ['q', 'h'], needsLengths: ['q'], moves: [0, 1] }));
+const TIME_1 = inTime(lines('time-1', { meter: '4-4', bars: 1, lengths: ['q', 'h'], needsLengths: ['q'], moves: [0, 1], endsShort: true }));
 const TIME_2 = inTime([...lines('time-step', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1], needs: [1] }), ...lines('time-skip', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1, 2], needs: [2] })]);
 
 /** One line of three plays. The three go up and down in the same places, and differ in how far. */
 const HEAR = ((): readonly QuestionSpec[] => {
   const random = seededRandom('reading:1:hear');
-  return lines('hear', { meter: '4-4', bars: 1, lengths: ['q'], moves: [0, 1, 2], needs: [2] }).flatMap((score) => whichOf(score, random, RANGE.low, RANGE.high) ?? []);
+  return lines('hear', { meter: '4-4', bars: 1, lengths: ['q'], moves: [0, 1, 2], needs: [2] }).flatMap((score) => whichOf(score, random, RANGE.low, RANGE.high, 2) ?? []);
 })();
 
 /** The section's tune from the page, two bars at a time. */
@@ -173,8 +178,8 @@ const LESSONS: readonly LessonSpec[] = [
       title: 'Two landmarks', text: 'Middle C has a short line of its own. G is on the line the clef curls around. D is just over C, and F is just under G.',
       parts: [part('C', 'C4q'), part('D', 'D4q'), part('F', 'F4q'), part('G', 'G4q')],
     },
-    // Each of the four notes is named and played once, and the two landmarks make the first lines.
-    slots: [ask(find(LANDMARKS)), named(LANDMARKS), ask(find(LANDMARKS)), ask(HOPS), named(['D4', 'F4']), ask(find(['D4', 'F4'])), named(['D4', 'F4']), ask(HOPS), ask(find(['D4', 'F4'])), ask(HOPS)],
+    // A landmark to play and one to name, and then any of the four, so a note is never known by being the one that's left.
+    slots: [ask(find(LANDMARKS)), named(LANDMARKS), ask(HOPS), ask(find(FIRST)), named(FIRST), ask(HOPS), ask(find(FIRST)), named(FIRST), ask(HOPS), ask(find(FIRST))],
     reviews: [],
   },
   {
@@ -222,7 +227,7 @@ const LESSONS: readonly LessonSpec[] = [
   {
     id: 'in-time', title: 'In time', kind: 'lesson', teaches: ['in-time'],
     teach: {
-      title: 'In time', text: 'Four clicks count you in, and then you play with the beat. If a note goes wrong, leave it and go on. Being early or late never costs you.',
+      title: 'In time', text: 'Four clicks count you in, and then you play with the beat. If a note goes wrong, leave it and go on. Dots under the notes then show how early or late you were.',
       parts: [part('Listen', 'E4q.D4q.C4h_D4q.E4q.D4h', '4-4')],
     },
     slots: [ask(TIME_1), ask(TIME_1), ask(TIME_2), ask(BOTH), ask(TIME_2), orReview(BEATS_2), ask(TIME_2), orReview(BOTH), ask(TIME_2), ask(TIME_2)],

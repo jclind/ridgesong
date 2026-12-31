@@ -228,6 +228,9 @@ export interface CourseSpec {
 /** Every course the app has, in the order of their tabs and their cards in the songbook. A course on its own is the only one. The others are here as they are on their own: none of them knows the ones beside it. */
 export const coursesOf = (course: CourseSpec): readonly CourseSpec[] => [...(course.before ?? []), course, ...(course.after ?? [])];
 
+/** The part of an address that names a course, for a way in that means its next lesson. An app with one course has no need of it. */
+export const naming = (course: CourseSpec, id: string = course.id): { readonly params?: { readonly course: string } } => (coursesOf(course).length > 1 ? { params: { course: id } } : {});
+
 /**
  * Every course's events, for what a learner has one of whichever course they play: the first
  * visit, the streak, the XP, and the day's lesson. Each course's own are in their order, and

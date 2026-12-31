@@ -604,7 +604,7 @@ export const mount: Mount<Here, Here> = (el, ctx) => {
 - `src/courses/index.ts` holds the app's courses in order, and each knows the ones beside it, in `before` and `after`. `coursesOf` lists them all from any one. What a course has beside it is that course on its own, so no course holds itself and course data stays plain JSON.
 - Each course has a log of its own. What a learner has one of, the streak, the XP, the first visit, the day's lesson, and the reminder, is read from `everyEvent`, which is every course's log together. What is a course's own, its lessons done and what review is due, is read from its own log. A rule that reads one log where it means every one plays the streak page twice in a day.
 - A section's ID and a lesson's are in one course only, so an address that names one names its course. `tests/tabs/courses.test.ts` holds that.
-- The course that is open is not saved. `createShelf` in `src/tabs/courses.ts` works it out for each page: the one the address names, or names a section or a sitting of, then the one the learner went to last, then the one with the newest event. Until the first visit is over it is the first course, which has it.
+- The course that is open is not saved. `createShelf` in `src/tabs/courses.ts` works it out for each page: the one the address names, or names a section or a sitting of, then the one the learner went to last, by its tab or by playing in it, then the one with the newest event. Until the first visit is over it is the first course, which has it, and an erase starts there again.
 - Going to the other course replaces the page, so the host tears one course's screen down before the other's is made.
 
 ## Course changes

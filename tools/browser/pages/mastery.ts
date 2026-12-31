@@ -8,7 +8,8 @@ import '../../../src/app.css';
 import type { Haptics, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { STORAGE_KEY } from '../../../src/core/storage';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { STAND_IN, oneSection, withStandIn } from '../../../tests/support/sample-section';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';

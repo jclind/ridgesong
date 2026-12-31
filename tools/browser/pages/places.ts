@@ -10,7 +10,8 @@ import type { Haptics, NoteOptions, Sound } from '../../../src/core/controller';
 import { createHandoff } from '../../../src/core/handoff';
 import { questionId } from '../../../src/core/question-id';
 import { STORAGE_KEY } from '../../../src/core/storage';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { courseMount } from '../../../src/course-page';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { memoryBackend } from '../../../src/dev/memory-backend';

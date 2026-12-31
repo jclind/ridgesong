@@ -2141,6 +2141,12 @@ html[data-apple-logo] .logo99 { display: inline; }
 /* The tabs take their height from the ridge, so home still fits a short phone. */
 .range69:has(.courses101) { --lines69: 44px; }
 @media (max-width: 406px) { .range69:has(.courses101) { --lines69: 71px; } }
+/* The shortest phones have no ridge left to give, so the tabs and the card give up a little too. */
+@media (max-height: 600px) {
+  .range69:has(.courses101) { --lines69: 57px; --wide: min(100%, max(46%, (var(--screen-room) - 326px - var(--lines69)) * 390 / 356)); }
+  .cards > .courses101 button { height: 38px; }
+  .courses101 + .track69 > .card { padding: 16px 20px; }
+}
 /* On the course page they stand on a sheet that holds the list. */
 :where([data-screen="course"]) .courses101 { margin: 16px -8px 0; }
 :where([data-screen="course"]) .courses101 + .list { margin: 0 -8px; padding: 10px 20px 14px; border-radius: 0 0 24px 24px; background: var(--card); --muted: #5E5D56; }

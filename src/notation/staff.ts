@@ -80,30 +80,30 @@ const barsOf = (score: Score, all: readonly WrittenNote[]) => score.bars.map((_,
 const headRoom = (score: Score, row: number, space: number) =>
   space * 0.5 + wide('clef', space) + space * 0.9 + (row === 0 && score.meter !== 'free' ? wide('four', space) + space * 0.7 : 0);
 
-/** How many rows a line takes at a width and a size. */
-export function rowsOf(score: Score, width: number, space: number): number {
-  let rows = 1;
-  let used = headRoom(score, 0, space);
-  for (const [i, bar] of barsOf(score, writtenNotes(score)).entries()) {
-    const asks = bar.room * space * SQUEEZE;
-    if (i > 0 && used + asks > width + 0.5) {
-      rows += 1;
-      used = headRoom(score, 1, space);
-    }
-    used += asks;
+/** The bars of a line in rows. They are shared out evenly where that fits, so no row is much fuller than another, and otherwise each row takes what it has room for. */
+function inRows(score: Score, bars: readonly Bar[], width: number, space: number): readonly (readonly Bar[])[] {
+  const fits = (row: readonly Bar[], k: number) => headRoom(score, k, space) + row.reduce((sum, bar) => sum + bar.room, 0) * space * SQUEEZE <= width + 0.5;
+  const rows: Bar[][] = [[]];
+  for (const bar of bars) {
+    const row = rows.at(-1) ?? [];
+    if (row.length && !fits([...row, bar], rows.length - 1)) rows.push([bar]);
+    else row.push(bar);
   }
-  return rows;
+  const most = Math.ceil(bars.length / rows.length);
+  const even = Array.from({ length: Math.ceil(bars.length / most) }, (_, k) => bars.slice(k * most, (k + 1) * most));
+  return even.every((row, k) => row.length === 1 || fits(row, k)) ? even : rows;
 }
+/** How many rows a line takes at a width and a size. */
+export const rowsOf = (score: Score, width: number, space: number): number => inRows(score, barsOf(score, writtenNotes(score)), width, space).length;
 
 export function staff(score: Score, { width, space, under = 2.6, behind, front, classOf, taps = false, label }: StaffOptions): string {
   const all = writtenNotes(score);
   if (score.key !== 'C' || all.some(({ pitch }) => pitch && pitch.accidental !== 0)) throw new Error('The staff draws natural notes in C');
   const free = score.meter === 'free';
   const bars = barsOf(score, all);
-  const chordAt = (note: WrittenNote) => score.chords?.[note.bar]?.find(({ beat }) => beat === note.beat)?.name;
-  // The bars are shared out over the rows they need, so no row is fuller than the one before it.
-  const most = Math.ceil(bars.length / rowsOf(score, width, space));
-  const rows = Array.from({ length: Math.ceil(bars.length / most) }, (_, k) => bars.slice(k * most, (k + 1) * most));
+  /** The chords that start while a note sounds, and how far into it each does, as a share of its length. */
+  const chordsIn = (note: WrittenNote) => (score.chords?.[note.bar] ?? []).filter(({ beat }) => beat >= note.beat && beat < note.beat + note.beats).map(({ beat, name }) => ({ name, along: (beat - note.beat) / note.beats }));
+  const rows = inRows(score, bars, width, space);
 
   const above = score.chords ? 3.4 : 1.6;
   const tall = (above + 4 + under) * space;
@@ -145,7 +145,8 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
         return { note, middle, y, step, headWide, left, room };
       });
       x += SIDE * space * stretch * 0.4;
-      const beamed = new Set<number>();
+      /** The stem of the second of two beamed notes, which is drawn with that note, so it fades when the note does. */
+      const beamed = new Map<number, string>();
       drawn.forEach((one, i) => {
         const { note, middle, y, step, headWide, left, room } = one;
         const { place, beats } = note;
@@ -156,7 +157,8 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
           out += glyph(name, middle - wide(name, space) / 2, staffTop + line * space, space);
           if (dotted(beats)) out += dot(middle + wide(name, space) / 2 + space * 0.45, staffTop + space * 1.5, space);
         } else {
-          for (let s = 0; s >= step; s -= 2) out += `<path class="ledger" d="M${r(middle - headWide / 2 - space * 0.45)} ${r(staffBottom - ((s - 2) * space) / 2)}H${r(middle + headWide / 2 + space * 0.45)}"/>`;
+          // Its own short lines, under the staff from middle C down and over it from the A above.
+          for (const s of [...Array.from({ length: Math.max(0, Math.floor(-step / 2) + 1) }, (_, n) => -2 * n), ...Array.from({ length: Math.max(0, Math.floor((step - 12) / 2) + 1) }, (_, n) => 12 + 2 * n)]) out += `<path class="ledger" d="M${r(middle - headWide / 2 - space * 0.45)} ${r(staffBottom - ((s - 2) * space) / 2)}H${r(middle + headWide / 2 + space * 0.45)}"/>`;
           out += glyph(headOf(beats), middle - headWide / 2, y, space);
           // A dot sits in a space, so a note on a line has its dot in the space over it.
           if (dotted(beats)) out += dot(middle + headWide / 2 + space * 0.55, step % 2 === 0 ? y - space / 2 : y, space);
@@ -171,9 +173,10 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
             const lean = Math.max(-space / 2, Math.min(space / 2, (pair.y - y) / 2));
             const base = up ? Math.min(tip(up, y), tip(up, pair.y) - lean) : Math.max(tip(up, y), tip(up, pair.y) - lean);
             const thick = (up ? 1 : -1) * space * 0.5;
-            out += `<path class="stem" d="M${r(side(one))} ${r(y)}V${r(base)}M${r(side(pair))} ${r(pair.y)}V${r(base + lean)}"/><path d="M${r(side(one) - thin / 2)} ${r(base)}L${r(side(pair) + thin / 2)} ${r(base + lean)}v${r(thick)}L${r(side(one) - thin / 2)} ${r(base + thick)}Z"/>`;
-            beamed.add(pair.note.place);
-          } else if (beats < 4 && !beamed.has(place)) {
+            out += `<path class="stem" d="M${r(side(one))} ${r(y)}V${r(base)}"/><path d="M${r(side(one) - thin / 2)} ${r(base)}L${r(side(pair) + thin / 2)} ${r(base + lean)}v${r(thick)}L${r(side(one) - thin / 2)} ${r(base + thick)}Z"/>`;
+            beamed.set(pair.note.place, `<path class="stem" d="M${r(side(pair))} ${r(pair.y)}V${r(base + lean)}"/>`);
+          } else if (beamed.has(place)) out += beamed.get(place) ?? '';
+          else if (beats < 4) {
             const up = step < MIDDLE;
             const sx = up ? middle + headWide / 2 - thin / 2 : middle - headWide / 2 + thin / 2;
             const end = tip(up, y);
@@ -181,8 +184,7 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
             if (beats === 0.5) out += glyph(up ? 'flagUp' : 'flagDown', sx - thin / 2, end, space);
           }
         }
-        const chord = chordAt(note);
-        if (chord !== undefined) names += `<text class="chordname" x="${r(middle - headWide / 2)}" y="${r(staffTop - space * 1.75)}">${chord}</text>`;
+        for (const { name, along } of chordsIn(note)) names += `<text class="chordname" x="${r(middle - headWide / 2 + along * room)}" y="${r(staffTop - space * 1.75)}">${name}</text>`;
         ink += `<g class="nt${cls ? ` ${cls}` : ''}" data-at="${place}">${out}</g>`;
         if (taps && note.pitch) hits += `<rect class="nhit" data-n="${place}" x="${r(left)}" y="${r(top)}" width="${r(room)}" height="${r(tall)}"/>`;
       });

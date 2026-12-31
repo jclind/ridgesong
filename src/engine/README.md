@@ -113,6 +113,7 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - A section with `test: false` has no mastery test, so its card is won for good and nothing offers one.
 - Every other place draws a question the learner has never had, if its pool has one.
 - A section's review lesson, marked `review`, gives every yielding place to questions seen rather than heard, since its other places are by ear: what is due, then what was missed on the most days, then what was seen longest ago.
+- The review lesson of a section marked `onPage` takes what is due, with one single note at most, and fills the rest from its own pools with lines never played.
 - The daily review takes every due review, in the same order, then fills from the section's pools with what was seen longest ago. Its last question is about a finished section's tune. It always has ten questions.
 - Both builders take a seed, the run's ID. The same seed, answers, and day give the same questions.
 - A run's own answers change what is due. So a run takes its answers and its day from `inputsForRun`: the whole log and today until its first answer, and after that the log as it stood at that first answer, on that answer's day. That is how a run reloaded at question six gets the same question six, even past midnight.

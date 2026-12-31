@@ -13,6 +13,7 @@ import { cardRidge } from '../cards/ridge';
 import { onceHeard, playTune, ridgeNotes } from '../cards/tune';
 import type { Cancel, Mount } from '../core/controller';
 import type { LocalDate } from '../core/day';
+import { naming } from '../engine/course';
 import type { CourseSpec } from '../engine/course';
 import { TOMORROW } from '../mastery/miss';
 import { esc, stillness } from '../shell/parts';
@@ -97,7 +98,7 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
     let streak = streakNow(ctx, course);
     // The open course's newest tune opens first, unless the address asks for a section's.
     const asked = ctx.route.params?.section;
-    const at = asked === undefined ? -1 : slots.findIndex((slot) => slot.kind === 'earned' && slot.test?.section === asked);
+    const at = asked === undefined ? -1 : slots.findIndex((slot) => slot.kind === 'earned' && (slot.test?.section ?? slot.from) === asked);
     const has = slots.filter((slot) => slot.kind === 'earned');
     const newest = has.filter((slot) => slot.course === course.id).at(-1) ?? has.at(-1);
     let open = at >= 0 ? at : newest ? slots.indexOf(newest) : 0;
@@ -231,7 +232,7 @@ export function songbookMount({ course }: { readonly course: CourseSpec }): Moun
         return wayOn(section, mastery) + (next ? `<p class="when88">${HOLLOW}<span>Mastery test <span>${next}</span></span></p>` : '');
       }
       // A card face down goes to the lesson that gets it nearer to turning over.
-      if (slot?.kind === 'turning') return `<a class="pill wide" id="way" href="${esc(ctx.nav.href({ name: 'lesson', params: { section: slot.id } }))}">Finish ${esc(slot.where)} to turn it over</a>`;
+      if (slot?.kind === 'turning') return `<a class="pill wide" id="way" href="${esc(ctx.nav.href({ name: 'lesson', ...naming(course, slot.course) }))}">Finish ${esc(slot.where)} to turn it over</a>`;
       return `<p class="got57c">You earn this one in ${esc(slot?.where ?? '')}</p>`;
     }
     function drawRing() {

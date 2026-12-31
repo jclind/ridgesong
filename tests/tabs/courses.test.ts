@@ -57,13 +57,29 @@ describe('which course is open', () => {
     expect(shelf.of(at({ course: 'nowhere' }), store)).toBe(THEORY);
   });
 
-  it('is the one an address is about, for that page alone', () => {
-    const shelf = createShelf(SHELF);
+  it('is the one a lesson is in, from then on, so home after it has what the lesson did', () => {
     const last = read(0, 1);
     const store = logs([done.warmup(day(0)), learn(0, 2)], [last]);
-    expect(shelf.of(at({ section: five.id }, 'lesson'), store)).toBe(READING);
-    expect(shelf.of(at({ run: last.run.id }, 'lesson-end'), store)).toBe(READING);
+    for (const page of [at({ section: five.id }, 'lesson'), at({ run: last.run.id }, 'lesson-end')]) {
+      const shelf = createShelf(SHELF);
+      expect(shelf.of(at({ course: 'theory' }), store)).toBe(THEORY);
+      expect(shelf.of(page, store)).toBe(READING);
+      expect(shelf.of(at(), store)).toBe(READING);
+    }
+  });
+
+  it('is not changed by a look at a card', () => {
+    const shelf = createShelf(SHELF);
+    const store = logs([done.warmup(day(0)), learn(0, 2)], all(five, 1));
+    expect(shelf.of(at({ section: five.id }, 'songbook'), store)).toBe(READING);
     expect(shelf.of(at(), store)).toBe(THEORY);
+  });
+
+  it('is the first again once everything is erased', () => {
+    const shelf = createShelf(SHELF);
+    shelf.of(at({ course: 'reading' }), logs([done.warmup(day(0))]));
+    expect(shelf.of(at(undefined, 'first'), logs([]))).toBe(THEORY);
+    expect(shelf.of(at(), logs([done.warmup(day(1))]))).toBe(THEORY);
   });
 
   it('has a place in an address, on home and on the course page', () => {

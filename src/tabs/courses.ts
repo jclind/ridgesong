@@ -36,14 +36,20 @@ export function createShelf(courses: readonly [CourseSpec, ...CourseSpec[]]): Sh
   let picked: CourseSpec | null = null;
   return {
     turned: createHandoff<Turn>(),
-    of({ params = {} }, store) {
+    of({ name, params = {} }, store) {
       // The first visit comes before every course, and the first course has it.
-      if (!firstVisitOver(everyEvent(store, first))) return first;
+      if (!firstVisitOver(everyEvent(store, first))) {
+        // Nothing saved, or everything erased: whichever was open before is no longer what the learner went to.
+        picked = null;
+        return first;
+      }
       const named = courses.find(({ id }) => id === params['course']);
       if (named) return (picked = named);
       const { section, run, streak } = params;
       const about = courses.find(({ sections }) => section !== undefined && sections.some(({ id }) => id === section))
         ?? courses.find(({ id }) => [run, streak].some((sitting) => sitting !== undefined && store.events(id).some((event) => event.run.id === sitting)));
+      // Playing a course opens it, so home afterward is that course's, with what the lesson did to it. A look at a card opens nothing.
+      if (about && name !== 'songbook') picked = about;
       const last = lastPlayed(store, first);
       return about ?? picked ?? courses.find(({ id }) => id === last.id) ?? first;
     },

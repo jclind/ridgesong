@@ -30,6 +30,10 @@ describe('where a note goes', () => {
   it('has a short line of its own for middle C and for nothing on the staff', () => {
     expect(drawn(line('C4q')).svg.match(/class="ledger"/g)).toHaveLength(1);
     expect(drawn(line('D4q.E4q.G4q')).svg).not.toContain('ledger');
+    // The A over the staff has one too, and the C over that has two.
+    expect(drawn(line('G5q')).svg).not.toContain('ledger');
+    expect(drawn(line('A5q')).svg.match(/class="ledger"/g)).toHaveLength(1);
+    expect(drawn(line('C6q')).svg.match(/class="ledger"/g)).toHaveLength(2);
   });
 
   it('goes left to right, and none on another', () => {
@@ -62,7 +66,9 @@ describe('a note\'s shape', () => {
 
   it('joins two eighths of one beat with a beam, and leaves one alone its flag', () => {
     const pair = drawn(line('A4e.G4e.F4q.E4h', '4-4')).svg;
-    expect(pair.match(/class="stem"/g)).toHaveLength(3);
+    // Each note has its own stem, the second of a beamed pair too.
+    expect(pair.match(/class="stem"/g)).toHaveLength(4);
+    expect([...pair.matchAll(/<g class="nt" data-at="\d">(.*?)<\/g>/g)].map(([, one]) => (one ?? '').includes('class="stem"'))).toEqual([true, true, true, true]);
     const alone = drawn(line('A4q.re.G4e.F4h', '4-4')).svg;
     expect(alone.match(/class="stem"/g)).toHaveLength(3);
   });
@@ -78,9 +84,19 @@ describe('a line\'s rows', () => {
     expect(spots.map(({ row }) => row)).toEqual([0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1]);
   });
 
+  it('never put more in a row than it has room for, even where the bars are not alike', () => {
+    const uneven = line('E4e.F4e.E4e.F4e.E4e.F4e.E4e.F4e_G4w_G4w', '4-4');
+    const { spots } = drawn(uneven, 260);
+    const rows = [...new Set(spots.map(({ row }) => row))].map((row) => spots.filter((spot) => spot.row === row));
+    for (const row of rows) for (const [i, spot] of row.slice(1).entries()) expect(spot.x - (row[i]?.x ?? 0)).toBeGreaterThan(SPACE * 1.4);
+  });
+
   it('write each chord over the beat it starts on', () => {
     const { svg } = drawn(line('E4q.G4q.C5h_A4q.A4q.F4h', '4-4', 'C-1.Am-3_F'));
     expect([...svg.matchAll(/class="chordname"[^>]*>([^<]+)</g)].map(([, name]) => name)).toEqual(['C', 'Am', 'F']);
+    // One that starts partway through a long note stands where its beat is.
+    const [first, second] = [...drawn(line('C4w', '4-4', 'C-1.G-3')).svg.matchAll(/class="chordname" x="([\d.]+)"/g)].map(([, x]) => Number(x));
+    expect((second ?? 0) - (first ?? 0)).toBeGreaterThan(SPACE * 2);
   });
 });
 

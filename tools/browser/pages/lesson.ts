@@ -21,7 +21,8 @@ import '../../../src/app.css';
 import type { Haptics, Mount, Route, Sound } from '../../../src/core/controller';
 import type { AnswerEvent, RunStartEvent } from '../../../src/core/events';
 import { createHandoff } from '../../../src/core/handoff';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { SECTION_1 } from '../../../src/courses/theory';
 import { createFakeClock } from '../../../src/dev/clocks';
 import { samples } from '../../../src/dev/lesson-sample';

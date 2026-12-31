@@ -170,10 +170,10 @@ export const WALK = 66;
  * A question about which of three lines plays, made from one line: that one and two like it,
  * in any order, and any of the three plays. The two can move further than the first, so if
  * the first always played, the calmest line on the page would be the answer. `null` when the
- * range has no two like it.
+ * range has no two like it. No line has a move wider than `widestMove`, in scale steps.
  */
-export function whichOf(score: Score, random: Random, low: string, high: string): Extract<ReadingSpec, { kind: 'whichLine' }> | null {
-  const others = alike(score, random, low, high);
+export function whichOf(score: Score, random: Random, low: string, high: string, widestMove: number): Extract<ReadingSpec, { kind: 'whichLine' }> | null {
+  const others = alike(score, random, low, high, widestMove);
   if (!others) return null;
   const [a, b, c] = shuffled([score, ...others], random);
   return a && b && c ? { kind: 'whichLine', scores: [a, b, c], plays: pick([0, 1, 2], random) } : null;
@@ -208,7 +208,7 @@ export function readingMembers(family: string): readonly ReadingQuestion[] | nul
     }, 40, family).flatMap((score): readonly ReadingQuestion[] => {
       if (what === 'time') return [readingQuestion({ kind: 'playInTime', score, bpm: WALK })];
       if (what !== 'which') return [readingQuestion({ kind: what === 'line' ? 'playLine' : 'markRhythm', score })];
-      const spec = whichOf(score, random, 'C4', 'G4');
+      const spec = whichOf(score, random, 'C4', 'G4', 2);
       return spec ? [readingQuestion(spec)] : [];
     });
   } catch {

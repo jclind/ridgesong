@@ -129,6 +129,8 @@ const TEACH_BEAT = 0.6;
 /** Seconds from the tap that starts a line in time to its first click, and from the last note played to its answer. */
 const COUNT_AFTER = 0.35;
 const TAKE_AFTER = 0.6;
+/** A key this many ms before the first beat is the first note, come early. One before that was only being tried. */
+const EARLY = 300;
 /** How the tune of a tune question is played, in seconds. */
 const TUNE = { over: 0.35, least: 0.9, tail: 0.8 } as const;
 
@@ -347,9 +349,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     /** A part that is written music: its staff stands over the keys, and each note lights on both as it sounds. */
     const show = (line: Score, plays: boolean) => {
       must('#tstaff').innerHTML = lineHTML(line, { ...page(), given: [], checked: false, named: true, shown: true });
-      draw([]);
+      const notes = played(line);
+      draw(!plays && notes.length === 1 ? notes.map(({ midi }) => midi) : []);
       if (!plays) return;
-      for (const { midi, beats, start } of played(line)) {
+      for (const { midi, beats, start } of notes) {
         const from = start * TEACH_BEAT;
         later(() => {
           draw([midi]);
@@ -360,6 +363,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     };
     const written = spec.parts.some((part) => part.line);
     const last = spec.parts[spec.parts.length - 1];
+    // Written parts open on the first, which the rest are read from. A single note shows its key, since the keyboard has more than one C.
+    const opens = written ? spec.parts[0] : last;
     const small = (notes: readonly number[], together: boolean) => (together || notes.length < 4 ? letters(notes) : `${letter(notes[0] ?? 60)} to ${letter(notes[notes.length - 1] ?? 60)}`);
     /** Whether a written part's letters say anything its label and its staff don't: up to three different notes. */
     const spelled = ({ notes, label }: TeachSpec['parts'][number]) => notes.length <= 3 && new Set(notes).size > 1 && letters(notes) !== label;
@@ -369,9 +374,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       + `<div class="go tail"><button class="pill wide${last ? ' ghost' : ''}" id="go">Got it</button></div>`;
     // The part the keys show is the ink one. Tapping another moves the ink to it.
     const mark = (label: string) => el.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('sel', b.getAttribute('data-c') === label));
-    if (last) mark(last.label);
-    if (last?.line) show(last.line, false);
-    else draw(last?.notes ?? []);
+    if (opens) mark(opens.label);
+    if (opens?.line) show(opens.line, false);
+    else draw(opens?.notes ?? []);
     handlers = {
       click: (_event, target) => {
         if (target.closest('#close')) return options.onClose?.();
@@ -876,7 +881,11 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       later(() => el.querySelectorAll('.count101 b').forEach((one, i) => one.classList.toggle('on', i === k % meter)), COUNT_AFTER + late + k * Q.beat);
     }
     for (const { start, beats: lasts, notes: chordNotes } of chordsOf(Q.score)) for (const midi of chordNotes) sound.note(midi, { when: first + start * Q.beat, length: lasts * Q.beat * 0.92, level: 0.07 });
-    notes.forEach(({ start }, i) => later(() => el.querySelectorAll('.column101').forEach((one) => one.classList.toggle('on', one.getAttribute('data-col') === String(i))), first + late + start * Q.beat));
+    // The column goes to each note as its beat comes, and the ones behind it fade. Neither says what was played, or how.
+    notes.forEach(({ start }, i) => later(() => {
+      el.querySelectorAll('.column101').forEach((one) => one.classList.toggle('on', one.getAttribute('data-col') === String(i)));
+      notes.slice(0, i).forEach(({ place }) => find(`.nt[data-at="${place}"]`)?.classList.add('done'));
+    }, first + late + start * Q.beat));
     // It is over a beat after the last note was due, once every note has a key. A learner behind the beat has a bar more.
     const last = notes[notes.length - 1]?.start ?? 0;
     later(() => endTake(Q, false), first + late + (last + 1) * Q.beat);
@@ -888,13 +897,16 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (st.from === undefined) return;
     const at = clock.elapsed() - st.from;
     // A key tried while the clicks count in only sounds.
-    if (at < -Q.beat * 500) return;
+    if (at < -EARLY) return;
     const taps = (st.taps ??= []);
     taps.push({ midi: m, at });
-    const place = played(Q.score)[taps.length - 1]?.place;
-    if (place !== undefined) find(`.nt[data-at="${place}"]`)?.classList.add('done');
-    const last = played(Q.score).at(-1)?.start ?? 0;
-    if (taps.length >= Q.want.length && at >= last * Q.beat * 1000) later(() => endTake(Q, false), TAKE_AFTER);
+    if (atEnd(Q)) later(() => endTake(Q, false), TAKE_AFTER);
+  }
+  /** Whether the line has been played to its end: enough keys, the last of them about when the last note is due. A stray key before that doesn't end it early. */
+  function atEnd(Q: StaffAsk): boolean {
+    const last = (played(Q.score).at(-1)?.start ?? 0) * Q.beat * 1000;
+    const taps = st.taps ?? [];
+    return taps.length >= Q.want.length && (taps.at(-1)?.at ?? 0) >= last - Q.beat * 500;
   }
   /** Puts a line that is under way back to its start, with nothing counted: the learner went to leave, or the app went to the back. */
   function dropTake() {
@@ -906,7 +918,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     question();
   }
   function endTake(Q: StaffAsk, whole: boolean) {
-    if (!st.going || (!whole && (st.taps?.length ?? 0) < Q.want.length)) return;
+    if (!st.going || (!whole && !atEnd(Q))) return;
     st.going = false;
     const due = played(Q.score).map(({ midi, start }) => ({ midi, at: start * Q.beat * 1000 }));
     st.take = markTake(due, st.taps ?? []);
@@ -959,7 +971,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (test) return st.ok ? '' : `It's ${Q.form === 'keys' ? letters(stepOf(Q).want) : Q.form === 'change' ? openPlaces(Q).map((place) => Q.answer[place]).join(', ') : Q.form === 'chart' ? Q.answer.join(', ') : Q.form === 'staff' ? letters(Q.want) : Q.form === 'beats' ? Q.answer.join(', ') : Q.answer}.`;
     if (Q.form === 'staff' && isLine(Q)) {
       if (st.ok) return (st.take && timingWords(st.take)) || Q.right;
-      return lineMiss(Q.score, st.line ?? []) || 'Every note was there, with one more.';
+      const extra = st.take?.extras.length ?? 0;
+      return lineMiss(Q.score, st.line ?? []) || `Every note was there, with ${extra === 1 ? 'one' : extra} more.`;
     }
     // The right letter in another octave. Its name alone would say the learner had been right.
     if (Q.form === 'staff' && !st.ok && letter(st.line?.[0] ?? -1) === letters(Q.want)) return `That's the other ${letters(Q.want)}. ${Q.right}`;

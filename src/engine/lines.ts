@@ -216,8 +216,8 @@ export function isEven(score: Score): boolean {
   return notes.every(({ beats }) => beats === notes[0]?.beats);
 }
 
-/** Keep the shape the eye sees, but change a distance enough for the ear to tell. */
-export function alike(score: Score, random: Random, low = 'C4', high = 'G4'): readonly [Score, Score] | null {
+/** Keep the shape the eye sees, but change a distance enough for the ear to tell. No move is wider than `widestMove`, in scale steps. */
+export function alike(score: Score, random: Random, low = 'C4', high = 'G4', widestMove = 4): readonly [Score, Score] | null {
   const sounds = range(score.key, low, high);
   const original = score.bars.flat().flatMap(({ pitch }) => pitch ? [pitch] : []);
   const first = sounds.findIndex(({ pitch }) => pitch.octave === original[0]?.octave && noteName(pitch) === noteName(original[0]));
@@ -244,7 +244,7 @@ export function alike(score: Score, random: Random, low = 'C4', high = 'G4'): re
     }
     const direction = Math.sign(nth(positions, i) - nth(positions, i - 1));
     const previous = nth(path, i - 1);
-    for (const size of direction ? shuffled([1, 2, 3, 4], random) : [0]) {
+    for (const size of direction ? shuffled([1, 2, 3, 4].filter((step) => step <= widestMove), random) : [0]) {
       const place = previous + direction * size;
       if (!sounds[place]) continue;
       path.push(place);

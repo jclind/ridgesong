@@ -29,6 +29,8 @@ export type Mastery =
 export interface EarnedSlot extends CardFace {
   readonly kind: 'earned';
   readonly won?: string;
+  /** The section it is from, for a card with no test to say so. */
+  readonly from?: SectionId;
   readonly test?: { readonly section: SectionId; readonly mastery: Mastery };
 }
 /** Seconds a beat of the first visit's tune lasts here. It is quicker than on its own card, where it is heard for the first time. */
@@ -37,8 +39,6 @@ const WARMUP_BEAT = 0.42;
 /** The tune of a section the learner is in, face down. Nothing here names it. */
 export interface TurningSlot {
   readonly kind: 'turning';
-  /** The section's ID, which the way to its next lesson names. */
-  readonly id: SectionId;
   readonly key: string;
   readonly section: number;
   readonly shape: readonly number[];
@@ -82,13 +82,13 @@ export function slotsOf(events: readonly ProgressEvent[], course: CourseSpec, to
       const done = lessonsDone(events, section).size;
       const total = section.lessons.length;
       if (done === total) {
-        if (section.test === false) return { kind: 'earned', ...sectionFace(section, false), won: 'You played this one from the page' };
+        if (section.test === false) return { kind: 'earned', ...sectionFace(section, false), won: 'You played this one from the page', from: section.id };
         const mastery = masteryOf(events, section, today);
         return { kind: 'earned', ...sectionFace(section, mastery.state === 'mastered'), test: { section: section.id, mastery } };
       }
       // Written, and not reached yet.
       if (section !== now) return { kind: 'empty', key: section.key, section: i + 1, teaches: section.teaches, shape: stopNotes(section) };
-      return { kind: 'turning', id: section.id, key: section.key, section: i + 1, shape: stopNotes(section), done, total };
+      return { kind: 'turning', key: section.key, section: i + 1, shape: stopNotes(section), done, total };
     }),
     ...planned.map(({ key, teaches, shape }, i): Slot => ({ kind: 'empty', key, section: sections.length + i + 1, teaches, shape })),
   ];

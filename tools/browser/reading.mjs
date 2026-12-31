@@ -69,6 +69,19 @@ export async function proveReading({ chrome, app, note }) {
     JSON.stringify({ before, there, listed }),
   );
 
+  // ---- Home with its tabs on every phone. Home never scrolls, and the tabs take their room from the ridge.
+  const tall = [];
+  for (const [width, height] of [[320, 553], [375, 553], [320, 568], [375, 667], [390, 844], [430, 932]]) {
+    await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+    for (const [seed, course] of [['section-2-partway', 'theory'], ['reading-lesson-3', 'reading'], ['reading-review-due', 'reading']]) {
+      await open(seed, `#/home?course=${course}`);
+      const over = await tab.evaluate('return document.documentElement.scrollHeight - innerHeight');
+      if (over > 0) tall.push(`${width} by ${height}, ${seed}: ${over} px too tall`);
+    }
+  }
+  await tab.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  note(tall.length === 0, 'home with a tab for each course fits six phone sizes with nothing to scroll', tall);
+
   // ---- A question of every kind, answered as it is written.
   const asked = new Map();
   /** Plays the question on the screen. `off` plays it an octave up, which is a wrong key. */

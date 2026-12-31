@@ -14,7 +14,8 @@ import { youMount } from '../../../src/you';
 import type { Ctx, Mount, Route, Sound } from '../../../src/core/controller';
 import { STORAGE_KEY } from '../../../src/core/storage';
 import type { Store } from '../../../src/core/storage';
-import { THEORY as WHOLE } from '../../../src/courses';
+// The theory course on its own, with no course beside it. `reading.mjs` checks the two together.
+import { THEORY as WHOLE } from '../../../src/courses/theory';
 import { creditsPage } from '../../../src/credits';
 import { PART_NAMES, mount as partsMount } from '../../../src/dev/parts';
 import { memoryBackend } from '../../../src/dev/memory-backend';
