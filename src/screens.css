@@ -2219,3 +2219,4 @@ html[data-apple-logo] .logo99 { display: inline; }
 #tstaff { margin-top: auto; }
 .teachkb.under101 { margin-top: 0; padding-top: 10px; }
 @media (max-height: 720px) { .written101, .rhythm101 { padding-top: 4px; } :is(.written101, .rhythm101) + .stage { padding-top: 6px; } .count101 { margin-bottom: 2px; } }
+@media (max-height: 600px) { .written101 { padding-top: 0; } .count101 { margin-bottom: 0; font-size: 16px; line-height: 20px; } .count101 b { width: 20px; } }

@@ -107,6 +107,7 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
   const spots: Spot[] = [];
   const places: Row[] = [];
   let ink = '';
+  let names = '';
   let ruled = '';
   let hits = '';
   rows.forEach((row, k) => {
@@ -175,7 +176,7 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
           }
         }
         const chord = chordAt(note);
-        if (chord !== undefined) out += `<text class="chordname" x="${r(middle - headWide / 2)}" y="${r(staffTop - space * 1.75)}">${chord}</text>`;
+        if (chord !== undefined) names += `<text class="chordname" x="${r(middle - headWide / 2)}" y="${r(staffTop - space * 1.75)}">${chord}</text>`;
         ink += `<g class="nt${cls ? ` ${cls}` : ''}" data-at="${place}">${out}</g>`;
         if (taps && note.pitch) hits += `<rect class="nhit" data-n="${place}" x="${r(left)}" y="${r(top)}" width="${r(room)}" height="${r(tall)}"/>`;
       });
@@ -189,5 +190,5 @@ export function staff(score: Score, { width, space, under = 2.6, behind, front, 
   const drawing: StaffDrawing = { spots, rows: places, space };
   const height = rows.length * tall;
   return `<svg class="staff" viewBox="0 0 ${r(width)} ${r(height)}" width="${r(width)}" height="${r(height)}" style="--sp:${space}px" role="img" aria-label="${label}">`
-    + `${behind?.(drawing) ?? ''}<g class="slines">${ruled}</g><g class="sink">${ink}</g>${front?.(drawing) ?? ''}<g class="shits">${hits}</g></svg>`;
+    + `${behind?.(drawing) ?? ''}<g class="slines">${ruled}</g><g class="sink">${ink}</g>${names}${front?.(drawing) ?? ''}<g class="shits">${hits}</g></svg>`;
 }

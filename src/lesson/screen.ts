@@ -795,7 +795,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // ---- Written music. A line is played a key at a time, each key going to the note with the column behind it. A tap on a note takes the column back to it.
   const page = () => ({ width: Math.min(PAGE, el.clientWidth - SIDES), tall: doc.defaultView?.innerHeight ?? 800 });
   /** The piano under a staff is shorter on a short screen, which has both to hold. */
-  const keysHigh = () => (page().tall < 600 ? 116 : page().tall < 700 ? 138 : 180);
+  const keysHigh = (rows = 1) => Math.round((page().tall < 600 ? 116 : page().tall < 700 ? 138 : 180) * (rows > 1 && page().tall < 700 ? 0.68 : 1));
   const isLine = (Q: StaffAsk) => Q.want.length > 1;
   const metered = (Q: StaffAsk) => (Q.score.meter === '3-4' ? 3 : 4);
   /** Plays a line as it is written, over its chords. `mark` puts a dot over each note as it sounds, which would give a line away before it is answered. */
@@ -1032,7 +1032,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const drawn = lineHTML(Q.score, { ...page(), given: st.line ?? [], at: st.at, checked: st.checked === true, take: st.take, time });
       material = `<div class="written101">${time ? countHTML(metered(Q)) : ''}${drawn}</div>`;
       // A key that was wrong is marked under its note, and the keys show nothing: a line can use one key twice.
-      stage = `<div class="kbwrap" id="kb">${keyboard({ w: 348, h: keysHigh(), gap: 3, r: 7, labels: false, focus: !st.checked, label: 'Keyboard' })}</div>`;
+      stage = `<div class="kbwrap" id="kb">${keyboard({ w: 348, h: keysHigh(Q.score.bars.length > 2 ? 2 : 1), gap: 3, r: 7, labels: false, focus: !st.checked, label: 'Keyboard' })}</div>`;
     } else if (Q.form === 'written') {
       material = `<div class="written101">${lineHTML(Q.score, { ...page(), given: [], checked: st.checked === true, named: true })}</div>`;
       stage = tiles(Q);

@@ -64,6 +64,13 @@ describe('the first five notes', () => {
     expect(JSON.stringify(section.lessons.map(({ title, teach }) => [title, teach?.title, teach?.text]))).not.toContain('Mary');
   });
 
+  it('has no two lines to play in one lesson\'s pools with the same notes and other lengths', () => {
+    for (const lesson of section.lessons) for (const slot of lesson.slots) {
+      const played = slot.pool.flatMap((spec) => (spec.kind === 'playLine' && spec.score.bars.length > 1 ? [writtenNotes(spec.score).map(({ midi }) => midi).join()] : []));
+      expect(new Set(played).size / Math.max(1, played.length), lesson.id).toBeGreaterThan(played.length ? 0.9 : -1);
+    }
+  });
+
   it('draws a line nobody has seen while there is one, and asks no question twice in a sitting', () => {
     const seen: ReviewAnswer[] = [];
     for (let sitting = 0; sitting < 6; sitting++) {

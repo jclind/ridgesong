@@ -100,7 +100,7 @@ interface View {
 function cardSays(up: NextUp, course: CourseSpec): string {
   if (up.waitingFor === null) return `Lesson ${up.number} of ${up.section.lessons.length}${up.lesson?.review ? ', review' : ''}`;
   // With no section on the way, the last one is where the course ends, and there is review each day.
-  return course.planned.length === 0 ? `All ${course.sections.length} sections done` : `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
+  return course.planned.length === 0 ? (course.sections.length === 1 ? 'Section 1 done' : `All ${course.sections.length} sections done`) : `Until section ${course.sections.indexOf(up.section) + 2} is ready`;
 }
 
 /** How many colors of sky along each course's range starts from the one before it, so two courses open at once don't look alike. */

@@ -32,7 +32,7 @@ function spaceFor(score: Score, { width, tall }: Page): number {
   const count = writtenNotes(score).length;
   if (count === 1) return tall < 620 ? 12 : tall >= 740 ? 19 : 15;
   const long = score.bars.length > 2;
-  const most = long ? (tall < 620 ? 8 : tall < 720 ? 9.5 : 11.5) : tall < 620 ? 10.5 : 13;
+  const most = long ? (tall < 620 ? 7 : tall < 720 ? 9.5 : 11.5) : tall < 620 ? 10.5 : 13;
   const least = long ? most : 9.5;
   for (let space = most; space >= least; space -= 0.5) if (rowsOf(score, width, space) <= Math.ceil(score.bars.length / 2)) return space;
   return most;

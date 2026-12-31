@@ -86,7 +86,16 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
 
 const POOL = 60;
 const RANGE = { key: 'C', low: 'C4', high: 'G4' } as const;
-const lines = (name: string, rules: Omit<LineRules, 'key' | 'low' | 'high'>, count = POOL): readonly Score[] => writeLines({ ...RANGE, ...rules }, count, `reading:1:${name}`, [TUNE]);
+type Rules = Omit<LineRules, 'key' | 'low' | 'high'>;
+const write = (name: string, rules: Rules, count: number): readonly Score[] => writeLines({ ...RANGE, ...rules }, count, `reading:1:${name}`, [TUNE]);
+/** Lines to play, no two with the same notes: the keys are what is checked, so the same notes with other lengths would be one question asked twice. */
+function lines(name: string, rules: Rules): readonly Score[] {
+  const seen = new Set<string>();
+  return write(name, rules, POOL * 4).filter((score) => {
+    const key = writtenNotes(score).map(({ midi }) => midi).join();
+    return !seen.has(key) && Boolean(seen.add(key));
+  }).slice(0, POOL);
+}
 /** Two lines of each rhythm, where there are two. One bar has six rhythms and two have thirty-six, and in a plain pool the ones with the most notes come most, since they can be drawn the most ways. */
 function evenly(scores: readonly Score[]): readonly Score[] {
   const seen = new Map<string, number>();
@@ -120,8 +129,8 @@ const SKIP_4 = play(lines('skip-4', { meter: 'free', bars: 1, count: 4, lengths:
 const SKIP_BAR = play(lines('skip-bar', { meter: '4-4', bars: 1, lengths: ['q'], moves: [0, 1, 2], needs: [2] }));
 const LONG = { lengths: ['q', 'h', 'w'], needsLengths: ['q', 'h'] } as const;
 const RHYTHM = { lengths: ['q', 'h', 'w'], moves: [0, 1], endsShort: true } as const;
-const BEATS_1 = rhythm(evenly(lines('beats-1', { meter: '4-4', bars: 1, ...RHYTHM }, 200)));
-const BEATS_2 = rhythm(evenly(lines('beats-2', { meter: '4-4', bars: 2, ...RHYTHM }, 400)));
+const BEATS_1 = rhythm(evenly(write('beats-1', { meter: '4-4', bars: 1, ...RHYTHM }, 200)));
+const BEATS_2 = rhythm(evenly(write('beats-2', { meter: '4-4', bars: 2, ...RHYTHM }, 400)));
 const BOTH_1 = play(lines('both-1', { meter: '4-4', bars: 1, lengths: ['q', 'h'], needsLengths: ['q', 'h'], moves: [0, 1, 2], needs: [1] }));
 const BOTH_STEP = lines('both-step', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1], needs: [1] });
 const BOTH_SKIP = lines('both-skip', { meter: '4-4', bars: 2, ...LONG, moves: [0, 1, 2], needs: [1, 2] });
@@ -233,7 +242,7 @@ export const SECTION_1: SectionSpec = {
   // Eight of its thirteen notes, so the hill has a shape: down to home, up, and down again.
   ridge: [0, 1, 2, 3, 4, 8, 10, 12],
   card: {
-    words: 'Mary had a little lamb, its fleece was white as snow',
+    words: 'Its fleece was white as snow',
     beat: 0.5,
     chords: [{ beat: 0, notes: [48, 52, 55, 60] }, { beat: 4, notes: [48, 52, 55, 60] }, { beat: 8, notes: [43, 50, 55, 59] }, { beat: 12, notes: [48, 52, 55, 60] }],
     asks: 'What tune did you just read?',
