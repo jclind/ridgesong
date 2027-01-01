@@ -102,6 +102,8 @@ const DOUBLE_TAP = 450;
 const BETWEEN = 0.9;
 /** Seconds from a chord to the one it lands on. */
 const LANDS_AFTER = 0.85;
+/** Seconds a chord that lands is heard before Check opens, since Check damps the piano. */
+const LANDED = 0.5;
 /** How long a question's second key takes to slide over. The stylesheet's `tab76` takes as long. */
 const TAB_SLIDE = 0.55;
 const STRUM_AFTER = 380;
@@ -179,6 +181,8 @@ interface State {
   /** A heard change: the number at each place, given or picked, and the place the next tile fills. */
   slots?: (string | null)[];
   at?: number;
+  /** A change that lands has been heard to, so Check may open. */
+  landed?: boolean;
   /** The chords that set its key have played before it once. */
   keyed?: boolean;
 }
@@ -785,6 +789,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   /** The keys of a step that are down before the learner plays one. */
   const givenKeys = (Q: Ask, step: number): number[] => (Q.form === 'keys' ? [...(Q.steps[step]?.given ?? [])] : []);
   const lastStep = (Q: KeysAsk) => st.step === Q.steps.length - 1;
+  /** True at the last chord of a change that lands. Check waits there until the landing has been heard. */
+  const landing = (Q: KeysAsk) => Q.lands === true && lastStep(Q);
+  /** Opens Check after a landing, or after one that was cut short by the sheet the X brings up. */
+  function landed(Q: KeysAsk) {
+    if (!landing(Q) || st.checked || st.picked.length !== stepOf(Q).want.length) return;
+    st.landed = true;
+    find('.go12 #go')?.removeAttribute('disabled');
+  }
 
   // What the sheet says: one line. A wrong answer starts it with the answer. In a test that is all it says, and a right one says nothing.
   function why(Q: Ask): string {
@@ -896,7 +908,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The hint goes with Check, and leaves its room behind so the keys stay where they are.
     if (Q.hint !== undefined) stage = `<p class="sub hint12">${st.checked ? '' : esc(Q.hint)}</p>${stage}`;
 
-    const ready = keys ? st.picked.length === stepOf(Q).want.length : Q.form === 'change' ? slotsOf(Q).every((value) => value !== null) : Q.form === 'chart' ? chartOpen(Q).every((bar) => (st.slots?.[bar] ?? null) !== null) : st.a !== undefined;
+    const ready = keys ? st.picked.length === stepOf(Q).want.length && (!landing(Q) || st.landed === true) : Q.form === 'change' ? slotsOf(Q).every((value) => value !== null) : Q.form === 'chart' ? chartOpen(Q).every((bar) => (st.slots?.[bar] ?? null) !== null) : st.a !== undefined;
     // The Check button answers a right chord of a change itself, and the next chord's button starts as the last one ended.
     const won = look.win !== 'none' && st.checked === true && st.ok === true && midStep;
     const from = look.win !== 'none' && st.grow === true;
@@ -1192,6 +1204,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     endSlide(el);
     // The sheet stops what plays. A question closed before it was heard is heard after it.
     const asking = onQuestion && !st.checked;
+    const open = entry();
+    if (asking && open.ask.form === 'keys') landed(open.ask);
     const unheard = asking && clock.elapsed() - askedAt < HEARD * 1000;
     if (playing) {
       quiet();
@@ -1296,7 +1310,10 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // One key answers a find question, so a new tap moves the pick. A chord's keys toggle.
     st.picked = need === 1 ? [m] : st.picked.includes(m) ? st.picked.filter((x) => x !== m) : had < need ? [...st.picked, m] : st.picked;
     // A tap that changes the chord cancels its pending playback. A fourth key doesn't.
-    if (st.picked !== before) stopStrum();
+    if (st.picked !== before) {
+      stopStrum();
+      st.landed = false;
+    }
     // The key that completes a chord is followed by the chord, whole, so you hear what you built.
     if (need > 1 && st.picked.length === need && had < need) {
       const ms = ascending(st.picked);
@@ -1305,11 +1322,14 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         haptics.play('chord');
       };
       // The last chord of a change that lands is heard after the one before it, so the landing is heard and not only the chord.
-      const before = Q.lands && lastStep(Q) ? Q.steps[st.step - 1]?.want : undefined;
+      const prior = landing(Q) ? Q.steps[st.step - 1]?.want : undefined;
       strum = clock.after(STRUM_AFTER, () => {
-        if (!before) return whole();
-        chord(before, 0, LANDS_AFTER, 0.15);
-        strum = clock.after(LANDS_AFTER * 1000, whole);
+        if (!prior) return whole();
+        chord(prior, 0, LANDS_AFTER, 0.15);
+        strum = clock.after(LANDS_AFTER * 1000, () => {
+          whole();
+          strum = clock.after(LANDED * 1000, () => landed(Q));
+        });
       });
     }
     question();

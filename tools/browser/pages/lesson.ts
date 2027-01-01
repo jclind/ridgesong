@@ -139,9 +139,14 @@ window.proveLesson = async () => {
       ask.steps.forEach((step, index) => {
         const wrong = wrongAt === index;
         for (const m of wrong ? wrongKeys(step.want, left(step).length) : left(step)) tap(`#kb g[data-m="${m}"]`);
-        clock.advance(400);
-        tap('#go');
         const last = index === ask.steps.length - 1;
+        clock.advance(400);
+        if (ask.lands && last) {
+          // Check waits for the landing to be heard.
+          if (!find('.go12 #go:disabled')) wrongs.push('Check opened before the change landed');
+          clock.advance(1500);
+        }
+        tap('#go');
         if (!wrong && !last) {
           // A right chord in the middle of a change moves on by itself.
           clock.advance(1000);

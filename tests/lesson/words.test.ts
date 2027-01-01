@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { THEORY } from '../../src/courses';
 import { SECTION_1 } from '../../src/courses/theory';
-import { buildLesson, buildTest, checkAnswer, createQuestion, questionById, reviewKey } from '../../src/engine';
+import { buildLesson, buildTest, checkAnswer, createQuestion, questionById, reviewKey, sectionProblems } from '../../src/engine';
 import type { LessonSpec, ReviewAnswer } from '../../src/engine';
 import { askFor } from '../../src/lesson/asks';
 import { openSitting } from '../../src/lesson/sitting';
@@ -25,6 +25,10 @@ describe('a new chord heard after the 1', () => {
     expect(ask(question.id)).toMatchObject({ form: 'feel', shown: ['1', null], choices: [{ value: 'finished', name: 'Finished' }, { value: 'moving', name: 'Wants to move' }] });
     const words = ask(question.id);
     expect(`${words.text} ${words.form === 'feel' ? words.right : ''}`).not.toMatch(/5|G/);
+  });
+
+  it('has no wrong answer among its tiles', () => {
+    expect(['finished', 'moving', 'sad', '5'].map((given) => checkAnswer(question, given))).toEqual([true, true, false, false]);
   });
 
   it('is never the 1 itself, and is in a major key', () => {
@@ -48,6 +52,11 @@ describe('a chord that is begun', () => {
   it('is apart from the chord built alone, so the help in one counts for nothing in the other', () => {
     expect(reviewKey('v1:spellChord:C:5:begun')).not.toBe(reviewKey('v1:spellChord:C:5'));
     expect(questionById('v1:spellChord:C:5:other')).toBeNull();
+  });
+
+  it('can be in no checkpoint, which the course check says', () => {
+    const lessons = SECTION_1.lessons.map((lesson) => (lesson.kind === 'checkpoint' ? { ...lesson, slots: lesson.slots.map((slot, at) => (at === 1 ? { pool: [{ kind: 'spellChord', key: 'C', chord: '5', presentation: 'begun' } as const] } : slot)) } : lesson));
+    expect(sectionProblems({ ...SECTION_1, lessons }).join()).toMatch(/is a checkpoint and asks v1:spellChord:C:5:begun, which only teaches/);
   });
 });
 

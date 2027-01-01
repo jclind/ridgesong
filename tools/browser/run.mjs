@@ -898,14 +898,14 @@ try {
   {
     await a.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 548, deviceScaleFactor: 1, mobile: true });
     await a.goto('about:blank');
-    await a.goto(`${site.url}/check/index.html?seed=played-before`);
+    await a.goto(`${site.url}/check/index.html?seed=lesson-3-next`);
     const has = (selector) => a.evaluate('return Boolean(document.querySelector(args))', selector);
     const press = (selector) => a.evaluate('document.querySelector(args).click()', selector);
-    await until(() => has('#start'), 'home before lesson 2');
+    await until(() => has('#start'), 'home before lesson 3');
     // Home ignores a tap on Start this soon after it appears.
     await sleep(700);
     await press('#start');
-    await until(() => has('.newidea'), 'the teaching card of the 1 chord');
+    await until(() => has('.newidea'), 'the teaching card of the 4 chord');
     await press('#go');
     await until(() => has('.kbwrap.shown'), 'the chord shown');
     const fit = await a.evaluate('return { page: document.documentElement.scrollHeight, window: innerHeight, check: Math.round(document.querySelector(".go12 .pill").getBoundingClientRect().bottom) };');

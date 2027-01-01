@@ -671,8 +671,10 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
     case 'fillChange':
     case 'readChart':
     case 'findHomeChord':
-    case 'feelChord':
       return typeof given === 'string' && given === question.answer;
+    // Either way a new chord can sound stands.
+    case 'feelChord':
+      return typeof given === 'string' && (question.feelings as readonly string[]).includes(given);
     case 'pickChange':
     case 'moveChart':
       return Array.isArray(given) && given.length === question.answer.length && question.answer.every((want, index) => given[index] === want);
@@ -714,9 +716,9 @@ export function isGuided(question: Question): boolean {
 
 /**
  * False for a question that teaches and is never held against the learner. Which ending sounds
- * like home, and how a new chord sounds, are calls the ear makes, so no checkpoint and no
- * mastery test asks either.
+ * like home, and how a new chord sounds, are calls the ear makes, and a chord that is begun
+ * shows its first note, so no checkpoint and no mastery test asks any of them.
  */
 export function isTested(question: Question): boolean {
-  return question.kind !== 'findHomeChord' && question.kind !== 'feelChord';
+  return question.kind !== 'findHomeChord' && question.kind !== 'feelChord' && !(question.kind === 'spellChord' && question.presentation === 'begun');
 }
