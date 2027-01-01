@@ -12,6 +12,7 @@ final class ShellViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(RidgeAudioPlugin())
         bridge?.registerPluginInstance(RidgeRemindersPlugin())
         bridge?.registerPluginInstance(RidgeApplePlugin())
+        bridge?.registerPluginInstance(RidgePianoPlugin())
     }
 
     // An iPad runs an iPhone's app in a window, and since iPadOS 26 draws the window's three dots over its

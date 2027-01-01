@@ -13,6 +13,8 @@ import { STAND_IN_STATES, resetStandIn, standInServer } from './account';
 import type { StandInSetup } from './account';
 import { createDevTools } from './hook';
 
+export { previewPiano } from './piano';
+
 /**
  * Each link: its words, and the saved progress it sets up. One that `arrives` opens home as
  * the last lesson leaves it, playing what it did. One that `opens` a place opens that one

@@ -16,7 +16,7 @@
  *
  * The screen holds no lesson content. It is handed asks, and it says what happened.
  */
-import type { Cancel, Clock, Haptics, LiveRegion, Sound } from '../core/controller';
+import type { Cancel, Clock, Haptics, LiveRegion, Piano, Sound } from '../core/controller';
 import type { Given } from '../core/events';
 import { tryProgress } from '../core/storage';
 import { esc, round, stillness } from '../shell/parts';
@@ -27,7 +27,7 @@ import type { Ask, ChangeAsk, ChartAsk, FeelAsk, HomeAsk, KeysAsk, LessonLook, L
 import { lessonBar } from './bar';
 import { leaveSheet } from './leave';
 import type { LeaveSheet } from './leave';
-import { keyboard, letter, letters, mountKeyFeel } from './keys';
+import { inRange, keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
 import { openSitting } from './sitting';
 import type { Place } from './sitting';
@@ -89,6 +89,7 @@ export interface LessonCtx {
   readonly sound: Sound;
   readonly live: LiveRegion;
   readonly haptics: Haptics;
+  readonly piano?: Piano;
   readonly signal: AbortSignal;
 }
 
@@ -107,6 +108,8 @@ const LANDED = 0.5;
 /** How long a question's second key takes to slide over. The stylesheet's `tab76` takes as long. */
 const TAB_SLIDE = 0.55;
 const STRUM_AFTER = 380;
+/** How long after the last real key comes up an answer is checked, in ms, so a wrong one can be played again. */
+const LIFTED = 700;
 /** Seconds a question is on the screen before it's heard. The slide that brings it in is over by then. */
 const HEARD = 0.7;
 /** The hue of each key's color. Yellow and red are left out, since they say right and wrong. */
@@ -271,7 +274,27 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   // The screen is drawn again on every pick, so one listener on `el` routes each tap by what is under it.
   el.addEventListener('click', (event) => onClick(event), { signal: ctx.signal });
   el.addEventListener('keydown', (event) => onKeydown(event), { signal: ctx.signal });
-  let handlers: { click: (event: MouseEvent, target: Element) => void } = { click: () => {} };
+  let handlers: { click: (event: MouseEvent, target: Element) => void; played?: (m: number, held: readonly number[]) => void; lifted?: () => void } = { click: () => {} };
+  // A real piano answers the same questions. Its pedal is the button, so both hands can stay on the keys.
+  let checking: Cancel | undefined;
+  const pressGo = () => {
+    const button = find<HTMLButtonElement>('#go');
+    if (button && !button.disabled && !leaving) button.click();
+  };
+  ctx.piano?.listen({
+    down: (midi, held) => {
+      checking?.();
+      if (!leaving) handlers.played?.(midi, held);
+    },
+    lifted: () => {
+      checking?.();
+      if (!leaving) handlers.lifted?.();
+    },
+    pedal: () => {
+      checking?.();
+      pressGo();
+    },
+  }, ctx.signal);
   function onClick(event: MouseEvent) {
     if (event.target instanceof Element && !event.target.closest('.leaving')) handlers.click(event, event.target);
   }
@@ -1292,12 +1315,46 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         }
         if (target.closest('#go')) return go(Q, event, midStep);
       },
+      played: (midi, held) => {
+        if (Q.form !== 'keys') return;
+        if (ctx.piano?.sounds) note(midi);
+        if (keysOpen) play(Q, onScreen(Q, midi), held.map((key) => onScreen(Q, key)));
+        else if (fixing) fix(Q, onScreen(Q, midi), true);
+      },
+      // The hands came off a whole answer, so it is checked, unless a key goes down first.
+      lifted: () => {
+        if (keysOpen && !over && st.picked.length === (Q.form === 'keys' ? stepOf(Q).want.length : -1)) checking = clock.after(LIFTED, pressGo);
+      },
     };
     if (fixing) {
       const first = find(`#kb g[data-m="${stepOf(Q).want[0]}"]`);
       const active = doc.activeElement;
       if (first && !(active instanceof Element && active.id === 'hear')) first.focus({ preventScroll: true });
     } else if (st.checked && !midStep) find('#go')?.focus({ preventScroll: true });
+  }
+
+  /** Where a real key shows on the screen's piano: on the answer's own key of that letter, whatever octave was played, or else the nearest there is. */
+  const onScreen = (Q: KeysAsk, midi: number): number => stepOf(Q).want.find((want) => pc(want) === pc(midi)) ?? inRange(60 + pc(midi));
+
+  /** More real keys went down at once than the answer has, so lifting them checks nothing. */
+  let over = false;
+
+  /**
+   * A real key went down. Keys held together are the answer, whatever was there before. A key
+   * struck alone adds to the answer, so a chord can be played note by note, or starts a whole one over.
+   */
+  function play(Q: KeysAsk, m: number, held: readonly number[]) {
+    const { want, given = [] } = stepOf(Q);
+    const need = want.length;
+    const together = [...new Set([...given, ...held])];
+    over = together.length > need;
+    const next = held.length > 1 ? together.slice(0, need) : st.picked.length >= need ? [...new Set([...given, m])] : [...new Set([...st.picked, m])];
+    if (next.length === st.picked.length && next.every((x) => st.picked.includes(x))) return;
+    stopStrum();
+    st.picked = next;
+    // The learner's own piano has just played it, so nothing is played back and a landing has been heard.
+    st.landed = next.length === need;
+    question();
   }
 
   function pick(Q: KeysAsk, m: number) {
@@ -1336,8 +1393,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   }
 
   // Fixing a wrong chord: each marked key lights as it's played. Other keys only sound.
-  function fix(Q: KeysAsk, m: number) {
-    note(m);
+  function fix(Q: KeysAsk, m: number, real = false) {
+    if (!real) note(m);
     const step = stepOf(Q);
     const want = step.want;
     const fixpick = st.fixpick ?? (st.fixpick = []);

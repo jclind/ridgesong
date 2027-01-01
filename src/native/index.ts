@@ -1,13 +1,14 @@
 /**
  * What the iOS app adds to the page: saved progress mirrored to the app's own files,
- * haptics played on Core Haptics, a sound player of the app's own, the daily reminder, and
- * the system's Sign in with Apple sheet. The entry loads this only inside the app, so the
- * site never downloads it. The five plugins are Swift in `ios/App/App`.
+ * haptics played on Core Haptics, a sound player of the app's own, the daily reminder,
+ * the system's Sign in with Apple sheet, and a piano plugged into the phone. The entry loads this only inside the app, so the
+ * site never downloads it. The six plugins are Swift in `ios/App/App`.
  */
 import { registerPlugin } from '@capacitor/core';
 import type { AppleProof } from '../account/apple-app';
 import { AccountError } from '../core/account';
-import type { Haptics, HapticTiming } from '../core/controller';
+import type { Haptics, HapticTiming, Piano } from '../core/controller';
+import { createPiano, readMidi } from '../piano';
 import type { AppFiles } from '../store';
 import { partsFor } from './haptics';
 import type { HapticPart } from './haptics';
@@ -88,6 +89,28 @@ export async function appleSheet(): Promise<AppleProof> {
   const { identityToken, nonce, authorizationCode } = got;
   if (typeof identityToken !== 'string' || identityToken === '' || typeof nonce !== 'string' || nonce === '' || typeof authorizationCode !== 'string' || authorizationCode === '') throw new AccountError('failed');
   return { identityToken, nonce, authorizationCode };
+}
+
+interface RidgePianoPlugin {
+  start(): Promise<{ names: string[] }>;
+  addListener(event: 'message', listener: (message: { bytes: number[] }) => void): Promise<unknown>;
+  addListener(event: 'found', listener: (found: { names: string[] }) => void): Promise<unknown>;
+}
+
+const RidgePiano = registerPlugin<RidgePianoPlugin>('RidgePiano');
+
+/** A piano plugged into the phone, through the RidgePiano plugin. Until a learner can say otherwise, it is taken to make its own sound. */
+export function appPiano(): Piano {
+  const input = createPiano(false);
+  void (async () => {
+    await RidgePiano.addListener('message', ({ bytes }) => {
+      const message = readMidi(bytes);
+      if (message) input.hear(message);
+    });
+    await RidgePiano.addListener('found', () => input.forget());
+    await RidgePiano.start();
+  })().catch(() => {});
+  return input.piano;
 }
 
 /** The app's files, through the RidgeStore plugin. */

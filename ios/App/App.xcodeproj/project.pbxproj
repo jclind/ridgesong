@@ -21,6 +21,7 @@
 		A1D0E5010000000000000007 /* RidgeReminders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0E5010000000000000008 /* RidgeReminders.swift */; };
 		A1D0E5010000000000000001 /* RidgeHaptics.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0E5010000000000000002 /* RidgeHaptics.swift */; };
 		A1D0E5010000000000000009 /* RidgeApple.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0E501000000000000000A /* RidgeApple.swift */; };
+		A1D0E50100000000000000A1 /* RidgePiano.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D0E50100000000000000A2 /* RidgePiano.swift */; };
 		A1D0E501000000000000000C /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A1D0E501000000000000000D /* PrivacyInfo.xcprivacy */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
@@ -41,6 +42,7 @@
 		A1D0E5010000000000000008 /* RidgeReminders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidgeReminders.swift; sourceTree = "<group>"; };
 		A1D0E5010000000000000002 /* RidgeHaptics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidgeHaptics.swift; sourceTree = "<group>"; };
 		A1D0E501000000000000000A /* RidgeApple.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidgeApple.swift; sourceTree = "<group>"; };
+		A1D0E50100000000000000A2 /* RidgePiano.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RidgePiano.swift; sourceTree = "<group>"; };
 		A1D0E501000000000000000B /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		A1D0E501000000000000000D /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		A1D0E501000000000000000E /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
@@ -84,6 +86,7 @@
 				A1D0E5010000000000000008 /* RidgeReminders.swift */,
 				A1D0E5010000000000000002 /* RidgeHaptics.swift */,
 				A1D0E501000000000000000A /* RidgeApple.swift */,
+				A1D0E50100000000000000A2 /* RidgePiano.swift */,
 				A1D0E501000000000000000B /* App.entitlements */,
 				A1D0E501000000000000000D /* PrivacyInfo.xcprivacy */,
 				A1D0E501000000000000000E /* Signing.xcconfig */,
@@ -189,6 +192,7 @@
 				A1D0E5010000000000000007 /* RidgeReminders.swift in Sources */,
 				A1D0E5010000000000000001 /* RidgeHaptics.swift in Sources */,
 				A1D0E5010000000000000009 /* RidgeApple.swift in Sources */,
+				A1D0E50100000000000000A1 /* RidgePiano.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

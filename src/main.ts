@@ -11,7 +11,7 @@ import type { FirebaseConfig } from './account/config';
 import type { Server } from './account/server';
 import { webAccount } from './account/web';
 import { BUILD } from './build';
-import type { Haptics, Reminders } from './core/controller';
+import type { Haptics, Piano, Reminders } from './core/controller';
 import { createHandoff } from './core/handoff';
 import type { Store } from './core/storage';
 import { webCopy } from './core/web';
@@ -62,6 +62,9 @@ let haptics: Haptics | undefined = native?.appHaptics(() => engine.latency());
 const intro = (await introCode)?.startIntro({ doc: document, clock, ...(haptics ? { haptics } : {}) });
 let now: (() => number) | undefined;
 let reminders: Reminders | undefined;
+/** A real piano to answer on. A prototype: the app listens always, and a preview and a check build where the address asks. */
+let piano: Piano | undefined;
+if (native) piano = native.appPiano();
 let started: ((shell: Shell, store: Store) => void) | undefined;
 // Accounts and sync. A build has them when it has a server's side to load, and a learner who never signs in loads none of it.
 // A build with a Firebase config in its environment has them, with Sign in with Apple as the one way in: the system's sheet in
@@ -102,12 +105,13 @@ const said = createHandoff<string>();
 // It also links ways into home, the streak page, the checkpoint, section 2, and the mastery test, each of which replaces the preview's saved
 // progress. Netlify builds a preview with `--mode preview`, and no other build holds them.
 if (import.meta.env.MODE === 'preview' && onPreview) {
-  const { applyTry, previewReminders, previewServer, tryLinks } = await import('./dev/preview');
+  const { applyTry, previewPiano, previewReminders, previewServer, tryLinks } = await import('./dev/preview');
   // The stand-in, or Sign in with Apple itself once a link asks for it in a preview built with a Firebase config.
   server = previewServer(window, server);
   const ended = await applyTry(window, course);
   if (ended) finished.leave(ended);
   reminders = previewReminders(window) ?? undefined;
+  piano = previewPiano(window) ?? undefined;
   checks.push(...tryLinks(firebase !== null));
 }
 // A preview's build opened at any other address, as by a deploy's own permanent link, has no accounts, as before: its real side is reached only from the link that asks.
@@ -152,6 +156,7 @@ if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview')
   // A dev build never signs in for real, whatever config its environment holds: it makes up progress, and the checks run it.
   server = devServer(window, () => import('./account/emulator')) ?? undefined;
   haptics = loggedHaptics(window);
+  piano = (await import('./dev/piano')).previewPiano(window) ?? undefined;
   installSoundDev(window, engine, pianoReady);
   started = (shell, store) => installFinish(window, store, course.id, finished, shell.nav);
   const dev = await installDev(window, course);
@@ -177,6 +182,7 @@ const shell = startShell({
   clock,
   screens,
   ...(haptics ? { haptics } : {}),
+  ...(piano ? { piano } : {}),
   ...(reminders ? { reminders } : {}),
   ...(account ? { account } : {}),
 });
