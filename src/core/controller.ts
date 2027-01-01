@@ -65,6 +65,8 @@ export interface NoteOptions {
   readonly level?: number;
   /** `fade`, the one a note gets unless it asks, is the release picked for lessons and for keys the learner taps: let go three tenths of the way through, then a slow fall. `ring` holds the key for most of the length, for a tune played on a card. */
   readonly shape?: 'ring' | 'fade' | NoteRelease;
+  /** For a key struck on a real piano: starts past the quiet at the front of the sample, so it sounds sooner. */
+  readonly struck?: boolean;
   /** An audio clock time to count `when` from, so a passage scheduled note by note keeps one clock. */
   readonly from?: number;
 }
@@ -175,6 +177,24 @@ export interface Haptics {
   stop(): void;
 }
 
+/** What a screen does with a real piano's keys. Notes are MIDI numbers, anywhere on the instrument. */
+export interface PianoListener {
+  /** A key went down. `held` is every key down now, in the order they were struck. */
+  down(midi: number, held: readonly number[]): void;
+  /** The last key held came up. */
+  lifted(): void;
+  /** The sustain pedal went down. */
+  pedal(): void;
+}
+
+/** A real piano plugged into the device. */
+export interface Piano {
+  /** Whether the app plays each key. Off for an instrument that makes its own sound. */
+  readonly sounds: boolean;
+  /** Hears the piano until `signal` aborts. */
+  listen(listener: PianoListener, signal: AbortSignal): void;
+}
+
 /** `unavailable` is the answer on the web, where there are no reminders. */
 export type ReminderPermission = 'granted' | 'denied' | 'not-asked' | 'unavailable';
 
@@ -232,6 +252,8 @@ export interface Ctx<Here extends Route = Route, Any extends Route = Route> {
   readonly sound: Sound;
   readonly live: LiveRegion;
   readonly haptics: Haptics;
+  /** A real piano to answer on, where the build listens for one. */
+  readonly piano?: Piano;
   readonly reminders: Reminders;
   /** The learner's account, and how its sync stands. In a build with no accounts the state is `unavailable`. */
   readonly account: Account;

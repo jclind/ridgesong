@@ -23,12 +23,12 @@ export function sampleUrl(anchor: number): string | undefined {
   return FILES[`./piano/${sampleName(anchor)}.mp3`];
 }
 
-export function webSoundEnv(page: Window): SoundEnv {
+export function webSoundEnv(page: Window, latencyHint: AudioContextLatencyCategory | number = 'interactive'): SoundEnv {
   const view = page as AudioWindow;
   return {
     makeContext() {
       const Context = view.AudioContext ?? view.webkitAudioContext;
-      return Context ? new Context({ latencyHint: 'interactive' }) : null;
+      return Context ? new Context({ latencyHint }) : null;
     },
     now: () => page.performance.now(),
     later: (run, ms) => void page.setTimeout(run, ms),
@@ -92,8 +92,8 @@ export function sessionFor(page: Window): SessionType {
  * context that exists, and the engine hears when the page is hidden and shown. Returns the
  * engine and a function that unwires it.
  */
-export function startSound(page: Window): { engine: SoundEngine; stop: () => void } {
-  const engine = createSoundEngine(webSoundEnv(page), { session: sessionFor(page) });
+export function startSound(page: Window, latencyHint?: number): { engine: SoundEngine; stop: () => void } {
+  const engine = createSoundEngine(webSoundEnv(page, latencyHint), { session: sessionFor(page) });
   const doc = page.document;
   const down = () => engine.tapped();
   // iOS unlocks sound when the finger lifts, which is when a click arrives.

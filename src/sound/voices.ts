@@ -254,8 +254,11 @@ export const RING: Release = { release: 0.16, at: 0.8 };
 /** The release picked for lessons, for keys the learner taps, and for a stop's note: let go three tenths of the way through, then a slow fall. */
 export const FADE: Release = { release: 0.28, at: 0.3 };
 
+/** Seconds of near silence every sample opens with. The soonest any of them reaches a twentieth of its peak is 8 ms in. */
+const QUIET = 0.008;
+
 /** A piano note. Returns false when the sample has not loaded, and plays nothing. */
-export function piano(rig: Rig, m: number, t: number, dur = 1.4, amp = 0.22, shape: Release = RING): boolean {
+export function piano(rig: Rig, m: number, t: number, dur = 1.4, amp = 0.22, shape: Release = RING, struck = false): boolean {
   const c = rig.context;
   const a = nearestAnchor(m);
   const buffer = rig.sample(a);
@@ -269,12 +272,13 @@ export function piano(rig: Rig, m: number, t: number, dur = 1.4, amp = 0.22, sha
   g.gain.setValueAtTime(Math.min(1.2, amp * 3), t);
   g.gain.setTargetAtTime(0, t + dur * shape.at, shape.release);
   src.connect(g).connect(rig.out());
-  src.start(t);
+  if (struck) src.start(t, QUIET);
+  else src.start(t);
   src.stop(t + dur * shape.at + Math.max(1.2, shape.release * 8));
   return true;
 }
 
 /** A lesson note: the piano, or the synth until the piano has loaded. */
-export function tone(rig: Rig, m: number, t: number, dur?: number, amp?: number, shape: Release = RING): void {
-  if (!piano(rig, m, t, dur, amp, shape)) synth(rig, m, t, dur, amp);
+export function tone(rig: Rig, m: number, t: number, dur?: number, amp?: number, shape: Release = RING, struck = false): void {
+  if (!piano(rig, m, t, dur, amp, shape, struck)) synth(rig, m, t, dur, amp);
 }

@@ -8,7 +8,7 @@
  * still works is `store.record`, because dropping an answer is worse than saving it late.
  */
 import type { Account } from '../core/account';
-import type { Clock, Ctx, Dispose, Haptics, Mount, Navigation, Reminders, Route, Sound } from '../core/controller';
+import type { Clock, Ctx, Dispose, Haptics, Mount, Navigation, Piano, Reminders, Route, Sound } from '../core/controller';
 import type { Store } from '../core/storage';
 import { ProgressPausedError } from '../core/storage';
 import { screenClock } from './clock';
@@ -31,6 +31,7 @@ export interface HostDeps<Any extends Route> {
   readonly sound: () => Sound;
   readonly live: Live;
   readonly haptics: Haptics;
+  readonly piano?: Piano;
   readonly reminders: Reminders;
   readonly account: Account;
   /** Told when a screen throws from `mount` or `dispose`. The host carries on either way. */
@@ -96,6 +97,7 @@ export function createHost<Any extends Route>(deps: HostDeps<Any>): Host<Any> {
         sound: untilGone(sound, isGone),
         live: untilGone(deps.live, isGone),
         haptics: untilGone(deps.haptics, isGone),
+        ...(deps.piano ? { piano: deps.piano } : {}),
         reminders: deps.reminders,
         account: deps.account,
         signal: abort.signal,

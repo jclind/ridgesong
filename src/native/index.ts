@@ -1,13 +1,14 @@
 /**
  * What the iOS app adds to the page: saved progress mirrored to the app's own files,
- * haptics played on Core Haptics, a sound player of the app's own, the daily reminder, and
- * the system's Sign in with Apple sheet. The entry loads this only inside the app, so the
- * site never downloads it. The five plugins are Swift in `ios/App/App`.
+ * haptics played on Core Haptics, a sound player of the app's own, the daily reminder,
+ * the system's Sign in with Apple sheet, and a piano plugged into the phone. The entry loads this only inside the app, so the
+ * site never downloads it. The six plugins are Swift in `ios/App/App`.
  */
 import { registerPlugin } from '@capacitor/core';
 import type { AppleProof } from '../account/apple-app';
 import { AccountError } from '../core/account';
-import type { Haptics, HapticTiming } from '../core/controller';
+import type { Haptics, HapticTiming, Piano } from '../core/controller';
+import { createPiano, readMidi } from '../piano';
 import type { AppFiles } from '../store';
 import { partsFor } from './haptics';
 import type { HapticPart } from './haptics';
@@ -88,6 +89,59 @@ export async function appleSheet(): Promise<AppleProof> {
   const { identityToken, nonce, authorizationCode } = got;
   if (typeof identityToken !== 'string' || identityToken === '' || typeof nonce !== 'string' || nonce === '' || typeof authorizationCode !== 'string' || authorizationCode === '') throw new AccountError('failed');
   return { identityToken, nonce, authorizationCode };
+}
+
+interface RidgePianoPlugin {
+  start(): Promise<{ names: string[] }>;
+  addListener(event: 'message', listener: (message: { bytes: number[] }) => void): Promise<unknown>;
+  addListener(event: 'found', listener: (found: { names: string[] }) => void): Promise<unknown>;
+}
+
+const RidgePiano = registerPlugin<RidgePianoPlugin>('RidgePiano');
+
+/**
+ * A piano plugged into the phone, through the RidgePiano plugin. The app plays its keys, for a keyboard with no
+ * sound. `label` is the test app's: a line at the top that names what was found, and turns that sound off with a tap.
+ */
+export function appPiano(label: HTMLButtonElement | null = null): Piano {
+  const input = createPiano(true);
+  let says = 'Looking for a piano';
+  let found = false;
+  const draw = () => {
+    if (label) label.textContent = found ? `${says}, app sound ${input.piano.sounds ? 'on' : 'off'}` : says;
+  };
+  const saw = (names: readonly string[]) => {
+    input.forget();
+    found = names.length > 0;
+    says = found ? names.join(', ') : 'No piano found';
+    draw();
+  };
+  label?.addEventListener('click', () => {
+    input.setSounds(!input.piano.sounds);
+    draw();
+  });
+  draw();
+  void (async () => {
+    await RidgePiano.addListener('message', ({ bytes }) => {
+      const message = readMidi(bytes);
+      if (message) input.hear(message);
+    });
+    await RidgePiano.addListener('found', ({ names }) => saw(names));
+    saw((await RidgePiano.start()).names);
+  })().catch(() => {
+    says = "The app can't listen for a piano";
+    draw();
+  });
+  return input.piano;
+}
+
+/** The test app's line, over everything, in the gap between the phone's clock and the page. */
+export function pianoLabel(doc: Document): HTMLButtonElement {
+  const label = doc.createElement('button');
+  label.type = 'button';
+  label.style.cssText = 'position:fixed;z-index:20;left:50%;top:env(safe-area-inset-top);transform:translateX(-50%);max-width:calc(100vw - 32px);height:20px;padding:0 10px;border-radius:10px;background:var(--ink);color:var(--paper);font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  doc.body.append(label);
+  return label;
 }
 
 /** The app's files, through the RidgeStore plugin. */

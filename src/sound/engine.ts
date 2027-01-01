@@ -476,7 +476,7 @@ export function createSoundEngine(env: SoundEnv, options: SoundOptions = {}): So
         }, HUSH_MS);
       },
       latency: () => Math.min(MAX_LATENCY, Math.max(0, Number(ctx?.outputLatency) || 0)),
-      note: (midi, options = {}) => play((rig, now) => tone(rig, midi, (options.from ?? now) + (options.when ?? 0), options.length, options.level, shapeOf(options.shape))),
+      note: (midi, options = {}) => play((rig, now) => tone(rig, midi, (options.from ?? now) + (options.when ?? 0), options.length, options.level, shapeOf(options.shape), options.struck)),
       cues,
     };
     return { sound, play };
