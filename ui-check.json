@@ -55,7 +55,13 @@
     { "name": "offer-one-lesson", "path": "/?seed=played-before&account=out#/", "wait": "typeof window.ridgesongFinish === 'function' && !!document.querySelector('.tabs57')",
       "states": [{ "name": "page", "steps": [{ "eval": "window.ridgesongFinish('offer')" }, { "wait": "!!document.querySelector('#notnow')" }] }] },
     { "name": "after-lesson", "path": "/?seed=lesson-3-done&account=out#/", "wait": "typeof window.ridgesongFinish === 'function' && !!document.querySelector('.tabs57')",
-      "states": [{ "name": "stats", "steps": [{ "eval": "window.ridgesongFinish('stats', false)" }, { "wait": "!!document.querySelector('.go12.ready #keep')" }, { "wait": 2600 }] }] }
+      "states": [{ "name": "stats", "steps": [{ "eval": "window.ridgesongFinish('stats', false)" }, { "wait": "!!document.querySelector('.go12.ready #keep')" }, { "wait": 2600 }] }] },
+    { "name": "five-chord", "path": "/?seed=lesson-2-next#/lesson?section=three-chords&lesson=five-chord", "wait": "!!document.querySelector('.words91 .tile') && !document.querySelector('#again.playing') && performance.now() > 5000",
+      "states": [
+        { "name": "picked", "steps": [{ "click": ".words91 .tile:last-child" }] },
+        { "name": "noted", "steps": [{ "click": ".words91 .tile:last-child" }, { "click": "#go", "settle": 1200 }] },
+        { "name": "begun", "steps": [{ "click": ".words91 .tile:last-child" }, { "click": "#go", "settle": 1200 }, { "click": "#sheet #go", "settle": 1200 }, { "wait": "!!document.querySelector('.hint12')" }] }
+      ] }
   ],
   "ignore": [{ "check": "cut-off", "selector": "svg.mini > svg" }, { "check": "cut-off", "selector": "svg.peak69" }, { "check": "cut-off", "selector": "span.num95" }]
 }

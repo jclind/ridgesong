@@ -98,7 +98,7 @@ describe("the tune's saved answers", () => {
     const [section] = THEORY.sections;
     if (!section) throw new Error('no section');
     const lesson = buildLesson(section, section.lessons[1]?.id ?? '', answers, day(1), 'run');
-    expect(lesson.items).toHaveLength(10);
+    expect(lesson.items).toHaveLength(section.lessons[1]?.slots.length ?? 0);
   });
 
   it("don't count as the day's lesson, and neither does the visit", () => {

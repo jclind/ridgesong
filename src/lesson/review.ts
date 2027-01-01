@@ -62,8 +62,8 @@ export function reviewSaid(n: number): string {
 const KEYS = '<svg viewBox="0 0 18 18" aria-hidden="true"><rect x="1.75" y="3.75" width="14.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.6 9.5v4.5M11.4 9.5v4.5" stroke="currentColor" stroke-width="1.3"/><rect x="5" y="3.75" width="3.2" height="6" rx=".8" fill="currentColor"/><rect x="9.8" y="3.75" width="3.2" height="6" rx=".8" fill="currentColor"/></svg>';
 const EAR = '<svg viewBox="0 0 18 18" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.4 7.2a4.7 4.7 0 0 1 9.4 0c0 2.5-1.9 3.2-2.6 4.7-.6 1.3-.4 4.2-3 4.2-1.5 0-2.5-1-2.7-2.4"/><path d="M6.9 7.3a2.2 2.2 0 0 1 4.4 0c0 1.5-1.7 1.5-1.7 3"/></g></svg>';
 
-/** The questions answered by ear: a chord or a note heard, a heard change, a tune over its chords, and a phrase and its endings. */
-const BY_EAR: readonly string[] = ['listen', 'change', 'tune', 'home'] satisfies readonly Ask['form'][];
+/** The questions answered by ear: a chord or a note heard, a heard change, a tune over its chords, a phrase and its endings, and a new chord after the 1. */
+const BY_EAR: readonly string[] = ['listen', 'change', 'tune', 'home', 'feel'] satisfies readonly Ask['form'][];
 
 const round = (value: number) => Number(value.toFixed(4));
 

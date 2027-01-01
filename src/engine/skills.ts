@@ -27,6 +27,7 @@ export function skillOfQuestion(question: Question): Skill {
     case 'fillChange':
     case 'pickChange':
     case 'findHomeChord':
+    case 'feelChord':
       return 'hearChord';
     case 'spellChord':
     case 'followChange':

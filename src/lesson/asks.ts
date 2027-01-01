@@ -7,7 +7,7 @@ import type { CardTune } from '../cards/tune';
 import type { QuestionId } from '../core/question-id';
 import { chordByNumber } from '../engine/chords';
 import type { ChordNumber, Degree } from '../engine/chords';
-import type { CourseSpec, SectionSpec, TeachSpec } from '../engine/course';
+import type { CourseSpec, LessonSpec, LessonWords, SectionSpec, TeachSpec } from '../engine/course';
 import { changeWords, choiceName, keySlips, sheetWords } from '../engine/explain';
 import type { LessonItem } from '../engine/lesson';
 import { scale } from '../engine/keys';
@@ -36,6 +36,8 @@ export interface KeyStep {
   /** The step's key, when the question changes key partway. */
   readonly key?: string;
   /** The same chord or note in the section's other keys: the key as the screen says it, the keys to press, and the line that says so. A learner who was just in that key and plays it has read the wrong key. */
+  /** Keys that are down from the start and stay down, for a chord that is begun. */
+  readonly given?: readonly number[];
   readonly slips?: readonly { readonly key: string; readonly want: readonly number[]; readonly line: string }[];
   /** The sheet's line when the step was played right, and when it wasn't. */
   readonly right: string;
@@ -46,6 +48,8 @@ interface AskBase {
   /** The question's ID, or `null` for a sample question that is never saved. */
   readonly id: QuestionId | null;
   readonly text: string;
+  /** What it asks when a miss brings it back, where `text` leans on the question before it. Left out, `text` again. */
+  readonly again?: string;
   /** The key it's in, such as `G` or `A minor`, which a label says. */
   readonly key?: string;
   /** True when it comes back from an earlier lesson, which a label says. */
@@ -59,6 +63,8 @@ export interface KeysAsk extends AskBase {
   readonly steps: readonly KeyStep[];
   /** The line for a change with every chord right. A single step uses its own. */
   readonly done?: string;
+  /** True when the last chord, once its keys are down, sounds after the one before it. */
+  readonly lands?: boolean;
 }
 /** Keys are marked on a small keyboard, and the learner picks what they are. */
 export interface ShownAsk extends AskBase {
@@ -161,7 +167,18 @@ export interface HomeAsk extends AskBase {
   readonly right: string;
   readonly wrong: string;
 }
-export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk | ChartAsk | HomeAsk;
+/** The 1 and then a chord the learner hasn't met, and how the second one sounds. Either answer stands. */
+export interface FeelAsk extends AskBase {
+  readonly form: 'feel';
+  /** Each chord as it sounds, and the number shown for it. The new one has none yet. */
+  readonly chords: readonly (readonly number[])[];
+  readonly shown: readonly (string | null)[];
+  readonly choices: readonly Choice[];
+  readonly answer: string;
+  readonly right: string;
+  readonly wrong: string;
+}
+export type Ask = KeysAsk | ShownAsk | ListenAsk | TuneAsk | ChangeAsk | ChartAsk | HomeAsk | FeelAsk;
 
 /** What the Check button and a wrong chord do. The designs call these Press, Play it, and the ripple that repeats. */
 export interface LessonLook {
@@ -234,11 +251,29 @@ function askedTune(question: TuneChordQuestion, section: SectionSpec | undefined
   return { title: first.title, tune: inKey({ notes: first.notes.map(([midi, beats]) => [midi + OVER_CHORDS, beats] as const), beat: first.beat, chords: first.chords }, first.key, question.key) };
 }
 
+/** A question with a lesson's own words around it. */
+function worded(ask: Ask, words: LessonWords): Ask {
+  const { text, hint, right, lands } = words;
+  const around = { ...(text === undefined ? {} : { text, again: ask.text }), ...(hint === undefined ? {} : { hint }) };
+  if (ask.form !== 'keys') return { ...ask, ...around, ...(right === undefined ? {} : { right }) };
+  const [only] = ask.steps;
+  const line = right === undefined ? {} : ask.steps.length > 1 || !only ? { done: right } : { steps: [{ ...only, right }] };
+  return { ...ask, ...around, ...line, ...(lands ? { lands } : {}) };
+}
+
 /**
  * A lesson item as the screen shows it. A question about a tune needs the tune: `section`
  * when it is that section's own, and `course` for an earlier section's or the first visit's.
+ * `lesson` is the lesson that asks it, for the words it has of its own.
  */
-export function askFor(item: LessonItem, { section, course }: { readonly section?: SectionSpec; readonly course?: CourseSpec } = {}): Ask {
+export function askFor(item: LessonItem, { section, course, lesson }: { readonly section?: SectionSpec; readonly course?: CourseSpec; readonly lesson?: LessonSpec } = {}): Ask {
+  const ask = plainAsk(item, section, course);
+  // A question brought back from an earlier lesson is asked in the engine's words.
+  const words = item.review ? undefined : lesson?.words?.get(item.question.id);
+  return words ? worded(ask, words) : ask;
+}
+
+function plainAsk(item: LessonItem, section: SectionSpec | undefined, course: CourseSpec | undefined): Ask {
   const { question } = item;
   const words = sheetWords(question);
   const [first] = words;
@@ -254,8 +289,12 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
     case 'findHome':
     case 'findNote':
       return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: '', ...slips(0), ...first }] };
-    case 'spellChord':
-      return { ...base, form: 'keys', steps: [{ want: onKeyboard(question.answer), label: question.chord, ...slips(0), ...first }] };
+    case 'spellChord': {
+      const want = onKeyboard(question.answer);
+      // The root is the first of the chord's notes in stacking order.
+      const given = question.presentation === 'begun' ? { given: want.filter((midi) => pitchClass(midi) === question.answer[0]) } : {};
+      return { ...base, form: 'keys', steps: [{ want, label: question.chord, ...given, ...slips(0), ...first }] };
+    }
     case 'transposeChord':
       return {
         ...base, form: 'keys',
@@ -321,5 +360,7 @@ export function askFor(item: LessonItem, { section, course }: { readonly section
     case 'findHomeChord':
       // Each ending sounds as its tile's chord, whatever order the tiles were saved in.
       return { ...base, form: 'home', chords: question.chords, numbers: question.steps, endings: choices.map(({ value }) => question.ends[question.endings.indexOf(value as ChordNumber)] ?? []), choices, answer: question.answer, ...first };
+    case 'feelChord':
+      return { ...base, form: 'feel', chords: question.chords, shown: ['1', null], choices, answer: question.answer, ...first };
   }
 }

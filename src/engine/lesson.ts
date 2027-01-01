@@ -1,6 +1,6 @@
 /**
  * The lesson builder and the daily review builder. Both are pure: the same section,
- * answers, day, and seed give the same ten questions. A run's own answers change the log,
+ * answers, day, and seed give the same questions. A run's own answers change the log,
  * so a run that is reloaded takes its answers and day from `inputsForRun`.
  */
 import type { LocalDate } from '../core/day';
@@ -59,6 +59,7 @@ export function choicesFor(section: SectionSpec, at: number, question: Question,
   }
   // A phrase has its two endings and no others.
   if (question.kind === 'findHomeChord') return [...question.endings];
+  if (question.kind === 'feelChord') return [...question.feelings];
   // A question the section names tiles for keeps them wherever it is asked.
   const kept = section.tilesOf?.get(question.id);
   if (kept?.includes(question.answer as string)) return [...kept];
@@ -242,20 +243,20 @@ function metFor(section: SectionSpec, lesson: LessonSpec, at: number, answers: r
 }
 
 /**
- * One lesson's ten questions.
+ * One lesson's questions, one for each of its places.
  *
  * Up to three due reviews take the places the lesson marks as yielding. Every other place
  * draws a question from its own pool that the lesson hasn't used yet, one the learner has
  * never had if there is one. When that pool is
  * used up, the place draws from the rest of the lesson's pools. A question repeats only
- * when the whole lesson has fewer than ten different questions to ask.
+ * when the whole lesson has fewer different questions than places.
  *
  * A section's review lesson gives every yielding place to questions seen rather than heard,
  * since its other places are by ear: what is due, then what was missed on the most days, then
  * what was answered longest ago. Its other places draw what is due first.
  *
  * `seed` is the run's ID. `answers` and `today` come from `inputsForRun`, which gives a run
- * the same inputs after a reload as it had at its first answer, so it builds the same ten.
+ * the same inputs after a reload as it had at its first answer, so it builds the same list.
  * `earlier` is the sections finished before this one, whose due questions keep coming back.
  */
 export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: readonly ReviewAnswer[], today: LocalDate, seed: string, earlier: readonly SectionSpec[] = []): BuiltLesson {
@@ -311,7 +312,7 @@ export function buildLesson(section: SectionSpec, lessonId: LessonId, answers: r
     let candidates = fresh(pool);
     if (!candidates.length) candidates = fresh(whole);
     if (!candidates.length) {
-      // Fewer than ten different questions in the whole lesson: repeat the least used, and not the one just asked.
+      // Fewer different questions in the whole lesson than places: repeat the least used, and not the one just asked.
       const least = Math.min(...pool.map(used));
       const rested = pool.filter((question) => used(question) === least);
       const apart = rested.filter((question) => !previous || familyOf(question) !== familyOf(previous));

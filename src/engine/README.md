@@ -37,6 +37,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `hearNote` | `v1:hearNote:C:3:compare` | hears a note and can play each answer beside it before picking | a label |
 | `hearNote` | `v2:hearNote:C:3:low` | hears the same note an octave under middle C's | a label |
 | `spellChord` | `v1:spellChord:C:5` | builds a chord | three taps, any octave and order |
+| `spellChord` | `v1:spellChord:C:5:begun` | builds a chord whose root is down already | three taps, the root's given |
 | `nameChord` | `v1:nameChord:C:5:see` | sees a chord and picks its number | a label |
 | `nameChord` | `v1:nameChord:C:5:hear` | hears a chord after the cadence and picks its number | a label |
 | `nameChord` | `v2:nameChord:C:5:hear:wide` | hears the same chord in a named spacing, its root at the bottom | a label |
@@ -52,6 +53,7 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 | `transposeChord` | `v1:transposeChord:C:G:5` | builds a chord in one key, then in another | three taps each |
 | `tuneChord` | `v1:tuneChord:C:amazing-grace:6` | hears the tune over its chords and names the chord under one word | a label |
 | `findHomeChord` | `v1:findHomeChord:C:6m-4-5:1` | hears three chords stop short, tries the phrase ending on the 1 and on the 6m, and picks the ending that sounds like home | a label |
+| `feelChord` | `v1:feelChord:C:5` | hears the 1 and then a chord not met yet, and says whether it sounds `finished` or `moving` | a label |
 
 - A shipped ID never comes to mean a different question. To change what a question asks, add a kind or raise the version.
 - `questionById` returns `null` for an ID it can't rebuild. It never throws.
@@ -73,7 +75,9 @@ A chord number is `1`, `2m`, `3m`, `4`, `5`, `6m`, or `7dim` in a major key. Sca
 
 ## Lessons
 
-Course data is a list of lessons. A lesson has ten places, each with a pool of questions to draw from, the ideas it teaches, and the ideas it may review. A lesson that brings a new idea also has `teach`, its teaching screen: a title, a line or two, and the parts to hear, each a chord or a run of notes on the lesson keyboard (MIDI 60 to 76), the new idea last.
+Course data is a list of lessons. A lesson has 6 to 16 places, and a checkpoint ten, each with a pool of questions to draw from, the ideas it teaches, and the ideas it may review. A lesson that brings a new idea also has `teach`, its teaching screen: a title, a line or two, and the parts to hear, each a chord or a run of notes on the lesson keyboard (MIDI 60 to 76), the new idea last.
+
+A lesson can teach in its questions instead, as section 1's The 5 chord does. It opens with `feelChord`, then the same chord `begun`, and `words` gives its own words to some of its questions, by ID: a prompt, a line over the keys, the sheet's line, and whether a change `lands`, so its last chord sounds after the one before it. `askFor` puts them on, and only on the lesson's own questions. A review brought into the lesson keeps the engine's words, and so does the prompt of a miss that comes back at the end, since "Build that chord" means nothing by then. `check.ts` fails words for a question the lesson never asks. A chord heard alone in the lesson that teaches it has a listening delay of 0.
 
 - A lesson may ask a question only when every idea in it has been taught, in that lesson or an earlier one.
 - A listening question waits longer. Each idea sets how many lessons pass after it is taught before the ear is tested on it alone.
@@ -86,12 +90,12 @@ Course data is a list of lessons. A lesson has ten places, each with a pool of q
 - A phrase that finds home has three chords of three notes in a major key, joined with a dash in its ID as a heard change's are, and its ID ends with `1` or `6m`, the ending the course once marked as home. Its chords sound as a heard change's do. Each ending has its root at the bottom and the key's home note on top, so the ear goes by the chord and not by the top note. Its tiles are its two endings and no others. Which ending is home is the ear's own call, so either pick stands: the screen marks nothing wrong, the answer is saved as right with the ending that was picked, and the question never comes back. The question with a right answer is the one after it, a phrase heard whole with its ending to name, which is a `fillChange` with its last place left out and the tiles 1 and 6m.
 - A tune's `stops` hold its words, a part of a word starting with a hyphen when it carries on the one before, as `-ny` after `pen`. `spoken` gives the part alone, which is what the prompt says. `lines` lists the stops that start a line of the words. A tune holds one chord number for each change, and no chord twice in a row.
 - A second due review about a note's number, or about a word of the same tune, waits behind every other due review. So the white keys of an early lesson, or three words of one tune, don't fill a later lesson's review places.
-- A question that only teaches never comes back as a review: a phrase tried with each ending, and a chord or a note compared with its answers.
+- A question that only teaches never comes back as a review: a phrase tried with each ending, a chord or a note compared with its answers, a new chord heard after the 1, and a chord that is begun. `isGuided` names them all. Of a new chord heard after the 1, either answer stands, and it is saved as right.
 - Up to three due reviews take the places a lesson marks as yielding. They are taken in `dueInTurn`'s order: a family whose last day with an answer had a miss first, the newest miss first, then the rest, the longest overdue first. The rule has no number in it: three places a lesson is `LESSON_REVIEWS`. A review has to be about ideas the lesson may review, and past its listening delay. A due family comes back as one of its questions that passes both. Or it is a question an earlier section taught: those keep coming back, with that section's answer tiles.
 - A lesson asks a family once, with two exceptions. A chord heard in a named spacing is itself, and so is a low note and a note heard, so each can come again in another key, spacing, or octave. That keeps the last of three from being known before it sounds. A course's heard chords are all in named spacings, each with its root lowest. And a four-chord change is heard once, whole or with places given, and a change with a chord left out shows its screen, such as "1 ? 5 1", once, so the answer to one is never the answer to another. `heardOnce` names both. A mastery test and a practice lesson keep the same rules.
 - A chord, a low note, or a note by ear is drawn by its answer first, among those its pool has left in that kind and key, and by spacing or octave second. `evenAnswer` does it for a lesson, a checkpoint, a mastery test, and a practice lesson. Drawn the plain way, a chord asked once in one spacing would have fewer left than the others and come again less often than chance. A mastery test and a practice lesson draw a word of a tune the same way, its chord first and a word over it second, and its tiles are the chords under the tune's words that the card can ask, by `placeTiles`.
 - A place by ear draws any question of its pool, in a review lesson too. A place by sight draws what is due first in a review lesson, and then one the learner has never had, if its pool has one. By ear either rule would make the answer the thing just missed or the new chord.
-- A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer than ten different questions. A sitting's saved answers, its stats, and picking it back up all go by question, so a section's lessons each need ten different ones.
+- A place draws a question the lesson hasn't used. A question repeats only when the whole lesson has fewer different questions than places. A sitting's saved answers, its stats, and picking it back up all go by question, so a section's lessons each need as many different ones as they have places.
 - A checkpoint's mix is fixed and it takes no reviews. At least half its places are answered by ear, whatever each draws, and `check.ts` holds every checkpoint to that.
 - Every other place draws a question the learner has never had, if its pool has one.
 - A section's review lesson, marked `review`, gives every yielding place to questions seen rather than heard, since its other places are by ear: what is due, then what was missed on the most days, then what was seen longest ago.
@@ -117,7 +121,7 @@ A lesson may ask about a tune in a key other than its own: the lesson screen mov
 
 ## Adding a section or a lesson
 
-Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with nine places, a place with nothing to draw from, an idea no lesson teaches, a ridge whose stops don't match the lessons, a ridge whose second half draws its first half again, an ID two sections share, or a question asked before the lesson that teaches it.
+Write the section as data under `src/courses` and add it to its course's `sections`. `check.ts` then checks it with no test written for it: `tests/courses/every-section.test.ts` runs `courseProblems` on every course in `COURSES` and builds every lesson and the daily review. It fails with one plain sentence per problem, such as a lesson with five places, a place with nothing to draw from, an idea no lesson teaches, a ridge whose stops don't match the lessons, a ridge whose second half draws its first half again, an ID two sections share, or a question asked before the lesson that teaches it.
 
 What that check can't know is what the section means to teach. A section's own test file, like `tests/courses/section1.test.ts`, holds those: the order of its lessons, its checkpoint's mix, when a named change may appear.
 

@@ -133,7 +133,7 @@ export async function proveJourney({ tab, production, note }) {
     }
     const lessons = played.filter((one, index) => stops[index]?.kind !== 'checkpoint');
     const checkpoint = played.find((one, index) => stops[index]?.kind === 'checkpoint');
-    expect(lessons.length === stops.length - 1 && lessons.length === 7 && lessons.every((one, index) => one.card.startsWith(`Lesson ${index + 1} of ${stops.length}`) && one.card.endsWith(`: ${stops[index]?.title}`) && one.asked === 10 && one.done === 'Lesson done'), 'each lesson: home names it, ten questions, and Lesson done', lessons);
+    expect(lessons.length === stops.length - 1 && lessons.length === 7 && lessons.every((one, index) => one.card.startsWith(`Lesson ${index + 1} of ${stops.length}`) && one.card.endsWith(`: ${stops[index]?.title}`) && one.asked === stops[index]?.places && one.taught === stops[index]?.taught && one.done === 'Lesson done'), 'each lesson: home names it, a teaching screen where it has one, a question for each of its places, and Lesson done', lessons);
     expect(checkpoint !== undefined && checkpoint.asked === 10 && !checkpoint.taught && checkpoint.named === 'You knew it', 'the checkpoint: ten questions, no card to teach, and its tune named', checkpoint);
     const afterSection = await ends();
     expect(afterSection.join() === ['warmup completed', ...lessons.map(() => 'lesson completed'), 'checkpoint passed'].join(), 'what is saved after the section', afterSection);

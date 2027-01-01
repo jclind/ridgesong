@@ -1,5 +1,5 @@
 /**
- * The lesson screen: the teaching screen, then each question with its answer sheet.
+ * The lesson screen: the teaching screen, for a lesson that has one, then each question with its answer sheet.
  *
  * Everything on the piano happens before Check, made by the learner or by the question.
  * Check damps the piano and plays the cue alone. The sheet has a button that plays the
@@ -23,7 +23,7 @@ import { esc, round, stillness } from '../shell/parts';
 import { endSlide, slideOn } from '../shell/slide';
 import { cardRidge } from '../cards/ridge';
 import { playTune } from '../cards/tune';
-import type { Ask, ChangeAsk, ChartAsk, HomeAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
+import type { Ask, ChangeAsk, ChartAsk, FeelAsk, HomeAsk, KeysAsk, LessonLook, ListenAsk, ShownAsk, TeachSpec, TuneAsk } from './asks';
 import { lessonBar } from './bar';
 import { leaveSheet } from './leave';
 import type { LeaveSheet } from './leave';
@@ -100,6 +100,8 @@ const STEP = 0.8;
 const DOUBLE_TAP = 450;
 /** Seconds a right chord of a change shows before the next one. */
 const BETWEEN = 0.9;
+/** Seconds from a chord to the one it lands on. */
+const LANDS_AFTER = 0.85;
 /** How long a question's second key takes to slide over. The stylesheet's `tab76` takes as long. */
 const TAB_SLIDE = 0.55;
 const STRUM_AFTER = 380;
@@ -691,9 +693,12 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   };
   /** Plays the phrase. With an ending it plays whole. With none it stops before its last chord. */
   function playHome(Q: HomeAsk, ending?: string) {
-    quiet();
     const end = endingOf(Q, ending);
-    const chords = end ? [...Q.chords, end] : Q.chords;
+    playRow(end ? [...Q.chords, end] : Q.chords);
+  }
+  /** Plays chords in a row, the dot over the place of each as it sounds. */
+  function playRow(chords: readonly (readonly number[])[]) {
+    quiet();
     const set = (k: number) => {
       cueAt = k;
       markHome();
@@ -731,6 +736,21 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     }).join('')}</div>`;
     return { material: `<div class="change82 home85">${row}${again}</div>`, stage };
   }
+  // ---- How a new chord sounds: the 1, then the chord, which has no number yet, over a tile for each way it can sound.
+  function feelHTML(Q: FeelAsk): { material: string; stage: string } {
+    const head = `<i class="head82${cueAt >= 0 ? ' on' : ''}" style="--k:${Math.max(0, cueAt)}" aria-hidden="true"></i>`;
+    const gone = st.checked === true && why(Q) !== '';
+    const again = `<button class="play82${playing ? ' playing' : ''}${gone ? ' gone82' : ''}" id="again" aria-label="${playing ? 'Stop' : 'Play again'}"${gone ? ' disabled' : ''}><span class="pl82">${playIcon(12)}</span>${STOP}<span class="wplay82">Play again</span><span class="wstop82">Stop</span></button>`;
+    const row = `<div class="slots82" role="group" aria-label="The two chords">${head}${Q.shown.map((number, place) => `<div class="place82"><span class="slot82${number === null ? '' : ' given'}" role="img" aria-label="${number === null ? 'The new chord' : `Chord ${place + 1}, ${esc(number)}`}"><b>${esc(number ?? '?')}</b></span><small class="was82"></small></div>`).join('')}</div>`;
+    const stage = `<div class="tiles tiles82 pair85 words91" role="group" aria-label="How it sounds">${Q.choices.map((choice) => {
+      const a = choice.value;
+      // Either answer stands, so the one that was picked is the one marked.
+      const cls = st.checked ? (a === st.a ? ' right' : ' dim') : a === st.a ? ' on' : '';
+      return `<button class="tile${cls}" data-a="${esc(a)}" aria-pressed="${a === st.a}"${st.checked ? ' tabindex="-1"' : ''}><b>${esc(choice.name)}</b></button>`;
+    }).join('')}</div>`;
+    return { material: `<div class="change82 home85">${row}${again}</div>`, stage };
+  }
+
   /** An ending was tapped: it is the pick, and the phrase plays with it. */
   function pickHome(Q: HomeAsk, target: Element): boolean {
     const end = target.closest('.pair85 [data-a]');
@@ -762,6 +782,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (!step) throw new Error('The question has no such chord');
     return step;
   };
+  /** The keys of a step that are down before the learner plays one. */
+  const givenKeys = (Q: Ask, step: number): number[] => (Q.form === 'keys' ? [...(Q.steps[step]?.given ?? [])] : []);
   const lastStep = (Q: KeysAsk) => st.step === Q.steps.length - 1;
 
   // What the sheet says: one line. A wrong answer starts it with the answer. In a test that is all it says, and a right one says nothing.
@@ -864,6 +886,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       ({ material, stage } = chartHTML(Q));
     } else if (Q.form === 'home') {
       ({ material, stage } = homeHTML(Q));
+    } else if (Q.form === 'feel') {
+      ({ material, stage } = feelHTML(Q));
     } else {
       material = listenHTML(Q);
       stage = tiles(Q);
@@ -890,14 +914,15 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     const spare = test ? test.misses - 1 - misses() : 0;
     // A try that ends before its last allowed miss ended on a miss by ear, and says so.
     const left = st.out ? `${ORDINALS[misses() - 1] ?? 'last'} miss${test && misses() < test.misses ? ' by ear' : ''}` : spare === 1 ? '1 miss left' : `${spare || 'no'} misses left`;
-    const head = good && st.five ? 'Five in a row' : good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? (misses() >= 3 ? 'Not quite, third miss' : `Not quite, ${ORDINALS[misses() - 1] ?? 'last'} miss by ear`) : 'Not quite';
+    // No way for a new chord to sound is the right one, so its sheet has no praise and no tick.
+    const head = Q.form === 'feel' ? 'Noted' : good && st.five ? 'Five in a row' : good ? (PRAISE[sitting.asked() % PRAISE.length] ?? PRAISE[0]) : test ? `Not quite, ${left}` : st.ok ? (look.fix === 'none' ? 'Almost' : 'Got there') : st.out ? (misses() >= 3 ? 'Not quite, third miss' : `Not quite, ${ORDINALS[misses() - 1] ?? 'last'} miss by ear`) : 'Not quite';
     const waiting = st.fixing === true && !st.fixed;
     // While a wrong chord waits to be played, the sheet's line is the instruction.
     const line = waiting && keys ? `Play ${letters(stepOf(Q).want)} on the marked keys.` : why(Q);
     const flag = !options.report ? '' : `<button class="flag${st.reported ? ' sent' : ''}" id="flag" aria-label="${st.reported ? 'Reported. Thanks' : 'Report a problem with this question'}"${st.reported ? ' aria-disabled="true"' : ''}>${FLAG}${st.reported ? '<span class="sentnote">Reported</span>' : ''}</button>`;
     const five = st.five ? `<span class="five63" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<i style="--d:${(FIVE_AT + sound.cues.times.five.run + i * sound.cues.times.five.step + sound.latency()).toFixed(3)}s"></i>`).join('')}</span>` : '';
     const sheet = !sheetUp ? '' : `<div class="sheet12${bounces ? ' waits63' : ''} ${good ? 'right' : st.ok ? 'almost' : 'wrong'}" id="sheet"><div class="bg12"></div><div class="edge12"></div>
-        <div class="shead">${good ? CHECK : ''}<b>${head}</b>${five}
+        <div class="shead">${good && Q.form !== 'feel' ? CHECK : ''}<b>${head}</b>${five}
           ${flag}</div>
         ${line ? `<div class="hearrow"><button class="hear24" id="hear" aria-label="Hear the answer">${playIcon(13)}</button><p class="why">${esc(line)}</p></div>` : ''}
         <button class="pill wide${waiting && look.guide !== 'none' ? ' off56' : ''}" id="go"${!waiting ? '' : look.guide === 'none' ? ' disabled' : ' aria-disabled="true"'}>${test && st.out ? 'See result' : 'Continue'}</button></div>`;
@@ -978,7 +1003,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   // The next chord of a change. A report and its draft belong to the whole question.
   const nextStep = (): State => ({
-    picked: [], step: st.step + 1, began: clock.elapsed(), missed: st.missed, grow: st.checked === true && st.ok === true,
+    picked: givenKeys(entry().ask, st.step + 1), step: st.step + 1, began: clock.elapsed(), missed: st.missed, grow: st.checked === true && st.ok === true,
     ...(st.reported === undefined ? {} : { reported: st.reported }), ...(st.draft === undefined ? {} : { draft: st.draft }),
     ...(st.slipped === undefined ? {} : { slipped: st.slipped }), ...(st.scored === undefined ? {} : { scored: st.scored }),
     ...(st.nudged === undefined ? {} : { nudged: st.nudged }),
@@ -988,7 +1013,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function answer(Q: Ask): readonly number[] {
     if (Q.form === 'shown') return Q.shown;
     // A heard change plays whole, from its own button.
-    if (Q.form === 'change' || Q.form === 'chart' || Q.form === 'home') return [];
+    if (Q.form === 'change' || Q.form === 'chart' || Q.form === 'home' || Q.form === 'feel') return [];
     // A chord heard in a spacing of its own plays again as it was heard.
     if (Q.form === 'listen') return Q.voiced ?? Q.target;
     if (Q.form === 'tune') return Q.target;
@@ -1032,7 +1057,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       const typing = doc.activeElement instanceof Element && el.contains(doc.activeElement);
       st.nudged = true;
       st.nudge = { line: slip.line, at: clock.elapsed() };
-      st.picked = [];
+      st.picked = givenKeys(Q, st.step);
       sound.hush();
       question();
       // Check is off again, so a learner on a keyboard is put back on the keys.
@@ -1046,7 +1071,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'keys') lastKey = stepOf(Q).key ?? Q.key ?? lastKey;
     else lastKey = Q.key ?? lastKey;
     st.checked = true;
-    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : Q.form === 'chart' ? chartOpen(Q).every((bar) => st.slots?.[bar] === chartWant(Q, bar)) : Q.form === 'home' ? st.a !== undefined : st.a === Q.answer;
+    st.ok = Q.form === 'keys' ? sameSet(st.picked, stepOf(Q).want) : Q.form === 'change' ? Q.answer.every((want, place) => st.slots?.[place] === want) : Q.form === 'chart' ? chartOpen(Q).every((bar) => st.slots?.[bar] === chartWant(Q, bar)) : Q.form === 'home' || Q.form === 'feel' ? st.a !== undefined : st.a === Q.answer;
     st.bounce = st.ok;
     stopTimers();
     cueAt = -1;
@@ -1139,8 +1164,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       return question();
     }
     if (Q.form === 'tune') return hum(Q);
-    if (Q.form === 'home') {
-      if (!playing) return playHome(Q, st.a);
+    if (Q.form === 'home' || Q.form === 'feel') {
+      if (!playing) return Q.form === 'home' ? playHome(Q, st.a) : playRow(Q.chords);
       quiet();
       return question();
     }
@@ -1232,6 +1257,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
         if (target.closest('#hear')) {
           if (Q.form === 'change') return playChange(Q);
           if (Q.form === 'home') return playHome(Q, st.a ?? Q.answer);
+          if (Q.form === 'feel') return playRow(Q.chords);
           // A chart that was read gives the chord asked about. One that was moved plays in its new key.
           if (Q.form === 'chart') return Q.asked === undefined ? playChart(Q, Q.moved ?? Q.chords) : playChart(Q, [Q.chords[Q.asked] ?? []], Q.asked);
           // What a play button or the key's label started stops whole, so the rest of it can't sound over the answer.
@@ -1262,6 +1288,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
 
   function pick(Q: KeysAsk, m: number) {
     note(m);
+    // A key that was down from the start stays down.
+    if (stepOf(Q).given?.includes(m)) return;
     const need = stepOf(Q).want.length;
     const had = st.picked.length;
     const before = st.picked;
@@ -1272,9 +1300,16 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     // The key that completes a chord is followed by the chord, whole, so you hear what you built.
     if (need > 1 && st.picked.length === need && had < need) {
       const ms = ascending(st.picked);
-      strum = clock.after(STRUM_AFTER, () => {
+      const whole = () => {
         chord(ms, 0, undefined, 0.15);
         haptics.play('chord');
+      };
+      // The last chord of a change that lands is heard after the one before it, so the landing is heard and not only the chord.
+      const before = Q.lands && lastStep(Q) ? Q.steps[st.step - 1]?.want : undefined;
+      strum = clock.after(STRUM_AFTER, () => {
+        if (!before) return whole();
+        chord(before, 0, LANDS_AFTER, 0.15);
+        strum = clock.after(LANDS_AFTER * 1000, whole);
       });
     }
     question();
@@ -1441,7 +1476,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   function render() {
     quiet();
     const { ask: Q } = entry();
-    st = { picked: [], step: 0, missed: [] };
+    st = { picked: givenKeys(Q, 0), step: 0, missed: [] };
     if (Q.form === 'change') {
       st.slots = [...Q.shown];
       st.at = Q.shown.indexOf(null);
@@ -1475,9 +1510,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     if (Q.form === 'listen') later(() => listen(Q, 'first'), HEARD);
     if (Q.form === 'change') later(() => playChange(Q, 'first'), HEARD);
     if (Q.form === 'chart') later(() => playChart(Q), HEARD);
-    if (Q.form === 'home') {
-      later(() => playHome(Q), HEARD);
-    }
+    if (Q.form === 'home') later(() => playHome(Q), HEARD);
+    if (Q.form === 'feel') later(() => playRow(Q.chords), HEARD);
     // What the question shows is also heard, as the question arrives.
     if (Q.form === 'shown') later(() => {
       const [only] = Q.shown;

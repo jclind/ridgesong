@@ -24,10 +24,10 @@ describe('every section of every course', () => {
     for (const [id, course] of Object.entries(COURSES)) expect(course.id).toBe(id);
   });
 
-  it('builds ten questions for every lesson and for the daily review', () => {
+  it('builds a question for every place of every lesson, and ten for the daily review', () => {
     for (const course of Object.values(COURSES)) {
       for (const section of course.sections) {
-        for (const lesson of section.lessons) expect(buildLesson(section, lesson.id, [], '2026-12-08', 'seed').items).toHaveLength(LESSON_LENGTH);
+        for (const lesson of section.lessons) expect(buildLesson(section, lesson.id, [], '2026-12-08', 'seed').items).toHaveLength(lesson.slots.length);
         expect(buildDailyReview(section, [], '2026-12-08', 'seed').items).toHaveLength(LESSON_LENGTH);
       }
     }
@@ -36,8 +36,12 @@ describe('every section of every course', () => {
 
 describe('the data check names what is wrong', () => {
   const cases: [string, SectionSpec, RegExp][] = [
-    ['a lesson with no places', withFirst({ slots: [] }), /has 0 places, not 10/],
-    ['a lesson one place short', withFirst({ slots: first.slots.slice(1) }), /has 9 places, not 10/],
+    ['a lesson with no places', withFirst({ slots: [] }), /has 0 places, not 6 to 16/],
+    ['a lesson with too few places', withFirst({ slots: first.slots.slice(0, 5) }), /has 5 places, not 6 to 16/],
+    ['a lesson with too many', withFirst({ slots: [...first.slots, ...first.slots] }), /has 20 places, not 6 to 16/],
+    ['a checkpoint one place short', withLessons(lessons.map((lesson) => (lesson.kind === 'checkpoint' ? { ...lesson, slots: lesson.slots.slice(1) } : lesson))), /has 9 places, not 10/],
+    ['words for a question the lesson never asks', withFirst({ words: new Map([['v1:spellChord:C:5', { text: 'Build it' }]]) }), /has words for v1:spellChord:C:5, which it never asks/],
+    ['a landing on a question that is no change', withFirst({ words: new Map([['v1:spellChord:C:1', { lands: true }]]) }), /lands v1:spellChord:C:1, which isn't a change to build/],
     ['a place with nothing to draw from', withFirst({ slots: [{ pool: [] }, ...first.slots.slice(1)] }), /place 1 has nothing to draw from/],
     ['a question asked before its idea is taught', withFirst({ slots: [...first.slots.slice(0, 9), last.slots[0] as LessonSpec['slots'][number]] }), /before the section allows it/],
     ['an idea the section does not list', withFirst({ reviews: ['no-such-idea'] }), /reviews names the idea no-such-idea/],

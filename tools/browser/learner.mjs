@@ -47,10 +47,14 @@ export async function learner(tab) {
     const tries = new Map();
     for (const event of await savedEvents(text)) if (event.type === 'answer' && event.run.id === run) tries.set(event.questionId, event.correct);
     // The first not answered, and after those the first missed one. With its sheet up it is the last that was.
-    const next = asks.find((ask) => !tries.has(ask.id)) ?? asks.find((ask) => tries.get(ask.id) === false && ask.text === heading) ?? asks.at(-1);
-    if (next?.text !== heading) throw new Error(`the screen asks "${heading}", and the run is at "${next?.text}"`);
+    // One that comes back may have other words than it had the first time.
+    const reads = (ask) => ask.text === heading || ask.again === heading;
+    const next = asks.find((ask) => !tries.has(ask.id)) ?? asks.find((ask) => tries.get(ask.id) === false && reads(ask)) ?? asks.at(-1);
+    if (!next || !reads(next)) throw new Error(`the screen asks "${heading}", and the run is at "${next?.text}"`);
     return next;
   }
+  /** The keys a learner plays for a step: what it wants, without the ones that are down already. */
+  const left = (step) => step.want.filter((note) => !(step.given ?? []).includes(note));
   const keys = async (notes) => {
     for (const note of notes) await press(`#kb .hz[data-m="${note}"]`);
   };
@@ -59,10 +63,10 @@ export async function learner(tab) {
   /** Answers the question on the screen, and stops at its sheet. Nothing is saved until the first answer, so the run has to have been started. */
   async function answer(right) {
     const ask = await now();
-    const wrong = (step) => [60, 62, 64, 65, 67, 69, 71].filter((note) => !step.want.some((want) => want % 12 === note % 12)).slice(0, step.want.length);
+    const wrong = (step) => [60, 62, 64, 65, 67, 69, 71].filter((note) => !step.want.some((want) => want % 12 === note % 12)).slice(0, left(step).length);
     if (ask.form === 'keys') {
       for (const [i, step] of ask.steps.entries()) {
-        await keys(right ? step.want : wrong(step));
+        await keys(right ? left(step) : wrong(step));
         await press('.go12 #go');
         if (!right) break;
         if (i < ask.steps.length - 1) await until(async () => (await at()) === i + 1 && (await has('.go12 #go:disabled')), 'the next chord');

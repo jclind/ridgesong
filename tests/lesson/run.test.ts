@@ -30,7 +30,7 @@ const missedAll = (on: LocalDate): ProgressEvent[] => sectionPool(section).map((
 describe('a run with no saved list', () => {
   it('builds its list from its ID and the log, and hands it over to be saved, choices and all', () => {
     const opened = openRun([], section, 'five-chord', 'run-a', DAY);
-    expect(opened.items).toHaveLength(10);
+    expect(opened.items).toHaveLength(15);
     expect(opened.started).toBe(false);
     expect(opened.ended).toBe(false);
     expect(opened.toSave?.map((item) => item.id)).toEqual(ids(opened.items));
@@ -121,7 +121,7 @@ describe('a run with a saved list', () => {
   it('builds the list again when this build cannot read one of the saved questions, and does not save over it', () => {
     const odd = start(run, DAY, [{ id: 'v9:somethingNew:X' as QuestionId }, ...(first.toSave ?? []).slice(1)]);
     const later = openRun([odd], section, 'five-chord', 'run-s', DAY);
-    expect(later.items).toHaveLength(10);
+    expect(later.items).toHaveLength(15);
     expect(later.toSave).toBeNull();
   });
 
@@ -171,6 +171,7 @@ describe('saved lists the screen can draw', () => {
         { id: 'v1:nameChord:C:1:hear', choices: Array(5000).fill('1') },
         { id: 'v1:findHomeChord:C:1-4-5:1', choices: ['1', '1'] },
         { id: 'v1:findHomeChord:C:1-4-5:1', choices: ['1'] },
+        { id: 'v1:feelChord:C:5', choices: ['moving', 'sad'] },
       ] satisfies ListedQuestion[]) {
         expect(openList([start(run, DAY, [listed])], run.id, () => fallback).items, listed.id).toBe(fallback);
       }
@@ -257,5 +258,5 @@ it('checks all tile modes in the course, including charts, changes, tunes, and e
     }
     for (const bad of badLists) expect(openList([start(run, DAY, [bad])], run.id, () => fallback).items === fallback, question.id).toBe(true);
   }
-  expect([...covered].sort()).toEqual(['fillChange', 'findHome', 'findHomeChord', 'findNote', 'followChange', 'hearBass', 'hearNote', 'moveChart', 'nameChord', 'nameNote', 'pickChange', 'readChart', 'spellChord', 'transposeChord', 'tuneChord']);
+  expect([...covered].sort()).toEqual(['feelChord', 'fillChange', 'findHome', 'findHomeChord', 'findNote', 'followChange', 'hearBass', 'hearNote', 'moveChart', 'nameChord', 'nameNote', 'pickChange', 'readChart', 'spellChord', 'transposeChord', 'tuneChord']);
 });

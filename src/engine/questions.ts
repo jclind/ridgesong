@@ -16,7 +16,7 @@ import type { TuneId } from './tunes';
 import { nth } from './nth';
 
 export type QuestionSpec =
-  | { readonly kind: 'spellChord'; readonly key: Key; readonly chord: ChordNumber }
+  | { readonly kind: 'spellChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation?: 'begun' }
   | { readonly kind: 'nameChord'; readonly key: Key; readonly chord: ChordNumber; readonly presentation: Presentation; readonly voicing?: Voicing }
   | { readonly kind: 'hearBass'; readonly key: Key; readonly chord: ChordNumber; readonly voicing?: BassVoicing }
   | { readonly kind: 'findHome'; readonly key: Key }
@@ -30,7 +30,8 @@ export type QuestionSpec =
   | { readonly kind: 'readChart'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly bar: number }
   | { readonly kind: 'moveChart'; readonly sourceKey: Key; readonly targetKey: Key; readonly steps: readonly ChordNumber[] }
   | { readonly kind: 'tuneChord'; readonly key: Key; readonly tune: TuneId; readonly stop: number }
-  | { readonly kind: 'findHomeChord'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly home: ChordNumber };
+  | { readonly kind: 'findHomeChord'; readonly key: Key; readonly steps: readonly ChordNumber[]; readonly home: ChordNumber }
+  | { readonly kind: 'feelChord'; readonly key: Key; readonly chord: ChordNumber };
 
 /**
  * How a chord to name is met. `see` shows it on the keys. `hear` plays it after the cadence.
@@ -43,11 +44,13 @@ interface QuestionBase {
   readonly id: QuestionId;
   readonly prompt: string;
 }
-/** Build a chord: tap its three notes. */
+/** Build a chord: tap its three notes. Begun, its first note is down already, which is how a chord is first built. */
 export interface SpellChordQuestion extends QuestionBase {
   readonly kind: 'spellChord';
   readonly key: Key;
   readonly chord: ChordNumber;
+  readonly presentation?: 'begun';
+  /** The chord's notes in stacking order, its root first. */
   readonly answer: readonly number[];
 }
 /** Name a chord that is shown on the keyboard, or one that is only heard, with the answers to play beside it or without. */
@@ -204,14 +207,27 @@ export interface FindHomeChordQuestion extends QuestionBase {
   readonly ends: readonly (readonly number[])[];
   readonly answer: ChordNumber;
 }
+/**
+ * The 1 is heard, then a chord the learner hasn't met, and they say how it sounds: finished,
+ * or as if it wants to move. It comes before the chord is built or named, and either answer stands.
+ */
+export interface FeelChordQuestion extends QuestionBase {
+  readonly kind: 'feelChord';
+  readonly key: Key;
+  readonly chord: ChordNumber;
+  /** The 1 and then the chord, as they sound: each from its root, where the lesson builds it. */
+  readonly chords: readonly (readonly number[])[];
+  readonly feelings: readonly Feeling[];
+  readonly answer: Feeling;
+}
 export type Question =
   | SpellChordQuestion | NameChordQuestion | FindHomeQuestion | TransposeChordQuestion
   | FindNoteQuestion | NameNoteQuestion | HearNoteQuestion | FollowChangeQuestion | TuneChordQuestion | HearBassQuestion
-  | FillChangeQuestion | PickChangeQuestion | ReadChartQuestion | MoveChartQuestion | FindHomeChordQuestion;
+  | FillChangeQuestion | PickChangeQuestion | ReadChartQuestion | MoveChartQuestion | FindHomeChordQuestion | FeelChordQuestion;
 export type QuestionKind = Question['kind'];
 export const QUESTION_KINDS = [
   'spellChord', 'nameChord', 'findHome', 'transposeChord', 'findNote', 'nameNote', 'hearNote', 'followChange', 'tuneChord', 'hearBass',
-  'fillChange', 'pickChange', 'readChart', 'moveChart', 'findHomeChord',
+  'fillChange', 'pickChange', 'readChart', 'moveChart', 'findHomeChord', 'feelChord',
 ] as const satisfies readonly QuestionKind[];
 
 /** The ID version of a heard chord in a named spacing, a low note in another spacing, and a note in another octave. */
@@ -259,6 +275,9 @@ export const CHART_BARS = 4;
 /** The chords of a phrase that stops before its last one, and the two chords it can end on: home in a major key, or the darker home on its 6. */
 export const HOME_STEPS = 3;
 export const HOME_ENDINGS = ['1', '6m'] as const satisfies readonly ChordNumber[];
+/** What a chord heard after the 1 can sound like. */
+export const FEELINGS = ['finished', 'moving'] as const;
+export type Feeling = (typeof FEELINGS)[number];
 /** How a heard change's chords are spaced: close, from the C below middle C, where the low note leads the ear. */
 const CHANGE_VOICING: Voicing = 'low';
 /** Notes for single-note questions sit in the octave from middle C, and a heard note in the `low` octave one under it. */
@@ -302,6 +321,8 @@ export function createQuestion(spec: QuestionSpec): Question {
   switch (spec.kind) {
     case 'spellChord': {
       const chord = triad(spec.key, spec.chord);
+      if (spec.presentation !== undefined && spec.presentation !== 'begun') throw new Error('A chord to build is begun or it is not');
+      if (spec.presentation) return { kind: spec.kind, key: spec.key, chord: spec.chord, presentation: spec.presentation, id: questionId(spec.kind, spec.key, spec.chord, spec.presentation), prompt: `Finish the ${spec.chord} chord`, answer: chord.pitchClasses };
       return { kind: spec.kind, key: spec.key, chord: spec.chord, id: questionId(spec.kind, spec.key, spec.chord), prompt: `Build the ${spec.chord} chord`, answer: chord.pitchClasses };
     }
     case 'nameChord': {
@@ -447,6 +468,14 @@ export function createQuestion(spec: QuestionSpec): Question {
         chords, endings: HOME_ENDINGS, ends, answer: spec.home,
       };
     }
+    case 'feelChord': {
+      // The 1 that sounds first is what sets home, so the chord after it is another one, and home isn't in question.
+      if (spec.key.endsWith('m')) throw new Error('A chord heard after the 1 is in a major key');
+      if (spec.chord === '1') throw new Error('The chord heard after the 1 is another chord');
+      triad(spec.key, spec.chord);
+      const chords = (['1', spec.chord] as const).map((chord) => voiceRooted(spec.key, chord, COMPARED).midi);
+      return { kind: spec.kind, key: spec.key, chord: spec.chord, id: questionId(spec.kind, spec.key, spec.chord), prompt: 'How does the second chord sound?', chords, feelings: FEELINGS, answer: 'moving' };
+    }
   }
 }
 
@@ -463,7 +492,7 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
   }
   if (version !== 1) return null;
   switch (kind) {
-    case 'spellChord': return only(2) ? { kind, key, chord: second as ChordNumber } : null;
+    case 'spellChord': return only(2) ? { kind, key, chord: second as ChordNumber } : only(3) && third === 'begun' ? { kind, key, chord: second as ChordNumber, presentation: third } : null;
     case 'nameChord': return only(3) ? { kind, key, chord: second as ChordNumber, presentation: third as Presentation } : null;
     case 'hearBass': return only(2) ? { kind, key, chord: second as ChordNumber } : null;
     case 'findHome': return only(1) ? { kind, key } : null;
@@ -478,6 +507,7 @@ function specFromParts(version: number, kind: string, parts: readonly string[]):
     case 'moveChart': return only(3) && second && isKey(second) && third ? { kind, sourceKey: key, targetKey: second, steps: third.split('-') as ChordNumber[] } : null;
     case 'tuneChord': return only(3) && second && isTuneId(second) ? { kind, key, tune: second, stop: Number(third) } : null;
     case 'findHomeChord': return only(3) && second && third ? { kind, key, steps: second.split('-') as ChordNumber[], home: third as ChordNumber } : null;
+    case 'feelChord': return only(2) ? { kind, key, chord: second as ChordNumber } : null;
     default: return null;
   }
 }
@@ -641,6 +671,7 @@ export function checkAnswer(question: Question, given: GivenAnswer): boolean {
     case 'fillChange':
     case 'readChart':
     case 'findHomeChord':
+    case 'feelChord':
       return typeof given === 'string' && given === question.answer;
     case 'pickChange':
     case 'moveChart':
@@ -661,7 +692,7 @@ export function answerMode(question: Question): 'tap' | 'label' | 'steps' | 'lab
 
 /** True when the answer has to come from the ear alone. The cadence, or the tune, is all there is to go on. */
 export function isListening(question: Question): boolean {
-  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'findHomeChord'
+  return question.kind === 'hearNote' || question.kind === 'tuneChord' || question.kind === 'hearBass' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'findHomeChord' || question.kind === 'feelChord'
     || (question.kind === 'nameChord' && question.presentation !== 'see');
 }
 
@@ -672,17 +703,20 @@ export function isHeardId(id: QuestionId): boolean {
 }
 
 /**
- * True for a listening question that lets the learner play each answer first. It is how a chord or a note is first heard, so it waits for no listening delay.
- * A phrase tried with each ending is one too.
+ * True for a question that helps: a listening question that lets the learner play each answer first, a phrase tried with
+ * each ending, a chord heard before it is met, and a chord to build whose first note is down. It is how a thing is first
+ * met, so it waits for no listening delay, and no test and no review asks it.
  */
 export function isGuided(question: Question): boolean {
-  return ((question.kind === 'nameChord' || question.kind === 'hearNote') && question.presentation === 'compare') || question.kind === 'findHomeChord';
+  return ((question.kind === 'nameChord' || question.kind === 'hearNote') && question.presentation === 'compare') || question.kind === 'findHomeChord' || question.kind === 'feelChord'
+    || (question.kind === 'spellChord' && question.presentation === 'begun');
 }
 
 /**
  * False for a question that teaches and is never held against the learner. Which ending sounds
- * like home is a call the ear makes, so no checkpoint and no mastery test asks it.
+ * like home, and how a new chord sounds, are calls the ear makes, so no checkpoint and no
+ * mastery test asks either.
  */
 export function isTested(question: Question): boolean {
-  return question.kind !== 'findHomeChord';
+  return question.kind !== 'findHomeChord' && question.kind !== 'feelChord';
 }

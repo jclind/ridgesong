@@ -17,7 +17,7 @@ const pc = (midi: number) => ((midi % 12) + 12) % 12;
 describe('askFor on every question a lesson can ask', () => {
   for (const lesson of lessons) {
     it(`shows each question of "${lesson.title}"`, () => {
-      const items = lessonPool(lesson).map((question: Question) => ({ question, review: false, ...(typeof question.answer === 'string' ? { choices: [...new Set(['1', '4', '5', question.answer])] } : {}) }));
+      const items = lessonPool(lesson).map((question: Question) => ({ question, review: false, ...(question.kind === 'feelChord' ? { choices: question.feelings } : typeof question.answer === 'string' ? { choices: [...new Set(['1', '4', '5', question.answer])] } : {}) }));
       for (const item of items) {
         const ask = askFor(item, { section: SECTION_1, course: THEORY });
         expect(ask.id).toBe(item.question.id);
@@ -41,8 +41,8 @@ describe('askFor on every question a lesson can ask', () => {
         } else {
           expect(ask.choices.map((choice) => choice.value)).toContain(ask.answer);
           expect(ask.right).not.toBe('');
-          // A wrong answer's line names the answer, or calls the 1 home. The answer's tile is marked too.
-          expect(ask.wrong.includes(ask.answer) || ask.wrong.includes('home')).toBe(true);
+          // A wrong answer's line names the answer, or calls the 1 home. The answer's tile is marked too. How a new chord sounds has no wrong answer.
+          if (ask.form !== 'feel') expect(ask.wrong.includes(ask.answer) || ask.wrong.includes('home')).toBe(true);
           if (ask.form === 'shown') for (const midi of ask.shown) expect(midi >= LOW && midi <= HIGH).toBe(true);
           if (ask.form === 'listen') {
             expect(ask.cadence.length).toBe(ask.cadenceLabels.length);
@@ -53,10 +53,10 @@ describe('askFor on every question a lesson can ask', () => {
     });
   }
 
-  it('turns each built lesson into ten asks, a word of the first visit\'s tune among them', () => {
+  it('turns each built lesson into an ask a question, a word of the first visit\'s tune among them', () => {
     for (const lesson of lessons) {
       const built = buildLesson(SECTION_1, lesson.id, [], '2026-12-07', `seed-${lesson.id}`);
-      expect(built.items.map((item) => askFor(item, { section: SECTION_1, course: THEORY }))).toHaveLength(10);
+      expect(built.items.map((item) => askFor(item, { section: SECTION_1, course: THEORY }))).toHaveLength(lesson.slots.length);
     }
   });
 
