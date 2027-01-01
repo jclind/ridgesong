@@ -292,7 +292,7 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       if (leaving) return;
       handlers.played?.(midi, held.filter((key) => !old.includes(key)));
       // A keyboard with no sound of its own is played by the app, on every question, as any piano would sound. It comes last, since moving on to a chord hushes the one before.
-      if (ctx.piano?.sounds) note(midi);
+      if (ctx.piano?.sounds) sound.note(midi, { length: RING.note, level: 0.24, struck: true });
     },
     lifted: () => {
       checking?.();

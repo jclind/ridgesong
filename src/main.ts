@@ -52,7 +52,7 @@ const introCode = opens ? import('./intro') : null;
 const native = inApp ? await import('./native') : null;
 
 // In the app, the app's player plays every sound, so the silent switch doesn't mute it and other apps' audio keeps playing.
-const { engine } = native ? startAppSound(window, native.appPlayer) : startSound(window);
+const { engine } = native ? startAppSound(window, native.appPlayer) : startSound(window, import.meta.env.MODE !== 'production' && new URLSearchParams(window.location.search).has('piano') ? 0 : undefined);
 // The piano loads with the page and decodes without a tap, so the first note is usually already a piano.
 const pianoReady = engine.load(() => loadPiano(window));
 
@@ -111,7 +111,7 @@ if (import.meta.env.MODE === 'preview' && onPreview) {
   const ended = await applyTry(window, course);
   if (ended) finished.leave(ended);
   reminders = previewReminders(window) ?? undefined;
-  piano = previewPiano(window) ?? undefined;
+  piano = previewPiano(window, () => engine.latency()) ?? undefined;
   checks.push(...tryLinks(firebase !== null));
 }
 // A preview's build opened at any other address, as by a deploy's own permanent link, has no accounts, as before: its real side is reached only from the link that asks.
@@ -156,7 +156,7 @@ if (import.meta.env.MODE !== 'production' && import.meta.env.MODE !== 'preview')
   // A dev build never signs in for real, whatever config its environment holds: it makes up progress, and the checks run it.
   server = devServer(window, () => import('./account/emulator')) ?? undefined;
   haptics = loggedHaptics(window);
-  piano = (await import('./dev/piano')).previewPiano(window) ?? undefined;
+  piano = (await import('./dev/piano')).previewPiano(window, () => engine.latency()) ?? undefined;
   installSoundDev(window, engine, pianoReady);
   started = (shell, store) => installFinish(window, store, course.id, finished, shell.nav);
   const dev = await installDev(window, course);

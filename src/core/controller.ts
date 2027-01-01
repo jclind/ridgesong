@@ -65,6 +65,8 @@ export interface NoteOptions {
   readonly level?: number;
   /** `fade`, the one a note gets unless it asks, is the release picked for lessons and for keys the learner taps: let go three tenths of the way through, then a slow fall. `ring` holds the key for most of the length, for a tune played on a card. */
   readonly shape?: 'ring' | 'fade' | NoteRelease;
+  /** For a key struck on a real piano: starts past the quiet at the front of the sample, so it sounds sooner. */
+  readonly struck?: boolean;
   /** An audio clock time to count `when` from, so a passage scheduled note by note keeps one clock. */
   readonly from?: number;
 }
