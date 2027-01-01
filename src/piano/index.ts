@@ -27,6 +27,8 @@ export interface PianoInput {
   hear(message: PianoMessage): void;
   /** The instrument went away, so no key is down. */
   forget(): void;
+  /** Turns the app's own sound for each key on or off. */
+  setSounds(on: boolean): void;
 }
 
 /** `sounds` says whether the app plays each key, for a keyboard that makes no sound of its own. */
@@ -34,9 +36,12 @@ export function createPiano(sounds: boolean): PianoInput {
   const held: number[] = [];
   const listeners = new Set<PianoListener>();
   let pedal = false;
+  let sounding = sounds;
   return {
     piano: {
-      sounds,
+      get sounds() {
+        return sounding;
+      },
       listen(listener, signal) {
         if (signal.aborted) return;
         listeners.add(listener);
@@ -57,6 +62,9 @@ export function createPiano(sounds: boolean): PianoInput {
         held.splice(at, 1);
         if (held.length === 0) for (const listener of [...listeners]) listener.lifted();
       }
+    },
+    setSounds(on) {
+      sounding = on;
     },
     forget() {
       held.length = 0;

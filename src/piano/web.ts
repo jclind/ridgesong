@@ -1,17 +1,17 @@
 /** A piano plugged into a computer or an Android phone, through the browser's own MIDI. Safari has none. */
 import { createPiano, readMidi } from './index';
-import type { Piano } from '../core/controller';
+import type { PianoInput } from './index';
 
 /** What the page knows of the piano: its name, `null` when none is plugged in, or that this browser can't or may not listen. */
 export type PianoFound = { readonly name: string | null } | { readonly cannot: 'unsupported' | 'refused' };
 
 /** Asks the browser for its pianos and listens to every one, as they come and go. */
-export function webPiano(win: Window, sounds: boolean, found: (what: PianoFound) => void): Piano {
+export function webPiano(win: Window, sounds: boolean, found: (what: PianoFound) => void): PianoInput {
   const input = createPiano(sounds);
   const { navigator } = win;
   if (typeof navigator.requestMIDIAccess !== 'function') {
     found({ cannot: 'unsupported' });
-    return input.piano;
+    return input;
   }
   void navigator.requestMIDIAccess().then(
     (access) => {
@@ -33,5 +33,5 @@ export function webPiano(win: Window, sounds: boolean, found: (what: PianoFound)
     },
     () => found({ cannot: 'refused' }),
   );
-  return input.piano;
+  return input;
 }

@@ -1,7 +1,7 @@
 /**
  * A prototype, on a deploy preview and in a check build only: `?piano` answers a lesson on a
- * piano plugged into the computer. `?piano=own` is for one that makes its own sound, so the app
- * plays nothing over it. A line over the tabs says what was found.
+ * piano plugged into the computer. A switch in the corner says what was found, and turns the
+ * app's sound for each key off, for a piano that makes its own. `?piano=own` starts with it off.
  */
 import type { Piano } from '../core/controller';
 import { webPiano } from '../piano/web';
@@ -9,23 +9,31 @@ import type { PianoFound } from '../piano/web';
 
 const SAYS = { unsupported: 'Open this in Chrome to use a piano', refused: 'Piano access is blocked' } as const;
 
-const words = (found: PianoFound): string => ('cannot' in found ? SAYS[found.cannot] : found.name === null ? 'No piano found. Plug one in.' : `Listening to ${found.name}`);
-
 /** The piano the address asks for, or `null`. */
 export function previewPiano(win: Window): Piano | null {
   const asked = new URLSearchParams(win.location.search).get('piano');
   if (asked === null) return null;
-  const line = win.document.createElement('p');
-  line.setAttribute('role', 'status');
-  line.dataset['piano'] = '';
-  line.style.cssText = 'position:fixed;z-index:20;left:50%;bottom:calc(env(safe-area-inset-bottom) + 74px);transform:translateX(-50%);max-width:calc(100vw - 32px);margin:0;padding:4px 12px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:13px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none';
-  win.document.body.append(line);
-  let going: number | undefined;
-  return webPiano(win, asked !== 'own', (found) => {
-    win.clearTimeout(going);
-    line.textContent = words(found);
-    line.hidden = false;
-    // A piano that is there needs no line for long. A problem stays until it is fixed.
-    if ('name' in found && found.name !== null) going = win.setTimeout(() => { line.hidden = true; }, 4000);
+  const box = win.document.createElement('button');
+  box.type = 'button';
+  box.dataset['piano'] = '';
+  box.style.cssText = 'position:fixed;z-index:20;left:16px;bottom:16px;max-width:calc(100vw - 32px);min-height:44px;padding:8px 16px;border-radius:22px;background:var(--ink);color:var(--paper);font-size:14px;line-height:20px;text-align:left';
+  box.textContent = 'Looking for a piano';
+  win.document.body.append(box);
+  let found: PianoFound | undefined;
+  const input = webPiano(win, asked !== 'own', (what) => {
+    found = what;
+    draw();
   });
+  // Called at once by a browser that has no MIDI, before there is an input to ask.
+  function draw() {
+    if (!found) return;
+    if ('cannot' in found) box.textContent = SAYS[found.cannot];
+    else if (found.name === null) box.textContent = 'No piano found. Plug one in.';
+    else box.textContent = `${found.name}. App sound is ${input.piano.sounds ? 'on' : 'off'}.`;
+  }
+  box.addEventListener('click', () => {
+    input.setSounds(!input.piano.sounds);
+    draw();
+  });
+  return input.piano;
 }

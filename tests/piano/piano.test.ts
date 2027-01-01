@@ -47,4 +47,11 @@ describe('a piano a screen hears', () => {
     input.hear({ key: 64, down: true });
     expect(said).toEqual(['60 of 60', '62 of 62']);
   });
+
+  it('can have the app play its keys, or not, and be changed while it is heard', () => {
+    const { piano, setSounds } = createPiano(true);
+    expect(piano.sounds).toBe(true);
+    setSounds(false);
+    expect(piano.sounds).toBe(false);
+  });
 });

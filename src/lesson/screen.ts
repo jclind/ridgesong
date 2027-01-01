@@ -27,7 +27,7 @@ import type { Ask, ChangeAsk, ChartAsk, FeelAsk, HomeAsk, KeysAsk, LessonLook, L
 import { lessonBar } from './bar';
 import { leaveSheet } from './leave';
 import type { LeaveSheet } from './leave';
-import { inRange, keyboard, letter, letters, mountKeyFeel } from './keys';
+import { HIGH, LOW, inRange, keyboard, letter, letters, mountKeyFeel } from './keys';
 import { countTimes, reviewHTML, reviewSaid } from './review';
 import { openSitting } from './sitting';
 import type { Place } from './sitting';
@@ -277,6 +277,9 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   let handlers: { click: (event: MouseEvent, target: Element) => void; played?: (m: number, held: readonly number[]) => void; lifted?: () => void } = { click: () => {} };
   // A real piano answers the same questions. Its pedal is the button, so both hands can stay on the keys.
   let checking: Cancel | undefined;
+  /** Real keys down now, and the ones among them that belong to a chord already left behind. */
+  let down: readonly number[] = [];
+  let old: readonly number[] = [];
   const pressGo = () => {
     const button = find<HTMLButtonElement>('#go');
     if (button && !button.disabled && !leaving) button.click();
@@ -284,14 +287,22 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
   ctx.piano?.listen({
     down: (midi, held) => {
       checking?.();
-      if (!leaving) handlers.played?.(midi, held);
+      down = held;
+      old = old.filter((key) => key !== midi && held.includes(key));
+      if (leaving) return;
+      handlers.played?.(midi, held.filter((key) => !old.includes(key)));
+      // A keyboard with no sound of its own is played by the app, on every question, as any piano would sound. It comes last, since moving on to a chord hushes the one before.
+      if (ctx.piano?.sounds) note(midi);
     },
     lifted: () => {
       checking?.();
+      down = old = [];
       if (!leaving) handlers.lifted?.();
     },
     pedal: () => {
       checking?.();
+      // What is still held answered the question the pedal leaves.
+      if (find<HTMLButtonElement>('#go')?.disabled === false) old = down;
       pressGo();
     },
   }, ctx.signal);
@@ -1317,9 +1328,18 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
       },
       played: (midi, held) => {
         if (Q.form !== 'keys') return;
-        if (ctx.piano?.sounds) note(midi);
-        if (keysOpen) play(Q, onScreen(Q, midi), held.map((key) => onScreen(Q, key)));
-        else if (fixing) fix(Q, onScreen(Q, midi), true);
+        // Chords played one after the other don't wait for each to be checked. A right one is left behind as the next begins.
+        const begins = held.length === 1 || !stepOf(Q).want.some((want) => pc(want) === pc(midi));
+        if (begins && !lastStep(Q) && !over && sameSet(st.picked, stepOf(Q).want) && (keysOpen || midStep)) {
+          if (keysOpen) grade(Q);
+          stopTimers();
+          sound.hush();
+          old = down.filter((key) => key !== midi);
+          onStep();
+          return handlers.played?.(midi, [midi]);
+        }
+        if (keysOpen) play(Q, midi, held);
+        else if (fixing) fix(Q, onAnswer(Q, midi), true);
       },
       // The hands came off a whole answer, so it is checked, unless a key goes down first.
       lifted: () => {
@@ -1333,8 +1353,8 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
     } else if (st.checked && !midStep) find('#go')?.focus({ preventScroll: true });
   }
 
-  /** Where a real key shows on the screen's piano: on the answer's own key of that letter, whatever octave was played, or else the nearest there is. */
-  const onScreen = (Q: KeysAsk, midi: number): number => stepOf(Q).want.find((want) => pc(want) === pc(midi)) ?? inRange(60 + pc(midi));
+  /** A real key's place on the screen's piano when it has none there: the answer's own key of that letter, or else one of that letter. */
+  const onAnswer = (Q: KeysAsk, midi: number): number => stepOf(Q).want.find((want) => pc(want) === pc(midi)) ?? inRange(60 + pc(midi));
 
   /** More real keys went down at once than the answer has, so lifting them checks nothing. */
   let over = false;
@@ -1343,12 +1363,18 @@ export function lessonScreen(el: HTMLElement, ctx: LessonCtx, options: LessonOpt
    * A real key went down. Keys held together are the answer, whatever was there before. A key
    * struck alone adds to the answer, so a chord can be played note by note, or starts a whole one over.
    */
-  function play(Q: KeysAsk, m: number, held: readonly number[]) {
+  function play(Q: KeysAsk, struck: number, down: readonly number[]) {
+    // Keys the screen has light where they are. When one is off its ends, they all move together, so a chord keeps its shape.
+    const shown = [struck, ...down].every((key) => key >= LOW && key <= HIGH);
+    const place = (key: number) => (shown ? key : onAnswer(Q, key));
+    /** One key for each letter: any octave counts, and the same letter twice is still one note of the answer. */
+    const once = (keys: readonly number[]) => keys.filter((key, at) => keys.findIndex((other) => pc(other) === pc(key)) === at);
+    const m = place(struck);
     const { want, given = [] } = stepOf(Q);
     const need = want.length;
-    const together = [...new Set([...given, ...held])];
+    const together = once([...given, ...down.map(place)]);
     over = together.length > need;
-    const next = held.length > 1 ? together.slice(0, need) : st.picked.length >= need ? [...new Set([...given, m])] : [...new Set([...st.picked, m])];
+    const next = down.length > 1 ? together.slice(0, need) : st.picked.length >= need ? once([...given, m]) : once([...st.picked, m]);
     if (next.length === st.picked.length && next.every((x) => st.picked.includes(x))) return;
     stopStrum();
     st.picked = next;
