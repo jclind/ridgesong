@@ -31,7 +31,10 @@ export interface SlotSpec {
   readonly tiles?: readonly string[];
 }
 
+/** The places in a checkpoint, and the questions in a daily review. */
 export const LESSON_LENGTH = 10;
+/** The fewest and most places any other lesson has. A lesson is as long as what it brings needs. */
+export const LESSON_LENGTHS = [6, 16] as const;
 /** The most due reviews an ordinary lesson takes. A section's review lesson and the daily review have no such cap. */
 export const LESSON_REVIEWS = 3;
 
@@ -50,6 +53,20 @@ export interface TeachSpec {
   readonly text: string;
   readonly parts: readonly TeachPart[];
 }
+/**
+ * A lesson's own words around one of its questions. This is how a lesson teaches in its
+ * questions: a line before the learner answers, and one about what they just did.
+ */
+export interface LessonWords {
+  /** The prompt, in place of the engine's. A miss that comes back at the end has the engine's again, since this one may lean on the question before it. */
+  readonly text?: string;
+  /** A line over the keys until the answer is checked. */
+  readonly hint?: string;
+  /** The sheet's line for a right answer. For a change, the line once every chord is right. */
+  readonly right?: string;
+  /** True for a change whose last chord, once its keys are down, sounds after the chord before it, so the learner hears one land on the other. */
+  readonly lands?: boolean;
+}
 export interface LessonSpec {
   readonly id: LessonId;
   readonly title: string;
@@ -59,6 +76,8 @@ export interface LessonSpec {
   readonly review?: boolean;
   /** The screen shown before the first question. A lesson that teaches nothing new has none. */
   readonly teach?: TeachSpec;
+  /** The lesson's own words for some of its questions, by question ID. */
+  readonly words?: ReadonlyMap<string, LessonWords>;
   /** The ideas this lesson introduces. */
   readonly teaches: readonly IdeaId[];
   /** The lesson's questions in order, each drawn from its pool. */

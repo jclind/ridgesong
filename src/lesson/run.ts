@@ -47,8 +47,10 @@ function fromSaved(start: RunStartEvent): readonly LessonItem[] | null {
         : question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass'
           ? DEGREES.map(String)
           : question.kind === 'findHomeChord' ? question.endings
+          : question.kind === 'feelChord' ? question.feelings
             : 'key' in question ? [...diatonicChords(question.key), ...(question.kind === 'nameChord' && question.presentation === 'compare' ? [] : diatonicChords(question.key, 4))].map((chord) => chord.number) : [];
       if (question.kind === 'findHomeChord' && !question.endings.every((ending) => choices.includes(ending))) return null;
+      if (question.kind === 'feelChord' && !question.feelings.every((feeling) => choices.includes(feeling))) return null;
       const answers = typeof question.answer === 'string' ? [question.answer] : question.answer;
       if (!choices.every((choice) => legal.includes(choice)) || !answers.every((answer) => choices.includes(answer as string))) return null;
     } else if (listed.choices !== undefined) return null;

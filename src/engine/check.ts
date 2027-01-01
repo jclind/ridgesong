@@ -1,12 +1,12 @@
 /**
  * Checks course data before a learner meets it. The builders trust a section to be laid out
- * right: ten places a lesson, something to draw in each, nothing asked before it is taught.
+ * right: the places a lesson may have, something to draw in each, nothing asked before it is taught.
  * A section that breaks one of those builds a short lesson, or throws in the middle of one.
  *
  * `tests/courses/every-section.test.ts` runs these on every section of every course, so a
  * new section is checked the moment it joins `COURSES`. Each problem is one plain sentence.
  */
-import { LESSON_LENGTH, lessonPool, opensAt, ridgeOf, sectionPool } from './course';
+import { LESSON_LENGTH, LESSON_LENGTHS, lessonPool, opensAt, ridgeOf, sectionPool } from './course';
 import type { CourseSpec, SectionSpec, WarmupSpec } from './course';
 import { answerMode, createQuestion, isListening, isTested } from './questions';
 import type { Question, QuestionSpec } from './questions';
@@ -78,7 +78,8 @@ export function sectionProblems(section: SectionSpec): string[] {
     if (lesson.kind === 'checkpoint' && !last) problems.push(`${here} is a checkpoint and isn't the last lesson.`);
     if (lesson.review && (lesson.kind === 'checkpoint' || lesson.teaches.length > 0)) problems.push(`${here} is a review lesson and can't be a checkpoint or teach anything.`);
     if (lesson.review && !lesson.slots.some((slot) => slot.yields)) problems.push(`${here} is a review lesson with no place for a review.`);
-    if (lesson.slots.length !== LESSON_LENGTH) problems.push(`${here} has ${lesson.slots.length} places, not ${LESSON_LENGTH}.`);
+    const [fewest, most] = lesson.kind === 'checkpoint' ? [LESSON_LENGTH, LESSON_LENGTH] : LESSON_LENGTHS;
+    if (lesson.slots.length < fewest || lesson.slots.length > most) problems.push(`${here} has ${lesson.slots.length} places, not ${fewest === most ? fewest : `${fewest} to ${most}`}.`);
     for (const part of lesson.teach?.parts ?? []) {
       if (!part.notes.length || part.notes.some((midi) => midi < KEYBOARD[0] || midi > KEYBOARD[1])) problems.push(`${here} teaches ${part.label} on keys the lesson keyboard doesn't have.`);
     }
@@ -100,6 +101,12 @@ export function sectionProblems(section: SectionSpec): string[] {
     if (lesson.kind === 'checkpoint') {
       const byEar = lesson.slots.filter((slot) => slot.pool.every((spec) => isListening(createQuestion(spec)))).length;
       if (byEar * 2 < lesson.slots.length) problems.push(`${here} is a checkpoint with ${byEar} of its ${lesson.slots.length} places by ear, and half have to be.`);
+    }
+    const asks = new Map(lessonPool(lesson).map((question) => [question.id as string, question]));
+    for (const [id, words] of lesson.words ?? []) {
+      const question = asks.get(id);
+      if (!question) problems.push(`${here} has words for ${id}, which it never asks.`);
+      else if (words.lands && question.kind !== 'followChange') problems.push(`${here} lands ${id}, which isn't a change to build.`);
     }
     for (const question of lessonPool(lesson)) {
       if (lesson.kind === 'checkpoint' && !isTested(question)) problems.push(`${here} is a checkpoint and asks ${question.id}, which only teaches.`);

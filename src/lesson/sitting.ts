@@ -63,7 +63,8 @@ export function openSitting(asks: readonly Ask[], { again, resume }: SittingOpti
     const now = entry();
     if (!now.back) results.push(correct);
     if (correct) rights += 1;
-    else if (again) queue.push({ ask: now.ask, back: true });
+    // It comes back with the words that stand on their own.
+    else if (again) queue.push({ ask: now.ask.again === undefined ? now.ask : { ...now.ask, text: now.ask.again }, back: true });
   };
   // The first miss to come back sits right after the last question, so that is the one
   // place the review page goes. A question missed again only goes to the end of the line.

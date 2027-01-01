@@ -65,7 +65,7 @@ describe('the line that ends a change', () => {
     expect(change('6m', '2m', '5')).toBe('Two dark chords, then the pull back.');
   });
   it('names a change with no line of its own by its numbers', () => {
-    expect(change('5', '1')).toBe("That's 5, 1.");
+    expect(change('4', '1')).toBe("That's 4, 1.");
   });
   it('has a line of its own for every change section 1 asks', () => {
     const changes = SECTION_1.lessons.flatMap((lesson) => lessonPool(lesson)).filter((question) => question.kind === 'followChange');

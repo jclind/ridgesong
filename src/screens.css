@@ -1781,6 +1781,9 @@ button.key72.plays82::after { content: ""; position: absolute; inset: -4px 0; }
 /* Which ending is home: a heard change's row with its last place open, over a tile for each ending. */
 .home85 { top: 0; }
 .tiles.pair85 { grid-template-columns: 1fr 1fr; gap: 10px; }
+/* How a new chord sounds: the same row, over tiles that hold words. */
+.words91 .tile b { font-size: 17px; line-height: 24px; }
+@media (max-width: 340px) { .words91 .tile b { font-size: 15px; } }
 
 /* A tune's words, in lines under its ridge. Each lights as it is sung, and the one asked about is underlined. */
 .tune86 .play82 { margin-top: 16px; }

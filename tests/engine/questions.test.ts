@@ -40,6 +40,9 @@ function questions(): Question[] {
     ...(key.endsWith('m') ? [] : askableStops(TUNES['hot-cross-buns']).map((stop) => createQuestion({ kind: 'tuneChord', key, tune: 'hot-cross-buns', stop }))),
     // A phrase of three chords, at home on the 1 or on the 6m.
     ...(key.endsWith('m') ? [] : HOMES.map(([steps, home]) => createQuestion({ kind: 'findHomeChord', key, steps, home }))),
+    // A new chord is heard after the 1, and first built with its root down.
+    ...diatonicChords(key).map((chord) => createQuestion({ kind: 'spellChord', key, chord: chord.number, presentation: 'begun' })),
+    ...(key.endsWith('m') ? [] : diatonicChords(key).filter((chord) => chord.number !== '1').map((chord) => createQuestion({ kind: 'feelChord', key, chord: chord.number }))),
     ];
   });
 }
@@ -57,9 +60,9 @@ function rightAnswer(question: Question): string | string[] | number[] | number[
 describe('every question', () => {
   const pool = questions();
 
-  it('covers all fifteen kinds', () => {
+  it('covers all sixteen kinds', () => {
     expect(new Set(pool.map((question) => question.kind))).toEqual(new Set(QUESTION_KINDS));
-    expect(QUESTION_KINDS).toHaveLength(15);
+    expect(QUESTION_KINDS).toHaveLength(16);
   });
 
   it('has an ID of its own that the core layout accepts and that builds the same question again', () => {
@@ -310,12 +313,12 @@ describe('skills', () => {
 
   it('says which questions are answered by ear alone', () => {
     const listening = questions().filter(isListening).map((question) => question.kind);
-    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord', 'hearBass', 'fillChange', 'pickChange', 'findHomeChord']));
+    expect(new Set(listening)).toEqual(new Set(['hearNote', 'nameChord', 'tuneChord', 'hearBass', 'fillChange', 'pickChange', 'findHomeChord', 'feelChord']));
     expect(isListening(createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'see' }))).toBe(false);
     // A chord compared with its answers is by ear and guided. So is a phrase tried with each ending.
     const compared = createQuestion({ kind: 'nameChord', key: 'C', chord: '4', presentation: 'compare' });
     expect([compared.id, isListening(compared), isGuided(compared), skillOf(compared.id)]).toEqual(['v1:nameChord:C:4:compare', true, true, 'hearChord']);
-    expect(questions().filter(isGuided).every((question) => (question.kind === 'nameChord' && question.presentation === 'compare') || question.kind === 'findHomeChord')).toBe(true);
+    expect(questions().filter(isGuided).every((question) => (question.kind === 'nameChord' && question.presentation === 'compare') || question.kind === 'findHomeChord' || question.kind === 'feelChord' || (question.kind === 'spellChord' && question.presentation === 'begun'))).toBe(true);
     expect(skillOf('v1:hearBass:C:4')).toBe('hearNote');
   });
 });

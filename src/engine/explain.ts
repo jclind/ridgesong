@@ -62,6 +62,7 @@ export function keySlips(question: Question, others: readonly Key[]): readonly (
     case 'readChart':
     case 'moveChart':
     case 'findHomeChord':
+    case 'feelChord':
       return [];
   }
 }
@@ -126,11 +127,19 @@ export function sheetWords(question: Question): readonly SheetWords[] {
     // Which ending is home is the ear's own call, so the line is the same for either pick.
     case 'findHomeChord':
       return [same('Either can be home. The 1 is the brighter one, and the 6m the darker.')];
+    // How it sounds is the ear's own call, and the chord isn't named, since the learner is about to meet it.
+    case 'feelChord':
+      return [same("You'll build that chord next.")];
     case 'hearBass':
       return [same(`The low note was ${noteOf(question.key, Number(question.answer))}, the ${question.answer}.`)];
     case 'spellChord': {
       const root = noteName(nth(chordByNumber(question.key, question.chord).pitches, 0));
       const rule = everyOther(question.key);
+      // A chord that was begun is being met, so its line says where its number comes from.
+      if (question.presentation === 'begun') {
+        const named = `It starts on the ${parseInt(question.chord, 10)}, so it's the ${question.chord} chord.`;
+        return [{ right: named, wrong: `${chordLetters(question.key, question.chord)}. ${named}` }];
+      }
       return [{ right: `${rule}, starting on ${root}.`, wrong: `${chordLetters(question.key, question.chord)}. ${rule} from ${root}.` }];
     }
     case 'transposeChord': {
@@ -147,6 +156,7 @@ export function sheetWords(question: Question): readonly SheetWords[] {
  * home, the 4 leans away, the 5 pulls back, and a minor chord is dark.
  */
 const CHANGES: Readonly<Record<string, string>> = {
+  '5 1': 'The pull, then home.',
   '1 4 5': 'Home, away, then the pull back.',
   '1 5 4': 'Home, the pull, then away. It ends up in the air.',
   '4 5 1': 'Away, the pull back, then home.',
@@ -185,6 +195,7 @@ export function changeWords(question: FollowChangeQuestion): string {
 export function choiceName(question: Question, choice: string): string {
   if (question.kind === 'nameNote' || question.kind === 'hearNote' || question.kind === 'hearBass') return noteOf(question.key, Number(choice));
   if (question.kind === 'nameChord' || question.kind === 'tuneChord' || question.kind === 'fillChange' || question.kind === 'pickChange' || question.kind === 'readChart' || question.kind === 'findHomeChord') return chordName(question.key, choice as ChordNumber);
+  if (question.kind === 'feelChord') return choice === 'finished' ? 'Finished' : 'Wants to move';
   // A moved chart's tiles are chord names in the new key, and each one's number goes under it.
   if (question.kind === 'moveChart') return diatonicChords(question.targetKey).find((chord) => chord.name === choice)?.number ?? '';
   return '';

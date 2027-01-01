@@ -47,6 +47,7 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
   const chords = (key: Key, steps: readonly string[]) => [...new Set(steps.flatMap((step) => (step === SIX && key === KEY ? [chordIdea(step), 'six-in-g'] : [chordIdea(step)])))];
   switch (question.kind) {
     case 'spellChord':
+    case 'feelChord':
     case 'nameChord':
     case 'hearBass':
       return both(question.key) && known(question.chord) ? chords(question.key, [question.chord]) : null;

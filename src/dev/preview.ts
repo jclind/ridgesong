@@ -37,7 +37,7 @@ const TRIES: readonly { readonly label: string; readonly state: string; readonly
   { label: "Yesterday's miss comes first", state: 'miss-comes-first', opens: 'lesson' },
   { label: 'Two keys', state: 'two-keys', opens: 'lesson' },
   { label: 'Review lesson next', state: 'review-lesson-next' },
-  { label: 'Lesson 2, the 5 chord by ear', state: 'lesson-2-next' },
+  { label: 'Lesson 2, the 5 chord, taught in its questions', state: 'lesson-2-next' },
   { label: 'Lesson 4, the low note', state: 'lesson-4-next' },
   { label: 'Lesson 6, a change heard', state: 'lesson-6-next' },
   { label: 'Lesson 7, charts and tunes', state: 'lesson-7-next' },

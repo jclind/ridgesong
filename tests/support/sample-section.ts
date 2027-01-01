@@ -46,6 +46,7 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'hearNote':
       return question.key === KEY ? [question.degree === 7 ? 'seven' : 'scale'] : null;
     case 'spellChord':
+    case 'feelChord':
     case 'nameChord':
       return question.key === KEY && known(question.chord) ? [chordIdea(question.chord)] : null;
     case 'followChange':

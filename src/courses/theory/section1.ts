@@ -11,9 +11,10 @@
  */
 import type { ChordNumber, Degree } from '../../engine/chords';
 import { DEGREES } from '../../engine/chords';
-import type { IdeaId, IdeaSpec, LessonSpec, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
+import type { IdeaId, IdeaSpec, LessonSpec, LessonWords, SectionSpec, SlotSpec, TeachPart } from '../../engine/course';
+import { nth } from '../../engine/nth';
 import { VOICINGS } from '../../engine/progressions';
-import { BASS_VOICINGS, NOTE_OCTAVES } from '../../engine/questions';
+import { BASS_VOICINGS, NOTE_OCTAVES, createQuestion } from '../../engine/questions';
 import type { Question, QuestionSpec } from '../../engine/questions';
 import { TUNES, askableStops } from '../../engine/tunes';
 import { AMAZING_GRACE } from './amazing-grace';
@@ -25,7 +26,9 @@ const BUNS = 'hot-cross-buns';
 
 /**
  * Lessons to wait after an idea is taught before the ear is tested on it alone. A chord is
- * heard in its own lesson too, but beside its answers, each of which can be played.
+ * heard in its own lesson too, but beside its answers, each of which can be played. The 5
+ * waits for none: its lesson teaches in its questions, and the ear is asked alone late in it,
+ * once the chord has been built, heard to land on the 1, and compared with it twice.
  */
 const DELAY = 1;
 
@@ -37,7 +40,7 @@ const chordIdea = (chord: string): IdeaId => `chord-${chord}`;
 const IDEAS: readonly IdeaSpec[] = [
   { id: 'home', listeningDelay: 0 },
   { id: 'scale', listeningDelay: DELAY },
-  ...THREE.map((chord) => ({ id: chordIdea(chord), listeningDelay: DELAY })),
+  ...THREE.map((chord) => ({ id: chordIdea(chord), listeningDelay: chord === '5' ? 0 : DELAY })),
   // Each of these is a way of listening or reading, taught by the lesson that first asks it.
   { id: 'low-note', listeningDelay: 0 },
   { id: 'heard-change', listeningDelay: 0 },
@@ -58,6 +61,7 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'hearNote':
       return question.key === KEY ? ['scale'] : null;
     case 'spellChord':
+    case 'feelChord':
     case 'nameChord':
       return question.key === KEY && known(question.chord) ? [chordIdea(question.chord)] : null;
     case 'followChange':
@@ -95,6 +99,9 @@ const hearNote = [undefined, ...NOTE_OCTAVES].flatMap((octave) => all(LOW, (degr
 /** A note heard beside its answers, each of which can be played to compare. It is how a note is first heard. */
 const compareNote = all(LOW, (degree) => ({ kind: 'hearNote', key: KEY, degree, presentation: 'compare' }));
 const build = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'spellChord', key: KEY, chord }));
+/** A chord heard after the 1 before the learner has met it, and the same chord to build with its first note down. The two steps a new chord comes in by. */
+const feel = (chord: Taught) => all([chord], (one) => ({ kind: 'feelChord', key: KEY, chord: one }));
+const begun = (chord: Taught) => all([chord], (one) => ({ kind: 'spellChord', key: KEY, chord: one, presentation: 'begun' }));
 const see = (...chords: Taught[]) => all(chords, (chord) => ({ kind: 'nameChord', key: KEY, chord, presentation: 'see' }));
 /**
  * A chord heard, in each of the three spacings a heard chord has, all with its own number as the low note. So a chord isn't known by one sound,
@@ -111,6 +118,8 @@ const read = (...charts: [Taught[], number][]) => all(charts, ([steps, bar]) => 
 
 /** The change the 4 chord's lesson builds, out from home and back. */
 const HOME_AND_BACK = change(['1', '4', '5', '1']);
+/** The 5 and then the 1, which the 5 chord's lesson builds to hear the pull land. */
+const LANDS = change(['5', '1']);
 /** Changes to build on the three chords, used from the lesson after all three are known. */
 const CHANGES = change(['1', '4', '5', '1'], ['1', '5', '4', '1'], ['1', '4', '5'], ['4', '5', '1'], ['5', '4', '1']);
 /**
@@ -145,6 +154,9 @@ const part = (chord: Taught): TeachPart => ({ label: chord, notes: C[chord], tog
 /** A chord by its name, as a chart writes it. */
 const named = (name: string, chord: Taught): TeachPart => ({ label: name, notes: C[chord], together: true });
 
+/** A lesson's words for the one question a pool holds. */
+const saying = (pool: readonly QuestionSpec[], words: LessonWords): [string, LessonWords] => [createQuestion(nth(pool, 0)).id, words];
+
 const ask = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool });
 /** A place that a due review takes when one is waiting. */
 const orReview = (pool: readonly QuestionSpec[]): SlotSpec => ({ pool, yields: true });
@@ -165,9 +177,16 @@ const LESSONS: readonly LessonSpec[] = [
   },
   {
     id: 'five-chord', title: 'The 5 chord', kind: 'lesson', teaches: [chordIdea('5')],
-    teach: { title: 'The 5 chord', text: 'Count up to 5 from home, C to G. Stack every other note from there. It pulls back toward home.', parts: [part('1'), part('5')] },
-    // Each of the two chords is heard once beside its answers, and so is the first note. The 1 is built and seen again, when nothing else is due.
-    slots: [ask(see('5')), ask(build('5')), ask(compare('1', '5')), ask(compareNote), orReview(build('1')), ask(compare('1', '5')), ask(hearNote), orReview(see('1')), ask(hearNote), orReview(find)],
+    // No teaching screen. The chord is heard before it has a name, then built with its first note down, built alone, and heard to land on the 1.
+    words: new Map([
+      saying(begun('5'), { text: 'Build that chord', hint: 'Skip a key each time, as you did for the 1.' }),
+      saying(LANDS, { text: 'Play the 5, then the 1', right: 'Hear it land? The 5 pulls to the 1.', lands: true }),
+    ]),
+    // Then the ear: each of the two chords beside its answers, the first note beside its answers, and both alone. The 1 is built again and a number found, when nothing else is due.
+    slots: [
+      ask(feel('5')), ask(begun('5')), ask(build('5')), ask(LANDS), ask(compare('1', '5')), ask(see('5')), ask(compare('1', '5')), ask(compareNote),
+      ask(hear('1', '5')), orReview(build('1')), ask(hearNote), orReview(find), ask(hear('1', '5')),
+    ],
     reviews: [chordIdea('1'), 'scale', 'home'],
   },
   {

@@ -62,6 +62,7 @@ function ideasOf(question: Question): readonly IdeaId[] | null {
     case 'hearNote':
       return null;
     case 'spellChord':
+    case 'feelChord':
       return question.key === KEY && known(question.chord) ? ['spelled', chordIdea(question.chord)] : null;
     case 'nameChord':
       if (!known(question.chord)) return null;

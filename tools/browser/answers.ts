@@ -26,7 +26,8 @@ export async function asksOf(text: string | null, run: string): Promise<readonly
   const start = events.find((event) => event.type === 'start' && event.run.id === run);
   const section = COURSE.sections.find((item) => start && 'section' in start.run && item.id === start.run.section);
   if (!start || !section) throw new Error(`no run ${run} was started`);
-  return openList(events, run, () => []).items.map((item) => askFor(item, { section, course: COURSE }));
+  const lesson = 'lesson' in start.run ? section.lessons.find((item) => 'lesson' in start.run && item.id === start.run.lesson) : undefined;
+  return openList(events, run, () => []).items.map((item) => askFor(item, { section, course: COURSE, ...(lesson ? { lesson } : {}) }));
 }
 
 /** The warm-up's questions, which no section holds and no run's list names. */
@@ -38,5 +39,5 @@ export const tuneTitles = (): Readonly<Record<string, string>> => ({ warmup: WAR
 /** The section after the first: its ID, and the title of its first lesson. */
 export const secondSection = () => ({ id: COURSE.sections[1]?.id ?? '', first: COURSE.sections[1]?.lessons[0]?.title ?? '' });
 
-/** The stops of the course's first section, in order: each one's title and kind. */
-export const firstSection = () => ({ id: COURSE.sections[0]?.id ?? '', stops: (COURSE.sections[0]?.lessons ?? []).map(({ title, kind }) => ({ title, kind })) });
+/** The stops of the course's first section, in order: each one's title and kind, whether it opens on a teaching screen, and how many questions it asks. */
+export const firstSection = () => ({ id: COURSE.sections[0]?.id ?? '', stops: (COURSE.sections[0]?.lessons ?? []).map(({ title, kind, teach, slots }) => ({ title, kind, taught: teach !== undefined, places: slots.length })) });
