@@ -7,7 +7,7 @@ import type { Piano } from '../core/controller';
 import { webPiano } from '../piano/web';
 import type { PianoFound } from '../piano/web';
 
-const SAYS = { unsupported: "This browser can't hear a piano. Chrome can.", refused: 'The browser was told not to listen for a piano' } as const;
+const SAYS = { unsupported: 'Open this in Chrome to use a piano', refused: 'Piano access is blocked' } as const;
 
 const words = (found: PianoFound): string => ('cannot' in found ? SAYS[found.cannot] : found.name === null ? 'No piano found. Plug one in.' : `Listening to ${found.name}`);
 
