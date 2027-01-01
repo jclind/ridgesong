@@ -84,7 +84,7 @@ describe('section 1 as data', () => {
 
   it.each(numbered)('lesson $at has its places and may review only ideas taught before it', ({ lesson, at }) => {
     // The 5 chord teaches in its questions, so it has more of them.
-    expect(lesson.slots).toHaveLength(at === 2 ? 15 : LESSON_LENGTH);
+    expect(lesson.slots).toHaveLength(at === 2 ? 13 : LESSON_LENGTH);
     for (const slot of lesson.slots) expect(slot.pool.length).toBeGreaterThan(0);
     for (const idea of lesson.reviews) expect(taughtIn(section, idea)).toBeLessThan(at);
     expect(new Set(lesson.reviews).size).toBe(lesson.reviews.length);
@@ -93,7 +93,8 @@ describe('section 1 as data', () => {
     if (lesson.kind === 'checkpoint') expect(places).toBe(0);
     // The practice lesson is eight places by ear and two for what is due.
     else if (lesson.review) expect(places).toBe(2);
-    else expect(places).toBe(at === 1 ? 1 : at === 7 ? 2 : LESSON_REVIEWS);
+    // Lesson 2 has one lesson behind it to review, so it holds two.
+    else expect(places).toBe(at === 1 ? 1 : at === 2 || at === 7 ? 2 : LESSON_REVIEWS);
   });
 
   it('knows which of its questions it is about, and that others are not its own', () => {

@@ -182,10 +182,10 @@ const LESSONS: readonly LessonSpec[] = [
       saying(begun('5'), { text: 'Build that chord', hint: 'Skip a key each time, as you did for the 1.' }),
       saying(LANDS, { text: 'Play the 5, then the 1', right: 'Hear it land? The 5 pulls to the 1.', lands: true }),
     ]),
-    // Then the ear: each of the two chords beside its answers, the first note beside its answers, and both alone. The 1 is built and seen again, when nothing else is due.
+    // Then the ear: each of the two chords beside its answers, the first note beside its answers, and both alone. The 1 is built again and a number found, when nothing else is due.
     slots: [
       ask(feel('5')), ask(begun('5')), ask(build('5')), ask(LANDS), ask(compare('1', '5')), ask(see('5')), ask(compare('1', '5')), ask(compareNote),
-      ask(hear('1', '5')), orReview(build('1')), ask(hearNote), orReview(see('1')), ask(hearNote), orReview(find), ask(hear('1', '5')),
+      ask(hear('1', '5')), orReview(build('1')), ask(hearNote), orReview(find), ask(hear('1', '5')),
     ],
     reviews: [chordIdea('1'), 'scale', 'home'],
   },

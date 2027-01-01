@@ -113,7 +113,7 @@ describe('the steps up to the hard questions', () => {
     if (!first) throw new Error('no section 1');
     for (const seed of SEEDS) {
       const notes = built(first, 'five-chord', seed).filter(({ question }) => question.kind === 'hearNote');
-      expect(notes).toHaveLength(3);
+      expect(notes).toHaveLength(2);
       expect(notes[0] !== undefined && isGuided(notes[0].question)).toBe(true);
       expect(notes.slice(1).some(({ question }) => isGuided(question))).toBe(false);
       for (const { question, choices } of notes) {

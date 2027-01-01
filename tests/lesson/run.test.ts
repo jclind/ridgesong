@@ -30,7 +30,7 @@ const missedAll = (on: LocalDate): ProgressEvent[] => sectionPool(section).map((
 describe('a run with no saved list', () => {
   it('builds its list from its ID and the log, and hands it over to be saved, choices and all', () => {
     const opened = openRun([], section, 'five-chord', 'run-a', DAY);
-    expect(opened.items).toHaveLength(15);
+    expect(opened.items).toHaveLength(13);
     expect(opened.started).toBe(false);
     expect(opened.ended).toBe(false);
     expect(opened.toSave?.map((item) => item.id)).toEqual(ids(opened.items));
@@ -63,7 +63,7 @@ describe('a question that comes back from an earlier lesson', () => {
     const next = addDays(DAY, 1);
     const opened = openRun(log, section, 'five-chord', 'run-r', next);
     const back = opened.items.map((item) => item.review);
-    expect(back.filter(Boolean)).toHaveLength(3);
+    expect(back.filter(Boolean)).toHaveLength(2);
     expect(opened.toSave?.map((item) => item.review === true)).toEqual(back);
     const again = openRun([...log, start(run, next, opened.toSave ?? [])], section, 'five-chord', 'run-r', next);
     expect(again.items.map((item) => item.review)).toEqual(back);
@@ -121,7 +121,7 @@ describe('a run with a saved list', () => {
   it('builds the list again when this build cannot read one of the saved questions, and does not save over it', () => {
     const odd = start(run, DAY, [{ id: 'v9:somethingNew:X' as QuestionId }, ...(first.toSave ?? []).slice(1)]);
     const later = openRun([odd], section, 'five-chord', 'run-s', DAY);
-    expect(later.items).toHaveLength(15);
+    expect(later.items).toHaveLength(13);
     expect(later.toSave).toBeNull();
   });
 

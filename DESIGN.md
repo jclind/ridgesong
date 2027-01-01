@@ -34,7 +34,7 @@ What has been decided about Ridgesong, and why where the reason is short. Code a
 
 ## Rules
 
-- A lesson is as long as what it brings needs, from 6 to 16 questions, set in its course data and the same every time it's played. A checkpoint is ten, and so is the daily review. Every lesson was ten until 2026-12-31, and all but The 5 chord, which has 15, still are. A missed question comes back at the end of the lesson.
+- A lesson is as long as what it brings needs, from 6 to 16 questions, set in its course data and the same every time it's played. A checkpoint is ten, and so is the daily review. Every lesson was ten until 2026-12-31, and all but The 5 chord, which has 13, still are. A missed question comes back at the end of the lesson.
 - Review is in the lessons, so a learner only ever has one button to press. A lesson takes up to three questions that are due from earlier ones, and each says Review at the right end of the row over it.
 - Each section has one review lesson, which teaches nothing new. Half of it is by ear. The other half is what is due, then what was missed most, then what was seen longest ago. It is one of the section's stops, so a review never takes the place of a lesson and leaves the learner where they were.
 - Once the course has no lesson left, home offers a review each day: what is due, then what was seen longest ago, with one question about a finished section's tune at the end. It has no labels, and it is never refused.
