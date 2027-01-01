@@ -99,9 +99,9 @@ interface RidgePianoPlugin {
 
 const RidgePiano = registerPlugin<RidgePianoPlugin>('RidgePiano');
 
-/** A piano plugged into the phone, through the RidgePiano plugin. Until a learner can say otherwise, it is taken to make its own sound. */
+/** A piano plugged into the phone, through the RidgePiano plugin. The app plays its keys, for a keyboard with no sound. There is no way to turn that off yet. */
 export function appPiano(): Piano {
-  const input = createPiano(false);
+  const input = createPiano(true);
   void (async () => {
     await RidgePiano.addListener('message', ({ bytes }) => {
       const message = readMidi(bytes);
