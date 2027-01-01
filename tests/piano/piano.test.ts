@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPiano, readMidi } from '../../src/piano';
+import { createPiano, isControls, readMidi } from '../../src/piano';
 
 describe('a message from a piano', () => {
   it('is a key down or up on any channel, and a key down with no strength is a key up', () => {
@@ -12,7 +12,15 @@ describe('a message from a piano', () => {
   it('is the sustain pedal, and nothing else a keyboard sends', () => {
     expect(readMidi([0xb0, 64, 127])).toEqual({ pedal: true });
     expect(readMidi([0xb0, 64, 0])).toEqual({ pedal: false });
-    for (const other of [[0xb0, 1, 90], [0xe0, 0, 64], [0xfe], [0xf8], []]) expect(readMidi(other)).toBeNull();
+    // The second and third are a drum pad.
+    for (const other of [[0xb0, 1, 90], [0x99, 36, 80], [0x89, 36, 0], [0xe0, 0, 64], [0xfe], [0xf8], []]) expect(readMidi(other)).toBeNull();
+  });
+});
+
+describe('an input of a keyboard', () => {
+  it('is left alone when it carries buttons and no keys', () => {
+    expect(['Launchkey 49 Launchkey InControl', 'Launchkey MK4 49 DAW Out'].map(isControls)).toEqual([true, true]);
+    expect(['Launchkey 49 Launchkey MIDI', 'USB-MIDI', 'Dawson Grand'].map(isControls)).toEqual([false, false, false]);
   });
 });
 

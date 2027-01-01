@@ -1,6 +1,6 @@
 import Capacitor
 import CoreMIDI
-import Foundation
+import UIKit
 
 // A piano plugged into the phone. iOS gives a web page no MIDI, so the app listens with Core MIDI and hands the
 // page each message's three bytes. It hears every piano there is, and ones plugged in later. Cables need no permission.
@@ -10,22 +10,25 @@ public class RidgePianoPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "RidgePiano"
     public let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise)]
 
-    private let queue = DispatchQueue(label: "ridge.piano")
+    // Everything but the keys themselves runs on the main thread: Core MIDI reports a piano plugged in later
+    // through the run loop of the thread that made the client, and a queue's thread has none.
     private var client = MIDIClientRef()
     private var port = MIDIPortRef()
     private var wired = Set<MIDIEndpointRef>()
 
+    override public func load() {
+        // A piano plugged in while the app was away.
+        NotificationCenter.default.addObserver(self, selector: #selector(look), name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
     /// Starts listening, once, and answers with the pianos plugged in now.
     @objc func start(_ call: CAPPluginCall) {
-        queue.async { [weak self] in
+        DispatchQueue.main.async { [weak self] in
             guard let self else { return call.reject("The app is closing") }
             if self.client == 0 {
                 let made = MIDIClientCreateWithBlock("Ridgesong" as CFString, &self.client) { [weak self] message in
-                    guard message.pointee.messageID == .msgSetupChanged, let self else { return }
-                    self.queue.async {
-                        self.wire()
-                        self.notifyListeners("found", data: ["names": self.names()])
-                    }
+                    guard message.pointee.messageID == .msgSetupChanged else { return }
+                    DispatchQueue.main.async { self?.look() }
                 }
                 guard made == noErr else {
                     self.client = 0
@@ -45,19 +48,30 @@ public class RidgePianoPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// Looks for pianos that came or went, and tells the page when any did.
+    @objc private func look() {
+        guard client != 0 else { return }
+        let before = wired
+        wire()
+        if wired != before { notifyListeners("found", data: ["names": names()]) }
+    }
+
     /// Connects each source not connected yet, and forgets the ones that are gone.
     private func wire() {
-        let sources = Set((0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) })
+        // Some keyboards show a second input, which carries their buttons to music software and no keys.
+        let sources = Set((0..<MIDIGetNumberOfSources()).map { MIDIGetSource($0) }.filter { self.name($0).range(of: "InControl|\\bDAW\\b", options: [.regularExpression, .caseInsensitive]) == nil })
         wired.formIntersection(sources)
         for source in sources.subtracting(wired) where MIDIPortConnectSource(port, source, nil) == noErr { wired.insert(source) }
     }
 
     private func names() -> [String] {
-        wired.compactMap { source in
-            var name: Unmanaged<CFString>?
-            guard MIDIObjectGetStringProperty(source, kMIDIPropertyDisplayName, &name) == noErr else { return nil }
-            return name?.takeRetainedValue() as String?
-        }.sorted()
+        wired.map(name).sorted()
+    }
+
+    private func name(_ source: MIDIEndpointRef) -> String {
+        var name: Unmanaged<CFString>?
+        guard MIDIObjectGetStringProperty(source, kMIDIPropertyDisplayName, &name) == noErr else { return "Piano" }
+        return name?.takeRetainedValue() as String? ?? "Piano"
     }
 
     /// Runs on Core MIDI's own thread. The port asks for MIDI 1.0, where a key or a pedal is one word of type 2.

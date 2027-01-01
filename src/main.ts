@@ -64,7 +64,7 @@ let now: (() => number) | undefined;
 let reminders: Reminders | undefined;
 /** A real piano to answer on. A prototype: the app listens always, and a preview and a check build where the address asks. */
 let piano: Piano | undefined;
-if (native) piano = native.appPiano();
+if (native) piano = native.appPiano(import.meta.env.VITE_PIANO_TEST ? native.pianoLabel(document) : null);
 let started: ((shell: Shell, store: Store) => void) | undefined;
 // Accounts and sync. A build has them when it has a server's side to load, and a learner who never signs in loads none of it.
 // A build with a Firebase config in its environment has them, with Sign in with Apple as the one way in: the system's sheet in

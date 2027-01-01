@@ -9,12 +9,18 @@ import type { Piano, PianoListener } from '../core/controller';
 export type PianoMessage = { readonly key: number; readonly down: boolean } | { readonly pedal: boolean };
 
 const SUSTAIN = 64;
+/** Channel 10, counted from 0. By MIDI's custom it is drums, which a keyboard's pads play. */
+const DRUMS = 9;
+
+/** True for the second input some keyboards show, which carries their buttons to music software and no keys. */
+export const isControls = (name: string): boolean => /InControl|\bDAW\b/i.test(name);
 
 /** Reads one MIDI message. Anything that is no key and no sustain pedal is `null`. A key down with no strength is a key up, as many keyboards send it. */
 export function readMidi(data: ArrayLike<number>): PianoMessage | null {
   const [status, first, second] = [data[0], data[1], data[2]];
   if (status === undefined || first === undefined || second === undefined) return null;
   const kind = status & 0xf0;
+  if (kind < 0xf0 && (status & 0x0f) === DRUMS) return null;
   if (kind === 0x90) return { key: first, down: second > 0 };
   if (kind === 0x80) return { key: first, down: false };
   if (kind === 0xb0 && first === SUSTAIN) return { pedal: second >= 64 };

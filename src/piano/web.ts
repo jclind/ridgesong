@@ -1,5 +1,5 @@
 /** A piano plugged into a computer or an Android phone, through the browser's own MIDI. Safari has none. */
-import { createPiano, readMidi } from './index';
+import { createPiano, isControls, readMidi } from './index';
 import type { PianoInput } from './index';
 
 /** What the page knows of the piano: its name, `null` when none is plugged in, or that this browser can't or may not listen. */
@@ -17,7 +17,7 @@ export function webPiano(win: Window, sounds: boolean, found: (what: PianoFound)
     (access) => {
       let last: string | null | undefined;
       const wire = () => {
-        const inputs = [...access.inputs.values()].filter((port) => port.state === 'connected');
+        const inputs = [...access.inputs.values()].filter((port) => port.state === 'connected' && !isControls(port.name ?? ''));
         for (const port of inputs) port.onmidimessage = (event) => {
           const message = event.data && readMidi(event.data);
           if (message) input.hear(message);

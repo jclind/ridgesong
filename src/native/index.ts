@@ -99,18 +99,49 @@ interface RidgePianoPlugin {
 
 const RidgePiano = registerPlugin<RidgePianoPlugin>('RidgePiano');
 
-/** A piano plugged into the phone, through the RidgePiano plugin. The app plays its keys, for a keyboard with no sound. There is no way to turn that off yet. */
-export function appPiano(): Piano {
+/**
+ * A piano plugged into the phone, through the RidgePiano plugin. The app plays its keys, for a keyboard with no
+ * sound. `label` is the test app's: a line at the top that names what was found, and turns that sound off with a tap.
+ */
+export function appPiano(label: HTMLButtonElement | null = null): Piano {
   const input = createPiano(true);
+  let says = 'Looking for a piano';
+  let found = false;
+  const draw = () => {
+    if (label) label.textContent = found ? `${says}, app sound ${input.piano.sounds ? 'on' : 'off'}` : says;
+  };
+  const saw = (names: readonly string[]) => {
+    input.forget();
+    found = names.length > 0;
+    says = found ? names.join(', ') : 'No piano found';
+    draw();
+  };
+  label?.addEventListener('click', () => {
+    input.setSounds(!input.piano.sounds);
+    draw();
+  });
+  draw();
   void (async () => {
     await RidgePiano.addListener('message', ({ bytes }) => {
       const message = readMidi(bytes);
       if (message) input.hear(message);
     });
-    await RidgePiano.addListener('found', () => input.forget());
-    await RidgePiano.start();
-  })().catch(() => {});
+    await RidgePiano.addListener('found', ({ names }) => saw(names));
+    saw((await RidgePiano.start()).names);
+  })().catch(() => {
+    says = "The app can't listen for a piano";
+    draw();
+  });
   return input.piano;
+}
+
+/** The test app's line, over everything, in the gap between the phone's clock and the page. */
+export function pianoLabel(doc: Document): HTMLButtonElement {
+  const label = doc.createElement('button');
+  label.type = 'button';
+  label.style.cssText = 'position:fixed;z-index:20;left:50%;top:env(safe-area-inset-top);transform:translateX(-50%);max-width:calc(100vw - 32px);height:20px;padding:0 10px;border-radius:10px;background:var(--ink);color:var(--paper);font-size:12px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+  doc.body.append(label);
+  return label;
 }
 
 /** The app's files, through the RidgeStore plugin. */
