@@ -1,6 +1,6 @@
 /**
  * Settings, behind You's gear: what a learner rarely needs. The daily reminder, in the app.
- * The backup code, out and back in. With an account, Sign out and Delete account. Without one, Start over. At the
+ * The backup code, out and back in. On the site, the iPhone app's page in the App Store. With an account, Sign out and Delete account. Without one, Start over. At the
  * foot, small: the credits, an address to write to, and the build.
  *
  * Each row opens a page with one job. Sign out and Delete account each open a page that
@@ -34,6 +34,8 @@ export interface SettingsOptions {
   readonly place?: Place;
   /** True in a build that has the privacy page, which links to it from the foot. */
   readonly privacy?: string;
+  /** The iPhone app's page in the App Store, on the site. The app itself has no row for it. */
+  readonly appStore?: string;
   /** Words for the screen after an action: the first page after an erase, or You after a delete. */
   readonly said?: Handoff<string>;
 }
@@ -90,7 +92,7 @@ export function confirmMarkup({ title, line, said = '', note = '' }: { readonly 
 }
 
 export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, AppRoute> {
-  const { course, build, contact, place = 'browser', privacy, said: arrival } = options;
+  const { course, build, contact, place = 'browser', privacy, appStore, said: arrival } = options;
   return (el, ctx) => {
     const doc = el.ownerDocument;
     const page = ctx.route.params?.page;
@@ -269,6 +271,7 @@ export function settingsMount(options: SettingsOptions): Mount<SettingsRoute, Ap
         // The daily reminder is the app's. A browser has none to set.
         ...(reminder.permission === 'unavailable' ? [] : [rowMarkup('row-reminder', 'Daily reminder', to('reminder'), reminderValue(reminder))]),
         rowMarkup('row-backup', 'Backup code', to('backup')),
+        ...(appStore ? [rowMarkup('row-app', 'iPhone app', appStore, 'App Store')] : []),
         ...(signedIn() ? [rowMarkup('row-signout', 'Sign out', to('signout'), SIGNED_IN)] : []),
       ];
       const danger = signedIn() ? rowMarkup('row-delete', 'Delete account', to('delete')) : ctx.account.state().status !== 'signing-in' && (ctx.store.carried().length > 0 || ctx.store.problem() !== null) ? rowMarkup('row-startover', START_OVER, to('startover')) : '';

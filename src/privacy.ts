@@ -9,7 +9,7 @@
  */
 
 /** The day the words last changed. */
-export const UPDATED = 'December 31, 2026';
+export const UPDATED = 'January 2, 2027';
 
 /** Where a reader writes to. */
 export const CONTACT = 'apps@jesselind.com';
@@ -108,8 +108,8 @@ export function policy(accounts: boolean): Policy {
         paragraphs: [
           "Netlify serves the site's files. Like any web host, it sees your IP address, what kind of browser you use, and which file was asked for, each time your browser asks for one. Ridgesong adds no analytics on top of that.",
           accounts
-            ? "Everything Ridgesong needs comes from the site itself, its typeface and its piano sounds included. Loading it sends your browser to no other company, except on a page that offers Sign in with Apple, as Signing in says below. Nothing follows you from site to site, so a browser's Do Not Track setting has nothing to turn off."
-            : "Everything Ridgesong needs comes from the site itself, its typeface and its piano sounds included, so loading it sends your browser to no other company. Nothing follows you from site to site, so a browser's Do Not Track setting has nothing to turn off.",
+            ? "Everything Ridgesong needs comes from the site itself, its typeface and its piano sounds included. Loading it sends your browser to no other company, except on a page that offers Sign in with Apple, as Signing in says below. Safari on an iPhone may ask Apple about the Ridgesong app, to show a banner for it. Nothing follows you from site to site, so a browser's Do Not Track setting has nothing to turn off."
+            : "Everything Ridgesong needs comes from the site itself, its typeface and its piano sounds included, so loading it sends your browser to no other company. Safari on an iPhone may ask Apple about the Ridgesong app, to show a banner for it. Nothing follows you from site to site, so a browser's Do Not Track setting has nothing to turn off.",
           accounts
             ? 'The iPhone app carries its own copy of all of it. It contacts the site only to send a report, and Google only when you sign in and while you are signed in.'
             : 'The iPhone app carries its own copy of all of it. It contacts the site only to send a report.',

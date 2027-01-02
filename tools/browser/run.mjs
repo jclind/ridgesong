@@ -925,7 +925,7 @@ try {
     // Settings is rows over a small foot, and the code copied on its backup page restores it in a browser with nothing saved.
     await open('lesson-3-done', '#/settings', '.foot99');
     const settings = await a.evaluate(`return { title: document.querySelector('h1')?.textContent, rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join(), foot: [...document.querySelectorAll('.foot99 a')].map((link) => link.textContent + ' ' + link.getAttribute('href')).join(), build: document.querySelector('.foot99 span')?.textContent ?? '', danger: document.querySelector('h2.h99')?.textContent, account: document.body.textContent.includes('Sign out') };`);
-    note(settings.title === 'Settings' && settings.rows === 'Backup code,Start over' && settings.danger === 'Danger zone' && settings.foot === 'Privacy #/privacy,Credits #/credits,Contact mailto:apps@jesselind.com' && /^Build \S+$/.test(settings.build) && !settings.account, 'Settings, in a build with no accounts and no reminder, shows Backup code and Start over under Danger zone, over privacy, the credits, the address, and the build', JSON.stringify(settings));
+    note(settings.title === 'Settings' && settings.rows === 'Backup code,iPhone app,Start over' && settings.danger === 'Danger zone' && settings.foot === 'Privacy #/privacy,Credits #/credits,Contact mailto:apps@jesselind.com' && /^Build \S+$/.test(settings.build) && !settings.account, 'Settings, in a build with no accounts and no reminder, shows Backup code, the iPhone app, and Start over under Danger zone, over privacy, the credits, the address, and the build', JSON.stringify(settings));
     await a.evaluate(`document.querySelector('#foot-privacy').click();`);
     await until(() => a.evaluate('return Boolean(document.querySelector(".policy h1"))'), 'the privacy policy from Settings');
     const privacy = await a.evaluate(`return { hash: location.hash, title: document.querySelector('.policy h1')?.textContent, words: document.querySelector('.policy')?.textContent ?? '' };`);
@@ -954,7 +954,7 @@ try {
     // Before the first visit is over, the app's first page links to the same page, which has nothing to copy yet.
     await open('fresh', '#/settings', '.foot99');
     const emptySettings = await a.evaluate(`return { rows: [...document.querySelectorAll('.row79 b')].map((row) => row.textContent).join(), danger: Boolean(document.querySelector('h2.h99')) };`);
-    note(emptySettings.rows === 'Backup code' && !emptySettings.danger, 'Settings with nothing saved has no Start over row or Danger zone heading', JSON.stringify(emptySettings));
+    note(emptySettings.rows === 'Backup code,iPhone app' && !emptySettings.danger, 'Settings with nothing saved has no Start over row or Danger zone heading', JSON.stringify(emptySettings));
     await open('fresh', '#/settings?page=backup', '#code');
     const bare = await a.evaluate(`return { heads: [...document.querySelectorAll('h1, h2')].map((head) => head.textContent).join(), lead: document.querySelector('.lead79')?.textContent, copy: Boolean(document.querySelector('#copy')) };`);
     note(bare.heads === 'Backup code' && bare.lead === 'Paste a backup code to bring your progress to this browser.' && !bare.copy, 'with nothing saved, the backup code page has only the box to paste one into', JSON.stringify(bare));

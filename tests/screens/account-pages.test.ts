@@ -606,6 +606,24 @@ describe('You, Settings, and the offer, run as the host runs them', () => {
     host.dispose();
   });
 
+  it('Settings links to the iPhone app where it is given the address, as on the site, and has no row for it in the app', () => {
+    const appStore = 'https://apps.apple.com/app/ridgesong/id1';
+    const drawn = (given: { readonly appStore?: string }) => {
+      const doc = new MiniDocument();
+      const el = new MiniElement('div', doc);
+      const clock = createFakeClock(NOW);
+      const live = createLive({ polite: { textContent: '' }, assertive: { textContent: '' } }, clock);
+      const { account } = fakeAccount({ status: 'unavailable' });
+      const host = createHost<AppRoute>({ home: HOME, el, nav: { go: () => {}, back: () => {}, href: addressOf }, store: fakeStore(), clock, sound: fakeSound, live, haptics: fakeHaptics, reminders: webReminders, account });
+      host.show(settingsMount({ course: THEORY, build: '4c1e9a7', contact: 'apps@jesselind.com', copy: () => Promise.resolve(true), ...given }), { name: 'settings' });
+      const markup = el.children.map((child) => child.innerHTML).join('');
+      host.dispose();
+      return markup;
+    };
+    expect(drawn({ appStore })).toContain(`<a class="row79" id="row-app" href="${appStore}"><span><b>iPhone app</b></span><span class="val96">App Store`);
+    expect(drawn({})).not.toContain('row-app');
+  });
+
   it('You Report it link carries an ID and You does not rebuild DOM on a no-op 30s tick', () => {
     const doc = new MiniDocument();
     const el = new MiniElement('div', doc);

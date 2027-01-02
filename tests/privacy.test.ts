@@ -49,7 +49,7 @@ describe('the privacy policy', () => {
 
   it('keeps the two variants apart, and the build picks: the entry and the build config each hand over whether there is a Firebase config', () => {
     expect(off).toContain('Ridgesong has no accounts.');
-    for (const word of ['Apple', 'Google', 'Firebase', 'Delete account', 'sync']) expect(off.includes(word), word).toBe(false);
+    for (const word of ['with Apple', 'Google', 'Firebase', 'Delete account', 'sync']) expect(off.includes(word), word).toBe(false);
     for (const word of ['Apple', 'Google', 'Firebase', 'Delete account']) expect(on, word).toContain(word);
     // tests/pipeline.test.ts builds both ways and reads the words each build wrote.
     expect(read('src/main.ts')).toContain('privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),');

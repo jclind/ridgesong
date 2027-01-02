@@ -113,8 +113,16 @@ describe('the built site', () => {
   it('asks no other site for anything: the only outside addresses in the build are links a person follows', () => {
     const built = assets.filter((name) => /\.(js|css)$/.test(name)).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n') + html;
     const outside = new Set((built.match(/https?:\/\/[\w.-]+/g) ?? []).filter((address) => address !== 'http://www.w3.org'));
-    // The credits' sources, the policies of the companies the privacy policy names, and the site itself, which the app posts a report to.
-    expect([...outside].sort()).toEqual(['https://akismet.com', 'https://archive.org', 'https://creativecommons.org', 'https://firebase.google.com', 'https://github.com', 'https://ridgesong.jesselind.com', 'https://www.netlify.com']);
+    // The credits' sources, the policies of the companies the privacy policy names, and the site itself, which the app posts a report to, and the iPhone app's page in the App Store.
+    expect([...outside].sort()).toEqual(['https://akismet.com', 'https://apps.apple.com', 'https://archive.org', 'https://creativecommons.org', 'https://firebase.google.com', 'https://github.com', 'https://ridgesong.jesselind.com', 'https://www.netlify.com']);
+  });
+
+  it("names one app in Safari's banner, Settings' link, and the README", () => {
+    const id = /<meta name="apple-itunes-app" content="app-id=(\d+)"/.exec(html)?.[1];
+    expect(id).toBeDefined();
+    const script = assets.filter((name) => name.endsWith('.js')).map((name) => readFileSync(path.join(out, 'assets', name), 'utf8')).join('\n');
+    const readme = readFileSync(path.join(root, 'README.md'), 'utf8');
+    for (const text of [script, readme]) expect([...text.matchAll(/https:\/\/apps\.apple\.com\/app\/ridgesong\/id(\d+)/g)].map((match) => match[1])).toEqual([id]);
   });
 
   it('can be added to a home screen: a manifest and icons, every path relative', () => {
