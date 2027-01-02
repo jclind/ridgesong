@@ -85,6 +85,8 @@ document.documentElement.toggleAttribute(APPLE_LOGO_MARK, showsAppleLogo({ inApp
 const course = THEORY;
 /** The site's one address. */
 const SITE = 'https://ridgesong.jesselind.com/';
+/** The iPhone app's page in the App Store. Apple sends each visitor to their own country's. */
+const APP_STORE = 'https://apps.apple.com/app/ridgesong/id6854837277';
 // A deploy preview links its check pages from the course. Opened from the Home Screen there is no address bar to reach them by.
 const onPreview = /^deploy-preview-\d+--/.test(window.location.hostname);
 const checks: PageLink[] = onPreview
@@ -126,7 +128,7 @@ let screens: Screens = {
   // The policy's words follow the build: one with a Firebase config says what signing in sends.
   privacy: plainPage(() => ({ el: privacyPage(policy(firebase !== null)) })),
   you: youMount({ course, build: BUILD, contact: CONTACT, place: inApp ? 'phone' : 'browser', said }),
-  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', privacy: addressOf({ name: 'privacy' }), said }),
+  settings: settingsMount({ course, build: BUILD, contact: CONTACT, copy: webCopy(window), place: inApp ? 'phone' : 'browser', privacy: addressOf({ name: 'privacy' }), ...(inApp ? {} : { appStore: APP_STORE }), said }),
   // The two check pages are the site's, for a phone to open by address. The app has no address bar, so the build made for it leaves them out.
   ...(import.meta.env.VITE_FOR_APP
     ? {}

@@ -2,7 +2,7 @@
 
 A music theory course in short lessons. You answer on an on-screen piano keyboard, and each lesson takes a few minutes.
 
-Play it at https://ridgesong.jesselind.com. Progress is saved in your browser. An account is optional, and keeps your devices in step.
+Play it at https://ridgesong.jesselind.com, or get the [iPhone app](https://apps.apple.com/app/ridgesong/id6854837277) on the App Store. Progress is saved on your device. An account is optional, and keeps your devices in step.
 
 It is for people who already play by ear or from chord charts and never learned the names. The first three sections teach four common chords, 1, 4, 5, and 6m, in C and G, by sight and by ear.
 
